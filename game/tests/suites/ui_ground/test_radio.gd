@@ -135,3 +135,19 @@ func test_pad_capture_and_rough_status() -> Array:
 	var ok: bool = cap and free and words == ["leer", "etwa halb", "etwa drei Viertel", "voll"]
 	g.queue_free()
 	return [ok, "Pad gefangen %s/frei %s, Worte %s" % [cap, free, words]]
+
+
+## M3.15 (Tester-Feedback 16-12-52): Im Flug blendet das geschlossene Funkgerät keine Antwortzeilen
+## des Bodenpersonals ein (das Kästchen stand über dem Schadenspanel); am Boden weiter 10 s.
+func test_no_answer_box_in_flight() -> Array:
+	var a := _spawn(true)
+	var g := _hud(a)
+	await _step(2)
+	g.radio.channels[0].answer("Tankwart: zurück am Stellplatz")
+	await _step(2)
+	var ground_vis: bool = g.radio.visible
+	g.set_context(InputBindings.Context.FLIGHT)
+	await _step(2)
+	var flight_vis: bool = g.radio.visible
+	g.queue_free()
+	return [ground_vis and not flight_vis, "am Boden sichtbar %s, im Flug sichtbar %s" % [ground_vis, flight_vis]]

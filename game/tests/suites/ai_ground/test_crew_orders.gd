@@ -273,3 +273,28 @@ func test_mechanic_call_send_and_all_home() -> Array:
 		and _home_d(s, vs[0]) < GroundCrewBrain.HOME_R and s.disp.is_self_service(s.a)
 	return [ok, "an der Maschine %.1f m, Bereitschaft %s, zurück %.1f m, Tankwagen %.1f m vom Stellplatz" % [
 		at_ac, standby, home1, _home_d(s, vs[0])]]
+
+
+## M3.15 (Tester-Feedback 16-09-36 „fahrzeug steck“): Munitionswagen steht mit der Nase dicht vor
+## dem Leitwerk, der Stellplatz liegt seitlich – vorher bremste er unbegrenzt vor dem Leitwerk.
+## Jetzt: zurücksetzen (gegengelenkt) und weiterfahren, notfalls umsetzen.
+func test_cart_unstick_behind_tail() -> Array:
+	var s := _setup()
+	var vs := _vehicles(s)
+	var cart: AmmoCart = vs[1]
+	var a: Aircraft = s.a
+	var back := a.global_transform.basis.z
+	back.y = 0.0
+	back = back.normalized()
+	var d := a.data
+	var tail := a.global_transform * Vector3(0, 0, d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5 - 0.8)
+	var p := tail + back * (cart.body_length * 0.5 + 1.2)
+	cart.place(Vector3(p.x, WorldGround.height_at(p.x, p.z), p.z), atan2(back.x, back.z))
+	s.disp.set_self_service(s.a, true)          # keine Automatik-Jobs (nur der Befehl)
+	var br := _crew(s, 0, cart.driver_seat.entry_position() + back * 1.5)
+	await _run(1.0, func(): return false)
+	var n: int = s.disp.command(C.CART_HOME, null)
+	var t := await _run(120.0, func(): return _home_d(s, cart) < GroundCrewBrain.HOME_R)
+	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and br.unstick_count[0] >= 1
+	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %d×, umgesetzt %d×" % [
+		t, _home_d(s, cart), br.unstick_count[0], br.unstick_count[1]]]

@@ -157,3 +157,41 @@ func test_settings_layout() -> Array:
 	var ok := bad.is_empty() and col_ok and not fits.has(false) \
 		and ids.has("fenster") and ids.has("aufloesung") and ids.has("vsync")
 	return [ok, "zu lang %s, Spalten %s, passt %s" % [str(bad), col_ok, str(fits)]]
+
+
+func _pad(button: JoyButton) -> void:
+	for p in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button
+		ev.device = 0
+		ev.pressed = p
+		Input.parse_input_event(ev)
+		await _step(1)
+
+
+## M3.15 (Tester-Feedback 16-17-54): Menüs mit dem Controller – Steuerkreuz navigiert, A bestätigt,
+## B geht zurück (ui_accept/ui_cancel enthalten Pad-A/B).
+func test_pad_accept_cancel() -> Array:
+	_save_cfg()
+	InputBindings.ui_pad()
+	var m := GameMenu.new()
+	m.mode = GameMenu.Mode.MAIN
+	get_tree().root.add_child(m)
+	await _step(2)
+	var started := []
+	m.start_requested.connect(func(t): started.append(t))
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	var on_settings := m.list.current_id() == "settings"
+	await _pad(JOY_BUTTON_A)
+	var in_settings := m.page == "settings"
+	await _pad(JOY_BUTTON_B)
+	var back := m.page == "start"
+	m.list.focus = m.list.items.map(func(i): return i.id).find("free")
+	await _pad(JOY_BUTTON_A)
+	m.queue_free()
+	await _step(2)
+	_restore_cfg()
+	var ok: bool = on_settings and in_settings and back and started == [false]
+	return [ok, "Steuerkreuz -> Einstellungen %s, A öffnet %s, B zurück %s, A startet %s" % [
+		on_settings, in_settings, back, str(started)]]

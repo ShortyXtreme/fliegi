@@ -184,7 +184,7 @@ func test_player_service_only_on_radio() -> Array:
 	var jobs: Array = s.board.open_jobs(s.a)
 	var idle: bool = not jobs.is_empty() and jobs.all(func(j): return j.reserved and j.worker == null) \
 		and br.job_id == 0 and truck.global_position.distance_to(t0) < 0.5
-	var n := s.disp.command(GroundCrewBrain.Command.FULL_SERVICE, s.a)
+	var n: int = s.disp.command(GroundCrewBrain.Command.FULL_SERVICE, s.a)
 	var worked := false
 	for i in 600:
 		await get_tree().physics_frame

@@ -124,6 +124,12 @@ func _keys_items(f: int) -> void:
 func capture_event(ev: InputEvent) -> bool:
 	if capture == &"" or not ev.is_pressed() or ev.is_echo():
 		return false
+	# M3.15: Controller – B bricht das Warten auf eine Taste ab (Belegung bleibt)
+	if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_B:
+		capture = &""
+		list.active = true
+		_keys_items(list.focus)
+		return true
 	if not (ev is InputEventKey or (ev is InputEventMouseButton and ev.button_index != MOUSE_BUTTON_WHEEL_UP
 			and ev.button_index != MOUSE_BUTTON_WHEEL_DOWN)):
 		return false

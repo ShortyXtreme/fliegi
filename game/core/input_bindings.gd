@@ -105,6 +105,7 @@ static func setup() -> void:
 	if _done:
 		return
 	_done = true
+	ui_pad()
 	# --- Tastatur: Flugsteuerung ---
 	_keys("kb_pitch_down", [KEY_W, KEY_UP])      # Knüppel nach vorn = Nase runter
 	_keys("kb_pitch_up", [KEY_S, KEY_DOWN])      # Knüppel ziehen = Nase hoch
@@ -230,6 +231,31 @@ static func setup() -> void:
 	# --- M3.5: freie Tastenbelegung (Einstellungen › Tastenbelegung) ---
 	KeyRebind.remember_defaults()
 	KeyRebind.load_saved()
+
+
+## M3.15 (Tester-Feedback 16-17-54: im Menü mit dem Controller nicht bestätigen): Godot 4 belegt
+## ui_accept/ui_cancel nur mit Tasten. Menüs (MenuList, fokussierte Controls) brauchen A = bestätigen,
+## B = zurück, Steuerkreuz und linken Stick zum Navigieren (Xbox-Layout). Nur ergänzen, was fehlt.
+static func ui_pad() -> void:
+	var pad := [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B], ["ui_up", JOY_BUTTON_DPAD_UP],
+		["ui_down", JOY_BUTTON_DPAD_DOWN], ["ui_left", JOY_BUTTON_DPAD_LEFT], ["ui_right", JOY_BUTTON_DPAD_RIGHT]]
+	for e in pad:
+		if not InputMap.has_action(e[0]):
+			InputMap.add_action(e[0])
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = e[1]
+		ev.device = -1
+		if not InputMap.action_has_event(e[0], ev):
+			InputMap.action_add_event(e[0], ev)
+	var sticks := [["ui_up", JOY_AXIS_LEFT_Y, -1.0], ["ui_down", JOY_AXIS_LEFT_Y, 1.0],
+		["ui_left", JOY_AXIS_LEFT_X, -1.0], ["ui_right", JOY_AXIS_LEFT_X, 1.0]]
+	for e in sticks:
+		var mv := InputEventJoypadMotion.new()
+		mv.axis = e[1]
+		mv.axis_value = e[2]
+		mv.device = -1
+		if not InputMap.action_has_event(e[0], mv):
+			InputMap.action_add_event(e[0], mv)
 
 
 static func _ensure(action: StringName, deadzone: float = 0.2) -> void:

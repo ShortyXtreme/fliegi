@@ -19,6 +19,7 @@ func test_marks_follow_markers() -> Array:
 
 
 func test_auto_marks_and_setting() -> Array:
+	InteractionGuide.enabled = true      # M3.15: Standard aus, hier die Automatik bei „an“
 	var a := _spawn(true)
 	var board := JobBoard.new()
 	board.rules = GroundRules.for_realism(MatchRules.GroundRealism.STANDARD)
@@ -56,7 +57,6 @@ func test_auto_marks_and_setting() -> Array:
 	InteractionGuide.enabled = false
 	await _step(2)
 	var off := g.marks.size()
-	InteractionGuide.enabled = true
 	item.free()
 	var ok: bool = free_hand.has("Schlauch hier nehmen") and free_hand.has("Kiste hier holen") \
 		and with_hose == ["Tankstutzen"] and with_crate.has("MG-Klappe links") and with_crate.has("MG-Klappe rechts") \
@@ -91,8 +91,24 @@ func test_tutorial_marks() -> Array:
 	tu.quit()
 	await _step(2)
 	var after_override := g.guide.override.is_valid()
+	# M3.15: nach dem Tutorial keine Hilfsmarkierungen mehr (Einstellung Standard aus)
+	InteractionGuide.enabled = false
+	await _step(3)
+	var after_marks: int = g.guide.marks.size()
 	g.queue_free()
 	await _step(2)
 	var ok: bool = fuel == ["Schlauch hier nehmen", "Tankstutzen"] and reach and ammo.has("Kiste hier holen") \
-		and ammo.has("MG-Klappe links") and entry == ["Einstieg"] and not after_override
-	return [ok, "Tanken %s (Schlauch reicht %s), Munition %s, Einsteigen %s" % [fuel, reach, ammo, entry]]
+		and ammo.has("MG-Klappe links") and entry == ["Einstieg"] and not after_override and after_marks == 0
+	return [ok, "Tanken %s (Schlauch reicht %s), Munition %s, Einsteigen %s, nach dem Tutorial %d Markierungen" % [
+		fuel, reach, ammo, entry, after_marks]]
+
+
+## M3.15: Hilfsmarkierungen außerhalb des Tutorials standardmäßig aus (Einstellung „Hilfsmarkierungen“).
+func test_markers_off_by_default() -> Array:
+	var def = GameSettings.option("hilfsmarken")[5] if not GameSettings.option("hilfsmarken").is_empty() else "?"
+	var before := InteractionGuide.enabled
+	GameSettings.apply_runtime()
+	var applied := InteractionGuide.enabled
+	InteractionGuide.enabled = before
+	var stored := String(GameSettings.get_value("hilfsmarken"))
+	return [def == "aus" and (stored != "aus" or not applied), "Standard %s, gespeichert %s, angewendet %s" % [def, stored, applied]]

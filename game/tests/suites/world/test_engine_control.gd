@@ -133,7 +133,8 @@ func test_main_scene_cold_start() -> Array:
 ## ohne Schalter springt er nicht an.
 func test_ground_respawn_after_flight_stays_cold() -> Array:
 	var a := _spawn(true)
-	var ec := EngineControl.of(a)
+	var ec := _cold(a)
+	await _step(3)
 	var ground := a.global_transform
 	a.place(Transform3D(a.global_transform.basis, a.global_position + Vector3(0, 700, 0)), 120.0, 0.8, false)
 	await _step(20)

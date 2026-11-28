@@ -18,7 +18,7 @@ func _frames(n: int) -> void:
 func _run() -> void:
 	var secs := 60.0
 	var ua := OS.get_cmdline_user_args()
-	if not ua.is_empty():
+	if not ua.is_empty() and ua[0].is_valid_float():
 		secs = float(ua[0])
 	g = (load("res://world/main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
@@ -29,9 +29,10 @@ func _run() -> void:
 	var xf := lay.parking_transform(maxi(spot, 0))
 	pl.place_on_ground(xf.origin, -xf.basis.z, false, ServiceState.make(0.15, 0.0))
 	await _frames(120)
-	Input.action_press("eject_hold")
-	await _frames(84)
-	Input.action_release("eject_hold")
+	if "--im-cockpit" not in ua:
+		Input.action_press("eject_hold")
+		await _frames(84)
+		Input.action_release("eject_hold")
 	await _frames(30)
 	print("Kontext: %s" % InputBindings.CONTEXT_NAMES.get(g.session.context, "?"))
 	var req := "--ohne-funk" not in ua
@@ -68,6 +69,9 @@ func _run() -> void:
 	print("Process: %s" % st.call(proc))
 	print("Wegsuche: %d Aufrufe, %.1f ms gesamt, max %.2f ms, max %d Aufrufe in einem Bild" % [
 		GroundNav.stat_paths, GroundNav.stat_path_us / 1000.0, GroundNav.stat_path_max_us / 1000.0, worst_paths])
+	var to := TreeObstacles.current
+	if to != null:
+		print("TreeObstacles: Mittel %.3f ms, max %.2f ms je Tick" % [to.mean_usec() / 1000.0, to.max_usec / 1000.0])
 	print("Jobs offen: %d, Personal: %s" % [g.job_board.open_jobs(pl).size(),
 		str(g.blue_ops.brains.map(func(b): return "%s job %d" % [b.crew_name(), b.job_id]))])
 	quit(0)

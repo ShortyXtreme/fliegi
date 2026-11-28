@@ -197,3 +197,26 @@ func test_vehicle_brakes_for_obstacle() -> Array:
 	for n in [ch, a, br, tr]:
 		n.queue_free()
 	return [front and not side and walker, "Flugzeug vorn: %s, seitlich: %s, Figur vorn: %s" % [front, side, walker]]
+
+
+## M3.15 (Tester-Feedback 16-09-16): Hallen mit Kollision nach dem Modell – Torwand mit
+## geschlossenen Flügeln fest, offene Torhälfte Durchgang, Seitenwand fest, Vorfeld frei.
+func test_hangar_collision() -> Array:
+	var s := _ops(0)
+	await _step(3)
+	var h: Node3D = s.ops.get_node_or_null("hangar")
+	var space := world.get_world_3d().direct_space_state
+	var ray := func(a: Vector3, b: Vector3) -> bool:
+		var q := PhysicsRayQueryParameters3D.create(h.to_global(a), h.to_global(b), Layers.WORLD)
+		var r := space.intersect_ray(q)
+		return not r.is_empty() and (r.collider as Node).get_parent() == h
+	var closed: bool = ray.call(Vector3(4, 2, -15), Vector3(4, 2, 0))
+	var open: bool = ray.call(Vector3(-4, 2, -15), Vector3(-4, 2, 0))
+	var side: bool = ray.call(Vector3(-18, 2, 0), Vector3(-6, 2, 0))
+	var apron: bool = ray.call(Vector3(-16, 1.5, -13), Vector3(16, 1.5, -13))
+	var lintel: bool = ray.call(Vector3(-4, 7, -15), Vector3(-4, 7, 0))
+	var have := h != null
+	await _free(s)
+	var ok: bool = have and closed and not open and side and not apron and lintel
+	return [ok, "geschlossener Flügel %s, offene Hälfte %s, Seitenwand %s, Vorfeld %s, Sturz %s" % [
+		closed, open, side, apron, lintel]]

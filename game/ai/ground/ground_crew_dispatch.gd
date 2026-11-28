@@ -463,11 +463,16 @@ func plan_for(a: Aircraft, cmd: int) -> Array:
 	return board.plan_service(a, fuel_source(), ammo_store(), o)
 
 
+## M3.15 (Tester-Feedback „frame propleme“): vorher je Aufruf watch_root.find_children über den
+## ganzen Spielbaum (zu Fuß mit Tausenden Baum-Kollisionsknoten um die Kamera) – je Platz und je
+## Mechaniker (Propellerzone) jeden Physik-Tick, gemessen ≈ 2–3 ms je Tick. Jetzt aus der Liste der
+## angemeldeten Flugzeuge (GroundNav.movers, Aircraft meldet sich in _enter_tree an).
 func _watched() -> Array:
 	var out := []
 	var src: Array = aircraft
 	if src.is_empty() and watch_root != null:
-		src = watch_root.find_children("*", "Aircraft", true, false)
+		src = GroundNav.movers.filter(func(m): return m is Aircraft and is_instance_valid(m) \
+			and m.is_inside_tree() and watch_root.is_ancestor_of(m))
 	for a in src:
 		if a is Aircraft and is_instance_valid(a) and a.nation_id == nation_id:
 			out.append(a)
