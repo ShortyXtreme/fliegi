@@ -21,6 +21,7 @@ void sky() {
 		vec3 o = texture(sky_overcast, uv + vec2(u_offset_overcast, 0.0)).rgb * energy_overcast;
 		c = mix(c, o, overcast);
 	}
-	float below = smoothstep(0.0, -0.08, EYEDIR.y);
+	// Baumreihe/Hügel des Fotos liegen bis ~2,5° über dem Horizont -> dort schon Dunst
+	float below = smoothstep(0.045, 0.0, EYEDIR.y);
 	COLOR = mix(c, below_color * mix(1.0, 0.7, overcast), below);
 }
