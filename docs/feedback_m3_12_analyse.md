@@ -35,9 +35,19 @@ Der Selbsttest (Phase C) fordert die Abfertigung jetzt ausdrücklich an (`ops.di
 
 **Befund.** Alle drei Berichte entstanden zu Fuß am Platz, während beide Mechaniker Aufträge hatten („unterwegs, Auftrag …“): Mittel 57–68 fps, kürzeste Einzelbilder 12,8–16,7 fps. Zu Fuß ohne Arbeit des Personals (16-09-36) lag die Rate bei 84 fps, im Flug bei 67–100 fps. Der aussagekräftigste Wert ist 16-17-54: im **Pausenmenü am Boden auf dem Platz 144 fps**. Dabei wird dieselbe Szene mit Gras, Bäumen, Schatten und Hallen gerendert, nur Physik und Spiel-Skripte stehen. Die GPU ist also nicht der Engpass, sondern die CPU-Seite (Skripte, KI).
 
-**Ursache (Messung siehe unten).** Die Wegsuche des Bodenpersonals (`GroundNav.find_path`, A* in GDScript auf bis zu 150 × 150 Zellen, Hindernis-Zellen nur teuer statt gesperrt) läuft im Hauptthread. Sie wird bei jedem neuen Ziel, bei jedem „festgelaufen“ (alle 0,4 s) und bei blockiertem Wegabschnitt (alle 0,5 s) neu gerechnet, dazu für Gehzeit-Schätzungen (`_nav_len`). Einzelne Aufrufe kosten mehrere bis einige zehn Millisekunden, was die Einbrüche auf 13–17 fps erklärt.
+**Ursache (gemessen, siehe „Leistung“).** `GroundCrewDispatch._watched()` suchte die Flugzeuge bei jedem Aufruf mit `watch_root.find_children("*", "Aircraft", true, false)` im **ganzen Spielbaum**. Aufgerufen wurde das je Platz (2×) und je Mechaniker (4×, Propellerzone `_avoid_props`/`_prop_push`) in jedem Physik-Tick. Zu Fuß am Boden hat der Baum zusätzlich Tausende Knoten der Baum-Kollision um die Kamera (Vegetation-Zellen bis 700 m, im Flug in der Höhe nicht). Gemessen: Dispatch 1,1–1,3 ms und Mechaniker 1,1 ms je Tick allein für diese Suche, zusammen gut 2,2 ms. Dazu kommt die Wegsuche (A* in GDScript, einzelne Aufrufe bis 8–12 ms) während der Abfertigung. Liegt der Physik-Tick auf dem PC des Testers über 16,7 ms, rechnet Godot zwei Physik-Ticks je Bild (Aufholen), und die Bildrate fällt auf rund die Hälfte. Das passt zu 31–37 fps mit Spitzen auf 13–17 fps.
 
-**Lösung/Test.** Siehe Abschnitt „Leistung“ unten (Messung vorher/nachher mit `tests/diag/airfield_perf_diag.gd`).
+Die anderen Verdächtigen haben wir gemessen bzw. ausgeschlossen:
+- TreeObstacles: im Mittel 0,15 ms. Die einmalige Spitze von 300 ms fällt beim Partiestart an.
+- Physik-Skripte der Flugzeuge: 0,3 + 0,6 ms.
+- Wagen: 0,4 ms.
+- Spielerfigur: 0,15 ms.
+- Funk-UI und Process insgesamt: 2–3 ms je Bild.
+- Gras, Bäume und Schatten: laut 144 fps im Pausenmenü auf derselben Stelle nicht der Engpass.
+
+**Lösung.** `_watched()` liest die Flugzeuge aus der Liste der angemeldeten Flugzeuge (`GroundNav.movers`, Aircraft meldet sich in `_enter_tree` an, Filter `watch_root.is_ancestor_of`) statt den Baum zu durchsuchen. Die Wegsuche hat jetzt Messzähler (`GroundNav.stat_*`). Ein Wechsel auf `AStarGrid2D` (C++) halbierte zwar die Spitzen (12 → 6 ms), änderte aber die Wege (andere Gleichstände) und machte die Abfertigung im Test `test_turnaround_no_penetration` um 6 s langsamer (über der Grenze). Deshalb ist er zurückgenommen und als offener Punkt notiert.
+
+**Test.** Diagnose `tests/diag/airfield_perf_diag.gd` (Hauptszene, aussteigen am Abstellplatz, Funk „Kompletter Ablauf“, 60 s). Funktional bleiben `test_turnaround_no_penetration`, `test_auto_service_without_command` und der Selbsttest grün.
 
 ## 5 · „keine kollision bei hallen“ (16-09-16)
 
@@ -47,7 +57,7 @@ Der Selbsttest (Phase C) fordert die Abfertigung jetzt ausdrücklich an (`ops.di
 
 **Lösung.** Neue `_hangar_collision(h)` nach den Modellmaßen (x ±12, z −9 … +9, Höhe 8,5 m): Rückwand, Seitenwände (nur bis zur Torwand), Dach, Torpfeiler, Sturz über der Öffnung und je geschlossenem Torflügel (`door_leaf_*` in der Öffnung) eine Box. Der offene Teil des Tors (x −8 … 0, 8 m) bleibt Durchgang für Figur, Wagen und Flugzeug. Ebene WORLD, damit gilt sie für Figur, Wagen und Flugzeug.
 
-**Test.** `airfield/test_airfield_data.gd::test_hangar_collision`: Strahl von vorn durch die geschlossene Torhälfte trifft, durch die offene Hälfte trifft er nicht, Seitenwand trifft, das Vorfeld vor dem Tor ist frei.
+**Test.** `ai_ground/test_ground_nav.gd::test_hangar_collision`: Strahl von vorn durch die geschlossene Torhälfte trifft, durch die offene Hälfte trifft er nicht, Seitenwand trifft, das Vorfeld vor dem Tor ist frei.
 
 ## 6 · „fahrzeug steck“ (16-09-36)
 
@@ -105,12 +115,46 @@ Der Selbsttest (Phase C) fordert die Abfertigung jetzt ausdrücklich an (`ops.di
 
 **Befund.** Pausenmenü offen, „Beenden“ ist markiert, Navigation mit Steuerkreuz bzw. Stick ging also, aber A bestätigte nicht.
 
-**Ursache.** `MenuList` (Haupt-, Pausen- und Einstellungsmenü, Tastenbelegung) wertet die eingebauten Aktionen `ui_accept`/`ui_cancel` aus. In Godot 4 enthalten sie keine Controller-Tasten (siehe Messung unten), während `ui_up`/`ui_down` Steuerkreuz und Stick enthalten. Deshalb funktionierte nur das Navigieren.
+**Ursache (geprüft mit Godot 4.7.2).** `MenuList` (Haupt-, Pausen- und Einstellungsmenü, Tastenbelegung) wertet die eingebauten Aktionen `ui_accept`/`ui_cancel` aus. Diese enthalten in Godot 4 nur Tasten (`ui_accept`: Enter, Kp Enter, Leertaste; `ui_cancel`: Escape), während `ui_up`/`ui_down` Steuerkreuz und Stick enthalten. Deshalb funktionierte nur das Navigieren.
 
-**Lösung.** `InputBindings` ergänzt `ui_accept` um A und `ui_cancel` um B (Xbox-Layout, auch für fokussierte Controls), dazu Stick-Navigation, falls sie fehlt. Die Steuerungsseite schließt mit B. Die Feedback-Eingabe hatte A/B schon (`Feedback._typing_input`), die Tastenbelegung ebenfalls (A = ändern, B = zurück).
+**Lösung.** `InputBindings.ui_pad()` (aus `setup()`) ergänzt `ui_accept` um A und `ui_cancel` um B, dazu Steuerkreuz und linken Stick für `ui_up/down/left/right`, falls sie fehlen. Damit funktionieren Hauptmenü, Pausenmenü, Einstellungen (◀ ▶ mit Steuerkreuz), Tastenbelegung (A = ändern, B = zurück) und die Steuerungsseite (A/B schließt). Beim Warten auf eine neue Taste bricht B jetzt ab; vorher wartete es nur auf Tastatur oder Maus. Die Feedback-Eingabe hatte A = speichern und B = abbrechen schon (`Feedback._typing_input`).
 
 **Test.** `ui/test_menu.gd::test_pad_accept_cancel`: Joypad-Ereignis A im Pausenmenü löst „Fortsetzen“ aus, B auf der Einstellungsseite führt zurück.
 
 ## Leistung (CPU, headless)
 
-(Messung folgt, siehe Abschnitt am Ende.)
+Messung: `godot --headless --path . --fixed-fps 60 --script res://tests/diag/airfield_perf_diag.gd -- 60 [--ohne-funk] [--im-cockpit]`. Gemessen wurde die Bildzeit ohne Rendern (reine CPU, Container, nicht der PC des Testers).
+
+| Lage | vorher Mittel / p95 / max | nachher Mittel / p95 / max |
+|---|---|---|
+| zu Fuß, Abfertigung läuft (2 Mechaniker, Wagen) | 7,58 / 11,9 / 36,2 ms | 3,15–3,87 / 4,1–5,3 / 15–25 ms |
+| zu Fuß, ohne Abfertigung | 5,90 / 9,0 / 22,4 ms | – |
+| im Cockpit am Boden | 5,56 / 7,7 / 14,0 ms | 2,99 / 3,8 / 14,6 ms |
+
+Aufschlüsselung vorher (je Physik-Tick, zu Fuß mit Abfertigung):
+
+| Posten | Zeit je Tick |
+|---|---|
+| Dispatch | 1,2 ms (davon `find_children` 1,07 ms) |
+| Mechaniker | 1,9 ms (davon Propellerzone/`find_children` 1,1 ms, Arbeiten/Wegsuche 0,7 ms mit Spitzen bis 9 ms) |
+| Flugzeug-Physik | 0,9 ms |
+| Wagen | 0,4 ms |
+| Figur | 0,15 ms |
+| TreeObstacles | 0,15 ms |
+| Feedback-Rekorder | < 0,01 ms |
+| übrige Skripte | < 0,1 ms |
+
+Die CPU-Zeit je Bild sinkt damit etwa um die Hälfte. Die verbleibenden Spitzen kommen von einzelnen Wegsuchen (GDScript-A*, bis etwa 8–12 ms).
+
+**GPU (Schätzung).** Im Pausenmenü auf dem Platz erreichte die RTX 3070 144 fps, also unter 7 ms je Bild mit Gras (Stufe Hoch: 64 m Radius, 0,5-m-Raster ≈ 65 000 Büschel), Bäumen, Schatten und Hallen. Die GPU ist damit nicht der Engpass. Ziel 60+ fps bei Grafik Standard (Vegetation Mittel) sollte erreichbar sein. **Bitte auf dem PC des Testers nachmessen:** zu Fuß während der Abfertigung, Vegetation Hoch und Mittel, F8-Bericht „Bildrate“.
+
+## Selbsttest
+
+Headless (`-- --selbsttest`, Hauptszene, kein Export) bestanden: D1, C (fertig nach 103 s, Erhalt 0,49 l), D2, D3, E (68 s). Phase C fordert die Abfertigung jetzt ausdrücklich per Funk-Befehl an.
+
+## Offene Punkte
+
+- Wegsuche als C++-`AStarGrid2D` (Spitzen halbiert) braucht eine Anpassung der Gleichstand-Regel bzw. der Test-Grenze. Zurückgestellt.
+- Alarmstart fertigt die Spieler-Maschine weiter ohne Funk ab (Platzleitung). Falls das auch nur auf Anforderung kommen soll, bitte entscheiden.
+- Nach dem Aussteigen am Boden läuft ein laufender Motor weiter (16-05-54: Abfertigung bei laufendem Motor im Leerlauf, Mechaniker meiden die Propellerzone). Das ist realistisch erlaubt. Ein automatisches Abstellen beim Aussteigen wäre eine Design-Entscheidung.
+- Fallschirmkamera: Das HUD zeigt während des Falls weiter die Flugdaten des Flugzeugs.
