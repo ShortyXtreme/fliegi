@@ -11,7 +11,7 @@ uniform vec3 wood_mean = vec3(0.1, 0.07, 0.05);
 uniform float tex_on = 0.0;
 // Grundfarbe (linear): ohne Textur, und als Tönung mit tint_mix (0 = Farbe der Textur)
 uniform vec3 tint : source_color = vec3(0.33, 0.24, 0.16);
-uniform float tint_mix = 0.0;
+uniform float tint_mix = 1.0;
 uniform float gain = 1.0;
 uniform float size = 2.2;
 uniform bool vertical = false;
@@ -57,7 +57,7 @@ void fragment() {
 			proj(q, vec3(1.0, 0.0, 0.0), up, bw.z, c, nn, g);
 		}
 		proj(q, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), bw.y, c, nn, g);
-		vec3 r = clamp(c / max(wood_mean, vec3(0.004)), vec3(0.1), vec3(4.0));
+		vec3 r = clamp(c / max(textureLod(wood_col, vec2(0.5), 12.0).rgb, vec3(0.004)), vec3(0.1), vec3(4.0));
 		base = mix(c * gain, tint * r, tint_mix);
 		rough = nn.b;
 		// AO aus der Textur (A) leicht

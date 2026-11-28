@@ -351,7 +351,7 @@ void fragment() {
 			vec2 tz = nzz.xy * 2.0 - 1.0;
 			vec3 g = vec3(0.0, -tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, -ty.y) * bw.y + vec3(tz.x, -tz.y, 0.0) * bw.z;
 			float wh = ws[4] * pow(0.15 + rn.a, 3.0);
-			acc += vec4(clamp(rcol / max(ter_mean[4], vec3(0.004)), vec3(0.15), vec3(3.0)) * wh, wh);
+			acc += vec4(clamp(rcol / gd_mean(4), vec3(0.15), vec3(3.0)) * wh, wh);
 			accn.z += rn.b * wh;
 			accg += g * wh;
 		}

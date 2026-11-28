@@ -44,6 +44,12 @@ vec4 gd_col(int L, vec2 uv, vec2 gx, vec2 gy) {
 	return textureGrad(ter_col, vec3(uv, float(L)), gx, gy);
 }
 
+// Mittelfarbe der Ebene aus der kleinsten Mip-Stufe derselben Textur – im selben Farbraum wie die
+// Abtastung (unabhängig davon, ob der Renderer sRGB dekodiert; ter_mean nur noch als Rückfall/Diagnose)
+vec3 gd_mean(int L) {
+	return max(textureLod(ter_col, vec3(0.5, 0.5, float(L)), 12.0).rgb, vec3(0.004));
+}
+
 // Eine Ebene planar von oben. w = Gewicht, macro = Rauschen 0..1, fa = Anteil Maßstab A (Nähe).
 // acc += (Verhältnis·w', w'), accn += (Neigung x/z·w', Rauheit·w')
 void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, float fa,
@@ -67,7 +73,7 @@ void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, f
 		nn = mix(nn, na, ka);
 	}
 	float wh = w * pow(0.15 + nn.a, 3.0);
-	vec3 ratio = clamp(colv.rgb / max(ter_mean[L], vec3(0.004)), vec3(0.15), vec3(3.0));
+	vec3 ratio = clamp(colv.rgb / gd_mean(L), vec3(0.15), vec3(3.0));
 	acc += vec4(ratio * wh, wh);
 	accn += vec3(sl * wh, nn.b * wh);
 }

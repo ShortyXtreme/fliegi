@@ -505,7 +505,8 @@ const SKY_CLEAR := "res://assets/textures/polyhaven/himmel_klar_2k.hdr"
 const SKY_OVERCAST := "res://assets/textures/polyhaven/himmel_bedeckt_2k.hdr"
 ## Helligkeit der Panoramen (bedeckt ist im Original heller als der klare Himmel ohne Sonne)
 const SKY_ENERGY := [1.0, 0.5]
-const SUN_ENERGY := [1.05, 0.32]
+## Sonne 48° hoch (HDRI) statt 30°: Energie so, dass flacher Boden gleich hell bleibt (1,05·sin30° ≈ 0,75·sin48°)
+const SUN_ENERGY := [0.75, 0.24]
 const FOG_DENSITY := [0.00007, 0.00011]
 const FOG_COLOR := [Color(0.68, 0.75, 0.83), Color(0.62, 0.65, 0.68)]
 ## Screenshots/Tests: Bedeckung erzwingen (0..1), < 0 = Wetter

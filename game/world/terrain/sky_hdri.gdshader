@@ -21,8 +21,8 @@ uniform vec3 overcast_color = vec3(0.36, 0.39, 0.42);
 uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 uniform float cloud_base = 1900.0;
 uniform float cloud_top = 2600.0;
-uniform float cloud_scale = 9000.0;
-uniform float coverage = 0.24;
+uniform float cloud_scale = 13000.0;
+uniform float coverage = 0.22;
 uniform vec2 cloud_wind = vec2(4.0, 2.0);
 
 float cn(vec2 p) {

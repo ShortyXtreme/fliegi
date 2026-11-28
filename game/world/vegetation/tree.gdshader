@@ -89,7 +89,8 @@ void fragment() {
 		// u = z bzw. x, Bild-oben = +y (v = -y), Grün nach oben
 		vec3 g = vec3(0.0, tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, -ty.y) * bw.y + vec3(tz.x, tz.y, 0.0) * bw.z;
 		float k = bark * fade;
-		vec3 r = clamp(c / max(bark_mean, vec3(0.004)), vec3(0.15), vec3(3.0));
+		// Mittel aus der kleinsten Mip-Stufe (gleicher Farbraum wie die Abtastung)
+		vec3 r = clamp(c / max(textureLod(bark_col, vec2(0.5), 12.0).rgb, vec3(0.004)), vec3(0.15), vec3(3.0));
 		ALBEDO *= mix(vec3(1.0), r, k);
 		ROUGHNESS = mix(0.9, nn.b, k);
 		g *= k;
