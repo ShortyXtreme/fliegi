@@ -590,6 +590,24 @@ static func _cloud_noise() -> ImageTexture:
 	n.fractal_gain = 0.5
 	var img := n.get_seamless_image(512, 512)
 	img.convert(Image.FORMAT_L8)
+	# Kontrast strecken (fBm bleibt sonst nahe 0,5): 1 %- und 99 %-Perzentil auf 0..1
+	var d := img.get_data()
+	var hist := PackedInt32Array()
+	hist.resize(256)
+	for v in d:
+		hist[v] += 1
+	var lo := 0
+	var hi := 255
+	var acc := 0
+	for i in 256:
+		acc += hist[i]
+		if acc < d.size() / 100:
+			lo = i
+		if acc < d.size() * 99 / 100:
+			hi = i + 1
+	for i in d.size():
+		d[i] = clampi((d[i] - lo) * 255 / maxi(hi - lo, 1), 0, 255)
+	img = Image.create_from_data(512, 512, false, Image.FORMAT_L8, d)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 

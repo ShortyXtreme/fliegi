@@ -19,21 +19,14 @@ uniform vec3 horizon_color = vec3(0.42, 0.52, 0.65);
 uniform vec3 overcast_color = vec3(0.36, 0.39, 0.42);
 // Wolken: kachelbares Rauschen, Ebene in cloud_base m, Bedeckung (Anteil) bei klarem Wetter
 uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
-uniform float cloud_base = 1700.0;
-uniform float cloud_scale = 7000.0;
-uniform float coverage = 0.34;
+uniform float cloud_base = 1900.0;
+uniform float cloud_top = 2600.0;
+uniform float cloud_scale = 9000.0;
+uniform float coverage = 0.24;
 uniform vec2 cloud_wind = vec2(4.0, 2.0);
 
 float cn(vec2 p) {
 	return texture(cloud_noise, p).r;
-}
-
-// Dichte der Wolken an Ebenen-Position p (m)
-float cloud_density(vec2 p, float cov) {
-	vec2 q = p / cloud_scale;
-	float n = cn(q) * 0.58 + cn(q * 2.63 + vec2(0.31, 0.77)) * 0.29 + cn(q * 6.91 + vec2(0.53, 0.11)) * 0.13;
-	float lo = 1.0 - cov;
-	return smoothstep(lo - 0.02, lo + 0.16, n);
 }
 
 vec3 hdri(vec2 uv) {
@@ -61,26 +54,63 @@ void sky() {
 		float clear = 1.0 - overcast;
 		skyc += sun * (pow(cs, 10.0) * 0.18 + pow(cs, 120.0) * 0.45) * mix(0.35, 1.0, clear);
 		skyc += sun * smoothstep(0.99995, 0.99999, cs) * 30.0 * clear * clear;
-		// Wolkenebene (von unten oder, über ihr, von oben)
-		float t = (cloud_base - POSITION.y) / d.y;
-		if (t > 0.0 && t < 60000.0) {
-			vec2 p = POSITION.xz + d.xz * t - cloud_wind * TIME;
-			float cov = mix(coverage, 1.15, overcast);
-			float dens = cloud_density(p, cov);
-			if (dens > 0.001) {
-				// Selbstschatten: Dichte zur Sonne hin -> dunkle Unterseiten, helle Ränder
-				float toward = cloud_density(p + L.xz / max(L.y, 0.2) * 260.0, cov);
-				float shade = clamp(toward * 1.1 - dens * 0.25, 0.0, 1.0);
-				vec3 lit = sun * vec3(1.0, 0.98, 0.95) * 0.95 + horizon_color * 0.35;
-				vec3 base = mix(vec3(0.30, 0.33, 0.40), horizon_color * 0.75, 0.3);
-				vec3 cc = mix(lit, base, shade * 0.85);
-				cc += sun * pow(cs, 8.0) * 0.5 * (1.0 - dens);
-				cc = mix(cc, overcast_color * mix(0.75, 1.05, 1.0 - shade), overcast * 0.85);
-				// Ferne Wolken im Dunst
-				float far = smoothstep(4000.0, 40000.0, t);
-				dens *= 1.0 - far * 0.85;
-				skyc = mix(skyc, mix(cc, horizon_color, far * 0.7), dens);
+		// Cumulus-Schicht cloud_base..cloud_top: kurzer Raymarch (flache Basis, gewölbte Köpfe,
+		// unten grau, oben sonnenhell, Vorwärtsstreuung zur Sonne), ferne Wolken im Dunst
+		float ta = (cloud_base - POSITION.y) / d.y;
+		float tb = (cloud_top - POSITION.y) / d.y;
+		float t0 = max(min(ta, tb), 0.0);
+		float t1 = max(ta, tb);
+		if (t1 > 0.0 && t0 < 60000.0) {
+			t1 = min(t1, t0 + 7000.0);
+			float cov = mix(coverage, 1.2, overcast);
+			float lo = 1.0 - cov;
+			// Schrittweite wächst mit der Entfernung (nah fein, fern grob), Dither am Start gegen Stufen
+			float jit = fract(sin(dot(d.xz * 517.0 + d.y * 91.0, vec2(12.9898, 78.233))) * 43758.5453);
+			float dt = max(20.0, t0 * 0.006);
+			float tt = t0 + dt * jit;
+			float T = 1.0;
+			vec3 acc = vec3(0.0);
+			vec3 lit = sun * vec3(1.0, 0.97, 0.93) * 0.9 + horizon_color * 0.45;
+			vec3 dark = mix(vec3(0.46, 0.50, 0.58), overcast_color * 0.6, overcast);
+			float fwd = pow(cs, 6.0) * 0.6;
+			for (int i = 0; i < 64; i++) {
+				if (tt > t1) {
+					break;
+				}
+				vec3 pos = POSITION + d * tt;
+				float hf = clamp((pos.y - cloud_base) / (cloud_top - cloud_base), 0.0, 1.0);
+				vec2 q = (pos.xz - cloud_wind * TIME) / cloud_scale;
+				// mit der Höhe leicht versetzt und von feinem Rauschen angefressen -> keine senkrechten Wände
+				float n = cn(q) * 0.62 + cn(q * 2.63 + vec2(0.31, 0.77) + hf * 0.09) * 0.26
+					+ cn(q * 6.91 + vec2(0.53, 0.11) - hf * 0.21) * 0.12;
+				n -= (cn(q * 13.7 + hf * 0.6) - 0.5) * 0.07 * (0.4 + hf);
+				// Köpfe: Schwelle steigt mit der Höhe (Kuppeln), Basis scharf
+				float th = lo + hf * hf * 0.32 * (1.0 - overcast * 0.8);
+				float dens = smoothstep(th, th + 0.13, n) * smoothstep(0.0, 0.04, hf);
+				if (dens > 0.001) {
+					float a = 1.0 - exp(-dens * 0.04 * dt);
+					// oben und an dünnen Rändern hell, im dichten Bauch grau
+					// Lichtprobe zur Sonne: liegt dort Wolke, ist diese Stelle im Schatten
+					vec3 lp = pos + L * 220.0;
+					float lhf = clamp((lp.y - cloud_base) / (cloud_top - cloud_base), 0.0, 1.0);
+					float ln = cn((lp.xz - cloud_wind * TIME) / cloud_scale) * 0.62 + 0.19;
+					float occ = smoothstep(lo + lhf * lhf * 0.32, lo + lhf * lhf * 0.32 + 0.2, ln) * step(lp.y, cloud_top);
+					float bright = clamp(max(pow(hf, 0.8) * 0.6 + (1.0 - occ) * 0.6, (1.0 - dens) * 0.7), 0.0, 1.0);
+					// graue, flache Unterseite
+					bright *= mix(0.45, 1.0, smoothstep(0.0, 0.35, hf));
+					vec3 c = mix(dark, lit, bright * (1.0 - 0.35 * overcast)) + sun * fwd * (1.0 - dens) * (1.0 - overcast);
+					acc += T * a * c;
+					T *= 1.0 - a;
+					if (T < 0.02) {
+						break;
+					}
+				}
+				tt += dt;
+				dt *= 1.045;
 			}
+			float far = smoothstep(5000.0, 45000.0, t0);
+			acc = mix(acc, horizon_color * (1.0 - T), far * 0.75);
+			skyc = skyc * T + acc;
 		}
 		// Dunst am Horizont (passt zur Nebelfarbe), darunter etwas dunkler
 		float haze = 1.0 - smoothstep(0.0, 0.10, abs(d.y));
