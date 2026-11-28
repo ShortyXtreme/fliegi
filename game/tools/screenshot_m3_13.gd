@@ -2,7 +2,8 @@ extends SceneTree
 ## M3.13-Screenshots: echte Texturen (Boden, Rinde, Holz) und HDRI-Himmel.
 ## xvfb-run -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##   --resolution 1280x720 --script res://tools/screenshot_m3_13.gd -- <out_dir> <modus> [stufe] [bedeckt]
-## Modus: flugplatz, wiese_nah, wald, ufer, luft, halle, sonne (Kontrolle: Blick zur Sonne).
+## Modus: flugplatz, wiese_nah, wald, ufer, luft, halle, himmel_boden, himmel_luft (Horizont aus Boden-
+## bzw. 1.500 m Höhe), sonne (Kontrolle: Blick zur Sonne).
 ## Stufe: Texturqualität niedrig/mittel/hoch (Standard mittel). bedeckt: 0..1 (Standard Wetter = 0).
 
 var out_dir := "user://"
@@ -88,6 +89,14 @@ func _run() -> void:
 			var side := h.global_transform.basis.x
 			from = h.global_position + fwd * 22.0 + side * 13.0 + Vector3(0, 2.0, 0)
 			at = h.global_position + fwd * 6.0 + Vector3(0, 3.5, 0)
+		"himmel_boden", "himmel_luft":
+			# Blick zum Horizont, 50° neben der Sonne (Sonne am Bildrand, Wolken im Gegenlicht und seitlich)
+			var sd := tw.sun.global_transform.basis.z
+			var hd := Vector3(sd.x, 0, sd.z).normalized().rotated(Vector3.UP, deg_to_rad(50.0))
+			var base := af.to_global(Vector3(-40, 0, s0 - 120))
+			var alt := 1.7 if mode == "himmel_boden" else 1500.0
+			from = Vector3(base.x, tw.height_at(base.x, base.z) + alt, base.z)
+			at = from + hd * 1000.0 + Vector3(0, 90.0 if mode == "himmel_boden" else -40.0, 0)
 		"sonne":
 			from = af.to_global(Vector3(0, 30, s0))
 			at = from + tw.sun.global_transform.basis.z * 100.0

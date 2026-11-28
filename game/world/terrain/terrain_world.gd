@@ -514,12 +514,15 @@ static var overcast_override := -1.0
 var env: Environment
 var sky_mat: Material
 var overcast := 0.0
+var _wind_t := 0.0
 
 
 func _build_environment() -> void:
 	var sky := Sky.new()
 	sky.sky_material = _make_sky()
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	# Wolken ziehen (TIME im Shader) -> Radiance schrittweise über mehrere Bilder aktualisieren
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -556,9 +559,11 @@ static func sun_rotation() -> Vector3:
 
 
 func _make_sky() -> Material:
-	if ResourceLoader.exists(SKY_CLEAR) and ResourceLoader.exists(SKY_OVERCAST):
-		var m := ShaderMaterial.new()
-		m.shader = load("res://world/terrain/sky_hdri.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = load("res://world/terrain/sky_hdri.gdshader")
+	var hdri := ResourceLoader.exists(SKY_CLEAR) and ResourceLoader.exists(SKY_OVERCAST)
+	m.set_shader_parameter("has_hdri", 1.0 if hdri else 0.0)
+	if hdri:
 		m.set_shader_parameter("sky_clear", load(SKY_CLEAR))
 		m.set_shader_parameter("sky_overcast", load(SKY_OVERCAST))
 		m.set_shader_parameter("energy_clear", SKY_ENERGY[0])
@@ -567,17 +572,26 @@ func _make_sky() -> Material:
 		var az_c: float = GroundTextures.META.HIMMEL_KLAR.az
 		var az_o: float = GroundTextures.META.HIMMEL_BEDECKT.az
 		m.set_shader_parameter("u_offset_overcast", (az_o - az_c) / 360.0)
-		var hz: Color = GroundTextures.META.HIMMEL_KLAR.horizon
-		m.set_shader_parameter("below_color", Vector3(hz.r, hz.g, hz.b) * 0.8)
-		sky_mat = m
-		return m
-	var p := ProceduralSkyMaterial.new()
-	p.sky_top_color = Color(0.24, 0.42, 0.72)
-	p.sky_horizon_color = Color(0.68, 0.75, 0.82)
-	p.ground_bottom_color = Color(0.62, 0.69, 0.76)
-	p.ground_horizon_color = Color(0.68, 0.75, 0.82)
-	sky_mat = p
-	return p
+	# Horizont = Nebelfarbe (linear), damit Gelände und Himmel ineinander übergehen
+	var fc := (FOG_COLOR[0] as Color).srgb_to_linear()
+	m.set_shader_parameter("horizon_color", Vector3(fc.r, fc.g, fc.b))
+	m.set_shader_parameter("cloud_noise", _cloud_noise())
+	sky_mat = m
+	return m
+
+
+## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
+static func _cloud_noise() -> ImageTexture:
+	var n := FastNoiseLite.new()
+	n.seed = 1937
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 6.0 / 512.0
+	n.fractal_octaves = 4
+	n.fractal_gain = 0.5
+	var img := n.get_seamless_image(512, 512)
+	img.convert(Image.FORMAT_L8)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## M3.13: Bedeckung aus dem Wetter (in 1/32-Schritten, damit die Radiance nicht jedes Bild neu
@@ -587,6 +601,12 @@ func _update_sky() -> void:
 		return
 	var oc := overcast_override if overcast_override >= 0.0 else Weather.overcast_at(Weather.time)
 	oc = roundf(clampf(oc, 0.0, 1.0) * 32.0) / 32.0
+	_wind_t -= get_process_delta_time()
+	if _wind_t <= 0.0 and sky_mat is ShaderMaterial:
+		# Wolken ziehen mit dem Wind in Wolkenhöhe (ohne Wind langsam aus Westen)
+		_wind_t = 5.0
+		var w := Weather.wind_at_agl(Vector3.ZERO, 1500.0) if Weather.enabled() else Vector3(3.0, 0, 1.0)
+		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_wind", Vector2(w.x, w.z))
 	if oc == overcast:
 		return
 	overcast = oc
