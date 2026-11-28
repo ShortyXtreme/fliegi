@@ -311,10 +311,16 @@ class Builder:
 
     def finish(self, name, y, loop, ref_name, info):
         g = self.target(ref_name) - loudness(y)
-        y = limit(y * 10 ** (g / 20))
         path = os.path.join(self.out, name + ".ogg")
-        encode(y, path, q=info.pop("q", 4))
-        z = load(path, stereo=y.ndim == 2)        # Messung am dekodierten Ergebnis
+        q = info.pop("q", 4)
+        ceil = -1.0
+        for _ in range(4):     # Vorbis-Überschwinger: nachdekodiert prüfen, Grenze notfalls senken
+            encode(limit(y * 10 ** (g / 20), ceil), path, q=q)
+            z = load(path, stereo=y.ndim == 2)    # Messung am dekodierten Ergebnis
+            pk = 20 * np.log10(np.max(np.abs(z)) + 1e-9)
+            if pk <= -0.5:
+                break
+            ceil -= pk + 0.8
         ent = {"loop": loop, "lufs": round(loudness(z), 1), "ref": ref_name, "ref_lufs": round(self.target(ref_name), 1),
                "peak_db": round(float(20 * np.log10(np.max(np.abs(z)) + 1e-9)), 1),
                "len_s": round(z.shape[-1] / SR, 3), "speech": round(speech_score(z), 3), "bytes": os.path.getsize(path)}

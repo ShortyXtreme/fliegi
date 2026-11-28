@@ -1,21 +1,21 @@
 {
- "bytes": 2568390,
+ "bytes": 2574782,
  "sounds": {
   "alarm_bell": {
-   "bytes": 45924,
+   "bytes": 46077,
    "cut": [
     0.0,
     4.6
    ],
    "len_s": 4.6,
    "loop": true,
-   "lufs": -9.6,
-   "peak_db": 0.5,
+   "lufs": -9.9,
+   "peak_db": -0.7,
    "ref": "alarm_bell",
    "ref_lufs": -9.2,
    "seam_db": 39.28,
    "seam_jump": 0.0,
-   "speech": 0.236,
+   "speech": 0.256,
    "src": "7_alarm/675682__craigsmith__s28-15-old-style-fire-alarm-bell-hand-cranked.wav",
    "xfade_corr": 1.0
   },
@@ -38,20 +38,20 @@
    "xfade_corr": 0.03
   },
   "ambient": {
-   "bytes": 822932,
+   "bytes": 829224,
    "cut": [
     2.0,
     62.0
    ],
    "len_s": 59.338,
    "loop": true,
-   "lufs": -18.2,
-   "peak_db": 0.8,
+   "lufs": -18.3,
+   "peak_db": -0.5,
    "ref": "ambient",
    "ref_lufs": -17.8,
-   "seam_db": -3.31,
+   "seam_db": -3.35,
    "seam_jump": 0.06,
-   "speech": 0.189,
+   "speech": 0.191,
    "src": "einzeln/240108__klankbeeld__meadow-land-summer-ambience-nl-140603_0262.wav",
    "xfade_corr": 0.31
   },
@@ -257,7 +257,7 @@
    "xfade_corr": 0.45
   },
   "engines/v12/high": {
-   "bytes": 52546,
+   "bytes": 52512,
    "cut": [
     3.0,
     36.0
@@ -267,13 +267,13 @@
    "len_s": 6.235,
    "loop": true,
    "lufs": -10.8,
-   "peak_db": -0.4,
+   "peak_db": -0.9,
    "ref": "engines/v12/mid",
    "ref_lufs": -10.7,
    "ref_rpm": 2454,
-   "seam_db": 0.76,
+   "seam_db": 0.74,
    "seam_jump": 0.08,
-   "speech": 0.153,
+   "speech": 0.154,
    "src": "1_wwii_fighter/437771__craigsmith__g04-07-wwii-stuka-engine-drone.wav",
    "xfade_corr": 0.26
   },
@@ -341,7 +341,7 @@
    "xfade_corr": 0.43
   },
   "enter": {
-   "bytes": 8374,
+   "bytes": 8376,
    "cut": [
     0.6,
     1.1
@@ -349,7 +349,7 @@
    "len_s": 0.496,
    "loop": false,
    "lufs": -18.4,
-   "peak_db": -0.5,
+   "peak_db": -0.8,
    "ref": "enter",
    "ref_lufs": -17.4,
    "speech": 0.314,
@@ -611,18 +611,18 @@
    "src": "3_maschinengewehre/486042__craigsmith__r12-04-browning-machine-gun.wav"
   },
   "mg_tail": {
-   "bytes": 16391,
+   "bytes": 16382,
    "cut": [
     1.66,
     3.2
    ],
    "len_s": 1.54,
    "loop": false,
-   "lufs": -15.7,
-   "peak_db": 0.4,
+   "lufs": -15.9,
+   "peak_db": -0.8,
    "ref": "mg_loop",
    "ref_lufs": -14.9,
-   "speech": 0.021,
+   "speech": 0.022,
    "src": "3_maschinengewehre/486040__craigsmith__r11-49-machine-gun-with-reverb.wav"
   },
   "ricochet_1": {
@@ -740,18 +740,18 @@
    "xfade_corr": 0.1
   },
   "truck_start": {
-   "bytes": 49747,
+   "bytes": 49735,
    "cut": [
     0.25,
     6.0
    ],
    "len_s": 5.75,
    "loop": false,
-   "lufs": -16.4,
-   "peak_db": 0.1,
+   "lufs": -16.7,
+   "peak_db": -0.6,
    "ref": "truck_idle",
    "ref_lufs": -15.7,
-   "speech": 0.164,
+   "speech": 0.141,
    "src": "6_lkw/487161__craigsmith__r19-48-old-large-truck-start-idle-out.wav"
   },
   "whiz_1": {
