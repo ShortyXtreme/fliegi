@@ -1,0 +1,28 @@
+Flugkern M3.12 – Feedback, Text: fahrzeug steck
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -47.1 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-08-44_ohne_text
+[  -14.6 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-09-16_keine_kollision_bei_hallen
+
+== Spielereignisse (letzte 60 s) ==
+[  -50.7 s | Spielzeit 0:09:45] Auftrag 9: Schritt hatch_close (Blau Mechaniker A)
+[  -48.9 s | Spielzeit 0:09:47] Auftrag 9 fertig: Blau 1
+[  -48.9 s | Spielzeit 0:09:47] Funk Munition: Munitionswart: Linke Seite fertig.
+[  -47.1 s | Spielzeit 0:09:49] Feedback gespeichert: 2026-11-28_16-08-44_ohne_text
+[  -46.4 s | Spielzeit 0:09:49] Auftrag 8: Schritt bring (Blau Mechaniker B)
+[  -46.3 s | Spielzeit 0:09:49] Auftrag 8: Schritt attach (Blau Mechaniker B)
+[  -43.8 s | Spielzeit 0:09:52] Auftrag 8: Schritt pump (Blau Mechaniker B)
+[  -43.8 s | Spielzeit 0:09:52] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -37.6 s | Spielzeit 0:09:58] Auftrag 10: Schritt crate (Blau Mechaniker A)
+[  -37.0 s | Spielzeit 0:09:59] Funk Munition: Munitionswart: Lade rechte Seite.
+[  -30.9 s | Spielzeit 0:10:05] Auftrag 10: Schritt hatch_open (Blau Mechaniker A)
+[  -29.0 s | Spielzeit 0:10:07] Auftrag 10: Schritt belt (Blau Mechaniker A)
+[  -22.7 s | Spielzeit 0:10:13] Auftrag 10: Schritt hatch_close (Blau Mechaniker A)
+[  -22.6 s | Spielzeit 0:10:13] Funk Tankwart: Tankwart: Halb voll.
+[  -20.8 s | Spielzeit 0:10:15] Auftrag 10 fertig: Blau 1
+[  -20.8 s | Spielzeit 0:10:15] Funk Munition: Munitionswart: Rechte Seite fertig.
+[  -20.8 s | Spielzeit 0:10:15] Funk Munition: Munitionswart: Aufmunitionieren erledigt, räume auf und fahre zurück
+[  -14.6 s | Spielzeit 0:10:21] Feedback gespeichert: 2026-11-28_16-09-16_keine_kollision_bei_hallen
+[  -11.2 s | Spielzeit 0:10:24] Sitzwechsel Spieler 0: Blau Mechaniker A/CrewSeat → Blau AmmoCart0/DriverSeat
+[    0.0 s | Spielzeit 0:10:36] Feedback-Taste gedrückt

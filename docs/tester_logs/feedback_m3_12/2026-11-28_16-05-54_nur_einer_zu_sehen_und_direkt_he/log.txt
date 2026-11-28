@@ -1,0 +1,23 @@
+Flugkern M3.12 – Feedback, Text: nur einer zu sehen und direkt hergefahren sollen aber warten
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -36.5 s | Spielzeit 0:06:08] Auftrag 5: Schritt bring (Blau Mechaniker A)
+[  -36.4 s | Spielzeit 0:06:08] Auftrag 5: Schritt attach (Blau Mechaniker A)
+[  -36.3 s | Spielzeit 0:06:08] Funk Tankwart: Tankwart: verstanden – Tanken
+[  -36.3 s | Spielzeit 0:06:08] Funk an Tankwart: Volltanken
+[  -33.9 s | Spielzeit 0:06:10] Auftrag 5: Schritt pump (Blau Mechaniker A)
+[  -33.9 s | Spielzeit 0:06:10] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -33.6 s | Spielzeit 0:06:11] Funk Munition: Munitionswart: verstanden – Aufmunitionieren
+[  -33.6 s | Spielzeit 0:06:11] Funk an Munition: Aufmunitionieren
+[  -24.2 s | Spielzeit 0:06:20] Auftrag 7: Schritt crate (Blau Mechaniker A)
+[  -23.6 s | Spielzeit 0:06:21] Funk Munition: Munitionswart: Lade rechte Seite.
+[  -18.0 s | Spielzeit 0:06:26] Auftrag 7: Schritt hatch_open (Blau Mechaniker A)
+[  -16.1 s | Spielzeit 0:06:28] Auftrag 7: Schritt belt (Blau Mechaniker A)
+[  -12.8 s | Spielzeit 0:06:32] Funk Tankwart: Tankwart: Halb voll.
+[   -9.9 s | Spielzeit 0:06:34] Auftrag 7: Schritt hatch_close (Blau Mechaniker A)
+[   -8.0 s | Spielzeit 0:06:36] Auftrag 7 fertig: Blau 1
+[   -8.0 s | Spielzeit 0:06:36] Funk Munition: Munitionswart: Rechte Seite fertig.
+[    0.0 s | Spielzeit 0:06:44] Feedback-Taste gedrückt

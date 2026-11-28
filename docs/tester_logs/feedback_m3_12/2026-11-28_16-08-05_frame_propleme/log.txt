@@ -1,0 +1,24 @@
+Flugkern M3.12 – Feedback, Text: frame propleme
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -30.9 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-07-28_motor_laeuft_weiter
+
+== Spielereignisse (letzte 60 s) ==
+[  -48.4 s | Spielzeit 0:08:15] Abschuss: Blau 1 (Absturz)
+[  -48.4 s | Spielzeit 0:08:15] Meldung: Du Absturz
+[  -37.2 s | Spielzeit 0:08:27] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[  -33.4 s | Spielzeit 0:08:30] Motor-Phase: aus
+[  -33.4 s | Spielzeit 0:08:30] Neue Maschine: Blau 1
+[  -33.4 s | Spielzeit 0:08:30] Auftrag 8 neu: refuel an Blau 1
+[  -33.4 s | Spielzeit 0:08:30] Auftrag 9 neu: rearm an Blau 1
+[  -33.4 s | Spielzeit 0:08:30] Auftrag 10 neu: rearm an Blau 1
+[  -30.9 s | Spielzeit 0:08:33] Feedback gespeichert: 2026-11-28_16-07-28_motor_laeuft_weiter
+[  -27.1 s | Spielzeit 0:08:37] Funk Tankwart: Tankwart: zurück am Stellplatz
+[  -23.3 s | Spielzeit 0:08:40] Kontext: Zu Fuß
+[  -23.3 s | Spielzeit 0:08:40] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[  -19.3 s | Spielzeit 0:08:45] Funk Tankwart: Tankwart: verstanden – Tanken
+[  -19.3 s | Spielzeit 0:08:45] Funk an Tankwart: Volltanken
+[  -15.5 s | Spielzeit 0:08:48] Funk Munition: Munitionswart: verstanden – Aufmunitionieren
+[  -15.5 s | Spielzeit 0:08:48] Funk an Munition: Aufmunitionieren
+[    0.0 s | Spielzeit 0:09:04] Feedback-Taste gedrückt

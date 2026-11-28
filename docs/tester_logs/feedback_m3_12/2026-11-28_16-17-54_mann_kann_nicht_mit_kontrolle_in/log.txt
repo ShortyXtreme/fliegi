@@ -1,0 +1,8 @@
+Flugkern M3.12 – Feedback, Text: mann kann nicht mit kontrolle in menü bestätigen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -18.4 s | Spielzeit 0:18:18] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[    0.0 s | Spielzeit 0:18:23] Feedback-Taste gedrückt

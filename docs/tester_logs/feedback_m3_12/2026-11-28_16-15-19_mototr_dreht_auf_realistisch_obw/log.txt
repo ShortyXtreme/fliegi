@@ -1,0 +1,33 @@
+Flugkern M3.12 – Feedback, Text: mototr dreht auf realistisch obwohl kein pumpen und nichts ein sind 
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -17.8 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-14-38_ansicht_fliegr_und_nicht_falschi
+
+== Spielereignisse (letzte 60 s) ==
+[  -35.7 s | Spielzeit 0:15:24] Schaden erhalten: Zone wing_R, 10.0, von Rot 1
+[  -34.0 s | Spielzeit 0:15:26] Schaden erhalten: Zone engine, 10.0, von Rot 1
+[  -33.9 s | Spielzeit 0:15:26] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.8 s | Spielzeit 0:15:26] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.7 s | Spielzeit 0:15:26] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.6 s | Spielzeit 0:15:26] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.6 s | Spielzeit 0:15:27] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.5 s | Spielzeit 0:15:27] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -33.5 s | Spielzeit 0:15:27] Schaden erhalten: Zone wing_L, 10.0, von Rot 1
+[  -32.8 s | Spielzeit 0:15:27] Schaden erhalten: Zone tail, 10.0, von Rot 1
+[  -32.7 s | Spielzeit 0:15:27] Schaden erhalten: Zone tail, 10.0, von Rot 1
+[  -32.7 s | Spielzeit 0:15:27] Abschuss: Blau 1 durch Rot 1 (Flügelbruch)
+[  -32.7 s | Spielzeit 0:15:27] Meldung: Rot 1 × Du Flügelbruch
+[  -30.2 s | Spielzeit 0:15:30] Notausstieg: Blau 1
+[  -30.2 s | Spielzeit 0:15:30] Meldung: Du ausgestiegen
+[  -17.8 s | Spielzeit 0:15:42] Feedback gespeichert: 2026-11-28_16-14-38_ansicht_fliegr_und_nicht_falschi
+[  -15.2 s | Spielzeit 0:15:45] Motor-Phase: aus
+[  -15.2 s | Spielzeit 0:15:45] Neue Maschine: Blau 1
+[  -15.2 s | Spielzeit 0:15:45] Motor-Phase: läuft
+[  -15.2 s | Spielzeit 0:15:45] Auftrag 11 neu: refuel an Blau 1
+[  -15.2 s | Spielzeit 0:15:45] Auftrag 12 neu: rearm an Blau 1
+[  -15.2 s | Spielzeit 0:15:45] Auftrag 13 neu: rearm an Blau 1
+[  -15.2 s | Spielzeit 0:15:45] Meldung: Du Blau 3 gelandet
+[   -6.6 s | Spielzeit 0:15:54] Kontext: Zu Fuß
+[   -6.6 s | Spielzeit 0:15:54] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[    0.0 s | Spielzeit 0:16:00] Feedback-Taste gedrückt

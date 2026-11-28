@@ -1,0 +1,18 @@
+Flugkern M3.12 – Feedback, Text: betankung und munitionierung von dselber nivht hergerufen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -55.4 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-14-38_ansicht_fliegr_und_nicht_falschi
+[  -14.4 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-15-19_mototr_dreht_auf_realistisch_obw
+[   -3.7 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-11-28_16-15-29_meldung_fuer_wo_man_krewifen_sol
+
+== Spielereignisse (letzte 60 s) ==
+[  -36.2 s | Spielzeit 0:16:02] Sitzwechsel Spieler 0: Blau Mechaniker B/CrewSeat → Blau AmmoCart0/DriverSeat
+[  -33.3 s | Spielzeit 0:16:04] Sitzwechsel Spieler 0: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[  -15.7 s | Spielzeit 0:16:22] Sitzwechsel Spieler 0: Blau AmmoCart0/DriverSeat → Blau Mechaniker B/CrewSeat
+[  -14.4 s | Spielzeit 0:16:23] Feedback gespeichert: 2026-11-28_16-15-19_mototr_dreht_auf_realistisch_obw
+[  -10.9 s | Spielzeit 0:16:27] Auftrag 12: Schritt crate (Blau Mechaniker B)
+[  -10.2 s | Spielzeit 0:16:28] Funk Munition: Munitionswart: Lade linke Seite.
+[  -10.1 s | Spielzeit 0:16:28] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[   -3.7 s | Spielzeit 0:16:34] Feedback gespeichert: 2026-11-28_16-15-29_meldung_fuer_wo_man_krewifen_sol
+[    0.0 s | Spielzeit 0:16:38] Feedback-Taste gedrückt

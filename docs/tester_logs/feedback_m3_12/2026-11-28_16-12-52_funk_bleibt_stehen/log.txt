@@ -1,0 +1,16 @@
+Flugkern M3.12 – Feedback, Text: funk bleibt stehen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -20.2 s] Alarmstart: 180 s
+
+== Spielereignisse (letzte 60 s) ==
+[  -20.2 s | Spielzeit 0:13:31] Alarmstart: 180 s
+[  -20.2 s | Spielzeit 0:13:31] Meldung: — ALARM: Roter Verband im Anflug, 3:00 min
+[  -20.1 s | Spielzeit 0:13:31] Abfertigung fertig: Blau 1 in 0 s, 0 Helfer
+[  -20.1 s | Spielzeit 0:13:31] Alarm vorbei: geschafft
+[  -18.2 s | Spielzeit 0:13:32] Sitzwechsel Spieler 0: Blau AmmoCart0/DriverSeat → Blau Mechaniker A/CrewSeat
+[  -14.9 s | Spielzeit 0:13:36] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker B/CrewSeat
+[   -9.8 s | Spielzeit 0:13:41] Funk Munition: Munitionswart: zurück am Stellplatz
+[   -3.6 s | Spielzeit 0:13:47] Funk Tankwart: Tankwart: zurück am Stellplatz
+[    0.0 s | Spielzeit 0:13:51] Feedback-Taste gedrückt

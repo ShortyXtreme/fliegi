@@ -1,0 +1,22 @@
+Flugkern M3.12 – Feedback, Text: motor läuft weiter 
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -47.7 s | Spielzeit 0:07:34] Funk Munition: Munitionswart: verstanden – Aufmunitionieren
+[  -47.7 s | Spielzeit 0:07:34] Funk an Munition: Aufmunitionieren
+[  -42.7 s | Spielzeit 0:07:39] Funk Tankwart: Tankwart: verstanden – Tanken
+[  -42.7 s | Spielzeit 0:07:39] Funk an Tankwart: Volltanken
+[  -36.4 s | Spielzeit 0:07:45] Auftrag 5: Schritt detach (Blau Mechaniker A)
+[  -33.9 s | Spielzeit 0:07:48] Auftrag 5 fertig: Blau 1
+[  -33.9 s | Spielzeit 0:07:48] Funk Tankwart: Tankwart: Tank voll, räume ab.
+[  -33.9 s | Spielzeit 0:07:48] Funk Tankwart: Tankwart: Tanken erledigt, räume auf und fahre zurück
+[  -21.2 s | Spielzeit 0:08:01] Kontext: Flug
+[  -21.2 s | Spielzeit 0:08:01] Sitzwechsel Spieler 1: Blau PlayerCrew/CrewSeat → Blau 1/PilotSeat
+[  -17.8 s | Spielzeit 0:08:04] Abfertigung fertig: Blau 1 in 129 s, 1 Helfer
+[  -17.8 s | Spielzeit 0:08:04] Sitzwechsel Spieler 0: Blau AmmoCart0/DriverSeat → Blau Mechaniker B/CrewSeat
+[  -15.8 s | Spielzeit 0:08:06] Sitzwechsel Spieler 0: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[   -6.4 s | Spielzeit 0:08:15] Abschuss: Blau 1 (Absturz)
+[   -6.4 s | Spielzeit 0:08:15] Meldung: Du Absturz
+[    0.0 s | Spielzeit 0:08:22] Feedback-Taste gedrückt
