@@ -7,10 +7,11 @@ extends Node3D
 ## gelten damit automatisch.
 ## Quelle der Markierungen: override (Tutorial, Callable -> Array) oder automatisch aus der Lage
 ## (Figur trägt Schlauch/Kiste, offene Jobs). Automatik nur mit enabled (Einstellung
-## „Interaktionshilfen“, Standard an); das Tutorial zeigt seine Markierungen immer.
+## „Hilfsmarkierungen“, M3.15 Standard aus); das Tutorial zeigt seine Markierungen immer.
 
-## Einstellung „Interaktionshilfen: an/aus“ (GameSettings [m3_5] hilfen).
-static var enabled := true
+## Einstellung „Hilfsmarkierungen: an/aus“ (GameSettings [m3_15] hilfsmarken, Standard aus).
+## M3.15 (Tester-Feedback): im freien Spiel keine Kreise/Wegweiser, Realismus ohne HUD-Hilfen.
+static var enabled := false
 
 const COLOR := Color(1.0, 0.74, 0.22)
 const AUTO_RANGE := 30.0

@@ -139,6 +139,7 @@ func test_priorities_and_lod_switch() -> Array:
 	ai_a.weapons.set_ammo_fraction(1.0)
 	s.disp.aircraft = [ai_a, s.a]
 	s.disp.player_aircraft = [s.a]
+	s.disp.auto_player = true          # M3.15: Prioritäten der Automatik (Spieler sonst nur auf Funk)
 	await _step(10)
 	s.disp.tick(0.0)
 	var br := _crew(s, 1, false, s.disp.crew_spawn)
@@ -162,6 +163,45 @@ func test_priorities_and_lod_switch() -> Array:
 	var lod_near: bool = c2.abstract_mode
 	var ok: bool = p_ok and a_ok and lod_far and not lod_near
 	return [ok, "zuerst Spieler %s, Alarm vor Spieler %s, Sim-LOD fern %s / nah %s" % [p_ok, a_ok, lod_far, lod_near]]
+
+
+## M3.15 (Tester-Feedback 16-05-54/16-15-49): Bodenpersonal kommt zur Spieler-Maschine nur auf
+## Funk-Anforderung. Ohne Anforderung: Jobs angelegt, aber reserviert (kein KI-Personal nimmt sie,
+## Wagen bleiben stehen); KI-Maschinen fertigt die Automatik weiter ab. Mit Anforderung (Funk
+## „Kompletter Ablauf“ = dispatch.command) arbeitet das Personal.
+func test_player_service_only_on_radio() -> Array:
+	var s := _setup(MatchRules.GroundRealism.STANDARD)
+	s.disp.player_aircraft = [s.a]
+	var truck := FuelTruck.create(2000.0)
+	world.add_child(truck)
+	truck.place(s.disp.truck_pos, 0.0)
+	s.disp.fuel_truck = truck
+	var br := _crew(s, 0, true, s.disp.crew_spawn)
+	s.disp.crews.append(br)
+	var t0: Vector3 = truck.global_position
+	for i in 240:
+		await get_tree().physics_frame
+	var jobs: Array = s.board.open_jobs(s.a)
+	var idle: bool = not jobs.is_empty() and jobs.all(func(j): return j.reserved and j.worker == null) \
+		and br.job_id == 0 and truck.global_position.distance_to(t0) < 0.5
+	var n := s.disp.command(GroundCrewBrain.Command.FULL_SERVICE, s.a)
+	var worked := false
+	for i in 600:
+		await get_tree().physics_frame
+		if br.job_id != 0:
+			worked = true
+			break
+	# KI-Maschine (kein Spieler): Automatik ohne Befehl
+	var ai_a := _spawn(true)
+	ai_a.global_position = s.a.global_position + s.a.global_transform.basis.x * 30.0
+	ai_a.damage.fuel.set_fraction(0.3)
+	s.disp.aircraft = [s.a, ai_a]
+	for i in 30:
+		await get_tree().physics_frame
+	var ai_jobs: Array = s.board.open_jobs(ai_a)
+	var ai_ok: bool = not ai_jobs.is_empty() and ai_jobs.all(func(j): return not j.reserved)
+	return [idle and n >= 1 and worked and ai_ok, "ohne Funk: %d Jobs reserviert, Personal frei, Wagen steht %s; nach Funk: arbeitet %s; KI-Maschine automatisch %s" % [
+		jobs.size(), idle, worked, ai_ok]]
 
 
 ## Propellerzone: läuft der Propeller (Pilot drin), verlässt das Personal die 5-m-Zone,

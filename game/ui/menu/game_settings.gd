@@ -32,8 +32,13 @@ const OPTIONS := [
 	# M3.4: Strömungsabriss – Kamera-Rütteln (Standard aus), Controller-Vibration (Standard leicht)
 	["kamera_ruetteln", "m3_4", "Kamera-Rütteln", ["aus", "leicht"], ["Aus", "Leicht"], "aus"],
 	["vibration", "m3_4", "Controller-Vibration", ["aus", "leicht", "stark"], ["Aus", "Leicht", "Stark"], "leicht"],
-	# M3.5: 3D-Markierungen an Tankstutzen, MG-Klappen, Schlauch und Kisten (Standard an)
-	["hilfen", "m3_5", "Interaktionshilfen", ["an", "aus"], ["An", "Aus"], "an"],
+	# M3.15: 3D-Hilfsmarkierungen (Ring, Pfeil, Beschriftung) an Tankstutzen, MG-Klappen, Schlauch
+	# und Kisten außerhalb des Tutorials (Standard aus; das Tutorial zeigt sie immer). Ersetzt
+	# [m3_5] hilfen (Standard war an).
+	["hilfsmarken", "m3_15", "Hilfsmarkierungen", ["an", "aus"], ["An", "Aus"], "aus"],
+	# M3.15: Bodenpersonal an der eigenen Maschine nur auf Funk-Anforderung (Standard) oder Automatik
+	["abfertigung", "m3_15", "Bodenpersonal (eigene Maschine)", ["funk", "automatik"],
+		["Nur auf Funk", "Automatik"], "funk"],
 	["funk_piep", "m3_5", "Funk-Klang", ["an", "aus"], ["An", "Aus"], "an"],
 	["alarmton", "audio", "Alarmton", ["sirene", "glocke"], ["Sirene", "Glocke"], "sirene"],
 	# M3.7: Bäume, Büsche, Gras (Dichte und Sichtweite), Standard Mittel
@@ -138,7 +143,8 @@ static func apply_runtime(game: Node = null) -> void:
 	CameraRig.shake_mul = 0.2 if get_value("kamera_ruetteln") == "leicht" else 0.0
 	Hud.rumble_mul = {"aus": 0.0, "leicht": 0.35, "stark": 0.8}.get(String(get_value("vibration")), 0.35)
 	GameAudio.apply_volumes()
-	InteractionGuide.enabled = get_value("hilfen") != "aus"
+	InteractionGuide.enabled = get_value("hilfsmarken") == "an"
+	GroundCrewDispatch.player_auto = get_value("abfertigung") == "automatik"
 	InteractionHint.arcade = get_value("flug") != "realistisch"
 	RadioPanel.beep_on = get_value("funk_piep") != "aus"
 	GEffectOverlay.enabled = get_value("g_effekte") != "aus"

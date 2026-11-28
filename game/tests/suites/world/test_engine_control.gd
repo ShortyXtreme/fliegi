@@ -126,3 +126,41 @@ func test_main_scene_cold_start() -> Array:
 	await _step(2)
 	var ok: bool = cold and keys.has(&"engine_toggle") and panel and runs and ai_ec
 	return [ok, "kalt %s, Leiste %s, Panel %s, läuft %s, KI mit Motorsteuerung %s" % [cold, keys, panel, runs, ai_ec]]
+
+
+## M3.15 (Tester-Feedback 16-15-19): Neustart am Abstellplatz nach einem Flug (Notausstieg in
+## 700 m) bleibt kalt – die Telemetrie aus dem Flug darf den Motor nicht warm schalten. Realistisch:
+## ohne Schalter springt er nicht an.
+func test_ground_respawn_after_flight_stays_cold() -> Array:
+	var a := _spawn(true)
+	var ec := EngineControl.of(a)
+	var ground := a.global_transform
+	a.place(Transform3D(a.global_transform.basis, a.global_position + Vector3(0, 700, 0)), 120.0, 0.8, false)
+	await _step(20)
+	var warm_air := ec.is_running()
+	a.place_on_ground(ground.origin - Vector3.UP * a.data.ground_height, -ground.basis.z, false)
+	ec.cold()
+	await _step(120)
+	var cold := not ec.is_running() and not a.flight.engine.running and not ec.master and not ec.fuel_pump \
+		and not ec.magnetos
+	ec.set_starter(true)
+	await _step(60)
+	ec.set_starter(false)
+	await _step(150)
+	var no_start := not ec.is_running()
+	return [warm_air and cold and no_start, "Luft warm %s, nach Neustart am Boden kalt %s (Schalter aus), Anlasser ohne Schalter -> aus %s" % [
+		warm_air, cold, no_start]]
+
+
+## M3.15 (Tester-Feedback 16-07-28): nach Absturz/Abschuss läuft der Motor nicht weiter.
+func test_engine_stops_when_destroyed() -> Array:
+	var a := _spawn(true)
+	var ec := EngineControl.of(a)
+	ec.warm()
+	await _step(5)
+	var ran := ec.is_running()
+	a.damage.outcome = DamageModel.Outcome.CRASHED
+	a.damage.is_destroyed = true
+	await _step(int(EngineControl.STOP_S * 60.0) + 20)
+	var off := ec.phase == EngineControl.Phase.OFF and not a.flight.engine.running
+	return [ran and off, "lief %s, nach Absturz aus %s (Phase %s)" % [ran, off, EngineControl.PHASE_NAMES[ec.phase]]]

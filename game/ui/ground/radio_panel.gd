@@ -44,6 +44,8 @@ var target_name := ""
 ## Aktivität je Kanal-id: Statuszeile („Tankwart: tankt – 73 %“), leer = frei.
 var activity := {}
 var now := 0.0
+## Zuletzt eingegangene Antwort bei geschlossenem Gerät einblenden (GroundHud: nur am Boden).
+var show_answers := true
 
 
 func _init() -> void:
@@ -276,7 +278,7 @@ func panel_height() -> float:
 
 func _process(_dt: float) -> void:
 	now = Time.get_ticks_msec() / 1000.0
-	visible = is_open or not latest_answer().is_empty()
+	visible = is_open or (show_answers and not latest_answer().is_empty())
 	if visible:
 		queue_redraw()
 

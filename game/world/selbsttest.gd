@@ -224,7 +224,9 @@ func _ground_phases() -> void:
 		"sichtbar" if ch.visible else "versteckt", ch.global_position.distance_to(pl.global_position)])
 	# Figur aus dem Weg (KI arbeitet allein)
 	_face(ch, pl.global_position, 14.0)
-	# C: KI-Abfertigung
+	# C: KI-Abfertigung – M3.15: Personal kommt nur auf Funk-Anforderung, daher ausdrücklich
+	# anfordern (wie Funk Kanal 4 „Kompletter Ablauf“)
+	ops.dispatch.command(GroundCrewBrain.Command.FULL_SERVICE, pl)
 	var stock0 := _blue_stock()
 	var fuel0 := pl.damage.fuel.total()
 	var inflow := 0.0

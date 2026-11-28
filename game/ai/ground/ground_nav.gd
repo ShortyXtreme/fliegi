@@ -26,6 +26,10 @@ const DRIVE_AHEAD := 6.0
 static var movers: Array = []
 static var walkers: Array = []
 static var _statics: Array = []        # [{node: Node3D, xf: Transform3D (lokal), h: Vector2}]
+## M3.15: Messwerte (Diagnose tests/diag/airfield_perf_diag.gd): Aufrufe und µs von find_path.
+static var stat_paths := 0
+static var stat_path_us := 0
+static var stat_path_max_us := 0
 
 
 static func add_mover(n: Node) -> void:
@@ -186,6 +190,16 @@ static func segment_free(obs: Array, a: Vector3, b: Vector3, clear: float, skip_
 ## Weg from -> to (Szene) als Wegpunkte ohne Start; letzter Punkt = Ziel oder letzte freie
 ## Stelle davor. obs = obstacles(...). Deterministisch.
 static func find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> PackedVector3Array:
+	var t0 := Time.get_ticks_usec()
+	var res := _find_path(obs, from, to, clear)
+	var us := Time.get_ticks_usec() - t0
+	stat_paths += 1
+	stat_path_us += us
+	stat_path_max_us = maxi(stat_path_max_us, us)
+	return res
+
+
+static func _find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> PackedVector3Array:
 	if segment_free(obs, from, to, clear):
 		return PackedVector3Array([to])
 	var lo := Vector2(minf(from.x, to.x), minf(from.z, to.z)) - Vector2(MARGIN, MARGIN)

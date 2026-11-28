@@ -126,19 +126,7 @@ func _buildings() -> void:
 		if h == null or decor_only:
 			continue
 		GroundNav.register_model(h)
-		# Kollision: Rück- und Seitenwände, Dach (Tor offen zum Rollweg)
-		var body := StaticBody3D.new()
-		body.collision_layer = Layers.WORLD
-		body.collision_mask = 0
-		h.add_child(body)
-		for w in [[Vector3(24.0, 8.0, 0.6), Vector3(0, 4, 9.0)], [Vector3(0.6, 8.0, 24.0), Vector3(-12.0, 4, -3.0)],
-				[Vector3(0.6, 8.0, 24.0), Vector3(12.0, 4, -3.0)], [Vector3(24.6, 0.6, 24.3), Vector3(0, 8.3, -2.85)]]:
-			var cs := CollisionShape3D.new()
-			var bs := BoxShape3D.new()
-			bs.size = w[0]
-			cs.shape = bs
-			cs.position = w[1]
-			body.add_child(cs)
+		_hangar_collision(h)
 	for i in layout.parking_count():
 		var m := load_model("parking_mark")
 		if m == null:
@@ -148,6 +136,51 @@ func _buildings() -> void:
 		m.name = "parking_mark_%d" % i
 		m.global_transform = Transform3D(xf.basis, _ground(xf.origin) + Vector3(0, 0.03, 0))
 		model_meshes["parking_mark"] = mesh_count(m)
+
+
+## M3.15 (Tester-Feedback 16-09-16: Figur lief durch die Hallen): Kollision nach dem Modell
+## hangar.glb (lokal: Breite x ±12, Tiefe z −9 … +9, Torwand vorn bei z = −9 mit 16 m breiter und
+## 5,6 m hoher Öffnung x −8 … +8). Rück- und Seitenwände, Dach, Torpfeiler und Sturz; geschlossene
+## Torflügel (door_leaf_* in der Öffnung) als eigene Boxen – der offene Teil des Tors bleibt
+## Durchgang für Figur, Wagen und Flugzeug. Vorher fehlte die Torwand ganz, und die Seitenwände
+## ragten 6 m über die Vorderkante hinaus (unsichtbare Wände auf dem Vorfeld).
+const HANGAR_HALF_W := 12.0
+const HANGAR_FRONT_Z := -9.0
+const HANGAR_BACK_Z := 9.0
+const HANGAR_H := 8.5
+const HANGAR_DOOR_HALF_W := 8.0
+const HANGAR_DOOR_H := 5.6
+func _hangar_collision(h: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "HangarCollision"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	h.add_child(body)
+	var depth := HANGAR_BACK_Z - HANGAR_FRONT_Z
+	var mid_z := (HANGAR_BACK_Z + HANGAR_FRONT_Z) * 0.5
+	var pier := HANGAR_HALF_W - HANGAR_DOOR_HALF_W
+	var boxes := [
+		[Vector3(HANGAR_HALF_W * 2.0, HANGAR_H, 0.6), Vector3(0, HANGAR_H * 0.5, HANGAR_BACK_Z)],        # Rückwand
+		[Vector3(0.6, HANGAR_H, depth), Vector3(-HANGAR_HALF_W, HANGAR_H * 0.5, mid_z)],               # Seiten
+		[Vector3(0.6, HANGAR_H, depth), Vector3(HANGAR_HALF_W, HANGAR_H * 0.5, mid_z)],
+		[Vector3(HANGAR_HALF_W * 2.0 + 0.6, 0.6, depth + 0.6), Vector3(0, HANGAR_H - 0.2, mid_z)],     # Dach
+		[Vector3(pier, HANGAR_H, 0.6), Vector3(-HANGAR_HALF_W + pier * 0.5, HANGAR_H * 0.5, HANGAR_FRONT_Z)],  # Torpfeiler
+		[Vector3(pier, HANGAR_H, 0.6), Vector3(HANGAR_HALF_W - pier * 0.5, HANGAR_H * 0.5, HANGAR_FRONT_Z)],
+		[Vector3(HANGAR_DOOR_HALF_W * 2.0, HANGAR_H - HANGAR_DOOR_H, 0.6),
+			Vector3(0, (HANGAR_H + HANGAR_DOOR_H) * 0.5, HANGAR_FRONT_Z)],                              # Sturz
+	]
+	for leaf: Node3D in h.find_children("door_leaf_*", "Node3D", true, false):
+		var c := h.to_local(leaf.global_position)
+		if absf(c.x) + 2.0 > HANGAR_DOOR_HALF_W + 0.5:
+			continue        # aufgeschobener Flügel hinter dem Pfeiler
+		boxes.append([Vector3(4.0, HANGAR_DOOR_H, 0.4), Vector3(c.x, HANGAR_DOOR_H * 0.5, c.z)])
+	for w in boxes:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = w[0]
+		cs.shape = bs
+		cs.position = w[1]
+		body.add_child(cs)
 
 
 ## Kollisionsbox um das Modell (Tanklager, Bunker), etwas kleiner als die Umrisse.

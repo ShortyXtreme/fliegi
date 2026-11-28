@@ -37,6 +37,14 @@ var _known := {}
 ## M3.4: Maschinen ohne Automatik-Abfertigung (Tutorial: der Spieler bereitet selbst vor;
 ## Befehle über das Befehlsrad gelten weiter).
 var auto_exclude: Array = []
+## M3.15 (Tester-Feedback): Bodenpersonal kommt zur Spieler-Maschine nur auf Funk-Anforderung
+## (Funkgerät, M3.5). Automatik für die eigene Maschine nur mit der Einstellung
+## „Bodenpersonal: Automatik“ (player_auto) oder ausdrücklich je Platz (auto_player, Selbsttest).
+## KI-Maschinen fertigt die Automatik immer ab.
+static var player_auto := false
+var auto_player := false
+## Maschinen, für die per Funk/Befehlsrad „Automatik“ eingeschaltet wurde.
+var _auto_on := {}
 
 ## M3.5: Stellplätze der Wagen (beim ersten Tick gemerkt bzw. gesetzt).
 var _home := {}
@@ -204,19 +212,30 @@ func _check(a: Aircraft) -> void:
 		return
 	if not board.open_jobs(a).is_empty() or not needs_service(a):
 		return
-	if auto_exclude.has(a):
+	if auto_exclude.has(a) or radio_only(a):
 		# M3.5: Selbstbedienung – Jobs für den Spieler anlegen, die das KI-Personal nicht nimmt
-		for id in board.plan_service(a, fuel_source(), ammo_store(), {"priority": priority_for(a),
-				"fuel_target": fuel_target, "fuel_node": fuel_truck}):
+		var own := board.plan_service(a, fuel_source(), ammo_store(), {"priority": priority_for(a),
+				"fuel_target": fuel_target, "fuel_node": fuel_truck})
+		for id in own:
 			board.get_job(id).reserved = true
+		_announce(a, own)
 		return
 	var ids := board.plan_service(a, fuel_source(), ammo_store(), {"priority": priority_for(a),
 		"fuel_target": fuel_target, "fuel_node": fuel_truck})
+	_announce(a, ids)
+
+
+func _announce(a: Aircraft, ids: Array) -> void:
 	if not ids.is_empty() and not _known.has(a):
 		_known[a] = true
 		var landed := _airborne.has(a)
 		_airborne.erase(a)
 		announced.emit(("%s gelandet" if landed else "%s wird abgefertigt") % _name_of(a), a)
+
+
+## M3.15: Maschine a wird nur auf Funk-Anforderung abgefertigt (Spieler-Maschine ohne Automatik).
+func radio_only(a: Aircraft) -> bool:
+	return not (player_auto or auto_player or _auto_on.has(a)) and is_player_aircraft(a)
 
 
 func fuel_source() -> FuelSource:
@@ -402,6 +421,9 @@ func set_self_service(a: Node, on: bool) -> void:
 	auto_exclude.erase(a)
 	if on:
 		auto_exclude.append(a)
+		_auto_on.erase(a)
+	else:
+		_auto_on[a] = true
 	if board == null:
 		board = JobBoard.current
 	if board == null:

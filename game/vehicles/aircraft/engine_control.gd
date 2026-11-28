@@ -9,7 +9,9 @@ extends Node
 ## Abstellen: Gemisch auf Abstellen oder Zündung aus.
 ## Arcade: toggle() erledigt alles automatisch (kurze Anlassdauer mit Klang).
 ## Realistisch: einzelne Schalter (PlayerController liest die Tasten, input()).
-## Ein Teleport in die Luft (Neustart, Respawn) schaltet warm (Motor läuft).
+## Ein Teleport in die Luft (Neustart, Respawn) schaltet warm (Motor läuft); ein Kaltstart am Boden
+## (cold()) bleibt kalt – Realistisch: erst Hauptschalter, Pumpe, Zündung, dann Anlasser.
+## Abschuss/Absturz stellt den Motor ab (M3.15).
 
 signal message(text: String, warn: bool)
 signal phase_changed(phase: int)
@@ -85,6 +87,11 @@ func cold() -> void:
 	flywheel = 0.0
 	_cold_spawn = true
 	_set_phase(Phase.OFF)
+	# M3.15 (Tester-Feedback 16-15-19): der Kaltstart ist kein „Teleport in die Luft“ – die
+	# Telemetrie stammt im selben Tick noch aus dem Flug vor dem Neustart (Höhe, Fahrt) und hätte
+	# den Motor sofort wieder warm geschaltet.
+	if aircraft != null and is_instance_valid(aircraft) and aircraft.is_inside_tree():
+		_last_pos = aircraft.global_position
 	_apply()
 
 
@@ -290,8 +297,7 @@ func _physics_process(dt: float) -> void:
 	var pos := aircraft.global_position
 	var jump := _last_pos == Vector3.INF or pos.distance_to(_last_pos) > TELEPORT_M
 	if (jump or _cold_spawn) and phase != Phase.RUNNING:
-		var t = aircraft.call("telemetry") if aircraft.has_method("telemetry") else null
-		if t != null and not t.on_ground and t.airspeed > 25.0 and t.height_agl > 20.0:
+		if _really_airborne():
 			warm()
 	_last_pos = pos
 	match phase:
@@ -320,7 +326,12 @@ func _physics_process(dt: float) -> void:
 					message.emit("Motor springt nicht an: %s" % why, true)
 		Phase.RUNNING:
 			var dm = aircraft.get("damage")
-			if dm != null and dm.fuel.is_empty():
+			if dm != null and (dm.is_destroyed or dm.engine_dead or dm.outcome == DamageModel.Outcome.CRASHED):
+				# M3.15 (Tester-Feedback 16-07-28): Absturz/Abschuss – der Motor läuft nicht weiter
+				_set_phase(Phase.STOPPING)
+				fuel_pump = false
+				magnetos = false
+			elif dm != null and dm.fuel.is_empty():
 				_set_phase(Phase.STOPPING)
 				message.emit("Motor aus: kein Kraftstoff", true)
 			elif not magnetos or not mixture:
@@ -334,6 +345,17 @@ func _physics_process(dt: float) -> void:
 			if _t >= STOP_S:
 				_set_phase(Phase.OFF)
 	_apply()
+
+
+## In der Luft gesetzt (Luftstart)? Aus dem aktuellen Zustand des Körpers, nicht aus der
+## Telemetrie (die ist nach einem Teleport bis zum nächsten Physikschritt veraltet).
+func _really_airborne() -> bool:
+	var a := aircraft
+	if not (a is RigidBody3D) or not a.is_inside_tree():
+		return false
+	var p := a.global_position
+	var agl := p.y - WorldGround.height_at(p.x, p.z)
+	return agl > 20.0 and (a as RigidBody3D).linear_velocity.length() > 25.0
 
 
 func _engage() -> void:

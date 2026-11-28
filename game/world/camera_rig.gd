@@ -63,6 +63,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
+	# M3.15 (Tester-Feedback 16-14-38): nach dem Notausstieg folgt die Kamera dem Fallschirm
+	var chute := parachute_of(target)
+	if chute != null:
+		if not crash_view:
+			_set_crash_view(true, target.get_global_transform_interpolated())
+		_update_chute_cam(chute, dt)
+		return
 	var xf := target.get_global_transform_interpolated()
 	var wreck := target.damage != null and target.damage.is_destroyed
 	if wreck != crash_view:
@@ -144,4 +151,36 @@ func _update_crash_cam(xf: Transform3D, dt: float) -> void:
 		pos = want
 	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)
 	camera.near = 0.3
+	camera.fov = 65.0
+
+
+## Fallschirm des ausgestiegenen Piloten von a (null = keiner, gelandet und verschwunden).
+static func parachute_of(a: Aircraft) -> Node3D:
+	if a == null or not is_instance_valid(a) or a.damage == null:
+		return null
+	if a.damage.pilot_state != DamageModel.PilotState.EJECTED:
+		return null
+	var p = a.damage.parachute
+	if p is Node3D and is_instance_valid(p) and (p as Node3D).is_inside_tree():
+		return p
+	return null
+
+
+## Fallschirmkamera: hinter und etwas über dem Springer (nach Fallrichtung), Blick auf ihn.
+var _chute_dir := Vector3.FORWARD
+func _update_chute_cam(chute: Node3D, dt: float) -> void:
+	var p := chute.global_position + Vector3.UP * 1.5
+	var v = chute.get("velocity")
+	if v is Vector3:
+		var hv := Vector3(v.x, 0.0, v.z)
+		if hv.length() > 1.0:
+			_chute_dir = _chute_dir.slerp(hv.normalized(), 1.0 - exp(-1.0 * dt)).normalized()
+	var want := p - _chute_dir * 14.0 + Vector3.UP * 4.0
+	want.y = maxf(want.y, WorldGround.height_at(want.x, want.z) + 2.0)
+	var k := 1.0 - exp(-5.0 * dt)
+	var pos := global_position.lerp(want, k) if global_position.distance_to(want) < 60.0 else want
+	if pos.distance_to(p) < 1.0:
+		pos = want
+	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)
+	camera.near = 0.2
 	camera.fov = 65.0

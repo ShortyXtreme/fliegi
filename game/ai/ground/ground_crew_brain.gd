@@ -74,6 +74,19 @@ var _nav_goal := Vector3.INF
 var _nav_check := 0.0
 ## Wagen steht vor einem Hindernis (s, Diagnose).
 var blocked_t := 0.0
+## M3.15 (Tester-Feedback 16-09-36 „fahrzeug steck“): Befreien. Steht der Wagen UNSTICK_WAIT s
+## vor einem Hindernis, setzt er UNSTICK_REVERSE s zurück (gegengelenkt, Nase Richtung Ziel), falls
+## hinter ihm frei ist. Kommt er STUCK_TELEPORT s dem Ziel nicht näher, wird er an die nächste
+## freie Stelle beim Ziel gesetzt (letzter Ausweg, Meldung „festgefahren“).
+const UNSTICK_WAIT := 3.0
+const UNSTICK_REVERSE := 2.5
+const STUCK_TELEPORT := 30.0
+var _rev_t := 0.0
+var _prog_goal := Vector3.INF
+var _prog_best := INF
+var _prog_t := 0.0
+## Anzahl Befreiungen (Diagnose/Tests): [zurückgesetzt, umgesetzt]
+var unstick_count := [0, 0]
 
 enum State { IDLE, TRAVEL, WORK, CLEAR }
 
@@ -526,6 +539,8 @@ func compute_intent(_dt: float) -> PilotIntent:
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
 	var ang := atan2(to.dot(right), to.dot(fwd))
 	i.yaw = clampf(ang * 2.0, -1.0, 1.0)
+	if _unstick(v, d, ang, i, _dt):
+		return i
 	var want := clampf(d * 0.5, 0.0, GroundVehicle.MAX_SPEED * 0.8)
 	if absf(ang) > 1.0:
 		want = minf(want, 3.0)
@@ -548,6 +563,67 @@ func compute_intent(_dt: float) -> PilotIntent:
 	elif v.speed > want + 0.4 or (want == 0.0 and v.speed > 0.1):
 		i.brakes = 0.8
 	return i
+
+
+## M3.15: Befreien (siehe UNSTICK_*). true = Intent gesetzt (rückwärts bzw. umgesetzt).
+func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float) -> bool:
+	if dt <= 0.0:
+		dt = get_physics_process_delta_time()
+	var goal: Vector3 = _drive_goal
+	if _flat_dist(goal, _prog_goal) > 0.5:
+		_prog_goal = goal
+		_prog_best = d
+		_prog_t = 0.0
+		_rev_t = 0.0
+	if d < _prog_best - 1.0 or d < DRIVE_ARRIVE:
+		_prog_best = minf(d, _prog_best)
+		_prog_t = 0.0
+	else:
+		_prog_t += dt
+	if _prog_t > STUCK_TELEPORT:
+		_prog_t = 0.0
+		_rev_t = 0.0
+		var obs := GroundNav.obstacles([v, body()], false, false)
+		var p = GroundNav.free_near(obs, goal, maxf(v.body_radius, 1.12) + 0.5, v.global_position)
+		var at: Vector3 = p if p != null else goal
+		v.place(Vector3(at.x, WorldGround.height_at(at.x, at.z), at.z), v.heading)
+		unstick_count[1] += 1
+		blocked_t = 0.0
+		print("Bodenpersonal: %s festgefahren, umgesetzt" % vehicle_label(v))
+		return true
+	if _rev_t > 0.0:
+		_rev_t -= dt
+		var back := -v.forward()
+		back.y = 0.0
+		if _path_clear(v, back.normalized(), 2.0):
+			i.throttle = 0.0
+			i.brakes = 1.0                         # im Stand Bremse halten = rückwärts
+			i.yaw = -signf(ang) if absf(ang) > 0.1 else 0.0
+			return true
+		_rev_t = 0.0
+	if blocked_t > UNSTICK_WAIT and absf(v.speed) < 0.3:
+		blocked_t = 0.0
+		var back2 := -v.forward()
+		back2.y = 0.0
+		if _path_clear(v, back2.normalized(), 2.0):
+			_rev_t = UNSTICK_REVERSE
+			unstick_count[0] += 1
+	return false
+
+
+## Ist der Streifen der Wagenbreite von der Front bzw. dem Heck aus len m in Richtung dir frei?
+func _path_clear(v: GroundVehicle, dir: Vector3, length: float) -> bool:
+	var right := Vector3(-dir.z, 0.0, dir.x)
+	var hw := maxf(v.body_radius, 1.12) + 0.2
+	var obs := GroundNav.obstacles([v, body()], false, true)
+	var k := 0.0
+	while k <= length:
+		var c := v.global_position + dir * (v.body_length * 0.5 + k)
+		for lat in [-hw, 0.0, hw]:
+			if GroundNav.min_dist(obs, c.x + right.x * lat, c.z + right.z * lat) < 0.2:
+				return false
+		k += 0.5
+	return true
 
 
 ## Liegt im Fahrweg (Breite des Wagens + Saum, Länge Bremsweg + 2,5 m; vor dem Ziel höchstens

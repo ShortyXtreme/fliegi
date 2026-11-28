@@ -110,7 +110,9 @@ func _ready() -> void:
 	radio = RadioPanel.new()
 	radio.channels = channels
 	for ch in channels:
-		ch.answered.connect(func(_t): radio.beep())
+		ch.answered.connect(func(_t):
+			if on_ground_context():
+				radio.beep())
 	radio.command_chosen.connect(func(ch: RadioChannel, c: RadioCommand): ch.send(c, radio_target()))
 	add_child(radio)
 	help = GroundHelp.new()
@@ -359,6 +361,9 @@ func _process(dt: float) -> void:
 	if radio.is_open and not ground:
 		radio.close()
 	radio.pad = pad
+	# M3.15 (Tester-Feedback 16-12-52): im Flug keine Funk-Antwortzeilen des Bodenpersonals
+	# (das Kästchen blieb unten rechts über dem Schadens-/Munitionspanel stehen)
+	radio.show_answers = ground
 	RadioPanel.pad_capture = radio_captures_pad()
 	var rt := radio_target() if radio.is_open else null
 	radio.target_name = GroundHudData.aircraft_name(rt) if rt != null else ""
