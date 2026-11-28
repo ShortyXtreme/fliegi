@@ -384,6 +384,9 @@ func _on_context_changed(ctx: int) -> void:
 	origin_shifter.focus = crew if ctx == InputBindings.Context.CREW else \
 		(session.seat.vehicle if session.seat != null and session.seat.vehicle is Node3D else player_aircraft)
 	if ctx == InputBindings.Context.CREW and session.seat != null and session.seat.vehicle == crew:
+		# M3.15 (PO-Entscheid): Arcade stellt den laufenden Motor beim Aussteigen ab,
+		# Realistisch lässt ihn laufen (abstellen ist Sache des Piloten)
+		stop_engine_on_exit(player_aircraft, player.assist_mode if player != null else FlightAssist.Mode.ARCADE)
 		# Ausgestiegen: Abfertigungszeit läuft, Bodenmarke aus
 		if hud.ground_hud != null:
 			hud.ground_hud.has_parking_target = false
@@ -391,6 +394,18 @@ func _on_context_changed(ctx: int) -> void:
 		if not turnaround.running and blue_ops != null and blue_ops.dispatch.is_parked(a) \
 				and blue_ops.dispatch.needs_service(a):
 			turnaround.start(a)
+
+
+## M3.15: Beim Aussteigen am Boden: Arcade = Motor abstellen, Realistisch = weiterlaufen lassen.
+## Rückgabe: abgestellt.
+static func stop_engine_on_exit(a: Aircraft, assist_mode: int) -> bool:
+	var ec := EngineControl.find(a)
+	if ec == null or assist_mode != FlightAssist.Mode.ARCADE or not a.seat_on_ground():
+		return false
+	if ec.phase in [EngineControl.Phase.RUNNING, EngineControl.Phase.SPINUP, EngineControl.Phase.CRANK]:
+		ec.stop()
+		return true
+	return false
 
 
 func _player_positions() -> Array:

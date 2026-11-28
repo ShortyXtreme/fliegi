@@ -48,6 +48,8 @@ var _weapon_sig := ""
 var ui_scale := 1.0
 ## Letzte Kontaktliste (für Tests/Sichtprüfung).
 var contacts: Array = []
+## M3.15: Spieler hängt am Fallschirm (Flugdaten ausgeblendet).
+var parachute_view := false
 
 var _bus: CombatEvents
 var _own: Aircraft
@@ -99,6 +101,14 @@ func _process(dt: float) -> void:
 	_layout()
 	if replace_legacy_text:
 		_hide_legacy()
+	# M3.15 (Tester-Feedback 16-14-38): am Fallschirm keine Flugdaten des verlassenen Flugzeugs
+	# (Fahrt, Höhe, Gas, Kompass, Schalter, Waffen, Marker) – nur Meldungen bleiben
+	parachute_view = CameraRig.parachute_of(a) != null
+	for c in [flight_panel, weapon_panel, switch_panel, compass, radar, overlay, alerts]:
+		(c as CanvasItem).visible = not parachute_view
+	if parachute_view:
+		kill_feed.tick(dt)
+		return
 	flight_panel.set_data(FlightPanel.gather(a, hud.player, hud.camera_rig, hud.debug_visible))
 	# M3.5: Warnungen als Lampen am Flug-Panel – keine großen Texte mehr in der Bildmitte
 	alerts.set_warnings([], dt)

@@ -155,6 +155,9 @@ Headless (`-- --selbsttest`, Hauptszene, kein Export) bestanden: D1, C (fertig n
 ## Offene Punkte
 
 - Wegsuche als C++-`AStarGrid2D` (Spitzen halbiert) braucht eine Anpassung der Gleichstand-Regel bzw. der Test-Grenze. Zurückgestellt.
-- Alarmstart fertigt die Spieler-Maschine weiter ohne Funk ab (Platzleitung). Falls das auch nur auf Anforderung kommen soll, bitte entscheiden.
-- Nach dem Aussteigen am Boden läuft ein laufender Motor weiter (16-05-54: Abfertigung bei laufendem Motor im Leerlauf, Mechaniker meiden die Propellerzone). Das ist realistisch erlaubt. Ein automatisches Abstellen beim Aussteigen wäre eine Design-Entscheidung.
-- Fallschirmkamera: Das HUD zeigt während des Falls weiter die Flugdaten des Flugzeugs.
+
+## Nachtrag: Entscheidungen des Product Owners
+
+- **Alarmstart:** Das Personal fertigt die eigene Maschine weiter automatisch ab. Das bleibt unverändert.
+- **Aussteigen am Boden mit laufendem Motor:** In Arcade stellt `Game.stop_engine_on_exit()` den Motor beim Aussteigen ab. In Realistisch läuft er weiter. Test: `world/test_exit_and_parachute_hud.gd::test_exit_engine_arcade_vs_realistic`.
+- **Fallschirm-HUD:** Am Fallschirm blendet `CombatHud` Flug-Panel, Kompass, Schalter, Waffen, Radar, Marker und Warnungen aus (`parachute_view`). Meldungen bleiben. Test: `test_parachute_hides_flight_data`.
