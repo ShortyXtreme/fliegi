@@ -96,6 +96,7 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	_sync_shader_origin()
+	_update_sky()
 
 
 ## Gelände-Bezug an die Shader geben (nach Floating-Origin-Verschiebung).
@@ -430,6 +431,8 @@ func _material() -> ShaderMaterial:
 	mat.set_shader_parameter("half_size", _half)
 	mat.set_shader_parameter("samples", _n)
 	mat.set_shader_parameter("tile_cells", _cells())
+	# M3.13: echte Boden-Texturen je Qualitätsstufe (Niedrig: prozedurale Kacheln)
+	GroundTextures.bind(mat, "terrain")
 	return mat
 
 
@@ -493,15 +496,35 @@ func set_tree_radius(r: float) -> void:
 		m.set_shader_parameter("tree_radius", r)
 
 
+## M3.13: Himmel aus HDRI-Panoramen (Poly Haven, CC0): kloofendal_48d_partly_cloudy (Standard) und
+## quarry_cloudy (bedeckt, wenn Weather.overcast_at() es meldet – um eine Kaltfront). Beide im
+## Shader world/terrain/sky_hdri.gdshader überblendet; Umgebungslicht und Reflexionen kommen aus
+## demselben Himmel. Die Sonne steht wie im HDRI (Azimut 216°, Höhe 48°, Nachmittag).
+## Fehlen die Dateien (Paket), bleibt der prozedurale Himmel aus M3.x.
+const SKY_CLEAR := "res://assets/textures/polyhaven/himmel_klar_2k.hdr"
+const SKY_OVERCAST := "res://assets/textures/polyhaven/himmel_bedeckt_2k.hdr"
+## Helligkeit der Panoramen (bedeckt ist im Original heller als der klare Himmel ohne Sonne)
+const SKY_ENERGY := [1.0, 0.5]
+## Sonne 48° hoch (HDRI) statt 30°: Energie so, dass flacher Boden gleich hell bleibt (1,05·sin30° ≈ 0,75·sin48°)
+const SUN_ENERGY := [0.75, 0.24]
+const FOG_DENSITY := [0.00007, 0.00011]
+const FOG_COLOR := [Color(0.68, 0.75, 0.83), Color(0.62, 0.65, 0.68)]
+## Screenshots/Tests: Bedeckung erzwingen (0..1), < 0 = Wetter
+static var overcast_override := -1.0
+
+var env: Environment
+var sky_mat: Material
+var overcast := 0.0
+var _wind_t := 0.0
+
+
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.24, 0.42, 0.72)
-	sky_mat.sky_horizon_color = Color(0.68, 0.75, 0.82)
-	sky_mat.ground_bottom_color = Color(0.62, 0.69, 0.76)
-	sky_mat.ground_horizon_color = Color(0.68, 0.75, 0.82)
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	var env := Environment.new()
+	sky.sky_material = _make_sky()
+	# Wolken ziehen (TIME im Shader) -> Radiance schrittweise über mehrere Bilder aktualisieren
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -518,12 +541,101 @@ func _build_environment() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-30, -35, 0)
+	# M3.13: Richtung wie die Sonne im HDRI (vorher -30°/-35°: gleiches Azimut, flacher)
+	sun.rotation_degrees = sun_rotation()
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 800.0
 	add_child(sun)
+	overcast = -1.0
+	_update_sky()
+
+
+## Euler-Winkel der Sonne passend zum HDRI (polyhaven_meta.gd, HIMMEL_KLAR.sun = Richtung zur Sonne).
+static func sun_rotation() -> Vector3:
+	var d: Vector3 = GroundTextures.META.HIMMEL_KLAR.sun
+	var b := Basis.looking_at(-d, Vector3.UP)
+	return b.get_euler() * (180.0 / PI)
+
+
+func _make_sky() -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://world/terrain/sky_hdri.gdshader")
+	var hdri := ResourceLoader.exists(SKY_CLEAR) and ResourceLoader.exists(SKY_OVERCAST)
+	m.set_shader_parameter("has_hdri", 1.0 if hdri else 0.0)
+	if hdri:
+		m.set_shader_parameter("sky_clear", load(SKY_CLEAR))
+		m.set_shader_parameter("sky_overcast", load(SKY_OVERCAST))
+		m.set_shader_parameter("energy_clear", SKY_ENERGY[0])
+		m.set_shader_parameter("energy_overcast", SKY_ENERGY[1])
+		# bedeckter Himmel: hellste Stelle (Sonne hinter Wolken) zur Sonne drehen
+		var az_c: float = GroundTextures.META.HIMMEL_KLAR.az
+		var az_o: float = GroundTextures.META.HIMMEL_BEDECKT.az
+		m.set_shader_parameter("u_offset_overcast", (az_o - az_c) / 360.0)
+	# Horizont = Nebelfarbe (linear), damit Gelände und Himmel ineinander übergehen
+	var fc := (FOG_COLOR[0] as Color).srgb_to_linear()
+	m.set_shader_parameter("horizon_color", Vector3(fc.r, fc.g, fc.b))
+	m.set_shader_parameter("cloud_noise", _cloud_noise())
+	sky_mat = m
+	return m
+
+
+## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
+static func _cloud_noise() -> ImageTexture:
+	var n := FastNoiseLite.new()
+	n.seed = 1937
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 6.0 / 512.0
+	n.fractal_octaves = 4
+	n.fractal_gain = 0.5
+	var img := n.get_seamless_image(512, 512)
+	img.convert(Image.FORMAT_L8)
+	# Kontrast strecken (fBm bleibt sonst nahe 0,5): 1 %- und 99 %-Perzentil auf 0..1
+	var d := img.get_data()
+	var hist := PackedInt32Array()
+	hist.resize(256)
+	for v in d:
+		hist[v] += 1
+	var lo := 0
+	var hi := 255
+	var acc := 0
+	for i in 256:
+		acc += hist[i]
+		if acc < d.size() / 100:
+			lo = i
+		if acc < d.size() * 99 / 100:
+			hi = i + 1
+	for i in d.size():
+		d[i] = clampi((d[i] - lo) * 255 / maxi(hi - lo, 1), 0, 255)
+	img = Image.create_from_data(512, 512, false, Image.FORMAT_L8, d)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## M3.13: Bedeckung aus dem Wetter (in 1/32-Schritten, damit die Radiance nicht jedes Bild neu
+## gerechnet wird) auf Himmel, Sonne und Nebel.
+func _update_sky() -> void:
+	if env == null or sun == null:
+		return
+	var oc := overcast_override if overcast_override >= 0.0 else Weather.overcast_at(Weather.time)
+	oc = roundf(clampf(oc, 0.0, 1.0) * 32.0) / 32.0
+	_wind_t -= get_process_delta_time()
+	if _wind_t <= 0.0 and sky_mat is ShaderMaterial:
+		# Wolken ziehen mit dem Wind in Wolkenhöhe (ohne Wind langsam aus Westen)
+		_wind_t = 5.0
+		var w := Weather.wind_at_agl(Vector3.ZERO, 1500.0) if Weather.enabled() else Vector3(3.0, 0, 1.0)
+		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_wind", Vector2(w.x, w.z))
+	if oc == overcast:
+		return
+	overcast = oc
+	if sky_mat is ShaderMaterial:
+		(sky_mat as ShaderMaterial).set_shader_parameter("overcast", oc)
+	sun.light_energy = lerpf(SUN_ENERGY[0], SUN_ENERGY[1], oc)
+	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.92, 0.94, 1.0), oc)
+	sun.shadow_opacity = lerpf(1.0, 0.45, oc)
+	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)
+	env.fog_light_color = (FOG_COLOR[0] as Color).lerp(FOG_COLOR[1], oc)
 
 
 ## Pisten, Markierungen, Windsack; Hallen/Turm-Platzhalter nur ohne Gebäudemodelle (M3.1).
