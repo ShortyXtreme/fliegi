@@ -109,7 +109,8 @@ func _run() -> void:
 		c.global_position = from
 		c.look_at(at, Vector3.UP)
 		await process_frame
-		if i > 60 and (veg == null or veg.settled()):
+		# Nahansicht: Bäume im Hintergrund unwichtig, Software-Renderer sonst > 15 min
+		if i > 60 and (veg == null or veg.settled() or (mode == "wiese_nah" and i > 120)):
 			break
 	for i in 30:
 		await process_frame
