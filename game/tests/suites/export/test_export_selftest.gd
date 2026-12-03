@@ -51,7 +51,7 @@ func test_export_selftest_hits_both_ways() -> Array:
 	# M3.13: Texturen-Paket geladen und im Spiel wirksam (Stufe Mittel, keine prozedurale Rückfallstufe)
 	var ok_pk := not text.contains("FEHLT") and text.contains("Flugkern_audio.pck") and text.contains("Flugkern_texturen.pck") \
 			and text.contains("Texturdateien vollständig") \
-			and text.contains("Streams geladen %d/%d" % [GameAudio.SOUNDS.size(), GameAudio.SOUNDS.size()]) and text.contains("Motor-Layer 6/6")
+			and text.contains("Streams geladen %d/%d" % [GameAudio.SOUNDS.size(), GameAudio.SOUNDS.size()]) and text.contains("Motor-Layer %d/%d" % [GameAudio.expected_engine_layers(), GameAudio.expected_engine_layers()])
 	var sizes := []
 	for f in ["Flugkern.pck", "Flugkern_modelle.pck", "Flugkern_karte.pck", "Flugkern_audio.pck",
 			"Flugkern_texturen.pck"]:

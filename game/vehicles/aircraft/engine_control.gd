@@ -334,6 +334,7 @@ func _physics_process(dt: float) -> void:
 			elif dm != null and dm.fuel.is_empty():
 				_set_phase(Phase.STOPPING)
 				message.emit("Motor aus: kein Kraftstoff", true)
+				_sound("engine_starve")     # M3.14: Spucken und Auslaufen
 			elif not magnetos or not mixture:
 				_set_phase(Phase.STOPPING)
 			_starve = _starve + dt if not fuel_pump else 0.0

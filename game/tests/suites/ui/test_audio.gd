@@ -10,14 +10,15 @@ func test_audio_buses_and_streams() -> Array:
 		ok = ok and AudioServer.get_bus_index(b) >= 0
 	ok = ok and GameAudio.loaded_count() == GameAudio.SOUNDS.size()
 	var layers := GameAudio.engine_layers("v12")
-	var eng := (layers[0][0] if layers.size() == 3 else null) as AudioStreamOggVorbis
+	var eng := (layers[0][0] if layers.size() == (5 if GameAudio.engine_is_real("v12") else 3) else null) as AudioStreamOggVorbis
 	ok = ok and GameAudio.engine_layers("radial").size() == 3
 	var hit := GameAudio.stream("hit_own") as AudioStreamOggVorbis
 	ok = ok and eng != null and eng.loop and hit != null and not hit.loop
 	ok = ok and AudioServer.is_bus_mute(AudioServer.get_bus_index("Master"))   # headless stumm
 	var bytes := 0
 	for k in GameAudio.SOUNDS:
-		bytes += FileAccess.get_file_as_bytes(GameAudio.DIR % k).size()
+		if not GameAudio.FALLBACK.has(k):     # prozedurale Klänge (M3.14: echte in test_audio_real)
+			bytes += FileAccess.get_file_as_bytes(GameAudio.DIR % k).size()
 	for typ in GameAudio.ENGINE_RPM:
 		for l in GameAudio.ENGINE_LAYERS:
 			bytes += FileAccess.get_file_as_bytes(GameAudio.ENGINE_DIR % [typ, l]).size()
@@ -53,7 +54,7 @@ func test_game_sounds_wired() -> Array:
 	var eng_ok := s != null and s.engine.playing and s.engine.bus == &"Motor"
 	var enemy_ok := g.ai_aircrafts.is_empty() or (d.aircraft.get(g.ai_aircrafts[0]) as AircraftSound).engine_type \
 		== g.ai_aircrafts[0].data.engine_sound
-	eng_ok = eng_ok and s.engine_type == "v12" and s.engines.size() == 3
+	eng_ok = eng_ok and s.engine_type == "v12" and s.engines.size() == GameAudio.engine_layers("v12").size()
 	var cb := CombatEvents.bus()
 	cb.shot_fired.emit(g.player_aircraft, 0, 1)
 	await _step(2)
@@ -66,7 +67,7 @@ func test_game_sounds_wired() -> Array:
 		d.play_3d("hit_enemy", g.player_aircraft.global_position, "Waffen")
 	await _step(2)
 	var act_ok := d.activity.has("77|pump")
-	var ok: bool = eng_ok and enemy_ok and mg_ok and d.played.get("hit_own", 0) == 1 \
+	var ok: bool = eng_ok and enemy_ok and mg_ok and d.played.get("hit_metal", 0) + d.played.get("hit_wood", 0) == 1 \
 		and d.played.get("alarm_siren", 0) + d.played.get("alarm_bell", 0) == 1 and act_ok and d.voices() <= SoundDirector.POOL_3D + SoundDirector.POOL_2D \
 		and d.vehicles.size() >= 2 and d.walkers.size() >= 1
 	var txt := "Motor %s, Gegner-Motortyp %s, MG %s, gespielt %s, Pumpe %s, Stimmen %d, Wagen %d, Figuren %d" % [

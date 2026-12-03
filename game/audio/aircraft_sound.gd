@@ -5,6 +5,9 @@ extends Node3D
 ## Drehzahl/Bezugsdrehzahl, Lautstärke nach Drehzahl und Gas), Fahrtwind, MG-Feuer
 ## (solange Schüsse kommen), Fahrwerk, Klappen, Aufsetzen, Bauchlandung, Brand.
 ## Entfernte Flugzeuge (> SoundDirector.CULL_AIRCRAFT) werden angehalten.
+## M3.14: echte Motor-Layer (5 Stufen) mit log-linearer Klangdrehzahl (sound_rpm), Entfernungs-
+## Luftdämpfung, Stottern/Fehlzündung bei Motorschaden oder Überhitzung (engine_misfire + kurzes
+## Absacken der Layer), MG innen (Cockpit, eigenes Flugzeug) / außen und Nachhall beim Absetzen.
 
 var aircraft: Aircraft
 var director: SoundDirector
@@ -26,6 +29,11 @@ var _air_t := 0.0
 ## Aktueller Drehzahl-Anteil 0..1 und Motordrehzahl U/min (Tests)
 var rpm := 0.0
 var engine_rpm := 0.0
+## M3.14: Klangdrehzahl (Bezug der Layer), Fehlzündungen (Zähler), Absacken der Layer (s)
+var snd_rpm := 0.0
+var misfires := 0
+var _duck := 0.0
+var _mg_on := false
 
 
 func _ready() -> void:
@@ -51,6 +59,8 @@ func _loop(n: String, bus: String, unit: float) -> AudioStreamPlayer3D:
 	p.bus = bus
 	p.unit_size = unit
 	p.max_distance = SoundDirector.CULL_AIRCRAFT
+	p.attenuation_filter_cutoff_hz = 3500.0     # Luftdämpfung: entfernte Flugzeuge dumpfer
+	p.attenuation_filter_db = -18.0
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	add_child(p)
 	return p
@@ -67,6 +77,29 @@ static func layer_weight(refs: Array[float], i: int, r: float) -> float:
 	return sin(x * PI / 2.0)
 
 
+## M3.14: Drehzahl -> Klangdrehzahl, log-linear: Leerlauf -> erster, Höchstdrehzahl -> letzter Bezug.
+## (Prozedurale Layer 850…2750: fast die Identität; echte Aufnahmen 1740…2750: gestaucht.)
+static func sound_rpm(rpm: float, lo: float, hi: float, refs: Array[float]) -> float:
+	if refs.is_empty():
+		return rpm
+	var g := log(refs[-1] / refs[0]) / log(hi / lo)
+	return refs[0] * pow(maxf(rpm, 1.0) / lo, g)
+
+
+## M3.14: Stärke der Motorstörung 0..1 (Schaden am Motor unter engine_light_below, Kühlmittel über
+## coolant_hot); 0 = rund.
+func engine_trouble() -> float:
+	var sev := 0.0
+	var dm = aircraft.damage
+	if dm != null:
+		var f: float = dm.hp_fraction(DamageModel.Zone.ENGINE)
+		var lim: float = dm.profile.engine_light_below if dm.profile != null else 0.7
+		sev = clampf((lim - f) / maxf(lim, 0.01), 0.0, 1.0)
+	if aircraft.data != null:
+		sev = maxf(sev, clampf((aircraft.flight.telemetry.coolant_temp - aircraft.data.coolant_hot) / 20.0, 0.0, 1.0))
+	return sev
+
+
 static func _run(p: AudioStreamPlayer3D, on: bool) -> void:
 	if p.stream == null:
 		return
@@ -74,6 +107,11 @@ static func _run(p: AudioStreamPlayer3D, on: bool) -> void:
 		p.play(randf() * 0.5)
 	elif not on and p.playing:
 		p.stop()
+
+
+## Innenperspektive: eigenes Flugzeug in der Cockpit-Ansicht.
+func inside() -> bool:
+	return director != null and director.player == aircraft and GameAudio.cockpit
 
 
 func _physics_process(dt: float) -> void:
@@ -90,20 +128,39 @@ func _physics_process(dt: float) -> void:
 	var lo := aircraft.data.engine_rpm_idle if aircraft.data != null else 850.0
 	var hi := aircraft.data.engine_rpm_max if aircraft.data != null else 2800.0
 	engine_rpm = lerpf(lo, hi, (rpm - 0.25) / 0.75)
+	snd_rpm = sound_rpm(engine_rpm, lo, hi, engine_ref)
 	var base_db := lerpf(-8.0, 0.0, rpm) + lerpf(-3.0, 2.0, clampf(t.throttle_actual, 0.0, 1.0))
+	# Stottern: zufällige Fehlzündungen, Rate mit der Störung (bis ≈ 1,5/s)
+	_duck = maxf(_duck - dt, 0.0)
+	var sev := engine_trouble() if not dead and not far else 0.0
+	if sev > 0.0 and randf() < sev * 1.5 * dt:
+		misfires += 1
+		_duck = randf_range(0.08, 0.22)
+		if director != null:
+			director.play_3d("engine_misfire", aircraft.global_position, "Motor", -2.0, randf_range(0.9, 1.1), 20.0)
+	if _duck > 0.0:
+		base_db -= 14.0
 	for i in engines.size():
-		var wgt := layer_weight(engine_ref, i, engine_rpm)
+		var wgt := layer_weight(engine_ref, i, snd_rpm)
 		var p := engines[i]
 		_run(p, not far and not dead and wgt > 0.001)
-		p.pitch_scale = clampf(engine_rpm / engine_ref[i], 0.5, 2.0)
+		p.pitch_scale = clampf(snd_rpm / engine_ref[i], 0.5, 2.0)
 		p.volume_db = base_db + linear_to_db(maxf(wgt, 0.001))
 	# Fahrtwind
 	var w := clampf((t.airspeed - 12.0) / 110.0, 0.0, 1.0)
 	_run(wind, not far and w > 0.02)
 	wind.volume_db = linear_to_db(maxf(w, 0.001)) - 2.0
 	wind.pitch_scale = 0.7 + 0.7 * w
-	# MG: solange in den letzten 120 ms geschossen wurde
-	_run(mg, not far and Time.get_ticks_msec() - last_shot < 120)
+	# MG: solange in den letzten 120 ms geschossen wurde; innen (Cockpit, eigenes Flugzeug) / außen,
+	# beim Absetzen Nachhall
+	var mg_on := not far and Time.get_ticks_msec() - last_shot < 120
+	var want := GameAudio.stream("mg_int" if inside() else "mg_loop")
+	if want != null and mg.stream != want and not mg.playing:
+		mg.stream = want
+	_run(mg, mg_on)
+	if _mg_on and not mg_on and director != null and not far:
+		director.play_3d("mg_tail", aircraft.global_position, "Waffen", -3.0 if inside() else 0.0, 1.0, 30.0)
+	_mg_on = mg_on
 	# Brand
 	_run(fire, not far and aircraft.damage != null and aircraft.damage.is_burning())
 	if far:

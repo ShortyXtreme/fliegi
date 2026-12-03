@@ -5,6 +5,9 @@ extends Node
 ## Welt-Geräusche als AudioStreamPlayer3D (Doppler über die Kamera), UI/Alarm als 2D.
 ## Stimmenbegrenzung: Einmal-Klänge aus festen Pools (POOL_3D/POOL_2D, ältester wird ersetzt),
 ## Dauerklänge entfernter Quellen werden angehalten (CULL_*).
+## M3.14: echte Aufnahmen (GameAudio): Treffer je Zone (Metall / Holz-Stoff), Querschläger,
+## Vorbeizischen gegnerischer Garben am Spieler, Explosion bzw. Absturz-Aufschlag, Lkw mit Anlassen
+## und Überblendung Leerlauf/Fahrt, Klappe auf/zu.
 
 const POOL_3D := 12
 const POOL_2D := 6
@@ -18,7 +21,10 @@ static var instance: SoundDirector
 var player: Node3D
 var cam: Camera3D
 var aircraft := {}              # Aircraft -> AircraftSound
-var vehicles := {}              # GroundVehicle -> AudioStreamPlayer3D
+var vehicles := {}              # GroundVehicle -> AudioStreamPlayer3D (Leerlauf)
+var vehicle_drive := {}         # GroundVehicle -> AudioStreamPlayer3D (Fahrt, M3.14)
+var _vehicle_on := {}           # GroundVehicle -> Motor lief im letzten Bild
+var _whiz_t := 0.0
 var walkers := {}               # CrewCharacter -> [letzte Pos, Weg]
 var activity := {}              # "id|step" -> [AudioStreamPlayer3D, Restzeit]
 var _seen_steps := {}
@@ -133,6 +139,9 @@ func _on_node_added(n: Node) -> void:
 			var p := _make_loop3d("truck_idle", "Umgebung", -6.0)
 			vehicles[n] = p
 			n.add_child.call_deferred(p)
+			var d := _make_loop3d("truck_drive", "Umgebung", -60.0)
+			vehicle_drive[n] = d
+			n.add_child.call_deferred(d)
 	elif n is CrewCharacter:
 		walkers[n] = [Vector3.INF, 0.0]
 	elif n is CarryItem:
@@ -166,7 +175,8 @@ func _connect_buses() -> void:
 		_cbus = cb
 		cb.shot_fired.connect(_on_shot)
 		cb.hit_confirmed.connect(_on_hit)
-		cb.aircraft_destroyed.connect(func(v, _k, _c): play_3d("explosion", _pos(v), "Waffen", 4.0, randf_range(0.85, 1.05), 40.0))
+		cb.aircraft_destroyed.connect(func(v, _k, c): play_3d("crash_impact" if c == CombatEvents.Cause.CRASH else "explosion",
+				_pos(v), "Waffen", 4.0, randf_range(0.85, 1.05), 40.0))
 		cb.pilot_ejected.connect(func(a, _p): play_3d("eject", _pos(a), "Waffen", 0.0, 1.0, 20.0))
 	var gb := GroundEvents.bus()
 	if gb != _gbus:
@@ -189,13 +199,44 @@ func _on_shot(shooter: Node, _g: int, _id: int) -> void:
 	var s: AircraftSound = aircraft.get(shooter)
 	if s != null:
 		s.last_shot = Time.get_ticks_msec()
+	_check_whiz(shooter)
 
 
-func _on_hit(shooter: Node, target: Node, _zone: int, damage: float) -> void:
+## M3.14: Vorbeizischen – ein Gegner schießt aus < 600 m ziemlich genau auf den Spieler (≤ 4°).
+## Höchstens alle 0,3 s, verzögert um die Flugzeit des Geschosses.
+func _check_whiz(shooter: Node) -> void:
+	if shooter == player or player == null or not is_instance_valid(player) or not (shooter is Node3D):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _whiz_t:
+		return
+	var sh := shooter as Node3D
+	var to := player.global_position - sh.global_position
+	var d := to.length()
+	if d < 20.0 or d > 600.0 or (-sh.global_basis.z).angle_to(to) > deg_to_rad(4.0):
+		return
+	_whiz_t = now + 0.3
+	played["whiz"] = int(played.get("whiz", 0)) + 1
+	get_tree().create_timer(d / 850.0).timeout.connect(func():
+		if is_instance_valid(player):
+			var side := player.global_basis.x * randf_range(-6.0, 6.0) + player.global_basis.y * randf_range(-3.0, 3.0)
+			play_3d("whiz", player.global_position + side, "Waffen", -2.0, randf_range(0.9, 1.15), 10.0))
+
+
+## M3.14: Trefferklang je Zone – Flügel/Leitwerk bespannt (Holz/Stoff), sonst Metall.
+static func hit_sound(zone: int) -> String:
+	return "hit_wood" if zone in [DamageModel.Zone.WING_L, DamageModel.Zone.WING_R, DamageModel.Zone.TAIL] else "hit_metal"
+
+
+func _on_hit(shooter: Node, target: Node, zone: int, damage: float) -> void:
 	if target == player and damage > 0.0:
-		play_2d("hit_own", "Waffen", -2.0, randf_range(0.9, 1.1))
+		play_2d(hit_sound(zone), "Waffen", -2.0, randf_range(0.9, 1.1))
+		if randf() < 0.2:
+			play_2d("ricochet", "Waffen", -6.0, randf_range(0.9, 1.1))
 	elif shooter == player and target != player:
-		play_3d("hit_enemy", _pos(target), "Waffen", 2.0, randf_range(0.9, 1.15), 60.0)
+		play_3d(hit_sound(zone), _pos(target), "Waffen", 2.0, randf_range(0.9, 1.15), 60.0)
+		if randf() < 0.15:
+			play_3d("ricochet", _pos(target), "Waffen", -2.0, randf_range(0.9, 1.1), 40.0)
 
 
 func _on_seat_changed(_peer: int, from_seat: Seat, to_seat: Seat) -> void:
@@ -205,7 +246,7 @@ func _on_seat_changed(_peer: int, from_seat: Seat, to_seat: Seat) -> void:
 
 
 const STEP_LOOPS := {&"pump": "pump", &"repair": "tool"}
-const STEP_SHOTS := {&"hatch_open": "hatch", &"hatch_close": "hatch", &"attach": "hatch", &"detach": "hatch",
+const STEP_SHOTS := {&"hatch_open": "hatch_open", &"hatch_close": "hatch", &"attach": "hatch", &"detach": "hatch",
 	&"ground": "hatch", &"charge": "hatch", &"crate": "crate_down", &"belt": "belt"}
 
 
@@ -281,18 +322,37 @@ func _update_vehicles() -> void:
 	for v in vehicles.keys():
 		if not is_instance_valid(v):
 			vehicles.erase(v)
+			vehicle_drive.erase(v)
+			_vehicle_on.erase(v)
 			continue
 		var p: AudioStreamPlayer3D = vehicles[v]
+		var dp: AudioStreamPlayer3D = vehicle_drive.get(v)
 		var gv := v as GroundVehicle
-		var on := p.stream != null and gv.driver_seat != null and (gv.driver_seat.controller != null \
-				or absf(gv.speed) > 0.2) and (cam == null or cam.global_position.distance_to(gv.global_position) < CULL_GROUND)
-		if on != p.playing:
-			if on:
-				p.play()
-			else:
-				p.stop()
+		var running := gv.driver_seat != null and (gv.driver_seat.controller != null or absf(gv.speed) > 0.2)
+		var near := cam == null or cam.global_position.distance_to(gv.global_position) < CULL_GROUND
+		# M3.14: Anlassen, sobald jemand einsteigt (Motor springt an)
+		if running and not _vehicle_on.get(v, false) and near and gv.is_inside_tree():
+			play_3d("truck_start", gv.global_position, "Umgebung", -4.0, 1.0, 10.0)
+		_vehicle_on[v] = running
+		var on := p.stream != null and running and near
+		# Überblendung Leerlauf -> Fahrt nach Geschwindigkeit (gleiche Leistung)
+		var x := clampf(absf(gv.speed) / 8.0, 0.0, 1.0)
+		var has_drive := dp != null and dp.stream != null and dp.stream != p.stream
+		for q in ([p, dp] if has_drive else [p]):
+			if on != q.playing:
+				if on:
+					q.play(randf() * 0.5)
+				else:
+					q.stop()
 		if on:
-			p.pitch_scale = 0.85 + clampf(absf(gv.speed) / 12.0, 0.0, 0.7)
+			var pitch := 0.85 + clampf(absf(gv.speed) / 12.0, 0.0, 0.7)
+			if has_drive:
+				p.volume_db = -6.0 + linear_to_db(maxf(cos(x * PI / 2.0), 0.001))
+				dp.volume_db = -6.0 + linear_to_db(maxf(sin(x * PI / 2.0), 0.001))
+				p.pitch_scale = 0.95 + 0.2 * x
+				dp.pitch_scale = 0.85 + clampf(absf(gv.speed) / 20.0, 0.0, 0.4)
+			else:
+				p.pitch_scale = pitch
 
 
 func _update_steps() -> void:
