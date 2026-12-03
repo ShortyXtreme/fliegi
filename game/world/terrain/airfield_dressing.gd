@@ -513,8 +513,76 @@ static func _worn_grass(node: Node3D, l: AirfieldLayout, rng: RandomNumberGenera
 
 # --- Platzrand -----------------------------------------------------------------------------
 
-## Hecke (West, Nord, Süd) als MultiMesh-Abschnitte, Holzzaun (Ost) aus Pfosten und Latten.
+## Hecke (West, Nord, Süd), Holzzaun (Ost) aus Pfosten und Latten.
+## M3.16 (Durchsicht S10): Hecke nicht mehr aus glatten Quadern, sondern aus einzelnen Büschen
+## (Modell busch_1 aus vegetation.glb, Baum-Shader wie die Vegetation, Wind und Farbton je Busch):
+## unregelmäßige Höhe, Breite und Lage, überlappend zu einer Blätterhülle, mit Lücken. Ohne Modell
+## (Paket fehlt) bleibt der alte Quader-Ersatz. Kollision hatte die Hecke nie; das bleibt so.
+const HEDGE_SPACING := 1.7
+const HEDGE_BUSH := "busch_1"
+static var _hedge_mesh: Mesh = null
+
+
+static func hedge_mesh() -> Mesh:
+	if _hedge_mesh == null and ResourceLoader.exists(Vegetation.MODEL):
+		var sc: Node = (load(Vegetation.MODEL) as PackedScene).instantiate()
+		var mi := sc.find_child(HEDGE_BUSH, true, false) as MeshInstance3D
+		if mi != null:
+			_hedge_mesh = mi.mesh
+		sc.free()
+	return _hedge_mesh
+
+
+## Transformationen der Heckenbüsche (gleiche Lage wie früher die Quader, Seed 1938).
+static func hedge_transforms(bush: AABB) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1938
+	var out := []
+	var lines := [[Vector2(HEDGE_X.x, -HEDGE_Z), Vector2(HEDGE_X.x, HEDGE_Z)],
+		[Vector2(HEDGE_X.x, HEDGE_Z), Vector2(HEDGE_X.y, HEDGE_Z)],
+		[Vector2(HEDGE_X.x, -HEDGE_Z), Vector2(HEDGE_X.y, -HEDGE_Z)]]
+	var bw := maxf(maxf(bush.size.x, bush.size.z), 0.1)
+	var bh := maxf(bush.size.y, 0.1)
+	for ln in lines:
+		var a: Vector2 = ln[0]
+		var b: Vector2 = ln[1]
+		var dir := (b - a).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var len := a.distance_to(b)
+		var t := 0.0
+		var gap := 0.0
+		while t < len:
+			t += HEDGE_SPACING * rng.randf_range(0.7, 1.2)
+			if gap > 0.0:
+				gap -= HEDGE_SPACING
+				continue
+			if rng.randf() < 0.012:
+				gap = rng.randf_range(4.0, 10.0)    # Lücke (Durchgang, abgestorben)
+				continue
+			var c := a + dir * t + side * rng.randf_range(-0.45, 0.45)
+			var h := rng.randf_range(1.5, 2.7)
+			var w := rng.randf_range(2.0, 3.1)
+			var sc := Vector3(w / bw, h / bh, w / bw * rng.randf_range(0.85, 1.2))
+			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(sc)
+			out.append(Transform3D(basis, Vector3(c.x, -0.15 - bush.position.y * sc.y, c.y)))
+	return out
+
+
 static func _boundary(node: Node3D) -> void:
+	var bm := hedge_mesh()
+	if bm != null:
+		var tm := ShaderMaterial.new()
+		tm.shader = load("res://world/vegetation/tree.gdshader")
+		tm.set_shader_parameter("mode", 0)
+		var mmi := _multi(node, bm, tm, hedge_transforms(bm.get_aabb()))
+		mmi.name = "Hecke"
+	else:
+		_boundary_boxes(node)
+	_fence(node)
+
+
+## Ersatz ohne Vegetationsmodell (alter Stand bis M3.15): Quader je 12-m-Abschnitt.
+static func _boundary_boxes(node: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1938
 	var seg := 12.0
@@ -540,6 +608,9 @@ static func _boundary(node: Node3D) -> void:
 	var hm := mat("hecke", Color(1, 1, 1))
 	hm.vertex_color_use_as_albedo = true
 	_multi(node, _box(Vector3.ONE), hm, xfs, cols).name = "Hecke"
+
+
+static func _fence(node: Node3D) -> void:
 	# Holzzaun Ost: Pfosten alle 4 m, zwei Latten je Feld
 	var posts := []
 	var rails := []
