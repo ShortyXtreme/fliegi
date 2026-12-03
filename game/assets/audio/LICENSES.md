@@ -1,8 +1,13 @@
-# Audio – Herkunft und Lizenz (M3.3)
+# Audio – Herkunft und Lizenz (M3.3, M3.14)
+
+**M3.14:** Der Unterordner `real/` enthält aufbereitete **echte Aufnahmen** (Hauptschicht; Quellen, Autoren und
+Lizenzen in `docs/asset_lizenzen.md`, Namensnennung CC BY 4.0 in `docs/credits.md`; erzeugt mit
+`tools/build_real_audio.py`, Messbericht `real/manifest.json`). Die prozeduralen Klänge unten bleiben Rückfall
+und Quelle für alles, was es nicht als Aufnahme gibt.
 
 Alle Klänge in diesem Ordner sind **selbst prozedural erzeugt** mit `game/tools/gen_audio.py`
 (Python, numpy/scipy-Synthese: Zündimpulse, gefiltertes Rauschen, Sinus-Partiale, Hüllkurven;
-Kodierung Ogg Vorbis über ffmpeg/libvorbis). Es wurden **keine Fremdaufnahmen oder
+Kodierung Ogg Vorbis über ffmpeg/libvorbis). Für diese prozeduralen Klänge wurden **keine Fremdaufnahmen oder
 Sample-Bibliotheken** verwendet.
 
 Lizenz: **CC0 1.0** (gemeinfrei) – frei nutzbar ohne Namensnennung.

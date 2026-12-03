@@ -17,6 +17,14 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu in M3.14 (Klang)
+
+- Echte Aufnahmen statt synthetischer Klänge: Motor (fünf Drehzahlstufen aus Warbird-Aufnahmen, Anspringen, Abstellen), Stottern bei Motorschaden oder Überhitzung, Spucken bei leerem Tank.
+- MG-Feuer aus echten Einzelschüssen (1150 Schuss/min je MG), im Cockpit dumpfer, beim Absetzen mit Nachhall.
+- Treffer klingen nach Metall (Rumpf, Motor) oder Holz/Stoff (Flügel, Leitwerk), dazu Querschläger und vorbeizischende Geschosse.
+- Explosionen, Absturz, brennendes Wrack, Tankwagen (Anlassen, Leerlauf, Fahren), Alarmsirene und -glocke, Klappen, Kisten, Werkzeug, Wiese mit Vögeln am Flugplatz, Fahrtwind.
+- Fehlt Flugkern_audio.pck, läuft das Spiel weiterhin ohne Ton.
+
 ## Neu in M3.13
 
 - Echte Texturen (Poly Haven, CC0): Wiese, Waldboden, Ufer, Fels, Sand und Erde aus der Nähe, Rinde an den Bäumen, Holzwände an Hallen, Schuppen und Flugleitung.
@@ -143,3 +151,9 @@ Alles unter `%APPDATA%\Godot\app_userdata\Flugkern M2\logs\` (Ordnername bleibt 
 6. Tankwagen fahren: Handbremse (Leertaste) darf ihn nie rückwärts rollen lassen.
 
 Bekannt: Die KI-Mechaniker laufen ohne Wegsuche und dürfen durch Wagen und Flugzeuge hindurchgehen. Funkenbrand (Authentisch) wird nur gemeldet.
+
+## Credits
+
+Klänge mit Namensnennung (CC BY 4.0): „meadow-land summer ambience NL 140603_0262.wav“ von klankbeeld
+(freesound.org/s/240108) und „Storm wind.wav“ von juskiddink (freesound.org/s/136287).
+Alle übrigen fremden Klänge und Texturen sind CC0 (craigsmith/USC Sound Effects Archive, Irolan, Poly Haven).
