@@ -179,7 +179,7 @@ void fragment() {
 		furrow = 0.35;
 		fdirt = srow;
 	} else if (cell < 0.67) {    // gepflügt bzw. Brache (braun)
-		fcol = soil * vec3(1.08, 1.0, 0.88);
+		fcol = soil * vec3(1.08, 1.0, 0.80);
 		furrow = 0.9;
 		fdirt = 1.0;
 	} else if (cell < 0.685) {   // Senf/Raps (selten, entsättigt gelb)

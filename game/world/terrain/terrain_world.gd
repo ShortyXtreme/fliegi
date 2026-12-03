@@ -509,6 +509,14 @@ const SKY_ENERGY := [1.0, 0.5]
 const SUN_ENERGY := [0.75, 0.24]
 const FOG_DENSITY := [0.00007, 0.00011]
 const FOG_COLOR := [Color(0.68, 0.75, 0.83), Color(0.62, 0.65, 0.68)]
+## M3.16 (Durchsicht S12): Nebel über dem Gelände etwas grün-grauer als der Himmelshorizont – fernes
+## Gelände wirkt sonst als hellblauweißer Streifen („Wasser/Schnee“) unter dem Horizont.
+const FOG_GROUND_TINT := Color(0.42, 0.50, 0.40)
+const FOG_GROUND_MIX := 0.3
+
+
+static func ground_fog_color(oc: float) -> Color:
+	return (FOG_COLOR[0] as Color).lerp(FOG_COLOR[1], oc).lerp(FOG_GROUND_TINT, FOG_GROUND_MIX)
 ## Screenshots/Tests: Bedeckung erzwingen (0..1), < 0 = Wetter
 static var overcast_override := -1.0
 
@@ -524,7 +532,7 @@ var sky_view_pos := Vector3.ZERO
 var _cloud_wind := Vector2(3.0, 1.0)
 var _sky_level := -1
 ## Himmel je Texturqualität: [Auflösung des Wolkendurchgangs, Raymarch-Schritte]
-const SKY_QUALITY := [["viertel", 24], ["halb", 40], ["halb", 64]]
+const SKY_QUALITY := [["viertel", 28], ["halb", 48], ["halb", 64]]
 const SKY_SHADER := "res://world/terrain/sky_hdri.gdshader"
 static var _sky_shaders := {}
 ## S12: mittlere Bodenfarbe (linear, Wiese/Felder) für den Dunst unter dem Horizont
@@ -546,10 +554,10 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.75, 0.83)
+	env.fog_light_color = ground_fog_color(0.0)
 	env.fog_density = 0.00007
 	env.fog_sky_affect = 0.15
-	env.fog_aerial_perspective = 0.2
+	env.fog_aerial_perspective = 0.08    # M3.16 S12: weniger Himmelsfarbe im fernen Gelände
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -623,7 +631,8 @@ static func ground_haze_color(fog: Color, density: float, sun_energy: float, dis
 	var light := sun_energy * 0.74 + 0.55 * 0.45    # Sonne 48° hoch + Umgebungslicht
 	var g := GROUND_ALBEDO * light
 	var f := 1.0 - exp(-density * dist)
-	return Color(lerpf(g.r, fl.r, f), lerpf(g.g, fl.g, f), lerpf(g.b, fl.b, f))
+	# Grünstich: aus der Luft liegt dort Wiese/Wald im Dunst, kein Graublau („Meer“)
+	return Color(lerpf(g.r, fl.r, f), lerpf(g.g, fl.g, f) * 1.05, lerpf(g.b, fl.b, f) * 0.85)
 
 
 ## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
@@ -693,7 +702,7 @@ func _update_sky() -> void:
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.92, 0.94, 1.0), oc)
 	sun.shadow_opacity = lerpf(1.0, 0.45, oc)
 	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)
-	env.fog_light_color = (FOG_COLOR[0] as Color).lerp(FOG_COLOR[1], oc)
+	env.fog_light_color = ground_fog_color(oc)
 	if sky_mat is ShaderMaterial:
 		var gh := ground_haze_color(env.fog_light_color, env.fog_density, sun.light_energy, maxf(_half, 3000.0))
 		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gh.r, gh.g, gh.b))
