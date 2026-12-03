@@ -8,6 +8,10 @@ extends Node3D
 ## Quelle der Markierungen: override (Tutorial, Callable -> Array) oder automatisch aus der Lage
 ## (Figur trägt Schlauch/Kiste, offene Jobs). Automatik nur mit enabled (Einstellung
 ## „Hilfsmarkierungen“, M3.15 Standard aus); das Tutorial zeigt seine Markierungen immer.
+## M3.16 (Durchsicht S9): Ring und Pfeil mit Tiefentest (nicht mehr durch Rumpf und Flügel);
+## verdeckte Teile zeigt ein zweiter, abgedunkelter Durchgang ohne Tiefentest (GHOST_ALPHA).
+## Die Beschriftung bleibt oben, wird aber halbtransparent (LABEL_HIDDEN_ALPHA), wenn ein Strahl
+## Kamera -> Marker vorher etwas trifft (OCCLUDE_MASK).
 
 ## Einstellung „Hilfsmarkierungen: an/aus“ (GameSettings [m3_15] hilfsmarken, Standard aus).
 ## M3.15 (Tester-Feedback): im freien Spiel keine Kreise/Wegweiser, Realismus ohne HUD-Hilfen.
@@ -16,6 +20,11 @@ static var enabled := false
 const COLOR := Color(1.0, 0.74, 0.22)
 const AUTO_RANGE := 30.0
 const RING_R := 0.42
+const GHOST_ALPHA := 0.22
+const LABEL_HIDDEN_ALPHA := 0.4
+const OCCLUDE_MASK := Layers.WORLD | Layers.AIRCRAFT | Layers.GROUND_VEHICLE | Layers.WRECK
+## Treffer näher als das am Marker zählen nicht (der Marker sitzt auf der Haut).
+const OCCLUDE_MARGIN := 0.35
 
 ## Spielerfigur, eigene Maschine, Wagen, JobBoard (setzt game.gd).
 var character: Node3D = null
@@ -31,6 +40,7 @@ var marks: Array = []
 var _pool: Array = []
 var _t := 0.0
 var _mat: StandardMaterial3D
+var _ghost: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -39,9 +49,16 @@ func _ready() -> void:
 	_mat = StandardMaterial3D.new()
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.no_depth_test = true
+	_mat.no_depth_test = false
 	_mat.albedo_color = COLOR
 	_mat.render_priority = 10
+	_ghost = StandardMaterial3D.new()
+	_ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost.no_depth_test = true
+	_ghost.albedo_color = Color(COLOR.darkened(0.45), GHOST_ALPHA)
+	_ghost.render_priority = 9
+	_mat.next_pass = _ghost
 
 
 ## Markierung am Flugzeug (svc_*-Marker).
@@ -151,8 +168,29 @@ func _process(dt: float) -> void:
 		arrow.position = Vector3(0, 0.95 + 0.12 * sin(_t * 4.0), 0)
 		label.position = Vector3(0, 1.55, 0)
 		label.text = String(m.text) + (("\n" + String(m.sub)) if String(m.get("sub", "")) != "" else "")
+		var hidden := occluded(cam, p, m.get("node"))
+		m.occluded = hidden
+		var la := LABEL_HIDDEN_ALPHA if hidden else 1.0
+		label.modulate.a = la
+		label.outline_modulate.a = 0.9 * la
 		var mat := ring.material_override as StandardMaterial3D
 		mat.albedo_color = Color(COLOR, 0.55 + 0.35 * (0.5 + 0.5 * sin(_t * 5.0)))
+
+
+## Liegt zwischen Kamera und Marker p etwas (Rumpf, Flügel, Halle, Wagen)?
+func occluded(cam: Camera3D, p: Vector3, _owner_node = null) -> bool:
+	if cam == null or not is_inside_tree():
+		return false
+	var from := cam.global_position
+	var d := from.distance_to(p)
+	if d <= OCCLUDE_MARGIN:
+		return false
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return false
+	var to := from + (p - from) * ((d - OCCLUDE_MARGIN) / d)
+	var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUDE_MASK)
+	return not space.intersect_ray(q).is_empty()
 
 
 func _make_visual() -> Node3D:

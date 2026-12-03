@@ -112,3 +112,40 @@ func test_markers_off_by_default() -> Array:
 	InteractionGuide.enabled = before
 	var stored := String(GameSettings.get_value("hilfsmarken"))
 	return [def == "aus" and (stored != "aus" or not applied), "Standard %s, gespeichert %s, angewendet %s" % [def, stored, applied]]
+
+
+## M3.16 (Durchsicht S9): Tutorial-Markierungen nicht mehr durch das Flugzeug hindurch – Ring und
+## Pfeil mit Tiefentest, verdeckt nur als abgedunkelter Geist; die Beschriftung wird halbtransparent,
+## wenn der Rumpf zwischen Kamera und Marker liegt.
+func test_marks_depth_tested_and_dimmed() -> Array:
+	var a := _spawn(true)
+	var g := InteractionGuide.new()
+	g.override = func(): return [InteractionGuide.at_aircraft(a, ServiceMarkers.SVC_FUEL_CAP, "Tankstutzen")]
+	world.add_child(g)
+	var cam := Camera3D.new()
+	world.add_child(cam)
+	cam.current = true
+	await _step(2)
+	var p: Vector3 = InteractionGuide.resolve(g.override.call()[0])
+	var c := a.global_transform * a.data.fuselage_box_center
+	var dir := (p - c).normalized()
+	cam.look_at_from_position(c - dir * 12.0, p)
+	await _step(2)
+	var hid: bool = g.marks.size() == 1 and g.marks[0].get("occluded", false)
+	var lab: Label3D = g._pool[0].get_child(2)
+	var ring: MeshInstance3D = g._pool[0].get_child(0)
+	var a_hidden := lab.modulate.a
+	cam.look_at_from_position(c + dir * 12.0, p)
+	await _step(2)
+	var seen: bool = g.marks.size() == 1 and not g.marks[0].get("occluded", true)
+	var a_seen := lab.modulate.a
+	var mat := ring.material_override as StandardMaterial3D
+	var ghost := mat.next_pass as StandardMaterial3D
+	var depth: bool = not mat.no_depth_test and ghost != null and ghost.no_depth_test \
+		and ghost.albedo_color.a <= 0.3 and lab.no_depth_test
+	g.queue_free()
+	cam.queue_free()
+	a.queue_free()
+	var ok: bool = hid and seen and a_hidden < 0.5 and a_seen > 0.99 and depth
+	return [ok, "verdeckt erkannt %s (Schrift %.2f), frei %s (Schrift %.2f), Ring mit Tiefentest + Geist %s" % [
+		hid, a_hidden, seen, a_seen, depth]]
