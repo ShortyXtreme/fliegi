@@ -105,6 +105,9 @@ static func quick_service(b: JobBoard, a: Aircraft, src: FuelSource, store: Ammo
 	var prio := GroundCrewBrain.Priority.ALARM * 10
 	var ids := b.plan_service(a, src, store, {"fuel_target": 0.5, "repair": false, "priority": prio})
 	for j: GroundJob in b.open_jobs(a):
+		# Durchsicht M3.16: Alarm ist eine Lage-Anforderung (PO-Entscheid) – nur-auf-Funk bzw.
+		# Selbstbedienung reservierte Jobs gibt sie an das Personal frei
+		j.reserved = false
 		j.priority = prio + (1 if j is RearmJob else 0)
 		if j is RefuelJob:
 			j.target_fraction = minf(j.target_fraction, 0.5)

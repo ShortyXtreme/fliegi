@@ -204,6 +204,27 @@ func test_player_service_only_on_radio() -> Array:
 		jobs.size(), idle, worked, ai_ok]]
 
 
+## Durchsicht M3.16: Alarmstart gibt die nur-auf-Funk reservierten Jobs der Spieler-Maschine frei
+## (PO-Entscheid: beim Alarm fertigt das Personal die eigene Maschine automatisch ab). Vorher
+## blieben bereits angelegte Jobs reserviert, und quick_service legte keine neuen an.
+func test_alarm_releases_radio_reservation() -> Array:
+	var s := _setup(MatchRules.GroundRealism.STANDARD)
+	s.disp.player_aircraft = [s.a]
+	for i in 10:
+		await get_tree().physics_frame
+	s.disp.tick(0.0)
+	var before: Array = s.board.open_jobs(s.a)
+	var reserved_before: bool = not before.is_empty() and before.all(func(j): return j.reserved)
+	var ta := Turnaround.new()
+	ta.board = s.board
+	ta.best_path = "user://test_g_crew_alarm.cfg"
+	ta.start_alarm(180.0, s.a, s.disp.fuel_source(), s.disp.ammo_store())
+	var after: Array = s.board.open_jobs(s.a)
+	var free_after: bool = not after.is_empty() and after.all(func(j): return not j.reserved)
+	return [reserved_before and free_after, "vor Alarm %d Jobs reserviert %s, nach Alarm %d Jobs frei %s" % [
+		before.size(), reserved_before, after.size(), free_after]]
+
+
 ## Propellerzone: läuft der Propeller (Pilot drin), verlässt das Personal die 5-m-Zone,
 ## gibt die Jobs an der Maschine frei und arbeitet nicht weiter.
 func test_prop_zone() -> Array:
