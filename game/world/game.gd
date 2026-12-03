@@ -387,13 +387,17 @@ func _on_context_changed(ctx: int) -> void:
 		# M3.15 (PO-Entscheid): Arcade stellt den laufenden Motor beim Aussteigen ab,
 		# Realistisch lässt ihn laufen (abstellen ist Sache des Piloten)
 		stop_engine_on_exit(player_aircraft, player.assist_mode if player != null else FlightAssist.Mode.ARCADE)
-		# Ausgestiegen: Abfertigungszeit läuft, Bodenmarke aus
+		# Ausgestiegen: Abfertigungsuhr bereit (M3.16 S8: sie läuft erst ab der ersten
+		# Anforderung), Bodenmarke aus
 		if hud.ground_hud != null:
 			hud.ground_hud.has_parking_target = false
 		var a := player_aircraft
 		if not turnaround.running and blue_ops != null and blue_ops.dispatch.is_parked(a) \
 				and blue_ops.dispatch.needs_service(a):
-			turnaround.start(a)
+			turnaround.start(a, true)
+			# M3.16 (Durchsicht S2): einmalig erklären, dass das Personal nur auf Funk kommt
+			if hud.ground_hud != null and blue_ops.dispatch.radio_only(a):
+				hud.ground_hud.show_radio_hint_once()
 
 
 ## M3.15: Beim Aussteigen am Boden: Arcade = Motor abstellen, Realistisch = weiterlaufen lassen.
@@ -437,6 +441,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## M3.2: Pausenmenü (Fortsetzen, Steuerung, Einstellungen, Zum Hauptmenü, Beenden).
 var pause_menu: GameMenu
+
+
+## M3.16 (Durchsicht S4/S13): Spiel aus dem Menü beenden. Pause aufheben und den Aufruf an
+## das Bildende legen, damit kein Physik-/Audio-Schritt mitten im Abbau läuft.
+static func quit_game(tree: SceneTree, code := 0) -> void:
+	if tree == null:
+		return
+	tree.paused = false
+	tree.quit.call_deferred(code)
 
 
 func open_pause_menu() -> void:

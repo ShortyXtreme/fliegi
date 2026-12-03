@@ -32,18 +32,47 @@ var realism := -1
 var last_stars := 0
 var last_best := false
 var _helper_set := {}
+## M3.16 (Durchsicht S8): Uhr wartet auf die erste Anforderung (Funk, Alarm, Automatik oder
+## eigener Handgriff). Solange zählt elapsed nicht; ohne Anforderung zählt die Abfertigung nicht.
+var waiting := false
 
 
-func start(a: Node) -> void:
+## wait_for_request: Uhr erst starten, wenn ein Job der Maschine angefordert bzw. begonnen ist
+## (siehe requested()). Ohne Board startet sie sofort.
+func start(a: Node, wait_for_request := false) -> void:
 	aircraft = a
 	elapsed = 0.0
 	running = true
 	helpers = 0
 	_helper_set.clear()
+	waiting = wait_for_request and board != null
+
+
+## Uhr ohne Wertung anhalten (z. B. Spieler rollt los, ohne angefordert zu haben).
+func cancel() -> void:
+	running = false
+	waiting = false
+
+
+## Ist für die Maschine etwas angefordert? Ein offener Job, den das Personal nehmen darf
+## (nicht reserviert), oder einer, der schon einen Bearbeiter bzw. Fortschritt hat.
+func requested() -> bool:
+	if board == null or not is_instance_valid(board) or aircraft == null:
+		return true
+	for j: GroundJob in board.jobs_for(aircraft):
+		if j.cancelled:
+			continue
+		if not j.reserved or (j.worker != null and is_instance_valid(j.worker)) or j.progress > 0.0 \
+				or j.step_index > 0:
+			return true
+	return false
 
 
 func tick(dt: float) -> void:
-	if running:
+	if running and waiting:
+		if requested():
+			waiting = false
+	if running and not waiting:
 		elapsed += dt
 		if board != null and is_instance_valid(board):
 			for j: GroundJob in board.jobs_for(aircraft):
@@ -62,6 +91,9 @@ func tick(dt: float) -> void:
 func finish() -> float:
 	if not running:
 		return elapsed
+	if waiting:
+		cancel()    # nie angefordert: keine Zeit, keine Bestzeit
+		return 0.0
 	running = false
 	last_stars = stars(elapsed, helpers, realism)
 	last_best = save_best(elapsed, helpers, realism)

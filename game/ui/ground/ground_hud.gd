@@ -483,7 +483,7 @@ func _update_turnaround(dt: float) -> void:
 			_best_t = BEST_REFRESH
 			_best = ta.best_time(ta.helpers, ta.realism)
 		_result_t = maxf(_result_t - dt, 0.0)
-		t = {"running": ta.running, "elapsed": ta.elapsed, "best": _best, "stars": ta.last_stars,
+		t = {"running": ta.running, "waiting": ta.running and ta.waiting, "elapsed": ta.elapsed, "best": _best, "stars": ta.last_stars,
 			"new_best": ta.last_best, "result_t": _result_t}
 		timer.alarm_left = ta.alarm_left if ta.alarm_active() else -1.0
 	else:
@@ -493,6 +493,19 @@ func _update_turnaround(dt: float) -> void:
 		timer.alarm_left = _alarm_fallback
 	timer.timer = t
 	timer.tick(dt)
+
+
+## M3.16 (Durchsicht S2): beim ersten Aussteigen (je Programmstart) einmal erklären, dass das
+## Personal zur eigenen Maschine nur auf Funk kommt. Rückgabe: jetzt gezeigt.
+static var radio_hint_shown := false
+
+
+func show_radio_hint_once() -> bool:
+	if radio_hint_shown or timer == null:
+		return false
+	radio_hint_shown = true
+	timer.show_notice(TurnaroundDisplay.RADIO_HINT + "\n" + TurnaroundDisplay.RADIO_HINT_2)
+	return true
 
 
 func _connect_bus() -> void:

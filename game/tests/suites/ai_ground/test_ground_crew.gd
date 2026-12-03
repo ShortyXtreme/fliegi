@@ -282,3 +282,62 @@ func test_turnaround_totals() -> Array:
 			_free(s)
 			await _step(2)
 	return [ok, "; ".join(lines)]
+
+
+## M3.16 (Durchsicht S7): Einstellung „Bodenpersonal“ im laufenden Spiel umschalten wirkt
+## sofort – Automatik gibt die reservierten Jobs frei, „Nur auf Funk“ reserviert die noch
+## nicht begonnenen wieder.
+func test_player_auto_switch_live() -> Array:
+	var old := GroundCrewDispatch.player_auto
+	GroundCrewDispatch.player_auto = false
+	var s := _setup(MatchRules.GroundRealism.STANDARD)
+	s.disp.player_aircraft = [s.a]
+	await _step(5)
+	s.disp.tick(0.0)
+	var jobs: Array = s.board.open_jobs(s.a)
+	var res0: bool = not jobs.is_empty() and jobs.all(func(j): return j.reserved)
+	var n1 := GroundCrewDispatch.set_player_auto(true)     # wie GameSettings.apply_runtime
+	var free1: bool = s.board.open_jobs(s.a).all(func(j): return not j.reserved)
+	var n2 := GroundCrewDispatch.set_player_auto(false)
+	var res2: bool = s.board.open_jobs(s.a).all(func(j): return j.reserved)
+	GroundCrewDispatch.player_auto = old
+	await _free(s)
+	return [res0 and free1 and res2 and n1 > 0 and n2 > 0, "%d Jobs: anfangs reserviert %s, Automatik frei %s (%d), wieder Funk reserviert %s (%d)" % [
+		jobs.size(), res0, free1, n1, res2, n2]]
+
+
+## M3.16 (Durchsicht S8): Die Abfertigungsuhr startet erst mit der ersten Anforderung (Funk),
+## nicht beim Aussteigen; ohne Anforderung losrollen speichert keine Zeit.
+func test_turnaround_clock_waits_for_radio() -> Array:
+	var s := _setup(MatchRules.GroundRealism.STANDARD)
+	s.disp.player_aircraft = [s.a]
+	await _step(5)
+	s.disp.tick(0.0)
+	var path := "user://test_ta_wait.cfg"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var ta := Turnaround.new()
+	ta.board = s.board
+	ta.best_path = path
+	ta.start(s.a, true)
+	for i in 60:
+		ta.tick(0.5)
+	var idle: bool = ta.waiting and ta.elapsed == 0.0
+	s.disp.plan_for(s.a, GroundCrewBrain.Command.FULL_SERVICE)   # Funk › Kompletter Ablauf
+	ta.tick(0.5)
+	ta.tick(0.5)
+	var runs: bool = not ta.waiting and absf(ta.elapsed - 1.0) < 0.6
+	var tb := Turnaround.new()
+	tb.board = s.board
+	tb.best_path = path
+	tb.aircraft = null
+	for j in s.board.open_jobs(s.a):
+		j.reserved = true
+		j.worker = null
+	tb.start(s.a, true)
+	tb.tick(3.0)
+	var t := tb.finish()
+	var no_score: bool = t == 0.0 and not tb.running and not FileAccess.file_exists(path)
+	await _free(s)
+	return [idle and runs and no_score, "30 s ohne Funk: Uhr %.1f s (wartet %s); nach Funk läuft %s (%.1f s); ohne Anforderung losgerollt: keine Wertung %s" % [
+		ta.elapsed, idle, runs, ta.elapsed, no_score]]

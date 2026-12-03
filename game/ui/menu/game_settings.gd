@@ -147,7 +147,7 @@ static func apply_runtime(game: Node = null) -> void:
 	Hud.rumble_mul = {"aus": 0.0, "leicht": 0.35, "stark": 0.8}.get(String(get_value("vibration")), 0.35)
 	GameAudio.apply_volumes()
 	InteractionGuide.enabled = get_value("hilfsmarken") == "an"
-	GroundCrewDispatch.player_auto = get_value("abfertigung") == "automatik"
+	GroundCrewDispatch.set_player_auto(get_value("abfertigung") == "automatik")   # M3.16 S7: sofort
 	InteractionHint.arcade = get_value("flug") != "realistisch"
 	RadioPanel.beep_on = get_value("funk_piep") != "aus"
 	GEffectOverlay.enabled = get_value("g_effekte") != "aus"

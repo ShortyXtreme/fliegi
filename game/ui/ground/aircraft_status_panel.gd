@@ -105,5 +105,5 @@ func _draw_jobs() -> void:
 		var tw := HudStyle.text(self, Vector2(PAD, y), String(j.text), 14, tcol, true)
 		HudStyle.text(self, Vector2(PAD + tw + 6, y), "· " + (blocked if blocked != "" else String(j.step)), 13,
 				HudStyle.WARNING if blocked != "" else HudStyle.LABEL)
-		var wcol := HudStyle.ACCENT if j.get("mine", false) else (HudStyle.DIM if j.worker == "frei" else HudStyle.FRIEND)
+		var wcol := HudStyle.ACCENT if j.get("mine", false) else (HudStyle.DIM if j.worker == "frei" or j.get("reserved", false) else HudStyle.FRIEND)
 		HudStyle.text(self, Vector2(W - PAD, y), String(j.worker), 13, wcol, true, 2)   # M3.5: ohne Balken

@@ -7,8 +7,21 @@ const W := 280.0
 const RESULT_SHOW := 8.0
 const ALARM_W := 520.0
 
-## Abfertigung: {running, elapsed, best (-1 = keine), stars, new_best, result_t}
+## Abfertigung: {running, waiting, elapsed, best (-1 = keine), stars, new_best, result_t}
+## M3.16 (S8): waiting = Uhr wartet auf die erste Anforderung („bereit – per Funk anfordern“).
 var timer := {}
+## M3.16 (S2): einmalige Meldung unter der Uhr (Text, Restzeit in s).
+var notice := ""
+var notice_left := 0.0
+const NOTICE_S := 12.0
+const WAIT_TEXT := "bereit – per Funk anfordern"
+const RADIO_HINT := "Personal kommt nur auf Funk: Funkgerät › Kanal 4 › „Kompletter Ablauf“"
+const RADIO_HINT_2 := "(Einstellung „Bodenpersonal“: Automatik)"
+
+
+func show_notice(text: String, seconds := NOTICE_S) -> void:
+	notice = text
+	notice_left = seconds
 ## Alarm: Restzeit in s (< 0 = kein Alarm)
 var alarm_left := -1.0
 var alarm_text := "Roter Verband im Anflug"
@@ -27,13 +40,21 @@ func _init() -> void:
 
 func tick(dt: float) -> void:
 	_pulse = fmod(_pulse + dt, 1.0)
+	notice_left = maxf(notice_left - dt, 0.0)
 	queue_redraw()
 	alarm_banner.visible = alarm_left >= 0.0
 	alarm_banner.queue_redraw()
 
 
 func timer_visible() -> bool:
-	return bool(timer.get("running", false)) or float(timer.get("result_t", 0.0)) > 0.0
+	return bool(timer.get("running", false)) or float(timer.get("result_t", 0.0)) > 0.0 or notice_left > 0.0
+
+
+## Text der Uhr: Zeit, oder WAIT_TEXT solange noch nichts angefordert ist.
+func clock_text() -> String:
+	if bool(timer.get("waiting", false)):
+		return WAIT_TEXT
+	return GroundHudData.clock(float(timer.get("elapsed", 0.0)))
 
 
 func _stars(x: float, y: float, n: int) -> void:
@@ -51,11 +72,18 @@ func _draw() -> void:
 	if not timer_visible():
 		return
 	var running: bool = timer.get("running", false)
+	var waiting: bool = running and bool(timer.get("waiting", false))
 	var h := 84.0
+	if notice_left > 0.0 and notice != "":
+		_draw_notice(h + 8.0)
+	if not running and float(timer.get("result_t", 0.0)) <= 0.0:
+		return
 	HudStyle.draw_panel(self, Rect2(0, 0, W, h), 10)
 	HudStyle.heading(self, Vector2(14, 20), "ABFERTIGUNG" if running else "ABFERTIGUNG FERTIG", 10)
-	var t: float = timer.get("elapsed", 0.0)
-	HudStyle.text(self, Vector2(14, 56), GroundHudData.clock(t), 32, HudStyle.VALUE if running else HudStyle.ACCENT, true)
+	if waiting:
+		HudStyle.text(self, Vector2(14, 52), WAIT_TEXT, 16, HudStyle.CAUTION, true)
+	else:
+		HudStyle.text(self, Vector2(14, 56), clock_text(), 32, HudStyle.VALUE if running else HudStyle.ACCENT, true)
 	var best: float = timer.get("best", -1.0)
 	HudStyle.text(self, Vector2(W - 14, 76), "Bestzeit " + (GroundHudData.clock(best) if best > 0 else "–"), 13,
 			HudStyle.LABEL, false, 2)
@@ -63,6 +91,18 @@ func _draw() -> void:
 		_stars(W - 74, 44, int(timer.get("stars", 0)))
 		if timer.get("new_best", false):
 			HudStyle.text(self, Vector2(W - 14, 20), "NEUE BESTZEIT", 11, HudStyle.CAUTION, true, 2)
+
+
+func _draw_notice(y: float) -> void:
+	var lines := notice.split("\n")
+	var w := W
+	for l in lines:
+		w = maxf(w, HudStyle.text_width(l, 13, false) + 28)
+	var h := 14.0 + lines.size() * 18.0
+	var a := clampf(notice_left, 0.0, 1.0)
+	HudStyle.draw_panel(self, Rect2(0, y, w, h), 10)
+	for i in lines.size():
+		HudStyle.text(self, Vector2(14, y + 22 + i * 18), lines[i], 13, Color(HudStyle.VALUE, a), i == 0)
 
 
 func _draw_alarm() -> void:

@@ -46,6 +46,10 @@ static func liters(l: float) -> String:
 	return "%s l" % HudStyle.thousands(l)
 
 
+## M3.16 (S2): Bearbeiter-Spalte eines reservierten Jobs (Personal kommt nur auf Funk).
+const RADIO_WAIT := "wartet auf Funk"
+
+
 ## Name eines Bearbeiters: „Du“, Anzeigename, Knotenname oder „frei“.
 static func worker_name(w: Node, me: Node) -> String:
 	if w == null or not is_instance_valid(w):
@@ -119,8 +123,11 @@ static func jobs_of(board: JobBoard, a: Node, me: Node = null) -> Array:
 			var gi: int = (job as RearmJob).gun_index
 			text += " L" if gi == 0 else (" R" if gi == 1 else " %d" % (gi + 1))
 		var st := job.current_step()
+		# M3.16 (Durchsicht S2): reservierte Jobs ohne Bearbeiter nimmt das Personal erst auf Funk
+		var waits := job.reserved and (job.worker == null or not is_instance_valid(job.worker))
 		var e := {"text": text, "step": STEP_TEXT.get(st, String(st)), "progress": job.progress,
-			"worker": worker_name(job.worker, me), "mine": me != null and job.worker == me,
+			"worker": RADIO_WAIT if waits else worker_name(job.worker, me), "reserved": waits,
+			"mine": me != null and job.worker == me,
 			"blocked": GroundJob.block_text(job.blocked_reason) if job.blocked_reason != &"" else ""}
 		out.append(e)
 	return out

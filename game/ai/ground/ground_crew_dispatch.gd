@@ -42,6 +42,8 @@ var auto_exclude: Array = []
 ## „Bodenpersonal: Automatik“ (player_auto) oder ausdrücklich je Platz (auto_player, Selbsttest).
 ## KI-Maschinen fertigt die Automatik immer ab.
 static var player_auto := false
+## M3.16 (Durchsicht S7): alle Dispatcher im Baum (Einstellung zur Laufzeit umschalten).
+static var _live: Array = []
 var auto_player := false
 ## Maschinen, für die per Funk/Befehlsrad „Automatik“ eingeschaltet wurde.
 var _auto_on := {}
@@ -118,6 +120,55 @@ func setup_from_layout(l: AirfieldLayout) -> void:
 		depot.position = depot_pos
 	if store is AmmoBunker:
 		store.position = l.to_scene(l.ammo_bunker)
+
+
+func _enter_tree() -> void:
+	if not _live.has(self):
+		_live.append(self)
+
+
+func _exit_tree() -> void:
+	_live.erase(self)
+
+
+## M3.16 (Durchsicht S7): Einstellung „Bodenpersonal (eigene Maschine)“ sofort anwenden.
+## Automatik: reservierte, unbearbeitete Jobs der Spieler-Maschinen gibt das Personal frei.
+## Nur auf Funk: noch nicht begonnene, unbearbeitete Jobs werden wieder reserviert (laufende
+## Arbeiten macht das Personal fertig). Selbstbedienung (auto_exclude) bleibt unberührt.
+## Rückgabe: Anzahl geänderter Jobs.
+static func set_player_auto(on: bool) -> int:
+	var changed := player_auto != on
+	player_auto = on
+	if not changed:
+		return 0
+	var n := 0
+	for d in _live.duplicate():
+		if is_instance_valid(d):
+			n += (d as GroundCrewDispatch).refresh_player_mode()
+	return n
+
+
+func refresh_player_mode() -> int:
+	if board == null:
+		board = JobBoard.current
+	if board == null or not is_instance_valid(board):
+		return 0
+	var n := 0
+	for a in _watched():
+		if not is_player_aircraft(a) or auto_exclude.has(a):
+			continue
+		var ro := radio_only(a)
+		for j: GroundJob in board.open_jobs(a):
+			if j.for_worker != null:
+				continue
+			var free_job := j.worker == null or not is_instance_valid(j.worker)
+			if not ro and j.reserved:
+				j.reserved = false
+				n += 1
+			elif ro and not j.reserved and free_job and j.step_index == 0 and j.progress <= 0.0:
+				j.reserved = true
+				n += 1
+	return n
 
 
 func _physics_process(dt: float) -> void:

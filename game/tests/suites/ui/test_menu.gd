@@ -195,3 +195,46 @@ func test_pad_accept_cancel() -> Array:
 	var ok: bool = on_settings and in_settings and back and started == [false]
 	return [ok, "Steuerkreuz -> Einstellungen %s, A öffnet %s, B zurück %s, A startet %s" % [
 		on_settings, in_settings, back, str(started)]]
+
+
+## M3.16 (Durchsicht S4): „Beenden“ und „Zum Hauptmenü“ fragen nach. Fokus auf „Abbrechen“,
+## A dort bzw. B kehrt ohne Folgen zurück (Fokus wieder auf dem Eintrag), erst „Ja“ führt aus.
+## Alles mit dem Controller.
+func test_quit_and_main_menu_confirm() -> Array:
+	_save_cfg()
+	InputBindings.setup()
+	InputBindings.ui_pad()
+	var m := GameMenu.new()
+	m.mode = GameMenu.Mode.PAUSE
+	get_tree().root.add_child(m)
+	await _step(2)
+	var quits := [0]
+	var mains := [0]
+	m.quit_action = func(): quits[0] += 1
+	m.main_menu_requested.connect(func(): mains[0] += 1)
+	var ids: Array = m.list.items.map(func(i): return i.id)
+	m.list.focus = ids.find("quit")
+	await _pad(JOY_BUTTON_A)
+	var asks: bool = m.page == "confirm" and m.list.current_id() == "confirm_no" and quits[0] == 0
+	await _pad(JOY_BUTTON_A)             # A auf „Abbrechen“
+	var back_a: bool = m.page == "start" and m.list.current_id() == "quit" and quits[0] == 0
+	await _pad(JOY_BUTTON_A)
+	await _pad(JOY_BUTTON_B)             # B = zurück
+	var back_b: bool = m.page == "start" and quits[0] == 0
+	m.list.focus = ids.find("quit")
+	await _pad(JOY_BUTTON_A)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)             # „Ja, beenden“
+	var quit_ok: bool = quits[0] == 1
+	m.list.focus = m.list.items.map(func(i): return i.id).find("main_menu")
+	await _pad(JOY_BUTTON_A)
+	var asks_main: bool = m.page == "confirm" and m.list.current_id() == "confirm_no" and mains[0] == 0
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
+	var main_ok: bool = mains[0] == 1
+	m.queue_free()
+	await _step(2)
+	_restore_cfg()
+	var ok: bool = asks and back_a and back_b and quit_ok and asks_main and main_ok
+	return [ok, "Rückfrage %s (Fokus Abbrechen), A=Abbrechen zurück %s, B zurück %s, Ja beendet %s; Hauptmenü fragt %s, Ja %s" % [
+		asks, back_a, back_b, quit_ok, asks_main, main_ok]]

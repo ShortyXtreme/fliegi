@@ -10,6 +10,8 @@ signal start_requested(tutorial: bool)
 signal main_menu_requested
 ## M3.3: Pausenmenü-Eintrag „Tutorial beenden“ (nur bei laufendem Tutorial)
 signal tutorial_quit_requested
+## M3.16 (Durchsicht S4): Beenden bestätigt (vor dem Aufruf von quit_action).
+signal quit_requested
 
 enum Mode { MAIN, PAUSE }
 
@@ -28,6 +30,14 @@ var game: Node = null
 var capture: StringName = &""
 var pending := {}
 const KEYS_W := 820.0
+## M3.16 (Durchsicht S4): „Beenden“ und „Zum Hauptmenü“ fragen nach. Seite "confirm",
+## Fokus steht auf „Abbrechen“ (A auf Abbrechen bzw. B/Esc = zurück, ohne Folgen).
+var confirm_id := ""
+## Was „Ja, beenden“ tut (Tests ersetzen das; Standard: sauber beenden, siehe Game.quit_game).
+var quit_action := Callable()
+const CONFIRM := {
+	"quit": ["Spiel wirklich beenden?", "Ja, beenden"],
+	"main_menu": ["Zum Hauptmenü?", "Ja, zum Hauptmenü"]}
 
 
 func _init() -> void:
@@ -77,6 +87,12 @@ func show_page(p: String) -> void:
 					{"id": "quit", "label": "Beenden"}])
 		"settings":
 			_settings_items(0)
+		"confirm":
+			var c: Array = CONFIRM.get(confirm_id, ["Wirklich?", "Ja"])
+			var note := "laufende Partie wird nicht gespeichert" if mode == Mode.PAUSE else ""
+			list.set_items(c[0], [
+				{"id": "confirm_no", "label": "Abbrechen", "note": "zurück"},
+				{"id": "confirm_yes", "label": c[1], "note": note}], 0)
 		"keys":
 			_keys_items(1)
 
@@ -190,9 +206,39 @@ func _on_activated(id: String) -> void:
 			_keys_items(f)
 		"controls": show_page("controls")
 		"back": show_page("start")
-		"main_menu": main_menu_requested.emit()
+		"main_menu", "quit":
+			ask_confirm(id)
+		"confirm_no":
+			_leave_confirm()
+		"confirm_yes":
+			var what := confirm_id
+			confirm_id = ""
+			show_page("start")
+			if what == "main_menu":
+				main_menu_requested.emit()
+			else:
+				quit_requested.emit()
+				if quit_action.is_valid():
+					quit_action.call()
+				else:
+					Game.quit_game(get_tree())
 		"tutorial_quit": tutorial_quit_requested.emit()
-		"quit": get_tree().quit()
+
+
+## Rückfrage für "quit" bzw. "main_menu" zeigen (Fokus auf „Abbrechen“).
+func ask_confirm(id: String) -> void:
+	confirm_id = id
+	show_page("confirm")
+
+
+func _leave_confirm() -> void:
+	var back := confirm_id
+	confirm_id = ""
+	show_page("start")
+	var i: int = list.items.map(func(it): return it.id).find(back)
+	if i >= 0:
+		list.focus = i
+		list.queue_redraw()
 
 
 func _on_option(id: String, d: int) -> void:
@@ -204,6 +250,9 @@ func _on_option(id: String, d: int) -> void:
 
 
 func _on_cancel() -> void:
+	if page == "confirm":
+		_leave_confirm()
+		return
 	if page == "keys":
 		if not pending.is_empty():
 			pending = {}

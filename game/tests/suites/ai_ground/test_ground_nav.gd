@@ -220,3 +220,39 @@ func test_hangar_collision() -> Array:
 	var ok: bool = have and closed and not open and side and not apron and lintel
 	return [ok, "geschlossener Flügel %s, offene Hälfte %s, Seitenwand %s, Vorfeld %s, Sturz %s" % [
 		closed, open, side, apron, lintel]]
+
+
+## M3.16 (Durchsicht S1): Figur mit dem Rücken am geschlossenen Torflügel – die
+## Verfolgerkamera (Spring-Arm) bleibt vor der Wandebene statt im Tor zu stecken.
+func test_crew_camera_stays_out_of_hangar_wall() -> Array:
+	var s := _ops(0)
+	await _step(3)
+	var h: Node3D = s.ops.get_node_or_null("hangar")
+	if h == null:
+		await _free(s)
+		return [false, "keine Halle"]
+	var space := world.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(h.to_global(Vector3(4, 1.7, -15)), h.to_global(Vector3(4, 1.7, 0)), Layers.WORLD)
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		await _free(s)
+		return [false, "Torwand nicht getroffen"]
+	var wall_z: float = h.to_local(hit.position).z
+	var into: Vector3 = h.global_basis.z
+	into.y = 0.0
+	into = into.normalized()
+	var ch := CrewTestUtil.make_crew(world, h.to_global(Vector3(4, 0, wall_z - 0.7)))
+	CrewTestUtil.ctl(ch).ci.look_yaw = atan2(into.x, into.z)
+	var cam := CrewCamera.new()
+	world.add_child(cam)
+	await _step(3)
+	cam.follow(ch)
+	cam.update_now()
+	var cz: float = h.to_local(cam.camera.global_position).z
+	var pulled := cam.arm_pulled
+	var dist := cam.camera.global_position.distance_to(ch.global_position + Vector3.UP * 1.7)
+	ch.queue_free()
+	cam.queue_free()
+	await _free(s)
+	var ok: bool = pulled and cz < wall_z - 0.05 and dist < CrewCamera.THIRD_DIST
+	return [ok, "Wand z %.2f, Kamera z %.2f, Abstand Kopf %.2f m, Arm verkürzt %s" % [wall_z, cz, dist, pulled]]

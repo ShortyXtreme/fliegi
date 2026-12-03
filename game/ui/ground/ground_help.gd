@@ -102,7 +102,8 @@ static func tips(ctx: int) -> Array:
 	match ctx:
 		InputBindings.Context.CREW:
 			return ["Am Flugzeug: Interagieren halten = tanken, munitionieren, reparieren.",
-				"Funkgerät: erst Kanal (Tankwart, Munition, Reparatur, Bodenpersonal), dann Befehl 1–4."]
+				"Funkgerät: erst Kanal (Tankwart, Munition, Reparatur, Bodenpersonal), dann Befehl 1–4.",
+				"Personal kommt nur auf Funk: Funkgerät › Kanal 4 › „Kompletter Ablauf“ (Einstellung „Bodenpersonal“)."]
 		InputBindings.Context.DRIVE:
 			return ["Tankwagen neben die Maschine fahren, aussteigen, Schlauch mit Interagieren nehmen."]
 		_:

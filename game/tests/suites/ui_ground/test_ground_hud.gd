@@ -245,3 +245,36 @@ func test_help_rows() -> Array:
 	var ok: bool = has.call(crew, "Funkgerät", "Tab") and has.call(crew, "Einsteigen", "F") \
 		and has.call(drive, "Handbremse", "Leertaste") and has.call(flight, "Aussteigen", "J")
 	return [ok, "Zeilen zu Fuß %d, Fahren %d, Flug %d" % [crew.size(), drive.size(), flight.size()]]
+
+
+## M3.16 (Durchsicht S2): „Nur auf Funk“ sichtbar – reservierte Jobs heißen „wartet auf Funk“
+## (gedimmt), die F1-Tipps zu Fuß nennen Kanal 4 › „Kompletter Ablauf“, die Meldung beim
+## ersten Aussteigen kommt genau einmal, die Uhr zeigt „bereit – per Funk anfordern“ (S8).
+func test_radio_only_visible() -> Array:
+	var a := _spawn(true)
+	a.damage.fuel.set_fraction(0.3)
+	var b := _make_board()
+	var ids := b.plan_service(a, FuelDepot.new(), AmmoBunker.new(), {})
+	for id in ids:
+		b.get_job(id).reserved = true
+	var jobs := GroundHudData.jobs_of(b, a)
+	var waits: bool = not jobs.is_empty() and jobs.all(func(j): return j.worker == GroundHudData.RADIO_WAIT and j.reserved)
+	b.get_job(ids[0]).reserved = false
+	var freed: bool = GroundHudData.jobs_of(b, a)[0].worker == "frei"
+	var tips := " ".join(GroundHelp.tips(InputBindings.Context.CREW))
+	var tip := tips.contains("Kanal 4") and tips.contains("Kompletter Ablauf")
+	var g := _make(a)
+	g.set_context(InputBindings.Context.CREW)
+	await _step(1)
+	GroundHud.radio_hint_shown = false
+	var first := g.show_radio_hint_once()
+	var second := g.show_radio_hint_once()
+	var notice := g.timer.notice.contains("Kanal 4") and g.timer.notice_left > 0.0 and g.timer.timer_visible()
+	g.timer.timer = {"running": true, "waiting": true, "elapsed": 0.0}
+	var wait_text := g.timer.clock_text() == TurnaroundDisplay.WAIT_TEXT
+	g.timer.timer = {"running": true, "waiting": false, "elapsed": 61.0}
+	var clock := g.timer.clock_text() == "1:01"
+	a.queue_free()
+	var ok: bool = waits and freed and tip and first and not second and notice and wait_text and clock
+	return [ok, "Liste „wartet auf Funk“ %s, frei %s, F1-Tipp %s, Meldung einmal %s/%s (%s), Uhr wartet %s, läuft %s" % [
+		waits, freed, tip, first, second, notice, wait_text, clock]]
