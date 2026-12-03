@@ -3,7 +3,7 @@ extends SceneTree
 ## xvfb-run -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##   --resolution 1280x720 --script res://tools/screenshot_m3_13.gd -- <out_dir> <modus> [stufe] [bedeckt]
 ## Modus: flugplatz, wiese_nah, wald, ufer, luft, halle, himmel_boden, himmel_luft (Horizont aus Boden-
-## bzw. 1.500 m Höhe), sonne (Kontrolle: Blick zur Sonne).
+## bzw. 1.500 m Höhe), sonne (Kontrolle: Blick zur Sonne); M3.16: hecke, felder_luft. Präfix: SHOT_PREFIX.
 ## Stufe: Texturqualität niedrig/mittel/hoch (Standard mittel). bedeckt: 0..1 (Standard Wetter = 0).
 
 var out_dir := "user://"
@@ -97,6 +97,18 @@ func _run() -> void:
 			var alt := 1.7 if mode == "himmel_boden" else 1500.0
 			from = Vector3(base.x, tw.height_at(base.x, base.z) + alt, base.z)
 			at = from + hd * 1000.0 + Vector3(0, 90.0 if mode == "himmel_boden" else -40.0, 0)
+		"hecke":
+			# M3.16 (S10): Westrand-Hecke aus Büschen, aus Augenhöhe schräg entlang
+			from = af.to_global(Vector3(AirfieldDressing.HEDGE_X.x + 22.0, 1.7, s0 - 260.0))
+			at = af.to_global(Vector3(AirfieldDressing.HEDGE_X.x, 1.4, s0 - 330.0))
+			from.y += tw.height_at(from.x, from.z)
+			at.y += tw.height_at(at.x, at.z)
+		"felder_luft":
+			# M3.16 (S11): Felder aus 1.200 m schräg nach unten (Farbstimmung der Schläge)
+			var p2 := af.to_global(Vector3(1500, 0, -2500))
+			from = Vector3(p2.x, tw.height_at(p2.x, p2.z) + 1200.0, p2.z)
+			at = af.to_global(Vector3(3500, 0, -5500))
+			at.y = tw.height_at(at.x, at.z)
 		"sonne":
 			from = af.to_global(Vector3(0, 30, s0))
 			at = from + tw.sun.global_transform.basis.z * 100.0

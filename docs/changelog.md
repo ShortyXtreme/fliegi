@@ -1,5 +1,43 @@
 # Änderungsprotokoll Flugkern
 
+## M3.16 „Durchsicht“ (Branch m3-16, `docs/durchsicht_m3_16.md`)
+
+- **M1 Alarmstart** gibt nur-auf-Funk reservierte Jobs frei (`Turnaround.quick_service`).
+- **S1 Fußkamera:** Spring-Arm (Kugel 0,2 m gegen WORLD, Flugzeuge, Wagen, Wracks), auch Fahrzeugverfolger (`crew_camera.gd`).
+- **S2 „Nur auf Funk“ sichtbar:** Jobs „wartet auf Funk“ (gedimmt), F1-Tipp Kanal 4 › „Kompletter Ablauf“, einmalige Meldung beim ersten Aussteigen.
+- **S4 Rückfrage** bei „Beenden“/„Zum Hauptmenü“ (Fokus „Abbrechen“, Pad A/B).
+- **S5 Himmel-Leistung:** Wolken in halber/Viertel-Auflösung, 24/40/64 Schritte je Texturqualität, kein `TIME`/`POSITION` (globale Uniforms), Radiance nur bei Bedeckungswechsel; `SkyStats` (GPU-Zeit bei viel/wenig Himmel) im F8-Bericht.
+- **S6 Wagen umsetzen** nur auf freie Stelle (mit Figuren), nicht gesehen, Wartezeit hinter Figur/rollendem Flugzeug zählt nicht.
+- **S7 Einstellung „Bodenpersonal“** wirkt sofort (`GroundCrewDispatch.set_player_auto`).
+- **S8 Abfertigungsuhr** startet mit der ersten Anforderung; ohne Anforderung losrollen wertet nicht.
+- **S9 Hilfsmarkierungen** mit Tiefentest, verdeckt abgedunkelt, Beschriftung halbtransparent.
+- **S10 Hecke** aus Büschen (`busch_1`, Baum-Shader) statt Quadern.
+- **S11 Wegsuche** bitgleich, aber schneller (Spitze 21 → 4,5 ms, Summe 100 → 36 ms in `airfield_perf_diag`); **Farben:** Feldpalette ohne Rosa/Lila, weiche Pistenkante, grauer Hallenboden.
+- **S12 Horizont:** unter dem Horizont Farbe des vernebelten Geländes, Dunst abgedunkelt.
+- **S13 Absturz beim Beenden** (Exit 134 nach den Duellen): Lambdas an statischen Bussen; `AppShutdown.release_statics()` vor jedem `quit()`. `run_tests.sh` meldet Fehlschläge und Absturz beim Beenden getrennt.
+- **Tests:** u. a. `world/test_sky_shaders.gd` (Shader laden, Parameter, Himmel, Farben), `world/test_hedge.gd`, `test_shutdown.gd`, `ai_ground/test_ground_nav::test_fast_path_identical` (gegen `nav_reference.gd`).
+
+## M3.15 „Tester-Feedback“
+
+- Personal zur Spieler-Maschine nur auf Funk (Einstellung „Bodenpersonal (eigene Maschine)“), Alarm bleibt automatisch.
+- Leistung zu Fuß: `_watched()` ohne Baumsuche (≈ 2 ms je Tick gespart), Messzähler der Wegsuche.
+- Hallen mit Kollision nach dem Modell, Wagen befreien sich (zurücksetzen, notfalls umsetzen).
+- Funkantworten im Flug aus, Fallschirmkamera folgt dem Piloten, Motor bleibt nach Neustart kalt (Realistisch), Arcade stellt beim Aussteigen ab.
+- Hilfsmarkierungen standardmäßig aus, A/B in allen Menüs.
+
+## M3.14 „Klang“
+
+- Echte Aufnahmen für Motor (fünf Drehzahlstufen, Anspringen, Abstellen, Stottern), MG (Einzelschüsse, innen/außen), Treffer nach Material, Explosionen, Fahrzeuge, Alarm, Umgebung; Austausch über Dateien und Manifeste (`audio/`, `docs/recherche_sounddesign.md`). Ohne Audio-Paket stumm, ohne Absturz.
+
+## M3.13 „Texturen und Himmel“
+
+- Poly-Haven-Texturen (CC0) für Boden, Rinde, Holz; Einstellung „Texturqualität“; Paket `Flugkern_texturen.pck`.
+- Prozeduraler Himmel mit Cumulus, HDRI für Licht/Reflexe, Bedeckung bei Kaltfront.
+
+## M3.12 „Feedback-Taste“
+
+- F8 (Pad: View + Y) speichert Bild, Notiz, Einstellungen, Bildrate, Flugzeugzustand, KI in der Nähe, Log und Telemetrie der letzten Minute; Tutorial-Überspringen auf F6.
+
 ## M3.11 „Feinschliff Physik“ (Entwurf, Branch m3-11-feinschliff)
 
 Offene Punkte aus `docs/pruefung_flugphysik.md`, `pruefung_waffen_schaden.md`, `pruefung_boden_allgemein.md`.

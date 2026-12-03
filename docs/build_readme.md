@@ -25,11 +25,23 @@
 - Explosionen, Absturz, brennendes Wrack, Tankwagen (Anlassen, Leerlauf, Fahren), Alarmsirene und -glocke, Klappen, Kisten, Werkzeug, Wiese mit Vögeln am Flugplatz, Fahrtwind.
 - Fehlt Flugkern_audio.pck, läuft das Spiel weiterhin ohne Ton.
 
-## Neu in M3.13
+## Neu in M3.13 bis M3.16 (zusammengefasst)
 
-- Echte Texturen (Poly Haven, CC0): Wiese, Waldboden, Ufer, Fels, Sand und Erde aus der Nähe, Rinde an den Bäumen, Holzwände an Hallen, Schuppen und Flugleitung.
-- Himmel aus einem echten Foto-Panorama (Nachmittag, leicht bewölkt); zieht eine Kaltfront durch, wird es bedeckt und das Licht weicher.
-- Neue Einstellung „Texturqualität“: Niedrig (einfacher Boden, wenig Grafikspeicher), Mittel (Standard), Hoch (schärferer Boden aus der Nähe).
+**Was jetzt absichtlich anders ist (kein Fehler):**
+- **Das Bodenpersonal kommt nur auf Funk.** Nach dem Aussteigen rührt sich niemand, bis du funkst: Funkgerät (Tab bzw. LB) › Kanal 4 „Bodenpersonal“ › „Kompletter Ablauf“ (oder einzeln Tanken/Munition/Reparatur auf Kanal 1–3). In der Liste „Arbeiten“ steht dann „wartet auf Funk“. Wer es wie früher möchte: Einstellungen › „Bodenpersonal (eigene Maschine)“ › Automatik – das wirkt sofort, auch mitten in der Partie. Beim Alarmstart fertigt das Personal deine Maschine immer von selbst ab.
+- **Die Abfertigungsuhr startet erst mit der ersten Anforderung** (Funk, Alarm oder dein erster Handgriff), vorher steht „bereit – per Funk anfordern“.
+- **Der Motor bleibt nach einem Neustart kalt** (Realistisch): Haupt · Pumpe · Zündung · Anlasser, am Pad X halten. Ein Luftstart bleibt warm. Arcade stellt den Motor beim Aussteigen ab, Realistisch lässt ihn laufen.
+- **Hilfsmarkierungen (Kreise/Wegweiser) sind standardmäßig aus** (Einstellung „Hilfsmarkierungen“). Im Tutorial bleiben sie an, werden aber nicht mehr durch das Flugzeug hindurch gezeichnet.
+- **Beenden und „Zum Hauptmenü“ fragen nach**, der Fokus steht auf „Abbrechen“.
+
+**Neu:**
+- Echte Texturen (Poly Haven, CC0): Wiese, Waldboden, Ufer, Fels, Sand und Erde aus der Nähe, Rinde, Holzwände an Hallen, Schuppen und Flugleitung. Einstellung „Texturqualität“ Niedrig/Mittel/Hoch.
+- **Himmel:** prozedural mit ziehenden Cumulus-Wolken; das Foto-Panorama (HDRI) liefert nur noch Licht und Spiegelungen. Bei einer Kaltfront wird es bedeckt. Die Wolken rechnen in halber (Texturqualität Niedrig: Viertel-) Auflösung; was der Himmel auf deinem PC kostet, steht im F8-Bericht unter „Himmel“.
+- Echte Klänge (M3.14): Motor, MG, Treffer, Explosionen, Tankwagen, Alarm, Wiese.
+- Menüs mit dem Controller: A bestätigt, B zurück. Kamera folgt am Fallschirm dem Piloten.
+- Hecken am Platzrand aus Büschen statt grüner Quader, Feldfarben ruhiger (kein Rosa/Lila), Pistenrand weich, Hallenboden grau, kein heller Streifen am Horizont.
+- Kamera zu Fuß steckt nicht mehr in Hallenwänden, Wagen oder Rumpf. Wagen werden nicht mehr vor deinen Augen oder in Figuren hinein „umgesetzt“.
+- Weniger Ruckler am Platz (Wegsuche des Personals etwa viermal schneller in den Spitzen).
 
 ## Neu in M3.12
 
