@@ -367,7 +367,7 @@ func _done() -> void:
 		f.store_string("\n".join(_lines) + "\n")
 		f.close()
 		print("Selbsttest-Ergebnis: ", ProjectSettings.globalize_path(path))
-	get_tree().quit(0 if ok else 1)
+	AppShutdown.quit(get_tree(), 0 if ok else 1)
 
 
 func _log(s: String) -> void:

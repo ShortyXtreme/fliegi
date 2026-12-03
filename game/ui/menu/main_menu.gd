@@ -94,3 +94,8 @@ func _process(dt: float) -> void:
 func start_game(tutorial: bool) -> void:
 	Game.tutorial_mode = tutorial
 	get_tree().change_scene_to_file(GameMenu.GAME_SCENE)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		AppShutdown.release_statics()    # M3.16 (S13): Fenster schließen im Hauptmenü

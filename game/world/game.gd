@@ -446,10 +446,12 @@ var pause_menu: GameMenu
 ## M3.16 (Durchsicht S4/S13): Spiel aus dem Menü beenden. Pause aufheben und den Aufruf an
 ## das Bildende legen, damit kein Physik-/Audio-Schritt mitten im Abbau läuft.
 static func quit_game(tree: SceneTree, code := 0) -> void:
-	if tree == null:
-		return
-	tree.paused = false
-	tree.quit.call_deferred(code)
+	AppShutdown.quit(tree, code)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		AppShutdown.release_statics()    # M3.16 (S13): Fenster schließen
 
 
 func open_pause_menu() -> void:

@@ -100,6 +100,7 @@ func _run() -> void:
 		s.queue_free()
 		await process_frame
 	if list_only:
+		AppShutdown.release_statics()
 		quit(0)
 		return
 	var failed := results.filter(func(x): return not x[1]).size()
@@ -107,6 +108,9 @@ func _run() -> void:
 		suite, (Time.get_ticks_msec() - t_all) / 1000.0])
 	if results.is_empty():
 		print("Hinweis: keine Tests ausgewählt (Suite %s)" % suite)
+	# M3.16 (S13): statische Busse vor dem Beenden freigeben (sonst Exit 134 nach den Duellen)
+	_reset_globals()
+	AppShutdown.release_statics()
 	quit(1 if failed > 0 else 0)
 
 

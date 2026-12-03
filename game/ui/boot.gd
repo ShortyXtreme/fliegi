@@ -17,7 +17,7 @@ func _ready() -> void:
 		% "\n".join(PackLoader.missing_required)
 	printerr("FEHLER: " + msg.replace("\n", " "))
 	if DisplayServer.get_name() == "headless":
-		get_tree().quit(3)
+		AppShutdown.quit(get_tree(), 3)
 		return
 	var bg := ColorRect.new()
 	bg.color = Color(0.1, 0.09, 0.07)
@@ -34,4 +34,4 @@ func _ready() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed(&"ui_cancel"):
-		get_tree().quit()
+		AppShutdown.quit(get_tree())
