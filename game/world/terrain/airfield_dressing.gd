@@ -128,8 +128,11 @@ static func _runway(node: Node3D, l: AirfieldLayout) -> void:
 	var w := l.runway_width
 	var mid_z := (l.runway_start.z + l.runway_end.z) * 0.5
 	# Grundfläche: gemähtes Gras, Mählanen (abwechselnd heller, 10 m breit)
-	var base := _mi(node, _plane(w, len), _flat_mat(noise_mat(Color(0.15, 0.22, 0.07), Color(0.24, 0.30, 0.11), 0.03,
-		Vector3(2.0, 40.0, 1.0)), GroundTextures.L_GRASS), Vector3(0, 0.05, mid_z), false)
+	# M3.16 (Durchsicht S11/K7): Rand weich und ausgefranst (EDGE_M) statt harter Farbkante, Ton näher
+	# an der umgebenden Wiese; die Fläche ist dafür etwas breiter (Übergang liegt außerhalb der Piste).
+	var bw := w + RUNWAY_EDGE_M * 2.0
+	var base := _mi(node, _plane(bw, len), _edge_mat(noise_mat(Color(0.12, 0.19, 0.055), Color(0.20, 0.26, 0.085), 0.03,
+		Vector3(2.0, 40.0, 1.0)), GroundTextures.L_GRASS, Vector2(bw, len), RUNWAY_EDGE_M), Vector3(0, 0.05, mid_z), false)
 	base.name = "Runway"
 	var lane := noise_mat(Color(0.30, 0.36, 0.15), Color(0.36, 0.40, 0.2), 0.02, Vector3(1.0, 30.0, 1.0), 0.3)
 	var nl := int(w / 10.0)
@@ -344,6 +347,23 @@ static func _decal_mat(prio: int, layer: int) -> ShaderMaterial:
 	m.set_shader_parameter("blob", _blob())
 	m.set_shader_parameter("layer", layer)
 	m.render_priority = prio
+	return GroundTextures.bind(m, "decal")
+
+
+const RUNWAY_EDGE_M := 6.0
+
+
+## M3.16 (S11/K7): Fläche mit weichem, ausgefranstem Rand (ground_decal mit edge_m).
+static func _edge_mat(nm: StandardMaterial3D, layer: int, size: Vector2, edge: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://world/terrain/ground_decal.gdshader")
+	m.set_shader_parameter("base_tex", nm.albedo_texture)
+	m.set_shader_parameter("base_scale", Vector2(nm.uv1_scale.x, nm.uv1_scale.y))
+	m.set_shader_parameter("use_blob", 0.0)
+	m.set_shader_parameter("layer", layer)
+	m.set_shader_parameter("edge_m", edge)
+	m.set_shader_parameter("size_m", size)
+	m.render_priority = -2
 	return GroundTextures.bind(m, "decal")
 
 

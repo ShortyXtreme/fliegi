@@ -116,7 +116,9 @@ func _run() -> void:
 		await process_frame
 	print("Diagnose ", GroundTextures.diagnostics())
 	print("Sonne ", tw.sun.rotation_degrees, " Bedeckung ", tw.overcast)
-	await _shot("m3_13_" + mode + suffix)
+	# M3.16: Dateiname-Präfix über SHOT_PREFIX (z. B. m3_16_), Standard m3_13_
+	var pre := OS.get_environment("SHOT_PREFIX") if OS.has_environment("SHOT_PREFIX") else "m3_13_"
+	await _shot(pre + mode + suffix)
 	quit(0)
 
 

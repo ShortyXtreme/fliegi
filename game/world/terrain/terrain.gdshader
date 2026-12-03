@@ -153,40 +153,45 @@ void fragment() {
 	vec3 fcol;
 	float furrow = 0.0;   // Stärke der Reihen/Furchen
 	float fdirt = 0.0;    // M3.13: Anteil Erde (dirt_floor) statt Wiese in der Detail-Ebene
-	if (cell < 0.14) {           // reifes Getreide (Weizen/Roggen)
-		fcol = vec3(0.21, 0.165, 0.065) * (0.85 + 0.3 * d1);
+	// M3.16 (Durchsicht S11/K6): Mitteleuropa 1938 – Getreide gold/ocker, Grünland, Brache braun,
+	// Klee und Kartoffel/Rübe dunkelgrün; kein Rosa/Lila mehr (Farbstich je Schlag nur noch
+	// warm/kühl entlang Braun-Gelb), Raps selten und entsättigt, Kontrast der Schläge geringer.
+	if (cell < 0.14) {           // reifes Getreide (Weizen/Roggen), gold/ocker
+		fcol = vec3(0.205, 0.160, 0.068) * (0.88 + 0.24 * d1);
 		furrow = 0.25;
 		fdirt = 0.35;
-	} else if (cell < 0.25) {    // Stoppeln mit Strohresten
-		fcol = vec3(0.19, 0.17, 0.11) * (0.8 + 0.4 * smoothstep(0.3, 0.7, d3));
-		fcol = mix(fcol, soil, 0.15);
+	} else if (cell < 0.25) {    // Stoppeln mit Strohresten (blass ocker)
+		fcol = vec3(0.175, 0.150, 0.090) * (0.85 + 0.3 * smoothstep(0.3, 0.7, d3));
+		fcol = mix(fcol, soil, 0.2);
 		furrow = 0.4;
 		fdirt = 0.55;
-	} else if (cell < 0.40) {    // junge Saat (Reihen auf Erde)
+	} else if (cell < 0.40) {    // junge Saat (Reihen auf Erde) bzw. Grünland
 		float srow = 0.15 + 0.35 * close * (0.5 + 0.5 * sin(row * 4.2));
-		fcol = mix(vec3(0.035, 0.085, 0.022), soil, srow);
+		fcol = mix(vec3(0.045, 0.090, 0.024), soil, srow);
 		furrow = 0.3;
 		fdirt = 0.3 + srow;
-	} else if (cell < 0.50) {    // Klee/Heu
-		fcol = vec3(0.10, 0.15, 0.035) * (0.8 + 0.4 * d1);
+	} else if (cell < 0.50) {    // Klee (dunkelgrün)
+		fcol = vec3(0.040, 0.085, 0.022) * (0.85 + 0.3 * d1);
 		furrow = 0.1;
 	} else if (cell < 0.57) {    // Rüben/Kartoffeln (dunkelgrüne Reihen)
 		float srow = 0.3 + 0.4 * close * smoothstep(0.2, 0.9, sin(row * 2.1));
 		fcol = mix(vec3(0.03, 0.07, 0.02), soil, srow);
 		furrow = 0.35;
 		fdirt = srow;
-	} else if (cell < 0.67) {    // gepflügt (Furchen)
-		fcol = soil * vec3(1.1, 1.0, 0.95);
+	} else if (cell < 0.67) {    // gepflügt bzw. Brache (braun)
+		fcol = soil * vec3(1.08, 1.0, 0.88);
 		furrow = 0.9;
 		fdirt = 1.0;
-	} else if (cell < 0.69) {    // Senf/Raps (selten, gelb)
-		fcol = vec3(0.22, 0.19, 0.045) * (0.85 + 0.3 * d1);
+	} else if (cell < 0.685) {   // Senf/Raps (selten, entsättigt gelb)
+		fcol = vec3(0.19, 0.17, 0.06) * (0.88 + 0.24 * d1);
 		furrow = 0.1;
 	} else {
 		fcol = grass * vec3(1.12, 1.06, 0.8);   // Weide
 	}
-	fcol *= 0.78 + 0.44 * vc.w;
-	fcol *= vec3(1.0 + 0.16 * (hash22f(vc.zw * 7.1).x - 0.5), 1.0, 1.0 + 0.2 * (hash22f(vc.zw * 3.3).y - 0.5));
+	fcol *= 0.86 + 0.28 * vc.w;
+	// Farbstich je Schlag: warm (gelbbraun) bis kühl (grünlich) – R und B gegenläufig, nie Magenta
+	float tint = hash22f(vc.zw * 7.1).x - 0.5;
+	fcol *= vec3(1.0 + 0.10 * tint, 1.0 + 0.03 * tint, 1.0 - 0.12 * tint);
 	fcol *= 0.9 + 0.2 * n3;
 	// Bearbeitungsstreifen (mittlere Entfernung) und Furchen (nah)
 	float stripe = sin(row * 0.8);

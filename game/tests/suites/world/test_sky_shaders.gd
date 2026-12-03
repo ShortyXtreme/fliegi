@@ -41,7 +41,7 @@ func test_all_shaders_load_and_parameters_exist() -> Array:
 	var bad := []
 	var uniforms := {}
 	var re_u := RegEx.create_from_string("uniform\\s+(?:highp\\s+|mediump\\s+|lowp\\s+)?\\w+\\s+(\\w+)")
-	var re_inc := RegEx.create_from_string("#include\\s+\"([^\"]+)\"")
+	var re_inc := RegEx.create_from_string("#include\\s+\"([^\"\\n]+)\"")
 	var re_g := RegEx.create_from_string("global\\s+uniform\\s+\\w+\\s+(\\w+)")
 	var globals := []
 	for f in files:
@@ -71,8 +71,12 @@ func test_all_shaders_load_and_parameters_exist() -> Array:
 	var gds := PackedStringArray()
 	_gd_files("res://", gds)
 	for f in gds:
-		for m in re_set.search_all(FileAccess.get_file_as_string(f)):
+		var src := FileAccess.get_file_as_string(f)
+		for m in re_set.search_all(src):
 			used[m.get_string(1)] = f.get_file()
+		# Shader im Code (Shader.new(), code = "...") zählen mit
+		for m in re_u.search_all(src):
+			uniforms[m.get_string(1)] = true
 	for u in used:
 		if not uniforms.has(u):
 			bad.append("Parameter %s (%s) in keinem Shader" % [u, used[u]])
@@ -127,16 +131,16 @@ func test_sky_material_static_while_flying() -> Array:
 	var m := tw.sky_mat as ShaderMaterial
 	var keys := ["overcast", "cloud_steps", "ground_haze", "horizon_color"]
 	var before := keys.map(func(k): return m.get_shader_parameter(k))
-	var p0: Vector4 = RenderingServer.global_shader_parameter_get(&"sky_view")
+	var p0: Vector3 = tw.sky_view_pos
 	for i in 30:
 		cam.global_position += Vector3(4, 1, -3)
 		await get_tree().process_frame
 		tw._update_sky()
 	var after := keys.map(func(k): return m.get_shader_parameter(k))
-	var p1: Vector4 = RenderingServer.global_shader_parameter_get(&"sky_view")
+	var p1: Vector3 = tw.sky_view_pos
 	TerrainWorld.overcast_override = -1.0
 	var same := before == after
-	var moved := Vector3(p1.x, p1.y, p1.z).distance_to(Vector3(p0.x, p0.y, p0.z)) > 10.0
+	var moved := p1.distance_to(p0) > 10.0
 	tw.queue_free()
 	cam.queue_free()
 	return [same and moved, "Material unverändert %s, Kamera als globale Uniform mitgeführt %s" % [same, moved]]
@@ -178,3 +182,74 @@ func test_sky_stats_report() -> Array:
 	SkyStats.reset()
 	var none := "\n".join(SkyStats.report_lines()).contains("nicht messbar")
 	return [ok and none, "Himmel oben %.2f, unten %.2f; Bericht: %s" % [up, down, lines.replace("\n", " | ")]]
+
+
+## M3.16 (Durchsicht S11/K6): Feldfarben ohne Rosa/Lila – jede Grundfarbe der Schläge, auch mit dem
+## stärksten Farbstich je Schlag, hat Grün nicht unter Rot UND Blau zugleich (Magenta) und Blau
+## nie über Grün; der Farbstich verschiebt Rot und Blau gegenläufig.
+func test_field_palette_plausible() -> Array:
+	var code := FileAccess.get_file_as_string("res://world/terrain/terrain.gdshader")
+	var i0 := code.find("if (cell < 0.14)")
+	var i1 := code.find("fcol *= 0.86", i0)
+	if i0 < 0 or i1 < 0:
+		return [false, "Feldblock nicht gefunden"]
+	var block := code.substr(i0, i1 - i0)
+	var re := RegEx.create_from_string("fcol = (?:mix\\()?vec3\\(([\\d.]+), ([\\d.]+), ([\\d.]+)\\)")
+	var re_t := RegEx.create_from_string("vec3\\(1\\.0 \\+ ([\\d.]+) \\* tint, 1\\.0 \\+ ([\\d.]+) \\* tint, 1\\.0 - ([\\d.]+) \\* tint\\)")
+	var mt := re_t.search(code)
+	if mt == null:
+		return [false, "Farbstich nicht gefunden"]
+	var tr := float(mt.get_string(1))
+	var tg := float(mt.get_string(2))
+	var tb := float(mt.get_string(3))
+	var bad := []
+	var n := 0
+	for m in re.search_all(block):
+		var c := Vector3(float(m.get_string(1)), float(m.get_string(2)), float(m.get_string(3)))
+		n += 1
+		for t in [-0.5, 0.5]:
+			var k := Vector3(c.x * (1.0 + tr * t), c.y * (1.0 + tg * t), c.z * (1.0 - tb * t))
+			if (k.y < k.x and k.y < k.z) or k.z > k.y * 1.02:
+				bad.append("%s (Stich %.1f)" % [c, t])
+	return [bad.is_empty() and n >= 6, "%d Feldfarben, Stich R +%.2f / B -%.2f; Magenta/Lila: %s" % [n, tr, tb, str(bad)]]
+
+
+## M3.16 (S11/K7): Pistengrund mit weichem, ausgefranstem Rand statt harter Kante.
+func test_runway_edge_soft() -> Array:
+	var l := AirfieldLayout.make_default(0, TerrainWorld.RUNWAY_LENGTH, TerrainWorld.RUNWAY_WIDTH, Nations.BLUE)
+	var node := Node3D.new()
+	world.add_child(node)
+	AirfieldDressing._runway(node, l)
+	var rw: MeshInstance3D = node.get_node_or_null("Runway")
+	var ok := false
+	var txt := "keine Piste"
+	if rw != null:
+		var m := rw.material_override as ShaderMaterial
+		var e: float = m.get_shader_parameter("edge_m") if m != null else 0.0
+		var w: float = (rw.mesh as PlaneMesh).size.x
+		ok = m != null and m.shader.resource_path.ends_with("ground_decal.gdshader") and e >= 3.0 \
+			and w >= l.runway_width + e
+		txt = "Randverlauf %.1f m, Fläche %.0f m breit (Piste %.0f m)" % [e, w, l.runway_width]
+	node.queue_free()
+	return [ok, txt]
+
+
+## M3.16 (S11/K8): Hallenboden grau (Betonplatte über dem bläulichen Atlas-Boden), auf allen Stufen.
+func test_hangar_floor_grey() -> Array:
+	var h: Node3D = AirfieldOps.load_model("hangar")
+	if h == null:
+		return [false, "kein Hallenmodell"]
+	world.add_child(h)
+	AirfieldOps.dress_hangar(h)
+	var f: MeshInstance3D = h.get_node_or_null("concrete_floor")
+	var ok := false
+	var txt := "keine Bodenplatte"
+	if f != null:
+		var bb := GroundNav.model_aabb(h)
+		var inside := bb.grow(0.1).has_point(h.global_transform * f.position)
+		var c: Color = AirfieldOps.HANGAR_FLOOR_COLOR[0]
+		var grey := absf(c.r - c.b) < 0.05 and c.b <= c.r
+		ok = inside and grey and (f.mesh as PlaneMesh).size.x > 5.0
+		txt = "Platte %s, innen %s, grau %s" % [(f.mesh as PlaneMesh).size, inside, grey]
+	h.queue_free()
+	return [ok, txt]

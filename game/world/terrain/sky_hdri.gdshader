@@ -130,7 +130,8 @@ vec4 sky_body(vec3 d, vec3 L, vec3 sun, vec3 cam, vec2 frag) {
 	}
 	// Dunst knapp über dem Horizont (passt zur Nebelfarbe)
 	float haze = 1.0 - smoothstep(0.0, 0.08, d.y);
-	vec3 hz = horizon_color * mix(0.92, 0.85, overcast);
+	// S12: Dunst zur Geländefarbe hin abgedunkelt (kein heller Streifen über der Heckenlinie)
+	vec3 hz = mix(horizon_color * mix(0.92, 0.85, overcast), ground_haze, 0.3);
 	skyc = mix(skyc, hz, clamp(haze, 0.0, 1.0) * 0.6);
 	// S12: darunter die Farbe des vernebelten Geländes am Kartenrand statt Hellgrau/Graublau
 	float below = smoothstep(0.0, -0.012, d.y);

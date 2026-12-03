@@ -519,6 +519,8 @@ var _wind_t := 0.0
 ## M3.16 (S5): Wolkenzug (m, Weltlage) und Windvektor; Kamera/Zug als globale Uniforms (sky_view,
 ## sky_cloud_ofs), damit die Radiance nicht jedes Bild neu entsteht.
 var _cloud_ofs := Vector2.ZERO
+## Zuletzt an sky_view übergebene Kamera (Weltlage, Tests/Diagnose).
+var sky_view_pos := Vector3.ZERO
 var _cloud_wind := Vector2(3.0, 1.0)
 var _sky_level := -1
 ## Himmel je Texturqualität: [Auflösung des Wolkendurchgangs, Raymarch-Schritte]
@@ -674,6 +676,7 @@ func _update_sky() -> void:
 	_cloud_ofs = Vector2(fposmod(_cloud_ofs.x, 13000.0 * 64.0), fposmod(_cloud_ofs.y, 13000.0 * 64.0))
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var cp := WorldOrigin.to_abs(cam.global_position) if cam != null else Vector3(0, 100, 0)
+	sky_view_pos = cp
 	RenderingServer.global_shader_parameter_set(&"sky_view", Vector4(cp.x, cp.y, cp.z, 0.0))
 	RenderingServer.global_shader_parameter_set(&"sky_cloud_ofs", _cloud_ofs)
 	if GroundTextures.level != _sky_level and sky_mat is ShaderMaterial:

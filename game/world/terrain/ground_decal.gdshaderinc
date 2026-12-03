@@ -9,6 +9,10 @@ uniform float alpha_mul = 1.0;
 uniform int layer = 6;
 uniform float rough = 1.0;
 uniform float edge_break = 0.6;
+// M3.16 (Durchsicht S11/K7): weicher, ausgefranster Rand einer Fläche (Pistengrund) – Breite edge_m
+// (m), Flächengröße size_m (m, UV 0..1 über die Fläche); 0 = aus.
+uniform float edge_m = 0.0;
+uniform vec2 size_m = vec2(1.0);
 
 varying vec3 rel;
 
@@ -20,6 +24,13 @@ void fragment() {
 	vec4 b = use_blob > 0.5 ? texture(blob, UV) : vec4(1.0);
 	vec3 c = COLOR.rgb * texture(base_tex, UV * base_scale).rgb;
 	float a = COLOR.a * b.a * alpha_mul;
+	if (edge_m > 0.0) {
+		vec2 em = min(UV, vec2(1.0) - UV) * size_m;
+		float ed = min(em.x, em.y);
+		float fray = texture(base_tex, UV * size_m / 17.0).g + texture(base_tex, UV * size_m / 5.3).g * 0.5;
+		ed += (fray - 0.75) * edge_m * 0.9;
+		a *= smoothstep(0.0, edge_m, ed);
+	}
 	float dist = length(VERTEX);
 	vec2 p = rel.xz;
 	vec2 dpx = dFdx(p);

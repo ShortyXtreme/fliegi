@@ -187,13 +187,46 @@ func _hangar_collision(h: Node3D) -> void:
 ## M3.13: Stirnwände und Torflügel der Halle mit weathered_brown_planks (senkrechte Bretter, triplanar)
 ## statt der gebackenen Holz-Textur; Dach, Bögen, Fundament bleiben. Nur mit Texturen (Stufe Mittel/Hoch).
 static func dress_hangar(h: Node3D) -> void:
-	if h == null or GroundTextures.effective_level() == GroundTextures.Level.NIEDRIG:
+	if h == null:
+		return
+	hangar_floor(h)
+	if GroundTextures.effective_level() == GroundTextures.Level.NIEDRIG:
 		return
 	var m := AirfieldDressing.wood_mat("bretter", Color(0.45, 0.40, 0.33), 0.0, true, 2.4)
 	for mi in h.find_children("*", "MeshInstance3D", true, false):
 		var n := String(mi.name)
 		if n.begins_with("front_wall") or n.begins_with("back_wall") or n.begins_with("door_leaf"):
 			(mi as MeshInstance3D).material_override = m
+
+
+## M3.16 (Durchsicht S11/K8): Der Boden der Halle kommt aus dem Atlas des Meshes „frame“ und wirkt
+## bläulich wie Wasser. Darüber eine graue Betonplatte (Rausch-Textur, alle Stufen), innen zwischen
+## den Wänden, 2 cm über dem Modellboden.
+const HANGAR_FLOOR_COLOR := [Color(0.34, 0.33, 0.31), Color(0.44, 0.43, 0.40)]
+
+
+static func hangar_floor(h: Node3D) -> MeshInstance3D:
+	if h.get_node_or_null("concrete_floor") != null:
+		return h.get_node("concrete_floor")
+	var fr: MeshInstance3D = null
+	for mi in h.find_children("frame*", "MeshInstance3D", true, false):
+		fr = mi
+		break
+	var bb: AABB = GroundNav.model_aabb(h)
+	if fr != null and fr.mesh != null:
+		bb = h.global_transform.affine_inverse() * fr.global_transform * fr.mesh.get_aabb()
+	var nm := AirfieldDressing.noise_mat(HANGAR_FLOOR_COLOR[0], HANGAR_FLOOR_COLOR[1], 0.08, Vector3(6.0, 6.0, 1.0))
+	nm.roughness = 0.9
+	var mi := MeshInstance3D.new()
+	mi.name = "concrete_floor"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(maxf(bb.size.x - 1.2, 1.0), maxf(bb.size.z - 1.2, 1.0))
+	mi.mesh = pm
+	mi.material_override = nm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	h.add_child(mi)
+	mi.position = Vector3(bb.get_center().x, bb.position.y + 0.02, bb.get_center().z)
+	return mi
 
 
 ## Kollisionsbox um das Modell (Tanklager, Bunker), etwas kleiner als die Umrisse.
