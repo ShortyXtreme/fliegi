@@ -101,8 +101,8 @@ func _run() -> void:
 			# M3.16 (S10): Westrand-Hecke aus Büschen, aus Augenhöhe schräg entlang
 			from = af.to_global(Vector3(AirfieldDressing.HEDGE_X.x + 22.0, 1.7, s0 - 260.0))
 			at = af.to_global(Vector3(AirfieldDressing.HEDGE_X.x, 1.4, s0 - 330.0))
-			from.y += tw.height_at(from.x, from.z)
-			at.y += tw.height_at(at.x, at.z)
+			from.y = tw.height_at(from.x, from.z) + 1.7
+			at.y = tw.height_at(at.x, at.z) + 1.4
 		"felder_luft":
 			# M3.16 (S11): Felder aus 1.200 m schräg nach unten (Farbstimmung der Schläge)
 			var p2 := af.to_global(Vector3(1500, 0, -2500))

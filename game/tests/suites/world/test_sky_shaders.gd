@@ -146,16 +146,17 @@ func test_sky_material_static_while_flying() -> Array:
 	return [same and moved, "Material unverändert %s, Kamera als globale Uniform mitgeführt %s" % [same, moved]]
 
 
-## S12: Unter dem Horizont die Farbe des vernebelten Geländes: dunkler als der alte Ton
-## (Horizont × 0,8), grünlich statt Graublau (Blau unter Grün).
+## S12: Unter dem Horizont die Farbe des vernebelten Geländes: dunkler als der Dunst darüber
+## (Horizontfarbe), grünlich statt Graublau (Grün über Rot und Blau).
 func test_ground_haze_darker_than_old_band() -> Array:
 	var fog: Color = TerrainWorld.FOG_COLOR[0]
 	var fl := fog.srgb_to_linear()
 	var gh := TerrainWorld.ground_haze_color(TerrainWorld.ground_fog_color(0.0), TerrainWorld.FOG_DENSITY[0], TerrainWorld.SUN_ENERGY[0], 8000.0)
 	var old := fl * 0.8
 	var lum := func(c: Color) -> float: return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-	var darker: bool = lum.call(gh) < lum.call(old) * 0.9
-	var less_blue: bool = gh.b < gh.g
+	# dunkler als der Himmelsdunst darüber (Horizontfarbe), grünlich wie Gelände statt Graublau
+	var darker: bool = lum.call(gh) < lum.call(fl) * 0.9
+	var less_blue: bool = gh.b < gh.g and gh.r < gh.g
 	var code := _code_of(SKY)
 	var used := code.contains("ground_haze")
 	return [darker and less_blue and used, "Gelände-Dunst %s (Helligkeit %.3f) gegen alt %s (%.3f); weniger blau %s" % [

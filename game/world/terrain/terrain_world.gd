@@ -632,7 +632,8 @@ static func ground_haze_color(fog: Color, density: float, sun_energy: float, dis
 	var g := GROUND_ALBEDO * light
 	var f := 1.0 - exp(-density * dist)
 	# Grünstich: aus der Luft liegt dort Wiese/Wald im Dunst, kein Graublau („Meer“)
-	return Color(lerpf(g.r, fl.r, f), lerpf(g.g, fl.g, f) * 1.05, lerpf(g.b, fl.b, f) * 0.85)
+	# Helligkeit an das vernebelte Gelände am Kartenrand angeglichen (Bild m3_16_himmel_luft, ×1,3)
+	return Color(lerpf(g.r, fl.r, f) * 1.3, lerpf(g.g, fl.g, f) * 1.36, lerpf(g.b, fl.b, f) * 1.1)
 
 
 ## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
