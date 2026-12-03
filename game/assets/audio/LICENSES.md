@@ -5,6 +5,14 @@ Lizenzen in `docs/asset_lizenzen.md`, Namensnennung CC BY 4.0 in `docs/credits.m
 `tools/build_real_audio.py`, Messbericht `real/manifest.json`). Die prozeduralen Klänge unten bleiben Rückfall
 und Quelle für alles, was es nicht als Aufnahme gibt.
 
+**Klänge austauschen (ohne Codeänderung):** Ogg nach `real/` legen, Name wie in `GameAudio.SOUNDS`
+(Varianten `<name>_1.ogg` … `<name>_9.ogg`, zufällig gewählt). Pegel/Loop je Klang optional in `real/sounds.json`
+(`{"<name>": {"gain_db": -3, "loop": true}}`). Motor: Layer in `real/engines.json` eintragen – je Layer `file`,
+`ref_rpm` (Drehzahl, bei der die Aufnahme unverändert klingt), `load` any/on/off, `part` mix/prop/exhaust,
+`view` any/inside/outside, `dist` any/near/far, `gain_db`; dazu `near_m`, `far_m`, `cockpit_lowpass_hz`. Fehlt eine
+Layer-Datei, fällt der ganze Typ auf die prozeduralen Layer zurück (Meldung in `GameAudio.manifest_errors`).
+Prüfen: `tests/run_tests.sh --file=test_audio` (Nähte, Pegel, Manifest).
+
 Alle Klänge in diesem Ordner sind **selbst prozedural erzeugt** mit `game/tools/gen_audio.py`
 (Python, numpy/scipy-Synthese: Zündimpulse, gefiltertes Rauschen, Sinus-Partiale, Hüllkurven;
 Kodierung Ogg Vorbis über ffmpeg/libvorbis). Für diese prozeduralen Klänge wurden **keine Fremdaufnahmen oder
