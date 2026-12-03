@@ -30,6 +30,13 @@ static var _statics: Array = []        # [{node: Node3D, xf: Transform3D (lokal)
 static var stat_paths := 0
 static var stat_path_us := 0
 static var stat_path_max_us := 0
+## M3.16 (Durchsicht S11): Wegsuche beschleunigt, Ergebnis bitgleich zur Fassung M3.15 (gleiche
+## Raster, Kosten, Nachbarreihenfolge und Gleichstand-Regel; Test test_fast_path_identical gegen
+## tests/suites/ai_ground/nav_reference.gd). Gewonnen durch: Hindernisse vorfiltern, die im
+## betrachteten Umkreis nachweislich nicht näher als clear kommen (Abstand ist 1-Lipschitz),
+## Frei-Prüfung mit frühem Abbruch statt Minimum über alle, Abstand im Rastern inline, A* ohne
+## Array-Anlagen je Knoten. Gemessen in tests/diag/airfield_perf_diag.gd (Spitzen, siehe Changelog).
+const _NEAR_PAD := 0.5
 
 
 static func add_mover(n: Node) -> void:
@@ -166,6 +173,24 @@ static func dist_to(o: PackedFloat32Array, x: float, z: float) -> float:
 	return Vector2(maxf(lx, 0.0), maxf(lz, 0.0)).length()
 
 
+## min_dist(obs, x, z) >= clear, mit frühem Abbruch (gleiches Ergebnis).
+static func clear_at(obs: Array, x: float, z: float, clear: float) -> bool:
+	for o: PackedFloat32Array in obs:
+		if dist_to(o, x, z) < clear:
+			return false
+	return true
+
+
+## Hindernisse, die im Kreis (px, pz, rad) näher als clear kommen können. Die übrigen sind dort
+## überall ≥ clear entfernt (Abstand zu Box/Kreis ändert sich höchstens um die Wegstrecke).
+static func _near_obs(obs: Array, px: float, pz: float, rad: float, clear: float) -> Array:
+	var out := []
+	for o: PackedFloat32Array in obs:
+		if dist_to(o, px, pz) - rad < clear + 0.05:
+			out.append(o)
+	return out
+
+
 static func min_dist(obs: Array, x: float, z: float) -> float:
 	var best := INF
 	for o in obs:
@@ -179,10 +204,13 @@ static func segment_free(obs: Array, a: Vector3, b: Vector3, clear: float, skip_
 	var l := d.length() - skip_end
 	if l <= 0.0:
 		return true
+	var near := _near_obs(obs, (a.x + b.x) * 0.5, (a.z + b.z) * 0.5, d.length() * 0.5 + _NEAR_PAD, clear)
+	if near.is_empty():
+		return true
 	var n := int(ceil(l / 0.4))
 	for i in n + 1:
 		var t := (l * i / maxf(n, 1)) / maxf(d.length(), 1e-6)
-		if min_dist(obs, a.x + d.x * t, a.z + d.y * t) < clear:
+		if not clear_at(near, a.x + d.x * t, a.z + d.y * t, clear):
 			return false
 	return true
 
@@ -216,12 +244,32 @@ static func _find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> 
 		var x1 := mini(nx - 1, int(ceil((o[0] + ext - lo.x) / cell)))
 		var z0 := maxi(0, int(floor((o[1] - ext - lo.y) / cell)))
 		var z1 := mini(nz - 1, int(ceil((o[1] + ext - lo.y) / cell)))
+		# dist_to inline (gleiche Rechnung)
+		var o0: float = o[0]
+		var o1: float = o[1]
+		var o2: float = o[2]
+		var o3: float = o[3]
+		var o4: float = o[4]
+		var o5: float = o[5]
+		var o6: float = o[6]
 		for iz in range(z0, z1 + 1):
+			var dz: float = lo.y + iz * cell - o1
+			var row := iz * nx
 			for ix in range(x0, x1 + 1):
-				var k := iz * nx + ix
+				var k := row + ix
 				if cls[k] == 2:
 					continue
-				var dd := dist_to(o, lo.x + ix * cell, lo.y + iz * cell)
+				var dx: float = lo.x + ix * cell - o0
+				var dd: float
+				if o6 > 0.0:
+					dd = sqrt(dx * dx + dz * dz) - o6
+				else:
+					var lx := absf(dx * o2 + dz * o3) - o4
+					var lz := absf(-dx * o3 + dz * o2) - o5
+					if lx < 0.0 and lz < 0.0:
+						dd = maxf(lx, lz)
+					else:
+						dd = Vector2(maxf(lx, 0.0), maxf(lz, 0.0)).length()
 				if dd < 0.0:
 					cls[k] = 2
 				elif dd < clear:
@@ -229,7 +277,7 @@ static func _find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> 
 	var s := _cell_of(from, lo, cell, nx, nz)
 	var g := _cell_of(to, lo, cell, nx, nz)
 	# Ziel im Saum: nächstgelegene freie Stelle (≤ GOAL_SEARCH m) als Ziel
-	var goal_free := cls[g] == 0 and min_dist(obs, to.x, to.z) >= clear * 0.5
+	var goal_free := cls[g] == 0 and clear_at(obs, to.x, to.z, clear * 0.5)
 	var end_p = null
 	if not goal_free:
 		end_p = free_near(obs, to, clear, from)
@@ -278,6 +326,7 @@ static func _find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> 
 ## Nächste Stelle um p mit Abstand ≥ clear zu allen Hindernissen (Ringe zu 0,1 m, 32 Richtungen;
 ## auf dem ersten Ring mit freien Stellen die zu near nächste), null = keine innerhalb GOAL_SEARCH.
 static func free_near(obs: Array, p: Vector3, clear: float, near: Vector3):
+	obs = _near_obs(obs, p.x, p.z, GOAL_SEARCH + _NEAR_PAD, clear)
 	var r := 0.1
 	while r <= GOAL_SEARCH:
 		var best = null
@@ -286,7 +335,7 @@ static func free_near(obs: Array, p: Vector3, clear: float, near: Vector3):
 			var ang := TAU * k / 32.0
 			var x := p.x + cos(ang) * r
 			var z := p.z + sin(ang) * r
-			if min_dist(obs, x, z) >= clear:
+			if clear_at(obs, x, z, clear):
 				var dd := Vector2(x - near.x, z - near.z).length_squared()
 				if dd < bd - 1e-6:
 					bd = dd
@@ -350,7 +399,11 @@ static func _astar(cls: PackedByteArray, nx: int, nz: int, s: int, g: int) -> Pa
 	var gz := g / nx
 	gs[s] = 0.0
 	_push(hf, hk, _h(s % nx, s / nx, gx, gz), s)
-	var cost := [1.0, COST_SOFT, COST_HARD]
+	var cost := PackedFloat64Array([1.0, COST_SOFT, COST_HARD])
+	# Nachbarn in derselben Reihenfolge wie vorher (dz außen -1..1, dx innen -1..1)
+	var ndx := _NDX
+	var ndz := _NDZ
+	var nst := _NSTEP
 	while hk.size() > 0:
 		var u := _pop(hf, hk)
 		if done[u] == 1:
@@ -360,23 +413,22 @@ static func _astar(cls: PackedByteArray, nx: int, nz: int, s: int, g: int) -> Pa
 			break
 		var ux := u % nx
 		var uz := u / nx
-		for dz in [-1, 0, 1]:
-			for dx in [-1, 0, 1]:
-				if dx == 0 and dz == 0:
-					continue
-				var vx: int = ux + dx
-				var vz: int = uz + dz
-				if vx < 0 or vz < 0 or vx >= nx or vz >= nz:
-					continue
-				var v := vz * nx + vx
-				if done[v] == 1:
-					continue
-				var step := 1.41421 if dx != 0 and dz != 0 else 1.0
-				var ng: float = gs[u] + step * float(cost[cls[v]])
-				if ng < gs[v] - 1e-5:
-					gs[v] = ng
-					par[v] = u
-					_push(hf, hk, ng + _h(vx, vz, gx, gz), v)
+		var gu: float = gs[u]
+		for q in 8:
+			var vx: int = ux + ndx[q]
+			var vz: int = uz + ndz[q]
+			if vx < 0 or vz < 0 or vx >= nx or vz >= nz:
+				continue
+			var v := vz * nx + vx
+			if done[v] == 1:
+				continue
+			var ng: float = gu + nst[q] * cost[cls[v]]
+			if ng < gs[v] - 1e-5:
+				gs[v] = ng
+				par[v] = u
+				var hx := absi(vx - gx)
+				var hz := absi(vz - gz)
+				_push(hf, hk, ng + (maxi(hx, hz) + 0.41421 * mini(hx, hz)), v)
 	if par[g] < 0 and g != s:
 		return PackedInt32Array()
 	var out := PackedInt32Array()
@@ -388,6 +440,11 @@ static func _astar(cls: PackedByteArray, nx: int, nz: int, s: int, g: int) -> Pa
 		c = par[c]
 	out.reverse()
 	return out
+
+
+const _NDX := [-1, 0, 1, -1, 1, -1, 0, 1]
+const _NDZ := [-1, -1, -1, 0, 0, 1, 1, 1]
+const _NSTEP := [1.41421, 1.0, 1.41421, 1.0, 1.0, 1.41421, 1.0, 1.41421]
 
 
 static func _h(x: int, z: int, gx: int, gz: int) -> float:

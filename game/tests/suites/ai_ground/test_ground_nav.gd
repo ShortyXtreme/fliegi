@@ -256,3 +256,51 @@ func test_crew_camera_stays_out_of_hangar_wall() -> Array:
 	await _free(s)
 	var ok: bool = pulled and cz < wall_z - 0.05 and dist < CrewCamera.THIRD_DIST
 	return [ok, "Wand z %.2f, Kamera z %.2f, Abstand Kopf %.2f m, Arm verkürzt %s" % [wall_z, cz, dist, pulled]]
+
+
+## M3.16 (Durchsicht S11): Die beschleunigte Wegsuche liefert bitgleich dieselben Wege wie die
+## Fassung M3.15 (nav_reference.gd) – damit bleiben Abfertigungszeiten und Abstände der Tests
+## unverändert (ein früherer Wechsel auf AStarGrid2D änderte Gleichstände und kostete 6 s).
+## 150 Zufallslagen mit Boxen (gedreht), Kreisen (Propellerzone), Zielen im Hindernis und im Saum;
+## Personal- und Wagenabstand. Dazu frei_near und segment_free. Zeitvergleich in der Meldung.
+func test_fast_path_identical() -> Array:
+	const Ref := preload("res://tests/suites/ai_ground/nav_reference.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31638
+	var diff := 0
+	var diff_near := 0
+	var diff_seg := 0
+	var t_new := 0
+	var t_ref := 0
+	var cases := 150
+	for c in cases:
+		var obs := []
+		for k in rng.randi_range(4, 30):
+			var p := Vector3(rng.randf_range(-40, 40), 0, rng.randf_range(-40, 40))
+			if rng.randf() < 0.2:
+				obs.append(GroundNav._circle(p, rng.randf_range(0.5, 2.5)))
+			else:
+				var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(-PI, PI)), p)
+				obs.append(GroundNav._box(xf, Vector3.ZERO, Vector2(rng.randf_range(0.3, 6.0), rng.randf_range(0.3, 8.0))))
+		var from := Vector3(rng.randf_range(-45, 45), 0, rng.randf_range(-45, 45))
+		var to := Vector3(rng.randf_range(-45, 45), 0, rng.randf_range(-45, 45))
+		if rng.randf() < 0.3:           # Ziel im bzw. am Hindernis (Servicepunkt am Rumpf)
+			var o: PackedFloat32Array = obs[rng.randi() % obs.size()]
+			to = Vector3(o[0] + rng.randf_range(-1, 1), 0, o[1] + rng.randf_range(-1, 1))
+		var clear := GroundNav.CREW_CLEAR if rng.randf() < 0.6 else 1.62
+		var t0 := Time.get_ticks_usec()
+		var a := GroundNav._find_path(obs, from, to, clear)
+		var t1 := Time.get_ticks_usec()
+		var b: PackedVector3Array = Ref._find_path(obs, from, to, clear)
+		var t2 := Time.get_ticks_usec()
+		t_new += t1 - t0
+		t_ref += t2 - t1
+		if a != b:
+			diff += 1
+		if GroundNav.free_near(obs, to, clear, from) != Ref.free_near(obs, to, clear, from):
+			diff_near += 1
+		if GroundNav.segment_free(obs, from, to, clear, 0.5) != Ref.segment_free(obs, from, to, clear, 0.5):
+			diff_seg += 1
+	var ok := diff == 0 and diff_near == 0 and diff_seg == 0
+	return [ok, "%d Lagen: Wege verschieden %d, free_near %d, segment_free %d; Zeit neu %.1f ms, alt %.1f ms (Faktor %.2f)" % [
+		cases, diff, diff_near, diff_seg, t_new / 1000.0, t_ref / 1000.0, float(t_ref) / maxf(t_new, 1.0)]]
