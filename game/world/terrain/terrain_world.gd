@@ -516,12 +516,24 @@ var env: Environment
 var sky_mat: Material
 var overcast := 0.0
 var _wind_t := 0.0
+## M3.16 (S5): Wolkenzug (m, Weltlage) und Windvektor; Kamera/Zug als globale Uniforms (sky_view,
+## sky_cloud_ofs), damit die Radiance nicht jedes Bild neu entsteht.
+var _cloud_ofs := Vector2.ZERO
+var _cloud_wind := Vector2(3.0, 1.0)
+var _sky_level := -1
+## Himmel je Texturqualität: [Auflösung des Wolkendurchgangs, Raymarch-Schritte]
+const SKY_QUALITY := [["viertel", 24], ["halb", 40], ["halb", 64]]
+const SKY_SHADER := "res://world/terrain/sky_hdri.gdshader"
+static var _sky_shaders := {}
+## S12: mittlere Bodenfarbe (linear, Wiese/Felder) für den Dunst unter dem Horizont
+const GROUND_ALBEDO := Color(0.085, 0.11, 0.05)
 
 
 func _build_environment() -> void:
 	var sky := Sky.new()
 	sky.sky_material = _make_sky()
-	# Wolken ziehen (TIME im Shader) -> Radiance schrittweise über mehrere Bilder aktualisieren
+	# M3.16 (S5): der Shader nutzt weder TIME noch POSITION, die Radiance entsteht nur bei einer
+	# Änderung (Bedeckung in 1/32-Schritten) neu – dann verteilt über mehrere Bilder
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env = Environment.new()
@@ -561,7 +573,9 @@ static func sun_rotation() -> Vector3:
 
 func _make_sky() -> Material:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://world/terrain/sky_hdri.gdshader")
+	_sky_level = GroundTextures.level
+	m.shader = sky_shader(_sky_level)
+	m.set_shader_parameter("cloud_steps", sky_steps(_sky_level))
 	var hdri := ResourceLoader.exists(SKY_CLEAR) and ResourceLoader.exists(SKY_OVERCAST)
 	m.set_shader_parameter("has_hdri", 1.0 if hdri else 0.0)
 	if hdri:
@@ -579,6 +593,35 @@ func _make_sky() -> Material:
 	m.set_shader_parameter("cloud_noise", _cloud_noise())
 	sky_mat = m
 	return m
+
+
+## M3.16 (S5): Himmels-Shader je Texturqualität (Niedrig: Wolken in Viertel-, sonst halber Auflösung).
+static func sky_shader(level: int) -> Shader:
+	var res: String = SKY_QUALITY[clampi(level, 0, 2)][0]
+	if not _sky_shaders.has(res):
+		var base: Shader = load(SKY_SHADER)
+		if res == "halb":
+			_sky_shaders[res] = base
+		else:
+			var sh := Shader.new()
+			sh.code = base.code.replace("use_half_res_pass", "use_quarter_res_pass") \
+				.replace("AT_HALF_RES_PASS", "AT_QUARTER_RES_PASS").replace("HALF_RES_COLOR", "QUARTER_RES_COLOR")
+			_sky_shaders[res] = sh
+	return _sky_shaders[res]
+
+
+static func sky_steps(level: int) -> int:
+	return int(SKY_QUALITY[clampi(level, 0, 2)][1])
+
+
+## M3.16 (S12): Farbe des vernebelten Geländes in Kartenrand-Entfernung (linear): Bodenfarbe im
+## Sonnen- und Himmelslicht, gemischt mit der Nebelfarbe wie Godots Tiefennebel (1 - e^(-d·Dichte)).
+static func ground_haze_color(fog: Color, density: float, sun_energy: float, dist: float) -> Color:
+	var fl := fog.srgb_to_linear()
+	var light := sun_energy * 0.74 + 0.55 * 0.45    # Sonne 48° hoch + Umgebungslicht
+	var g := GROUND_ALBEDO * light
+	var f := 1.0 - exp(-density * dist)
+	return Color(lerpf(g.r, fl.r, f), lerpf(g.g, fl.g, f), lerpf(g.b, fl.b, f))
 
 
 ## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
@@ -618,14 +661,26 @@ static func _cloud_noise() -> ImageTexture:
 func _update_sky() -> void:
 	if env == null or sun == null:
 		return
+	var dt := get_process_delta_time()
 	var oc := overcast_override if overcast_override >= 0.0 else Weather.overcast_at(Weather.time)
 	oc = roundf(clampf(oc, 0.0, 1.0) * 32.0) / 32.0
-	_wind_t -= get_process_delta_time()
-	if _wind_t <= 0.0 and sky_mat is ShaderMaterial:
+	_wind_t -= dt
+	if _wind_t <= 0.0:
 		# Wolken ziehen mit dem Wind in Wolkenhöhe (ohne Wind langsam aus Westen)
 		_wind_t = 5.0
 		var w := Weather.wind_at_agl(Vector3.ZERO, 1500.0) if Weather.enabled() else Vector3(3.0, 0, 1.0)
-		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_wind", Vector2(w.x, w.z))
+		_cloud_wind = Vector2(w.x, w.z)
+	_cloud_ofs += _cloud_wind * dt
+	_cloud_ofs = Vector2(fposmod(_cloud_ofs.x, 13000.0 * 64.0), fposmod(_cloud_ofs.y, 13000.0 * 64.0))
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var cp := WorldOrigin.to_abs(cam.global_position) if cam != null else Vector3(0, 100, 0)
+	RenderingServer.global_shader_parameter_set(&"sky_view", Vector4(cp.x, cp.y, cp.z, 0.0))
+	RenderingServer.global_shader_parameter_set(&"sky_cloud_ofs", _cloud_ofs)
+	if GroundTextures.level != _sky_level and sky_mat is ShaderMaterial:
+		_sky_level = GroundTextures.level
+		(sky_mat as ShaderMaterial).shader = sky_shader(_sky_level)
+		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_steps", sky_steps(_sky_level))
+	SkyStats.sample(cam, dt, _sky_level)
 	if oc == overcast:
 		return
 	overcast = oc
@@ -636,6 +691,9 @@ func _update_sky() -> void:
 	sun.shadow_opacity = lerpf(1.0, 0.45, oc)
 	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)
 	env.fog_light_color = (FOG_COLOR[0] as Color).lerp(FOG_COLOR[1], oc)
+	if sky_mat is ShaderMaterial:
+		var gh := ground_haze_color(env.fog_light_color, env.fog_density, sun.light_energy, maxf(_half, 3000.0))
+		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gh.r, gh.g, gh.b))
 
 
 ## Pisten, Markierungen, Windsack; Hallen/Turm-Platzhalter nur ohne Gebäudemodelle (M3.1).

@@ -16,6 +16,7 @@ static func collect(fb: Feedback) -> Array:
 	out.append(["Kontext", _context_lines(fb, g)])
 	out.append(["Einstellungen", _settings_lines()])
 	out.append(["Bildrate", _fps_lines(fb)])
+	out.append(["Himmel", SkyStats.report_lines()])   # M3.16 (S5): Kosten des Himmels messbar
 	out.append(["Hardware", _hardware_lines(fb)])
 	var a: Node3D = g.get("player_aircraft") if g != null else null
 	if a != null and is_instance_valid(a):

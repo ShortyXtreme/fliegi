@@ -43,6 +43,14 @@ wind_state={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 0)
 }
+sky_view={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sky_cloud_ofs={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 
 [rendering]
 
