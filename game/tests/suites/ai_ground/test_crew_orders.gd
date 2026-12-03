@@ -298,3 +298,63 @@ func test_cart_unstick_behind_tail() -> Array:
 	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and br.unstick_count[0] >= 1
 	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %d×, umgesetzt %d×" % [
 		t, _home_d(s, cart), br.unstick_count[0], br.unstick_count[1]]]
+
+
+## M3.16 (Durchsicht S6): Rückfall „umsetzen“ nach 30 s. (a) Steht eine Figur im Fahrweg, zählt
+## die Wartezeit nicht (kein Umsetzen). (b) Sieht die Kamera aus der Nähe zu, wird nicht umgesetzt.
+## (c) Sonst nur auf eine freie Stelle: nicht in die Figur am Ziel und nicht ins Flugzeug.
+func test_cart_teleport_only_to_free_unseen_spot() -> Array:
+	var s := _setup()
+	var vs := _vehicles(s)
+	var cart: AmmoCart = vs[1]
+	var a: Aircraft = s.a
+	s.disp.set_self_service(a, true)
+	var br := _crew(s, 0, s.disp.crew_spawn)
+	await _step(2)
+	var fwd := cart.forward()
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	# (a) Figur 3 m vor der Front, Ziel dahinter
+	var walker := CrewTestUtil.make_crew(world, cart.global_position + fwd * (cart.body_length * 0.5 + 2.0))
+	await _step(2)
+	br._drive_goal = cart.global_position + fwd * 25.0
+	var i := PilotIntent.new()
+	for k in 80:
+		br._drive_blocked(cart, 25.0)
+		br._unstick(cart, 25.0, 0.0, i, 0.5)
+	var waited: bool = br.unstick_count[1] == 0 and br._mover_block
+	# (c) Ziel 1,5 m neben der Flügelspitze, die Figur steht genau dort; Kamera weit weg ->
+	# umsetzen auf eine freie Stelle (weder Figur noch Flügel)
+	var goal: Vector3 = a.global_position + s.side * (a.data.wing_box_size.x * 0.5 + 1.5)
+	walker.global_position = goal
+	await _step(2)
+	br._drive_goal = goal
+	br._mover_block = false
+	# (b) Kamera 20 m vor dem Wagen, schaut auf ihn
+	var cam := Camera3D.new()
+	world.add_child(cam)
+	cam.look_at_from_position(cart.global_position + Vector3(0, 5, 0) - fwd * 20.0, cart.global_position)
+	br.view_probe = func(): return cam
+	var d0 := cart.global_position.distance_to(goal)
+	for k in 70:
+		br._unstick(cart, d0, 0.0, i, 0.5)
+	var seen_hold: bool = br.unstick_count[1] == 0
+	cam.look_at_from_position(cart.global_position + Vector3(0, 5, 0) - fwd * 20.0, cart.global_position - fwd * 60.0)
+	cam.global_position = cart.global_position + Vector3(0, 300, 0) - fwd * 200.0
+	for k in 70:
+		br._unstick(cart, d0, 0.0, i, 0.5)
+		if br.unstick_count[1] > 0:
+			break
+	var moved: bool = br.unstick_count[1] == 1
+	var p := cart.global_position
+	var obs := GroundNav.aircraft_boxes(a)
+	var clear_ac := GroundNav.min_dist(obs, p.x, p.z)
+	var clear_walker := Vector2(p.x - walker.global_position.x, p.z - walker.global_position.z).length()
+	var half: float = maxf(cart.body_length * 0.5, cart.body_radius)
+	var free_spot: bool = clear_ac > half and clear_walker > half + 0.3
+	br.view_probe = Callable()
+	walker.queue_free()
+	cam.queue_free()
+	var ok: bool = waited and seen_hold and moved and free_spot
+	return [ok, "Figur im Weg: wartet ohne Umsetzen %s; Kamera sieht zu: kein Umsetzen %s; sonst umgesetzt %s, Abstand Flugzeug %.1f m, Figur %.1f m (halbe Länge %.1f)" % [
+		waited, seen_hold, moved, clear_ac, clear_walker, half]]

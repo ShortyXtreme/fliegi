@@ -87,6 +87,15 @@ var _prog_best := INF
 var _prog_t := 0.0
 ## Anzahl Befreiungen (Diagnose/Tests): [zurückgesetzt, umgesetzt]
 var unstick_count := [0, 0]
+## M3.16 (Durchsicht S6): Umsetzen nur auf eine freie Stelle (auch ohne Figuren), nicht solange
+## eine Figur oder ein rollendes Flugzeug den Weg versperrt (dann wartet der Wagen zu Recht) und
+## nicht vor den Augen des Spielers (Kamera sieht Wagen oder Ziel und ist näher als UNSTICK_SEEN_M).
+const UNSTICK_SEEN_M := 60.0
+## Rollt ein Flugzeug schneller als das (m/s), gilt es als bewegliches Hindernis.
+const ROLLING_MPS := 1.0
+var _mover_block := false
+## Tests: Kamera für die Sichtprüfung (sonst die aktive Kamera des Viewports).
+var view_probe: Callable = Callable()
 
 enum State { IDLE, TRAVEL, WORK, CLEAR }
 
@@ -578,14 +587,19 @@ func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float)
 	if d < _prog_best - 1.0 or d < DRIVE_ARRIVE:
 		_prog_best = minf(d, _prog_best)
 		_prog_t = 0.0
-	else:
-		_prog_t += dt
+	elif not _mover_block:
+		_prog_t += dt        # M3.16 S6: wartet er auf eine Figur/ein rollendes Flugzeug, zählt es nicht
 	if _prog_t > STUCK_TELEPORT:
+		var obs := GroundNav.obstacles([v, body()], false, true)
+		# Kreis um den ganzen Wagen (Länge zählt, nicht nur die Breite)
+		var clear := maxf(maxf(v.body_radius, 1.12), v.body_length * 0.5) + 0.4
+		var p = GroundNav.free_near(obs, goal, clear, v.global_position)
+		if p == null or _unstick_seen(v.global_position, p):
+			_prog_t = STUCK_TELEPORT * 0.9    # keine freie Stelle bzw. gesehen: bald erneut prüfen
+			return false
 		_prog_t = 0.0
 		_rev_t = 0.0
-		var obs := GroundNav.obstacles([v, body()], false, false)
-		var p = GroundNav.free_near(obs, goal, maxf(v.body_radius, 1.12) + 0.5, v.global_position)
-		var at: Vector3 = p if p != null else goal
+		var at: Vector3 = p
 		v.place(Vector3(at.x, WorldGround.height_at(at.x, at.z), at.z), v.heading)
 		unstick_count[1] += 1
 		blocked_t = 0.0
@@ -608,6 +622,21 @@ func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float)
 		if _path_clear(v, back2.normalized(), 2.0):
 			_rev_t = UNSTICK_REVERSE
 			unstick_count[0] += 1
+	return false
+
+
+## M3.16 (S6): Sähe der Spieler das Umsetzen? (Kamera näher als UNSTICK_SEEN_M an Start oder Ziel
+## und einer der beiden Punkte im Sichtkegel.)
+func _unstick_seen(from: Vector3, to: Vector3) -> bool:
+	var cam: Camera3D = view_probe.call() if view_probe.is_valid() else \
+		(get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null)
+	if cam == null or not is_instance_valid(cam) or not cam.is_inside_tree():
+		return false
+	var cp := cam.global_position
+	for q in [from, to]:
+		var pq: Vector3 = q + Vector3.UP
+		if cp.distance_to(pq) < UNSTICK_SEEN_M and cam.is_position_in_frustum(pq):
+			return true
 	return false
 
 
@@ -648,9 +677,28 @@ func _drive_blocked(v: GroundVehicle, d_goal: float) -> bool:
 		for lat in [-hw, 0.0, hw]:
 			if GroundNav.min_dist(obs, c.x + right.x * lat, c.z + right.z * lat) < 0.2:
 				blocked_t += get_physics_process_delta_time()
+				_mover_block = not _strip_blocked_static(v, fwd, right, hw, hl, reach)
 				return true
 		k += 0.7
 	blocked_t = 0.0
+	_mover_block = false
+	return false
+
+
+## M3.16 (S6): Wäre der Fahrweg auch ohne Figuren und rollende Flugzeuge versperrt?
+func _strip_blocked_static(v: GroundVehicle, fwd: Vector3, right: Vector3, hw: float, hl: float, reach: float) -> bool:
+	var ex: Array = [v, body()]
+	for m in GroundNav.movers:
+		if m is Aircraft and is_instance_valid(m) and (m as Aircraft).seat_speed() > ROLLING_MPS:
+			ex.append(m)
+	var obs := GroundNav.obstacles(ex, false, false)
+	var k := 0.0
+	while k <= reach:
+		var c := v.global_position + fwd * (hl + k)
+		for lat in [-hw, 0.0, hw]:
+			if GroundNav.min_dist(obs, c.x + right.x * lat, c.z + right.z * lat) < 0.2:
+				return true
+		k += 0.7
 	return false
 
 
