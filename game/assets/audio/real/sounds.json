@@ -1,0 +1,3 @@
+{
+ "_info": "M3.14 Mischung je Klang (optional): gain_db addiert sich zum Pegel der Auslösestelle, loop überschreibt GameAudio.SOUNDS. Varianten: <name>.ogg oder <name>_1.ogg … <name>_9.ogg in real/."
+}

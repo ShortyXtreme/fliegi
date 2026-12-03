@@ -10,7 +10,7 @@ func test_audio_buses_and_streams() -> Array:
 		ok = ok and AudioServer.get_bus_index(b) >= 0
 	ok = ok and GameAudio.loaded_count() == GameAudio.SOUNDS.size()
 	var layers := GameAudio.engine_layers("v12")
-	var eng := (layers[0][0] if layers.size() == (5 if GameAudio.engine_is_real("v12") else 3) else null) as AudioStreamOggVorbis
+	var eng := (layers[0].stream if layers.size() >= 3 else null) as AudioStreamOggVorbis
 	ok = ok and GameAudio.engine_layers("radial").size() == 3
 	var hit := GameAudio.stream("hit_own") as AudioStreamOggVorbis
 	ok = ok and eng != null and eng.loop and hit != null and not hit.loop

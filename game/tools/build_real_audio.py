@@ -11,7 +11,9 @@ Kette je Klang: dekodieren (ffmpeg, mono/stereo float) -> Ansage/Slate am Dateia
 -> Lautheit auf den prozeduralen Vorgänger gleichen Namens (gleiche Mischung im Spiel)
 -> Spitzenbegrenzung -1 dBFS -> Loop mit Überblendung (Schnittstelle an bester Korrelation) bzw.
 Ein-/Ausblendung -> Vorbis. Am Ende: Messbericht real/manifest.json (Lautheit, Spitze, Loop-Sprung
-nach erneutem Dekodieren) und auf Wunsch Hörproben (docs/hoerproben_m3_14/).
+nach erneutem Dekodieren), Motor-Manifest real/engines.json (Layer, ref_rpm; weitere Typen/Gruppen bleiben
+erhalten) und auf Wunsch Hörproben (docs/hoerproben_m3_14/). Neue Aufnahmen brauchen keine Codeänderung:
+Ogg nach real/ (Name wie GameAudio.SOUNDS, Varianten _1…_9), Motor-Layer in engines.json eintragen.
 """
 import argparse
 import json
@@ -405,6 +407,17 @@ class Builder:
         total = 0
         for root, _, files in os.walk(self.out):
             total += sum(os.path.getsize(os.path.join(root, f)) for f in files if f.endswith(".ogg"))
+        # Motor-Manifest (Spiel liest nur dieses; Schema: game/audio/game_audio.gd ENGINE_MANIFEST)
+        emf = os.path.join(self.out, "engines.json")
+        old = json.load(open(emf)) if os.path.exists(emf) else {}
+        old.setdefault("near_m", 150)
+        old.setdefault("far_m", 900)
+        old.setdefault("cockpit_lowpass_hz", 1600)
+        old.setdefault("types", {})["v12"] = {"layers": [
+            {"file": "engines/v12/%s.ogg" % e[0], "ref_rpm": round(2750.0 * e[5] / 70.5), "load": "any", "part": "mix",
+             "view": "any", "dist": "any", "gain_db": 0.0} for e in ENGINE_V12]}
+        with open(emf, "w") as f:
+            json.dump(old, f, indent=1, ensure_ascii=False)
         with open(os.path.join(self.out, "manifest.json"), "w") as f:
             json.dump({"sr": SR, "bytes": total, "sounds": self.manifest}, f, indent=1, ensure_ascii=False, sort_keys=True)
         print("zusammen %d Dateien, %.2f MB" % (len(self.manifest), total / 1e6))

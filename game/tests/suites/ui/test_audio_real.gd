@@ -65,12 +65,13 @@ func test_real_streams_loaded() -> Array:
 		real += 1 if GameAudio.is_real(k) else 0
 	var var_ok := GameAudio.variants("hit_metal").size() == 5 and GameAudio.variants("explosion").size() == 3 \
 		and GameAudio.variants("hit_wood").size() == 3 and GameAudio.variants("whiz").size() == 3
-	var eng_ok := GameAudio.engine_is_real("v12") and GameAudio.engine_layers("v12").size() == 5 \
+	var eng_ok := GameAudio.engine_is_real("v12") and GameAudio.engine_layers("v12").size() == GameAudio.expected_engine_layers() - 3 \
 		and GameAudio.engine_layers("radial").size() == 3
-	# Bezugsdrehzahlen = Messbericht
-	for i in GameAudio.REAL_ENGINE_LAYERS.size():
-		var e: Dictionary = man.get("engines/v12/" + GameAudio.REAL_ENGINE_LAYERS[i], {})
-		eng_ok = eng_ok and absf(float(e.get("ref_rpm", 0)) - GameAudio.REAL_ENGINE_RPM["v12"][i]) < 1.0
+	# Bezugsdrehzahlen im Motor-Manifest = Messbericht der Aufnahmen
+	for l in GameAudio.engine_layers("v12"):
+		var e: Dictionary = man.get((l.stream as Resource).resource_path.get_file().get_basename().insert(0, "engines/v12/"), {})
+		eng_ok = eng_ok and absf(float(e.get("ref_rpm", 0)) - float(l.ref)) < 1.0
+	eng_ok = eng_ok and GameAudio.manifest_errors.is_empty()
 	var bytes := 0
 	for k in man:
 		bytes += int(man[k].get("bytes", 0))
@@ -84,7 +85,7 @@ func test_real_loops_seamless() -> Array:
 	GameAudio.setup()
 	var loops := []
 	for l in GameAudio.engine_layers("v12"):
-		loops.append(["v12@%d" % int(l[1]), l[0]])
+		loops.append(["v12@%d" % int(l.ref), l.stream])
 	for k in GameAudio.SOUNDS:
 		if GameAudio.SOUNDS[k] and GameAudio.is_real(k):
 			loops.append([k, GameAudio.stream(k)])
@@ -126,7 +127,7 @@ func test_real_levels() -> Array:
 ## fünf echten Layer gleichleistend.
 func test_engine_rpm_mapping() -> Array:
 	var refs: Array[float] = []
-	refs.assign(GameAudio.REAL_ENGINE_RPM["v12"])
+	refs.assign(GameAudio.engine_layers("v12").map(func(l): return float(l.ref)))
 	var a := AircraftSound.sound_rpm(850.0, 850.0, 2800.0, refs)
 	var b := AircraftSound.sound_rpm(2800.0, 850.0, 2800.0, refs)
 	var ok := absf(a - refs[0]) < 1.0 and absf(b - refs[-1]) < 1.0
@@ -193,3 +194,31 @@ func test_engine_trouble_misfires() -> Array:
 	g.queue_free()
 	await _step(2)
 	return [ok, "rund %.2f, überhitzt %.2f, Fehlzündungen in 3 s: %d" % [round, hot, n1 - n0]]
+
+
+## Datengetriebene Layer: Manifest-Einträge -> Gruppen (Teil/Sicht/Entfernung/Last), fehlende Datei ->
+## Typ fällt komplett auf prozedural zurück; Gruppengewichte gleichleistend.
+func test_engine_manifest_layers() -> Array:
+	GameAudio.setup()
+	var t := {"layers": [
+		{"file": "engines/v12/full.ogg", "ref_rpm": 2400, "load": "on", "part": "exhaust", "view": "outside", "dist": "near"},
+		{"file": "engines/v12/idle.ogg", "ref_rpm": 900, "load": "on", "part": "exhaust", "view": "outside", "dist": "near"},
+		{"file": "engines/v12/mid.ogg", "ref_rpm": 1500, "load": "off", "part": "prop", "view": "inside", "dist": "any", "gain_db": -3}]}
+	var ls: Array = GameAudio._manifest_layers("test", t)
+	var ok: bool = ls.size() == 3 and ls[0].ref == 900.0 and ls[0].group == "exhaust|outside|near|on" \
+		and ls[1].group == "prop|inside|any|off" and ls[1].gain_db == -3.0
+	var errs := GameAudio.manifest_errors.size()
+	var bad: Array = GameAudio._manifest_layers("test", {"layers": [{"file": "engines/v12/fehlt.ogg", "ref_rpm": 1000}]})
+	ok = ok and bad.is_empty() and GameAudio.manifest_errors.size() == errs + 1
+	GameAudio.manifest_errors.resize(errs)
+	# Last: an/ab gleichleistend; Entfernung: nah/fern gleichleistend; Sicht: exklusiv
+	for x in [0.0, 0.3, 0.7, 1.0]:
+		var on := AircraftSound.group_weight({"load": "on"}, x, false, 0.0)
+		var off := AircraftSound.group_weight({"load": "off"}, x, false, 0.0)
+		var d := lerpf(0.0, 1200.0, x)
+		var nr := AircraftSound.group_weight({"dist": "near"}, 0.0, false, d)
+		var fr := AircraftSound.group_weight({"dist": "far"}, 0.0, false, d)
+		ok = ok and absf(on * on + off * off - 1.0) < 0.01 and absf(nr * nr + fr * fr - 1.0) < 0.01
+	ok = ok and AircraftSound.group_weight({"view": "inside"}, 0.0, true, 0.0) == 1.0 \
+		and AircraftSound.group_weight({"view": "outside"}, 0.0, true, 0.0) == 0.0
+	return [ok, "3 Layer -> Gruppen %s, fehlende Datei -> Rückfall %s" % [ls.map(func(l): return l.group), bad.is_empty()]]

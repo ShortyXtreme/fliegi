@@ -36,12 +36,21 @@ const FALLBACK := {"mg_int": "mg_loop", "mg_tail": "", "hit_metal": "hit_enemy",
 const ENGINE_DIR := "res://assets/audio/engines/%s/%s.ogg"
 const ENGINE_LAYERS := ["idle", "mid", "full"]
 const ENGINE_RPM := {"v12": [850.0, 1800.0, 2750.0], "radial": [700.0, 1550.0, 2450.0]}
-## M3.14: echte Motor-Layer (real/engines/<typ>/<layer>.ogg) mit Bezugs-„Klangdrehzahl“ aus dem
-## gemessenen Harmonischen-Abstand (real/manifest.json „ref_rpm“). Die Aufnahmen umfassen nur ein
-## Tonhöhenverhältnis von 1,58 (Spiel: Leerlauf…Höchstdrehzahl ≈ 3,3) -> AircraftSound bildet die
-## Drehzahl log-linear auf [erste, letzte] Bezugsdrehzahl ab (sound_rpm).
-const REAL_ENGINE_LAYERS := ["idle", "low", "mid", "high", "full"]
-const REAL_ENGINE_RPM := {"v12": [1740.0, 1954.0, 2192.0, 2454.0, 2750.0]}
+## M3.14: echte Motor-Layer, datengetrieben aus ENGINE_MANIFEST (real/engines.json) – neue Aufnahmen
+## ohne Codeänderung: Dateien nach real/ legen und im Manifest eintragen. Aufbau:
+##   {"near_m": 150, "far_m": 900, "cockpit_lowpass_hz": 1600,
+##    "types": {"v12": {"layers": [{"file": "engines/v12/idle.ogg", "ref_rpm": 1740,
+##        "load": "any|on|off", "part": "mix|prop|exhaust", "view": "any|inside|outside",
+##        "dist": "any|near|far", "gain_db": 0.0}, …]}}}
+## Layer gleicher Gruppe (part, view, dist, load) werden nach Drehzahl überblendet (Pitch = Klang-
+## drehzahl/ref_rpm, Klangdrehzahl log-linear auf [kleinste, größte] ref_rpm der Gruppe), die Gruppen
+## nach Last (Gas), Sicht (Cockpit des eigenen Flugzeugs) und Entfernung gewichtet (AircraftSound).
+## Typ fehlt im Manifest oder eine Datei fehlt -> prozedurale Layer (ENGINE_RPM) als Rückfall.
+const ENGINE_MANIFEST := "res://assets/audio/real/engines.json"
+## M3.14: optionale Mischung je Klang (real/sounds.json): {"<name>": {"gain_db": -3.0, "loop": true}}
+const SOUND_MANIFEST := "res://assets/audio/real/sounds.json"
+const LAYER_KEYS := {"load": ["any", "on", "off"], "part": ["mix", "prop", "exhaust"],
+	"view": ["any", "inside", "outside"], "dist": ["any", "near", "far"]}
 ## Alarmton-Einstellung -> Klang
 const ALARM := {"sirene": "alarm_siren", "glocke": "alarm_bell"}
 
@@ -51,6 +60,12 @@ static var _variants := {}
 static var _real := {}
 static var _engines := {}
 static var _engine_real := {}
+## Motor-Einstellungen aus dem Manifest (Entfernungsgrenzen nah/fern, Cockpit-Tiefpass)
+static var engine_cfg := {"near_m": 150.0, "far_m": 900.0, "cockpit_lowpass_hz": 1600.0}
+## Klang -> Pegel (dB) aus SOUND_MANIFEST
+static var _gain := {}
+## Fehler beim Lesen der Manifeste (Diagnose/Tests)
+static var manifest_errors: Array[String] = []
 static var _ready := false
 static var cockpit := false
 
@@ -70,10 +85,14 @@ static func setup() -> void:
 		lpf.cutoff_hz = 1600.0
 		AudioServer.add_bus_effect(AudioServer.get_bus_index(b), lpf)
 		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(b), 0, false)
+	var smf := _json(SOUND_MANIFEST)
 	for k in SOUNDS:
+		var e: Dictionary = smf.get(k, {})
+		var loop: bool = e.get("loop", SOUNDS[k])
+		_gain[k] = float(e.get("gain_db", 0.0))
 		var vars := []
 		for p in [REAL_DIR % k] + range(1, 10).map(func(i): return REAL_DIR % ("%s_%d" % [k, i])):
-			var s := _load(p, SOUNDS[k])
+			var s := _load(p, loop)
 			if s != null:
 				vars.append(s)
 		if not vars.is_empty():
@@ -86,23 +105,72 @@ static func setup() -> void:
 		if not vars.is_empty():
 			_variants[k] = vars
 			_streams[k] = vars[0]
-	for typ in ENGINE_RPM:
-		var layers := []
-		if REAL_ENGINE_RPM.has(typ):
-			for i in REAL_ENGINE_LAYERS.size():
-				var s := _load(ENGINE_DIR.replace("audio/", "audio/real/") % [typ, REAL_ENGINE_LAYERS[i]], true)
-				if s != null:
-					layers.append([s, float(REAL_ENGINE_RPM[typ][i])])
-			if layers.size() < REAL_ENGINE_LAYERS.size():
-				layers.clear()
+	var emf := _json(ENGINE_MANIFEST)
+	for key in ["near_m", "far_m", "cockpit_lowpass_hz"]:
+		if emf.has(key):
+			engine_cfg[key] = float(emf[key])
+	var types: Dictionary = emf.get("types", {})
+	var names := ENGINE_RPM.keys()
+	for t in types:
+		if not t in names:
+			names.append(t)
+	for typ in names:
+		var layers := _manifest_layers(typ, types.get(typ, {}))
 		_engine_real[typ] = not layers.is_empty()
 		if layers.is_empty():
 			for i in ENGINE_LAYERS.size():
 				var s := _load(ENGINE_DIR % [typ, ENGINE_LAYERS[i]], true)
 				if s != null:
-					layers.append([s, float(ENGINE_RPM[typ][i])])
+					layers.append(_layer(s, float(ENGINE_RPM[typ][i]), {}))
 		_engines[typ] = layers
+	for b in ["Motor", "Waffen"]:
+		var i := AudioServer.get_bus_index(b)
+		var lpf := AudioServer.get_bus_effect(i, 0) as AudioEffectLowPassFilter if i >= 0 else null
+		if lpf != null and engine_cfg.cockpit_lowpass_hz > 0.0:
+			lpf.cutoff_hz = engine_cfg.cockpit_lowpass_hz
 	apply_volumes()
+
+
+static func _json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not d is Dictionary:
+		manifest_errors.append("%s: kein gültiges JSON" % path.get_file())
+		return {}
+	return d
+
+
+## Ein Motor-Layer: {stream, ref, load, part, view, dist, gain_db, group}.
+static func _layer(s: AudioStream, ref: float, e: Dictionary) -> Dictionary:
+	var l := {"stream": s, "ref": ref, "gain_db": float(e.get("gain_db", 0.0))}
+	for k in LAYER_KEYS:
+		var v := String(e.get(k, LAYER_KEYS[k][0]))
+		if not v in LAYER_KEYS[k]:
+			manifest_errors.append("Layer %s: %s=%s unbekannt" % [e.get("file", "?"), k, v])
+			v = LAYER_KEYS[k][0]
+		l[k] = v
+	l["group"] = "%s|%s|%s|%s" % [l.part, l.view, l.dist, l.load]
+	return l
+
+
+## Layer eines Typs aus dem Manifest; leer, wenn der Typ fehlt oder eine Datei nicht lädt (dann
+## gilt der Typ komplett prozedural – keine halbe Mischung).
+static func _manifest_layers(typ: String, t: Dictionary) -> Array:
+	var out := []
+	for e in t.get("layers", []):
+		var s := _load(REAL_DIR.replace("%s.ogg", "%s") % String(e.get("file", "")), true)
+		if s == null or float(e.get("ref_rpm", 0.0)) <= 0.0:
+			manifest_errors.append("Motor %s: Layer %s fehlt oder ohne ref_rpm" % [typ, e.get("file", "?")])
+			return []
+		out.append(_layer(s, float(e.ref_rpm), e))
+	out.sort_custom(func(a, b): return a.ref < b.ref)
+	return out
+
+
+## Pegel (dB) eines Klangs aus real/sounds.json (0 ohne Eintrag).
+static func gain_db(n: String) -> float:
+	return float(_gain.get(n, 0.0))
 
 
 static func _load(p: String, loop: bool) -> AudioStreamOggVorbis:
@@ -142,12 +210,17 @@ static func engine_is_real(typ: String) -> bool:
 ## Erwartete Anzahl Motor-Layer bei vollständigem Audio-Paket (Diagnose/Selbsttest).
 static func expected_engine_layers() -> int:
 	var n := 0
-	for typ in ENGINE_RPM:
-		n += (REAL_ENGINE_LAYERS.size() if REAL_ENGINE_RPM.has(typ) else ENGINE_LAYERS.size())
+	var types: Dictionary = _json(ENGINE_MANIFEST).get("types", {})
+	var names := ENGINE_RPM.keys()
+	for t in types:
+		if not t in names:
+			names.append(t)
+	for typ in names:
+		n += (types[typ] as Dictionary).get("layers", []).size() if types.has(typ) else ENGINE_LAYERS.size()
 	return n
 
 
-## Drehzahl-Layer eines Motortyps: [[stream, bezugsdrehzahl], …] aufsteigend; unbekannt -> v12.
+## Motor-Layer eines Typs (Dictionaries, siehe _layer), nach ref aufsteigend; unbekannt -> v12.
 static func engine_layers(typ: String) -> Array:
 	return _engines.get(typ, _engines.get("v12", []))
 

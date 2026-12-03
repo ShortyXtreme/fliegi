@@ -5,15 +5,22 @@ extends Node3D
 ## Drehzahl/Bezugsdrehzahl, Lautstärke nach Drehzahl und Gas), Fahrtwind, MG-Feuer
 ## (solange Schüsse kommen), Fahrwerk, Klappen, Aufsetzen, Bauchlandung, Brand.
 ## Entfernte Flugzeuge (> SoundDirector.CULL_AIRCRAFT) werden angehalten.
-## M3.14: echte Motor-Layer (5 Stufen) mit log-linearer Klangdrehzahl (sound_rpm), Entfernungs-
+## M3.14: Motor-Layer datengetrieben (GameAudio.ENGINE_MANIFEST): Gruppen nach Last/Sicht/Entfernung/Teil,
+## je Gruppe Drehzahl-Überblendung mit log-linearer Klangdrehzahl (sound_rpm), Entfernungs-
 ## Luftdämpfung, Stottern/Fehlzündung bei Motorschaden oder Überhitzung (engine_misfire + kurzes
 ## Absacken der Layer), MG innen (Cockpit, eigenes Flugzeug) / außen und Nachhall beim Absetzen.
 
 var aircraft: Aircraft
 var director: SoundDirector
 var last_shot := -100000
-## Motor-Layer (je ein Loop-Player, Bezugsdrehzahl in engine_ref); engine = erster Layer
+## Motor-Layer (je ein Loop-Player; Beschreibung in engine_layers, GameAudio._layer); engine = erster Layer
 var engines: Array[AudioStreamPlayer3D] = []
+var engine_layers: Array = []
+## Gruppe (part|view|dist|load) -> [Layer-Indizes nach ref aufsteigend], [refs]
+var _groups := {}
+## Aktuelle Gewichte (Tests/Diagnose): Layer-Index -> Gesamtgewicht 0..1
+var layer_gain: Array[float] = []
+## Gemeinsame Bezugsliste aller Layer (Tests); je Gruppe eigene in _groups
 var engine_ref: Array[float] = []
 var engine: AudioStreamPlayer3D
 var engine_type := ""
@@ -41,12 +48,21 @@ func _ready() -> void:
 	engine_type = aircraft.data.engine_sound if aircraft.data != null else "v12"
 	for l in GameAudio.engine_layers(engine_type):
 		var p := _loop("", "Motor", 30.0)
-		p.stream = l[0]
+		p.stream = l.stream
 		engines.append(p)
-		engine_ref.append(l[1])
+		engine_layers.append(l)
+		engine_ref.append(l.ref)
 	if engines.is_empty():
 		engines.append(_loop("", "Motor", 30.0))   # Audio-Paket fehlt: stummer Platzhalter
+		engine_layers.append({"ref": 1000.0, "group": "mix|any|any|any", "load": "any", "view": "any", "dist": "any", "gain_db": 0.0})
 		engine_ref.append(1000.0)
+	for i in engine_layers.size():
+		var g: String = engine_layers[i].group
+		if not _groups.has(g):
+			_groups[g] = [[], [] as Array[float]]
+		_groups[g][0].append(i)
+		(_groups[g][1] as Array[float]).append(float(engine_layers[i].ref))
+	layer_gain.resize(engines.size())
 	engine = engines[0]
 	wind = _loop("wind", "Motor", 12.0)
 	mg = _loop("mg_loop", "Waffen", 30.0)
@@ -84,6 +100,31 @@ static func sound_rpm(rpm: float, lo: float, hi: float, refs: Array[float]) -> f
 		return rpm
 	var g := log(refs[-1] / refs[0]) / log(hi / lo)
 	return refs[0] * pow(maxf(rpm, 1.0) / lo, g)
+
+
+## M3.14: Gewicht einer Layer-Gruppe nach Last (Gas 0..1), Sicht (innen = Cockpit des eigenen
+## Flugzeugs) und Entfernung (GameAudio.engine_cfg near_m/far_m), jeweils gleichleistend.
+static func group_weight(l: Dictionary, eload: float, is_inside: bool, dist: float) -> float:
+	var w := 1.0
+	match String(l.get("load", "any")):
+		"on":
+			w *= sin(eload * PI / 2.0)
+		"off":
+			w *= cos(eload * PI / 2.0)
+	match String(l.get("view", "any")):
+		"inside":
+			w *= 1.0 if is_inside else 0.0
+		"outside":
+			w *= 0.0 if is_inside else 1.0
+	var n: float = GameAudio.engine_cfg.near_m
+	var f: float = GameAudio.engine_cfg.far_m
+	var x := clampf((dist - n) / maxf(f - n, 1.0), 0.0, 1.0)
+	match String(l.get("dist", "any")):
+		"near":
+			w *= cos(x * PI / 2.0)
+		"far":
+			w *= sin(x * PI / 2.0)
+	return w
 
 
 ## M3.14: Stärke der Motorstörung 0..1 (Schaden am Motor unter engine_light_below, Kühlmittel über
@@ -128,7 +169,6 @@ func _physics_process(dt: float) -> void:
 	var lo := aircraft.data.engine_rpm_idle if aircraft.data != null else 850.0
 	var hi := aircraft.data.engine_rpm_max if aircraft.data != null else 2800.0
 	engine_rpm = lerpf(lo, hi, (rpm - 0.25) / 0.75)
-	snd_rpm = sound_rpm(engine_rpm, lo, hi, engine_ref)
 	var base_db := lerpf(-8.0, 0.0, rpm) + lerpf(-3.0, 2.0, clampf(t.throttle_actual, 0.0, 1.0))
 	# Stottern: zufällige Fehlzündungen, Rate mit der Störung (bis ≈ 1,5/s)
 	_duck = maxf(_duck - dt, 0.0)
@@ -140,16 +180,27 @@ func _physics_process(dt: float) -> void:
 			director.play_3d("engine_misfire", aircraft.global_position, "Motor", -2.0, randf_range(0.9, 1.1), 20.0)
 	if _duck > 0.0:
 		base_db -= 14.0
-	for i in engines.size():
-		var wgt := layer_weight(engine_ref, i, snd_rpm)
-		var p := engines[i]
-		_run(p, not far and not dead and wgt > 0.001)
-		p.pitch_scale = clampf(snd_rpm / engine_ref[i], 0.5, 2.0)
-		p.volume_db = base_db + linear_to_db(maxf(wgt, 0.001))
+	var dist := cam.global_position.distance_to(aircraft.global_position) if cam != null else 0.0
+	var eload := clampf(t.throttle_actual, 0.0, 1.0)
+	for g in _groups:
+		var idx: Array = _groups[g][0]
+		var refs: Array[float] = _groups[g][1]
+		var gs := sound_rpm(engine_rpm, lo, hi, refs)
+		if g == engine_layers[0].group:
+			snd_rpm = gs
+		var gw := group_weight(engine_layers[idx[0]], eload, inside(), dist)
+		for k in idx.size():
+			var i: int = idx[k]
+			var wgt := layer_weight(refs, k, gs) * gw
+			layer_gain[i] = wgt
+			var p := engines[i]
+			_run(p, not far and not dead and wgt > 0.001)
+			p.pitch_scale = clampf(gs / refs[k], 0.5, 2.0)
+			p.volume_db = base_db + float(engine_layers[i].gain_db) + linear_to_db(maxf(wgt, 0.001))
 	# Fahrtwind
 	var w := clampf((t.airspeed - 12.0) / 110.0, 0.0, 1.0)
 	_run(wind, not far and w > 0.02)
-	wind.volume_db = linear_to_db(maxf(w, 0.001)) - 2.0
+	wind.volume_db = linear_to_db(maxf(w, 0.001)) - 2.0 + GameAudio.gain_db("wind")
 	wind.pitch_scale = 0.7 + 0.7 * w
 	# MG: solange in den letzten 120 ms geschossen wurde; innen (Cockpit, eigenes Flugzeug) / außen,
 	# beim Absetzen Nachhall
@@ -157,6 +208,7 @@ func _physics_process(dt: float) -> void:
 	var want := GameAudio.stream("mg_int" if inside() else "mg_loop")
 	if want != null and mg.stream != want and not mg.playing:
 		mg.stream = want
+		mg.volume_db = GameAudio.gain_db("mg_int" if inside() else "mg_loop")
 	_run(mg, mg_on)
 	if _mg_on and not mg_on and director != null and not far:
 		director.play_3d("mg_tail", aircraft.global_position, "Waffen", -3.0 if inside() else 0.0, 1.0, 30.0)

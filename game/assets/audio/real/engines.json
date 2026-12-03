@@ -1,0 +1,17 @@
+{
+ "_info": "M3.14 Motor-Layer (Platzhalter-Aufnahmen). Schema: game/audio/game_audio.gd (ENGINE_MANIFEST). ref_rpm = Bezugs-Klangdrehzahl aus dem gemessenen Harmonischen-Abstand (tools/build_real_audio.py).",
+ "near_m": 150,
+ "far_m": 900,
+ "cockpit_lowpass_hz": 1600,
+ "types": {
+  "v12": {
+   "layers": [
+    {"file": "engines/v12/idle.ogg", "ref_rpm": 1740, "load": "any", "part": "mix", "view": "any", "dist": "any", "gain_db": 0.0},
+    {"file": "engines/v12/low.ogg", "ref_rpm": 1954, "load": "any", "part": "mix", "view": "any", "dist": "any", "gain_db": 0.0},
+    {"file": "engines/v12/mid.ogg", "ref_rpm": 2192, "load": "any", "part": "mix", "view": "any", "dist": "any", "gain_db": 0.0},
+    {"file": "engines/v12/high.ogg", "ref_rpm": 2454, "load": "any", "part": "mix", "view": "any", "dist": "any", "gain_db": 0.0},
+    {"file": "engines/v12/full.ogg", "ref_rpm": 2750, "load": "any", "part": "mix", "view": "any", "dist": "any", "gain_db": 0.0}
+   ]
+  }
+ }
+}

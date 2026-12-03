@@ -76,7 +76,7 @@ func _loop2d(n: String, bus: String, db: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = GameAudio.stream(n)
 	p.bus = bus
-	p.volume_db = db
+	p.volume_db = db + GameAudio.gain_db(n)
 	add_child(p)
 	return p
 
@@ -91,7 +91,7 @@ func play_2d(n: String, bus: String, db := 0.0, pitch := 1.0) -> void:
 	_i2 = (_i2 + 1) % _pool2.size()
 	p.stream = s
 	p.bus = bus
-	p.volume_db = db
+	p.volume_db = db + GameAudio.gain_db(n)
 	p.pitch_scale = pitch
 	p.play()
 
@@ -108,7 +108,7 @@ func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit
 	_i3 = (_i3 + 1) % _pool3.size()
 	p.stream = s
 	p.bus = bus
-	p.volume_db = db
+	p.volume_db = db + GameAudio.gain_db(n)
 	p.pitch_scale = pitch
 	p.unit_size = unit
 	p.global_position = pos
@@ -158,7 +158,7 @@ func _make_loop3d(n: String, bus: String, db: float, unit := 10.0) -> AudioStrea
 	var p := AudioStreamPlayer3D.new()
 	p.stream = GameAudio.stream(n)
 	p.bus = bus
-	p.volume_db = db
+	p.volume_db = db + GameAudio.gain_db(n)
 	p.unit_size = unit
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	p.max_distance = 400.0
@@ -293,7 +293,7 @@ func _process(dt: float) -> void:
 			activity.erase(k)
 	if _siren_t > 0.0:
 		_siren_t -= dt
-		_siren.volume_db = -6.0 + linear_to_db(clampf(_siren_t / 1.5, 0.001, 1.0))
+		_siren.volume_db = -6.0 + linear_to_db(clampf(_siren_t / 1.5, 0.001, 1.0)) + GameAudio.gain_db(GameAudio.alarm_sound())
 		if _siren_t <= 0.0:
 			_siren.stop()
 	for a in aircraft.keys():
@@ -313,7 +313,7 @@ func _update_ambient() -> void:
 		if _ambient.playing:
 			_ambient.stop()
 		return
-	_ambient.volume_db = -14.0 + linear_to_db(v)
+	_ambient.volume_db = -14.0 + linear_to_db(v) + GameAudio.gain_db("ambient")
 	if not _ambient.playing:
 		_ambient.play()
 
@@ -347,8 +347,8 @@ func _update_vehicles() -> void:
 		if on:
 			var pitch := 0.85 + clampf(absf(gv.speed) / 12.0, 0.0, 0.7)
 			if has_drive:
-				p.volume_db = -6.0 + linear_to_db(maxf(cos(x * PI / 2.0), 0.001))
-				dp.volume_db = -6.0 + linear_to_db(maxf(sin(x * PI / 2.0), 0.001))
+				p.volume_db = -6.0 + linear_to_db(maxf(cos(x * PI / 2.0), 0.001)) + GameAudio.gain_db("truck_idle")
+				dp.volume_db = -6.0 + linear_to_db(maxf(sin(x * PI / 2.0), 0.001)) + GameAudio.gain_db("truck_drive")
 				p.pitch_scale = 0.95 + 0.2 * x
 				dp.pitch_scale = 0.85 + clampf(absf(gv.speed) / 20.0, 0.0, 0.4)
 			else:
