@@ -7,17 +7,17 @@ extends Control
 ##  - Ring und kurzer Pfosten als 3D-Mesh am Boden (Tiefentest, von Gelände/Flugzeug verdeckt),
 ##  - kleines Etikett „Abstellplatz 90 m“ am Pfosten, solange das Ziel im Bild ist,
 ##  - sonst ein kleiner Pfeil im unteren Mittelband (SAFE_X, SAFE_Y) über der Tastenleiste: dort liegt
-##    kein HUD-Panel (Flug-/Schalter-Panel unten links bis 19 %, Status-Panel unten rechts ab 79 %,
-##    Kompass und Meldungen oben).
+##    kein HUD-Panel (Flug-/Schalter-Panel unten links bis 19 % bei 1080p, bis 28 % in kleinen
+##    Fenstern; Status-Panel unten rechts ab 79 % bzw. 68 %; Kompass und Meldungen oben).
 
 const RING_R := 9.0          # m
 const POST_H := 2.2          # m
 const ARRIVED := 6.0         # m: angekommen
 ## Off-Screen-Hinweis: waagerechter Bereich (Anteil der Bildbreite) und Höhe (Anteil der Bildhöhe).
-const SAFE_X := Vector2(0.30, 0.70)
+const SAFE_X := Vector2(0.38, 0.62)
 const SAFE_Y := 0.80
 ## Etikett nur, wenn es in diesem Bildbereich liegt (sonst Off-Screen-Pfeil) – ebenfalls frei von Panels.
-const LABEL_RECT := Rect2(0.22, 0.12, 0.56, 0.66)
+const LABEL_RECT := Rect2(0.32, 0.12, 0.36, 0.66)
 
 var cam: Camera3D = null
 var target := Vector3.ZERO

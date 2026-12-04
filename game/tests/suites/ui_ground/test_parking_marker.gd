@@ -19,8 +19,9 @@ func _setup() -> Array:
 
 
 func _panels_free(p: Vector2, vs: Vector2) -> bool:
-	var left := p.x < vs.x * 0.19 and p.y > vs.y * 0.6
-	var right := p.x > vs.x * 0.79 and p.y > vs.y * 0.7
+	# Panels bei kleinen Fenstern (960×540): links bis 28 %, rechts ab 68 % (Pfeil-Halbbreite 3 %)
+	var left := p.x < vs.x * 0.31 and p.y > vs.y * 0.55
+	var right := p.x > vs.x * 0.65 and p.y > vs.y * 0.65
 	var top := p.y < vs.y * 0.1
 	var keybar := p.y > vs.y * 0.92
 	return not (left or right or top or keybar)

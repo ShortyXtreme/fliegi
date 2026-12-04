@@ -112,6 +112,9 @@ func _canopy_mesh() -> MeshInstance3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 0.85
+	# Seide ist durchscheinend: von unten (Gegenlicht) hell statt schwarz
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.75, 0.72, 0.62)
 	mi.material_override = mat
 	return mi
 
