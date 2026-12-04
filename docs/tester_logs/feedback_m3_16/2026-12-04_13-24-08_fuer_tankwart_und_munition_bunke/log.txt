@@ -1,0 +1,20 @@
+Flugkern M3.16 – Feedback, Text: für tankwart und munition bunker bzw unterstellmöglichkewiten wie in real
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -52.5 s] Bodenpersonal: Munitionswagen festgefahren, umgesetzt
+[  -43.9 s] Alarmstart: 180 s
+
+== Spielereignisse (letzte 60 s) ==
+[  -29.8 s | Spielzeit 0:09:01] Auftrag 6: Schritt hatch_open (Blau Mechaniker B)
+[  -28.2 s | Spielzeit 0:09:03] Auftrag 6: Schritt belt (Blau Mechaniker B)
+[  -23.2 s | Spielzeit 0:09:08] Auftrag 6: Schritt hatch_close (Blau Mechaniker B)
+[  -21.7 s | Spielzeit 0:09:09] Auftrag 6 fertig: Blau 1
+[  -21.7 s | Spielzeit 0:09:09] Funk Munition: Munitionswart: Linke Seite fertig.
+[  -18.0 s | Spielzeit 0:09:13] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[   -9.9 s | Spielzeit 0:09:21] Auftrag 7: Schritt crate (Blau Mechaniker B)
+[   -9.3 s | Spielzeit 0:09:22] Funk Munition: Munitionswart: Lade rechte Seite.
+[   -7.9 s | Spielzeit 0:09:23] Funk Tankwart: Tankwart: zurück am Stellplatz
+[   -3.0 s | Spielzeit 0:09:28] Auftrag 7: Schritt hatch_open (Blau Mechaniker B)
+[   -1.4 s | Spielzeit 0:09:29] Auftrag 7: Schritt belt (Blau Mechaniker B)
+[    0.0 s | Spielzeit 0:09:31] Feedback-Taste gedrückt

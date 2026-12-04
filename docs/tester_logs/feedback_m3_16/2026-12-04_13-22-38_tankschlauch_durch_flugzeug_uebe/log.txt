@@ -1,0 +1,14 @@
+Flugkern M3.16 – Feedback, Text: tankschlauch durch flugzeug überarbeiten
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -23.2 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-04_13-22-01_munitions_wagen_haengt_an_tanwag
+
+== Spielereignisse (letzte 60 s) ==
+[  -41.5 s | Spielzeit 0:07:27] Auftrag 5: Schritt bring (Blau Mechaniker A)
+[  -41.4 s | Spielzeit 0:07:27] Auftrag 5: Schritt attach (Blau Mechaniker A)
+[  -38.9 s | Spielzeit 0:07:30] Auftrag 5: Schritt pump (Blau Mechaniker A)
+[  -38.9 s | Spielzeit 0:07:30] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -23.2 s | Spielzeit 0:07:45] Feedback gespeichert: 2026-12-04_13-22-01_munitions_wagen_haengt_an_tanwag
+[  -17.8 s | Spielzeit 0:07:51] Funk Tankwart: Tankwart: Halb voll.
+[    0.0 s | Spielzeit 0:08:09] Feedback-Taste gedrückt

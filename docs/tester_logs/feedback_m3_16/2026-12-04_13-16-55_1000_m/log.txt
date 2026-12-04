@@ -1,0 +1,9 @@
+Flugkern M3.16 – Feedback, Text: 1000 m
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -32.7 s | Spielzeit 0:02:00] Auftrag 4: Schritt detach (Rot Rot-Mechaniker 1)
+[  -30.2 s | Spielzeit 0:02:03] Auftrag 4 fertig: Rot 3
+[    0.0 s | Spielzeit 0:02:33] Feedback-Taste gedrückt

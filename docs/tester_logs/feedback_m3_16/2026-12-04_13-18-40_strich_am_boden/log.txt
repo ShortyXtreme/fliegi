@@ -1,0 +1,9 @@
+Flugkern M3.16 – Feedback, Text: strich am boden
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -47.8 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-04_13-17-47_zomm_geht_nicht
+
+== Spielereignisse (letzte 60 s) ==
+[  -47.8 s | Spielzeit 0:03:32] Feedback gespeichert: 2026-12-04_13-17-47_zomm_geht_nicht
+[    0.0 s | Spielzeit 0:04:20] Feedback-Taste gedrückt

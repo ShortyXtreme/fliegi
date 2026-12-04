@@ -1,0 +1,9 @@
+Flugkern M3.16 – Feedback, Text: abstekkplatz symbol
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[   -1.8 s | Spielzeit 0:06:11] Auftrag 5 neu: refuel an Blau 1
+[   -1.8 s | Spielzeit 0:06:11] Meldung: Du Blau 1 gelandet
+[    0.0 s | Spielzeit 0:06:13] Feedback-Taste gedrückt

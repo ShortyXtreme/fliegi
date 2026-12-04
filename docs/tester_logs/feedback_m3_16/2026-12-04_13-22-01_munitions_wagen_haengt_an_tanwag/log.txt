@@ -1,0 +1,21 @@
+Flugkern M3.16 – Feedback, Text: munitions wagen hängt an tanwagen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -54.0 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-04_13-20-54_oben_rechts_anzeige
+
+== Spielereignisse (letzte 60 s) ==
+[  -47.0 s | Spielzeit 0:06:46] Funk Tankwart: Tankwart: verstanden – Tanken
+[  -47.0 s | Spielzeit 0:06:46] Funk an Tankwart: Volltanken
+[  -40.1 s | Spielzeit 0:06:53] Auftrag 6 neu: rearm an Blau 1
+[  -40.1 s | Spielzeit 0:06:53] Auftrag 7 neu: rearm an Blau 1
+[  -40.1 s | Spielzeit 0:06:53] Funk Munition: Munitionswart: verstanden – Aufmunitionieren
+[  -40.1 s | Spielzeit 0:06:53] Funk an Munition: Aufmunitionieren
+[  -38.4 s | Spielzeit 0:06:55] Sitzwechsel Spieler 0: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[  -28.9 s | Spielzeit 0:07:04] Sitzwechsel Spieler 0: Blau Mechaniker B/CrewSeat → Blau AmmoCart0/DriverSeat
+[  -21.0 s | Spielzeit 0:07:12] Sitzwechsel Spieler 0: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[   -5.9 s | Spielzeit 0:07:27] Auftrag 5: Schritt bring (Blau Mechaniker A)
+[   -5.9 s | Spielzeit 0:07:27] Auftrag 5: Schritt attach (Blau Mechaniker A)
+[   -3.4 s | Spielzeit 0:07:30] Auftrag 5: Schritt pump (Blau Mechaniker A)
+[   -3.4 s | Spielzeit 0:07:30] Funk Tankwart: Tankwart: Fange an zu tanken.
+[    0.0 s | Spielzeit 0:07:33] Feedback-Taste gedrückt

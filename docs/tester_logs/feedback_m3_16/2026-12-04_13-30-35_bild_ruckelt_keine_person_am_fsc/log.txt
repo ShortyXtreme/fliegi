@@ -1,0 +1,23 @@
+Flugkern M3.16 – Feedback, Text: bild ruckelt keine person am fschirm
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -42.2 s | Spielzeit 0:15:23] Treffer gelandet: Rot 1, Zone wing_L, 10.0
+[  -34.0 s | Spielzeit 0:15:31] Treffer gelandet: Rot 1, Zone wing_L, 10.0
+[  -19.5 s | Spielzeit 0:15:45] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[  -17.1 s | Spielzeit 0:15:48] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[  -15.1 s | Spielzeit 0:15:50] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[  -12.7 s | Spielzeit 0:15:52] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[  -12.5 s | Spielzeit 0:15:52] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[  -12.0 s | Spielzeit 0:15:53] Treffer gelandet: Rot 1, Zone wing_R, 10.0
+[   -8.9 s | Spielzeit 0:15:56] Abschuss: Rot 1 durch Blau 1 (Flügelbruch)
+[   -8.9 s | Spielzeit 0:15:56] Meldung: Du × Rot 1 Flügelbruch
+[   -8.9 s | Spielzeit 0:15:56] Abschuss: Blau 1 (Flügelbruch)
+[   -8.9 s | Spielzeit 0:15:56] Meldung: Du Flügelbruch
+[   -8.9 s | Spielzeit 0:15:56] Motor-Phase: läuft aus
+[   -6.7 s | Spielzeit 0:15:58] Motor-Phase: aus
+[   -3.2 s | Spielzeit 0:16:02] Notausstieg: Blau 1
+[   -3.2 s | Spielzeit 0:16:02] Meldung: Du ausgestiegen
+[    0.0 s | Spielzeit 0:16:05] Feedback-Taste gedrückt

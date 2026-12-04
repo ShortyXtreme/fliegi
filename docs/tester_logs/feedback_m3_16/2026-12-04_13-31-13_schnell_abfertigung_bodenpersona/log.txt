@@ -1,0 +1,24 @@
+Flugkern M3.16 – Feedback, Text: schnell abfertigung bodenpersonal geht langsam zu den fahrzeugen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -21.9 s] XP gutgeschrieben: +100 (gesamt 100)
+[  -19.0 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-04_13-30-35_bild_ruckelt_keine_person_am_fsc
+
+== Spielereignisse (letzte 60 s) ==
+[  -40.3 s | Spielzeit 0:15:58] Motor-Phase: aus
+[  -36.9 s | Spielzeit 0:16:02] Notausstieg: Blau 1
+[  -36.9 s | Spielzeit 0:16:02] Meldung: Du ausgestiegen
+[  -21.9 s | Spielzeit 0:16:17] Neue Maschine: Blau 1
+[  -21.9 s | Spielzeit 0:16:17] Meldung: Du gelandet: +100 XP gutgeschrieben (gesamt 100)
+[  -21.9 s | Spielzeit 0:16:17] Auftrag 10 neu: refuel an Blau 1
+[  -21.9 s | Spielzeit 0:16:17] Auftrag 11 neu: rearm an Blau 1
+[  -21.9 s | Spielzeit 0:16:17] Auftrag 12 neu: rearm an Blau 1
+[  -21.9 s | Spielzeit 0:16:17] Meldung: Du Blau 1 gelandet
+[  -19.0 s | Spielzeit 0:16:20] Feedback gespeichert: 2026-12-04_13-30-35_bild_ruckelt_keine_person_am_fsc
+[   -9.4 s | Spielzeit 0:16:29] Kontext: Zu Fuß
+[   -9.4 s | Spielzeit 0:16:29] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[   -5.7 s | Spielzeit 0:16:33] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[   -5.7 s | Spielzeit 0:16:33] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[   -5.7 s | Spielzeit 0:16:33] Funk an Bodenpersonal: Kompletter Ablauf
+[    0.0 s | Spielzeit 0:16:39] Feedback-Taste gedrückt

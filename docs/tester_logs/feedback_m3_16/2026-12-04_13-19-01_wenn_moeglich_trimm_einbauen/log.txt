@@ -1,0 +1,9 @@
+Flugkern M3.16 – Feedback, Text: wenn möglich trimm einbauen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[   -8.8 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-04_13-18-40_strich_am_boden
+
+== Spielereignisse (letzte 60 s) ==
+[   -8.8 s | Spielzeit 0:04:25] Feedback gespeichert: 2026-12-04_13-18-40_strich_am_boden
+[    0.0 s | Spielzeit 0:04:34] Feedback-Taste gedrückt
