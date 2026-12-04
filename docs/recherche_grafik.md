@@ -317,3 +317,8 @@ Fahrzeuge haben Marker, bewegliche Teile und passen zum Stil, ein Tausch bringt 
   Asset-Library-Eintrag (Feld „License“ und README-Satz „released under the MIT License“). Vor dem Einbau die `LICENSE`-Datei im ZIP prüfen.
 - Keine eigenen Messungen. Alle ms-Werte sind Schätzungen.
 - Sketchfab-Seiten lieferten teils keinen Inhalt (WW2 Props, Dieselpunk Props), deshalb nicht bewertet.
+
+## Antworten PO, Runde 2 (04.12.2026)
+1. Tageszeit **fest Nachmittag** → vorberechnete Geländeschatten.
+2. PO organisiert einen **Testrechner mit GTX 1660 / RX 5600** für F8-Messungen.
+3. Start nach M3.17: **Schritt 1 (Licht/Farbe/AA) + Wolken-Prototyp (Sunshine Clouds 2, nach Lizenzprüfung und Download-Freigabe) parallel.**
