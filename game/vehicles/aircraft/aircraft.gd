@@ -54,6 +54,9 @@ var _mass_applied := 0.0
 ## Physik-Tick der letzten Platzierung: Kontakte aus der Erzeugungs-/Vorposition in den
 ## ersten Ticks danach ignorieren (Jolt meldet sie sonst als Aufprall).
 var _placed_frame := -100
+## M3.16 (Hecke fest): Geschwindigkeit vor dem Physik-Schritt – Kontakte mit Hindernissen der Gruppe
+## "solid_obstacle" (Hecke) werden damit gewertet, nicht mit der schon vom Solver gebremsten.
+var _v_before := Vector3.ZERO
 var _exclude: Array[RID] = []
 var _eject_prev := false
 
@@ -138,6 +141,7 @@ func _ready() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_v_before = linear_velocity
 	var i := pilot_seat.poll(dt)
 	_intent.copy_from(i)
 	damage.filter_intent(_intent, dt)
@@ -300,7 +304,10 @@ func is_hostile_to(other: Node) -> bool:
 func _on_body_entered(body: Node) -> void:
 	if Engine.get_physics_frames() - _placed_frame < 3:
 		return
-	damage.on_impact(body, linear_velocity)
+	var v := linear_velocity
+	if body != null and body.is_in_group(&"solid_obstacle") and _v_before.length() > v.length():
+		v = _v_before
+	damage.on_impact(body, v)
 	var t := flight.telemetry
-	if linear_velocity.length() > 25.0 or t.wheels_in_contact == 0 and absf(t.climb_rate) > 6.0:
+	if v.length() > 25.0 or t.wheels_in_contact == 0 and absf(t.climb_rate) > 6.0:
 		crashed.emit(self)

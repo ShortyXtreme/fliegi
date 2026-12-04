@@ -255,3 +255,13 @@ Was ihn als Nächstes stören dürfte, in dieser Reihenfolge:
 - Pad: Steuerkreuz/Stick ◀ ▶ auf Optionszeilen, B bricht das Warten auf eine Taste ab (`capture_event`)
 - **Textur- und Himmels-Shader werden in keinem Test kompiliert.** Headless gilt immer „Niedrig“, und ohne GPU wird kein Shader übersetzt. Ein Fehler im Pfad `tex_on = 1` oder im Himmels-Shader fiele erst beim Tester auf. Vorschlag: `tools/screenshot_m3_13.gd` als GPU-Rauchtest (xvfb, Vulkan oder OpenGL) in den Build-Ablauf aufnehmen.
 - Vorbeizischen und Lkw-Überblendung (nur `played`-Zähler, keine Lautstärkeprüfung)
+
+---
+
+## Nachtrag 04.12.2026 (Umsetzung durch m3-16-Agent): Hecken fest (PO-Entscheid zu S10)
+
+- **Entscheid:** Hecken sind fest wie Bäume. Tief hindurchfliegen = Aufprall, Figuren und Wagen kommen nicht durch.
+- **Umsetzung** (`world/terrain/airfield_dressing.gd`, `hedge_solid`): je durchgehendem Heckenabschnitt (Lücke > 3,2 m trennt) eine Box 1,8 × 2,2 m auf Layer WORLD, gebaut auch ohne Optik (Server). Lücken in der Hecke bleiben offen. Die Abschnitte sind bei `GroundNav` angemeldet, Personal und Wagen planen außen herum.
+- **Warum Box statt Baum-Abfrage (TreeObstacles):** Ein eigener Layer „nur Figuren/Wagen“ bräuchte einen neuen Physik-Layer (Vertrag: nur Paket 14). Es sind nur etwa 16 Boxen je Platz, Jolt erledigt die Abfrage für alle; der Kontakt wird für Flugzeuge mit der Geschwindigkeit **vor** dem Physik-Schritt gewertet (Gruppe `solid_obstacle`, `Aircraft._v_before`), sonst hätte der Solver die Fahrt schon abgebaut und der Aufprall bliebe folgenlos.
+- **An-/Abflug:** Nord- und Südhecke liegen 120 m hinter den Pistenenden quer zur Anflugachse. Über der verlängerten Mittellinie ist die Hecke auf ± (Pistenbreite/2 + 60 m) offen. Rollwege und Abstellflächen liegen weit innerhalb (Westhecke bei x = −165, Hallentore bei x ≈ −83).
+- **Tests:** `world/test_hedge.gd` (Abschnitte auf WORLD, Westhecke dicht, Lücken offen, Korridor frei, über 4 m frei, GroundNav; Tiefflug mit 55 m/s in 1,6 m Höhe prallt auf und stürzt ab). airfield-, ai_ground- und Duell-Suiten grün (siehe Abschlussbericht).

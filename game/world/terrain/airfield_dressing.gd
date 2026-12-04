@@ -67,13 +67,14 @@ static func build(node: Node3D, l: AirfieldLayout, visuals: bool) -> void:
 	var shed := Vector3(SHED_POS.x, 0, sz + SHED_POS.z)
 	_collider(node, tower + Vector3(0, 3.5, 0), Vector3(8, 7, 6))
 	_collider(node, shed + Vector3(0, 2.2, 0), Vector3(10, 4.4, 6))
+	hedge_solid(node, l)    # M3.16 (PO): Hecke fest – auch ohne Optik (Server)
 	if not visuals:
 		return
 	_runway(node, l)
 	_taxiways(node, l)
 	_markers(node, l)
 	_ground_detail(node, l)
-	_boundary(node)
+	_boundary(node, l)
 	_tower(node, tower)
 	_shed(node, shed)
 	_barrels(node, l.fuel_depot + Vector3(-18, 0, 30))
@@ -517,9 +518,22 @@ static func _worn_grass(node: Node3D, l: AirfieldLayout, rng: RandomNumberGenera
 ## M3.16 (Durchsicht S10): Hecke nicht mehr aus glatten Quadern, sondern aus einzelnen Büschen
 ## (Modell busch_1 aus vegetation.glb, Baum-Shader wie die Vegetation, Wind und Farbton je Busch):
 ## unregelmäßige Höhe, Breite und Lage, überlappend zu einer Blätterhülle, mit Lücken. Ohne Modell
-## (Paket fehlt) bleibt der alte Quader-Ersatz. Kollision hatte die Hecke nie; das bleibt so.
+## (Paket fehlt) bleibt der alte Quader-Ersatz.
+## M3.16 Nachtrag (PO-Entscheid): Die Hecke ist FEST wie die Bäume. Je durchgehendem Abschnitt
+## (Büsche ohne Lücke > HEDGE_RUN_GAP) eine Kollisionsbox auf WORLD (Flugzeug, Figur, Wagen; auch auf
+## dem Server ohne Optik), bei GroundNav angemeldet (Personal/Wagen planen außen herum). Ein eigener
+## Layer „nur Figuren/Wagen“ bräuchte einen neuen Physik-Layer (Vertrag: nur Paket 14), darum wirkt
+## dieselbe Box auch für Flugzeuge – wie ein Baum: tief hindurch = Aufprall. An- und Abflug: Nord- und
+## Südhecke 120 m hinter den Pistenenden haben über der verlängerten Mittellinie eine Lücke
+## (± Pistenbreite/2 + HEDGE_CORRIDOR m).
 const HEDGE_SPACING := 1.7
 const HEDGE_BUSH := "busch_1"
+## Maße von busch_1 (vegetation.glb) – fest, damit die Lagen auch ohne Modell (Server) gleich sind.
+const HEDGE_BUSH_AABB := AABB(Vector3(-1.5711, -0.2665, -1.3885), Vector3(3.1183, 2.4860, 2.9782))
+const HEDGE_RUN_GAP := 3.2
+const HEDGE_CORRIDOR := 60.0
+const HEDGE_BOX_W := 1.8
+const HEDGE_BOX_H := 2.2
 static var _hedge_mesh: Mesh = null
 
 
@@ -534,7 +548,8 @@ static func hedge_mesh() -> Mesh:
 
 
 ## Transformationen der Heckenbüsche (gleiche Lage wie früher die Quader, Seed 1938).
-static func hedge_transforms(bush: AABB) -> Array:
+## corridor_half > 0: Nord-/Südhecke frei für |x| < corridor_half (An-/Abflug über der Mittellinie).
+static func hedge_transforms(bush: AABB, corridor_half := 0.0) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1938
 	var out := []
@@ -562,19 +577,79 @@ static func hedge_transforms(bush: AABB) -> Array:
 			var c := a + dir * t + side * rng.randf_range(-0.45, 0.45)
 			var h := rng.randf_range(1.5, 2.7)
 			var w := rng.randf_range(2.0, 3.1)
+			if corridor_half > 0.0 and absf(a.y - b.y) < 1.0 and absf(c.x) < corridor_half:
+				continue    # Lücke im An-/Abflugkorridor (Zufallsfolge bleibt gleich)
 			var sc := Vector3(w / bw, h / bh, w / bw * rng.randf_range(0.85, 1.2))
 			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(sc)
 			out.append(Transform3D(basis, Vector3(c.x, -0.15 - bush.position.y * sc.y, c.y)))
 	return out
 
 
-static func _boundary(node: Node3D) -> void:
+static func corridor_half(l: AirfieldLayout) -> float:
+	return (l.runway_width * 0.5 + HEDGE_CORRIDOR) if l != null else 0.0
+
+
+## Durchgehende Heckenabschnitte aus den Büschen: [{a, b} (Ebene, lokal)]; neuer Abschnitt bei
+## einer Lücke > HEDGE_RUN_GAP oder einem Richtungswechsel (Ecke).
+static func hedge_runs(xfs: Array) -> Array:
+	var runs := []
+	var cur := {}
+	var prev := Vector2.INF
+	var dir := Vector2.ZERO
+	for xf: Transform3D in xfs:
+		var p := Vector2(xf.origin.x, xf.origin.z)
+		var step := p - prev if prev != Vector2.INF else Vector2.ZERO
+		var axis := Vector2(signf(step.x), 0.0) if absf(step.x) > absf(step.y) else Vector2(0.0, signf(step.y))
+		if cur.is_empty() or step.length() > HEDGE_RUN_GAP or (dir != Vector2.ZERO and axis != dir and step.length() > 0.01):
+			if not cur.is_empty():
+				runs.append(cur)
+			cur = {a = p, b = p}
+			dir = Vector2.ZERO
+		else:
+			cur.b = p
+			if dir == Vector2.ZERO:
+				dir = axis
+		prev = p
+	if not cur.is_empty():
+		runs.append(cur)
+	return runs
+
+
+## Kollision der Hecke: je Abschnitt ein StaticBody3D (WORLD) mit Box entlang des Abschnitts.
+static func hedge_solid(node: Node3D, l: AirfieldLayout) -> Node3D:
+	var root := Node3D.new()
+	root.name = "HeckeKollision"
+	node.add_child(root)
+	for r in hedge_runs(hedge_transforms(HEDGE_BUSH_AABB, corridor_half(l))):
+		var a: Vector2 = r.a
+		var b: Vector2 = r.b
+		var len := a.distance_to(b) + HEDGE_BUSH_AABB.size.x * 0.75
+		var c := (a + b) * 0.5
+		var d := (b - a).normalized() if a.distance_to(b) > 0.01 else Vector2(0, 1)
+		var body := StaticBody3D.new()
+		body.name = "Hecke_%d" % root.get_child_count()
+		body.collision_layer = Layers.WORLD
+		body.collision_mask = 0
+		body.add_to_group(&"solid_obstacle")
+		root.add_child(body)
+		body.position = Vector3(c.x, HEDGE_BOX_H * 0.5 - 0.1, c.y)
+		body.rotation.y = atan2(d.x, d.y)       # lokales z entlang des Abschnitts
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(HEDGE_BOX_W, HEDGE_BOX_H, len)
+		cs.shape = bs
+		body.add_child(cs)
+		GroundNav.register_static(body, Vector3.ZERO, Vector2(HEDGE_BOX_W * 0.5, len * 0.5))
+	return root
+
+
+static func _boundary(node: Node3D, l: AirfieldLayout = null) -> void:
 	var bm := hedge_mesh()
 	if bm != null:
 		var tm := ShaderMaterial.new()
 		tm.shader = load("res://world/vegetation/tree.gdshader")
 		tm.set_shader_parameter("mode", 0)
-		var mmi := _multi(node, bm, tm, hedge_transforms(bm.get_aabb()))
+		var mmi := _multi(node, bm, tm, hedge_transforms(HEDGE_BUSH_AABB, corridor_half(l)))
 		mmi.name = "Hecke"
 	else:
 		_boundary_boxes(node)
