@@ -1,4 +1,4 @@
-# Flugkern M3.16 – Testversion „Welt, Himmel, Feedback“
+# Flugkern M3.17 – Testversion „Feedback M3.16“
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`.
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M3.12“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M3.17“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -16,6 +16,18 @@
   schreibgeschützt, unter `%APPDATA%\Godot\app_userdata\Flugkern M2\feedback\`; das Spiel zeigt den Pfad an).
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M3.17 (dein Feedback zu M3.16)
+
+- **Zoom** geht jetzt auch in Realistisch (×1,5, mit Visier mehr): Z / rechte Maustaste / R3 halten. Mausrad ändert den Abstand der Verfolgerkamera.
+- **Trimmung:** Bild↑ = Nase runter, Bild↓ = Nase hoch; Controller in der Luft: B halten + Steuerkreuz ↑/↓. Anzeige „TRIMM“ im Flug-Panel (Arcade trimmt automatisch).
+- **Strich am Boden:** Schattenübergänge werden weich überblendet, Feldgrenzen sind kaum noch dunkel. Bitte prüfen, ob der mitwandernde Strich weg ist.
+- **Abstellplatz:** gestrichelter Ring mit Fähnchen am Boden statt Pfeil am Himmel; außerhalb des Bildes ein kleiner Pfeil unten Mitte, der kein Panel überdeckt.
+- **Fallschirm:** Pilot mit Fangleinen unter einer 7,3-m-Kappe, Kamera zeigt beides.
+- **Ruckler:** Baumauswahl im Hintergrund, Aufbau in kleinen Portionen, Effekt-Shader werden beim Start vorgewärmt. Der F8-Bericht listet jetzt die 5 längsten Bilder mit Ursache – bitte bei Rucklern F8 drücken.
+- **Tankwagen** parkt auf der Seite des Tankstutzens, der **Schlauch liegt am Boden** statt durchs Flugzeug; **Munitions-Lkw** steht auf der anderen Seite. Beide fahren um das Flugzeug herum statt davor hängen zu bleiben.
+- **Mechaniker rennen** bei Abfertigung, Funkauftrag und Alarm.
+- Hinweis oben rechts nennt die richtige Bodenpersonal-Einstellung und wird nicht mehr abgeschnitten.
 
 ## Neu in M3.14 (Klang)
 
