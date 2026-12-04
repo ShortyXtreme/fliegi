@@ -87,6 +87,7 @@ const UNSTICK_WAIT := 3.0
 const UNSTICK_REVERSE := 2.5
 const STUCK_TELEPORT := 30.0
 var _rev_t := 0.0
+var _replanned := false
 var _prog_goal := Vector3.INF
 var _prog_best := INF
 var _prog_t := 0.0
@@ -142,6 +143,12 @@ var _work_mul_set := false
 var _board_fixed := false
 var _char: Node3D = null
 var _drive_goal = null          # Vector3 oder null
+## M3.17 (F6/F9): Einlauf-Richtung zum Halteplatz (Vector3, waagerecht) oder null. Gesetzt: der
+## Wagen folgt der Linie durch das Ziel (Vorhaltepunkt ALIGN_AHEAD m voraus) und steht danach
+## parallel zur Maschine, statt schräg auf den Punkt zu zielen.
+var _drive_align = null
+const ALIGN_AHEAD := 6.0
+const CREEP_SPEED := 1.2
 var _drive_intent := PilotIntent.new()
 
 
@@ -555,7 +562,15 @@ func compute_intent(_dt: float) -> PilotIntent:
 	var d := to.length()
 	var fwd := v.forward()
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
-	var ang := atan2(to.dot(right), to.dot(fwd))
+	var aim := to
+	if _drive_align is Vector3 and d > DRIVE_ARRIVE:
+		# Linie durch das Ziel: Punkt auf der Linie ALIGN_AHEAD m vor dem Lotfußpunkt, nicht über das Ziel
+		var ad: Vector3 = _drive_align
+		var along := -to.dot(ad)                       # Lage des Wagens längs der Linie (Ziel = 0)
+		var t_aim := minf(along + ALIGN_AHEAD, 0.0)
+		aim = (_drive_goal + ad * t_aim) - v.global_position
+		aim.y = 0.0
+	var ang := atan2(aim.dot(right), aim.dot(fwd))
 	i.yaw = clampf(ang * 2.0, -1.0, 1.0)
 	if _unstick(v, d, ang, i, _dt):
 		return i
@@ -572,10 +587,16 @@ func compute_intent(_dt: float) -> PilotIntent:
 		want = 0.0
 	# M3.1: vor Hindernissen (Flugzeug, Wagen, Gebäude, Figur) im Fahrweg bremsen
 	if want > 0.0 and _drive_blocked(v, d):
-		want = 0.0
-		if v.speed > 0.05:
-			i.brakes = 1.0
-		return i
+		# M3.17 (F9): liegt der Streifen in Lenkrichtung (zum Zwischenpunkt) frei, langsam
+		# herauslenken statt stehen zu bleiben
+		var ad := aim.normalized() if aim.length_squared() > 1e-6 else fwd
+		if absf(ang) > 0.15 and absf(ang) < 1.2 and _path_clear(v, ad, 3.0):
+			want = minf(want, CREEP_SPEED)
+		else:
+			want = 0.0
+			if v.speed > 0.05:
+				i.brakes = 1.0
+			return i
 	if v.speed < want - 0.3:
 		i.throttle = 0.8
 	elif v.speed > want + 0.4 or (want == 0.0 and v.speed > 0.1):
@@ -593,9 +614,11 @@ func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float)
 		_prog_best = d
 		_prog_t = 0.0
 		_rev_t = 0.0
+		_replanned = false
 	if d < _prog_best - 1.0 or d < DRIVE_ARRIVE:
 		_prog_best = minf(d, _prog_best)
 		_prog_t = 0.0
+		_replanned = false
 	elif not _mover_block:
 		_prog_t += dt        # M3.16 S6: wartet er auf eine Figur/ein rollendes Flugzeug, zählt es nicht
 	if _prog_t > STUCK_TELEPORT:
@@ -624,6 +647,13 @@ func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float)
 			i.yaw = -signf(ang) if absf(ang) > 0.1 else 0.0
 			return true
 		_rev_t = 0.0
+	if blocked_t > UNSTICK_WAIT * 0.5 and absf(v.speed) < 0.3 and not _replanned:
+		# M3.17 (F9): erst neu planen (Hindernis ist evtl. erst nach der Planung dazugekommen,
+		# z. B. der andere Wagen steht jetzt auf seinem Platz), dann ggf. zurücksetzen
+		_replanned = true
+		blocked_t = 0.0
+		_reroute(v)
+		return false
 	if blocked_t > UNSTICK_WAIT and absf(v.speed) < 0.3:
 		blocked_t = 0.0
 		var back2 := -v.forward()
@@ -932,7 +962,7 @@ func _route_drives(legs: Array) -> Array:
 			for q in pts:
 				out.append({drive = v, pos = q.pos, via = true, r = q.r})
 			var last: Vector3 = pts[-1].pos if not pts.is_empty() else from
-			var f := leg.pos - last
+			var f: Vector3 = (leg.pos as Vector3) - last
 			f.y = 0.0
 			at[v] = {pos = leg.pos, fwd = f.normalized() if f.length_squared() > 0.01 else fwd}
 		out.append(leg)
@@ -971,21 +1001,27 @@ func drive_vias(v: GroundVehicle, from: Vector3, fwd: Vector3, leg: Dictionary) 
 	var chain: Array = []           # [{pos, r}]
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length_squared() > 1e-6 else Vector3.FORWARD
-	# Ausfädeln: steht der Wagen dicht am Flugzeug und liegt das Ziel hinter ihm, erst schräg
-	# vorwärts vom Flugzeug weg (sonst wendet er womöglich zur Maschine hin)
+	# Ausfädeln: steht der Wagen dicht am Flugzeug, parallel geradeaus vorbei (dispatch.vehicle_exit);
+	# sonst, wenn das Ziel hinter ihm liegt, erst schräg vorwärts vom Flugzeug weg (nicht zur
+	# Maschine hin wenden)
 	var ac := _nearest_aircraft(from)
 	var first: Vector3 = (leg.get("approach", []) + [to])[0]
 	var tf := first - from
 	tf.y = 0.0
-	if ac != null and GroundNav.min_dist(GroundNav.aircraft_boxes(ac), from.x, from.z) < LEAVE_NEAR \
-			and tf.dot(fwd) < 0.0:
-		var right := Vector3(-fwd.z, 0.0, fwd.x)
-		var rel := from - ac.global_position
-		var out_s := signf(rel.dot(right)) if absf(rel.dot(right)) > 0.1 else 1.0
-		var lp := from + fwd * LEAVE_AHEAD + right * out_s * LEAVE_OUT
-		lp.y = WorldGround.height_at(lp.x, lp.z)
-		if GroundNav.segment_free(obs, from, lp, hw + 0.4) and GroundNav.clear_at(obs, lp.x, lp.z, hw + DRIVE_CLEAR):
-			chain.append({pos = lp, r = NAV_VIA_R})
+	if ac != null and GroundNav.min_dist(GroundNav.aircraft_boxes(ac), from.x, from.z) < LEAVE_NEAR:
+		# parallel neben der Maschine: geradeaus vorbei und hinter Heck bzw. vor Nase queren
+		var ex: Array = dispatch.vehicle_exit(ac, from, fwd) if dispatch != null and dispatch.has_method("vehicle_exit") else []
+		if not ex.is_empty() and GroundNav.segment_free(obs, from, ex[0], hw + 0.4):
+			for p in ex:
+				chain.append({pos = p, r = NAV_VIA_R})
+		elif tf.dot(fwd) < 0.0:
+			var right := Vector3(-fwd.z, 0.0, fwd.x)
+			var rel := from - ac.global_position
+			var out_s := signf(rel.dot(right)) if absf(rel.dot(right)) > 0.1 else 1.0
+			var lp := from + fwd * LEAVE_AHEAD + right * out_s * LEAVE_OUT
+			lp.y = WorldGround.height_at(lp.x, lp.z)
+			if GroundNav.segment_free(obs, from, lp, hw + 0.4) and GroundNav.clear_at(obs, lp.x, lp.z, hw + DRIVE_CLEAR):
+				chain.append({pos = lp, r = NAV_VIA_R})
 	var start: Vector3 = chain[-1].pos if not chain.is_empty() else from
 	var approach: Array = leg.get("approach", [])
 	var lane_to: Vector3 = approach[0] if not approach.is_empty() else to
@@ -998,7 +1034,7 @@ func drive_vias(v: GroundVehicle, from: Vector3, fwd: Vector3, leg: Dictionary) 
 	var res := []
 	var prev := from
 	for q in chain + [{pos = to, r = 0.0}]:
-		if not GroundNav.segment_free(obs, prev, q.pos, hw + 0.4, hw):
+		if not GroundNav.segment_free(obs, prev, q.pos, hw + 0.6, hw):
 			var path := GroundNav.find_path(obs, prev, q.pos, hw + DRIVE_CLEAR)
 			for k in path.size() - 1:
 				res.append({pos = path[k], r = NAV_VIA_R})
@@ -1373,6 +1409,11 @@ func _spot_leg(v: GroundVehicle, a: Aircraft, p: Vector3, cart: bool) -> Diction
 	var leg := {drive = v, pos = _vehicle_spot(a, p, cart)}
 	if dispatch != null and dispatch.has_method("vehicle_approach"):
 		leg.approach = dispatch.vehicle_approach(a, cart)
+		if not leg.approach.is_empty():
+			var ad: Vector3 = leg.pos - leg.approach[-1]
+			ad.y = 0.0
+			if ad.length_squared() > 1.0:
+				leg.align = ad.normalized()
 	return leg
 
 
@@ -1561,6 +1602,7 @@ func _run_drive(leg: Dictionary, dt: float) -> void:
 		_after_drive()
 		return
 	_drive_goal = leg.pos
+	_drive_align = leg.get("align")
 	if leg.get("via", false):
 		if _flat_dist(v.global_position, leg.pos) <= float(leg.get("r", VIA_ARRIVE)):
 			_legs.pop_front()

@@ -90,17 +90,17 @@ func drive_route(from: Vector3, to: Vector3) -> Array:
 
 ## Halteplatz eines Wagens neben der Maschine a. null = ohne Layout.
 ## M3.17 (F6/F7): Tankwagen auf der Seite des Tankstutzens (Marker svc_fuel_cap), parallel zur
-## Maschine, Mitte TRUCK_AHEAD m vor dem Stutzen (Schlauch läuft am Boden zum Stutzen, nicht
+## Maschine (Trommel am Heck des Wagens Richtung Nase), Mitte TRUCK_AHEAD m vor dem Stutzen (negativ = dahinter, Trommel etwa auf Stutzenhöhe) (Schlauch läuft am Boden zum Stutzen, nicht
 ## durch Rumpf oder Propeller). Munitionswagen auf der Seite der Fahrspur, SPOT_CART_BACK m
 ## Richtung Heck; liegt der Stutzen auch auf der Spurseite, steht er mindestens SPOT_GAP m
 ## hinter dem Tankwagen (keine Überlappung, nicht ineinander verkeilt).
 const SPOT_SIDE := 8.5
 const SPOT_CART_BACK := 9.5
-const TRUCK_AHEAD := 1.0
+const TRUCK_AHEAD := -1.5
 const SPOT_GAP := 3.0
 const TRUCK_LEN := 6.4
 const CART_LEN := 5.6
-## Anfahrt: Querung hinter dem Heck (m hinter dem Leitwerk) und gerader Einlauf (m) zum Platz.
+## Anfahrt Munitionswagen: Querung hinter dem Heck (m hinter dem Leitwerk); gerader Einlauf (m).
 const APPROACH_TAIL := 8.0
 const APPROACH_RUN := 12.0
 func vehicle_spot(a: Node3D, cart: bool):
@@ -137,23 +137,71 @@ func lane_side_of(a: Node3D) -> float:
 	return s if s != 0.0 else 1.0
 
 
-## M3.17 (F9): Zwischenpunkte vor dem Halteplatz (Szene): bei Stutzen auf der Gegenseite erst
-## hinter dem Heck queren, dann gerade längs (Front Richtung Nase) auf den Platz – der Wagen
-## fährt nie vor dem Propeller oder unter dem Flügel durch und steht parallel zur Maschine.
+## M3.17 (F9): Zwischenpunkte vor dem Halteplatz (Szene). Getrennte Anfahrwege, damit sich die
+## Wagen nicht in die Quere kommen: der Tankwagen kommt von vorn (quert APPROACH_NOSE m vor dem
+## Propeller, dann gerade längs Richtung Heck auf den Platz), der Munitionswagen von hinten
+## (gerade längs Richtung Nase). Beide fahren nie unter dem Flügel oder durch den Propellerkreis
+## und stehen parallel zur Maschine; zum Wegfahren geht es ohne Wenden weiter (Tankwagen
+## Richtung Heck) bzw. vom Flugzeug weg (Munitionswagen, siehe GroundCrewBrain.drive_vias).
+const APPROACH_NOSE := 10.0
+## Tankwagen: längerer gerader Einlauf (quert vor der Nase quer und muss sich erst ausrichten).
+const TRUCK_RUN := 18.0
 func vehicle_approach(a: Node3D, cart: bool) -> Array:
 	var l = spot_local(a, cart)
 	if l == null:
 		return []
 	var d = a.get("data")
 	var tail := 6.0
+	var nose := -3.0
 	if d != null:
 		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
-	var zc := maxf(l.y + APPROACH_RUN, tail + APPROACH_TAIL)
-	var out := []
+		nose = d.fuselage_box_center.z - d.fuselage_box_size.z * 0.5
 	var lane_side := lane_side_of(a)
-	if signf(l.x) != lane_side:
-		out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zc))
-	out.append(Vector3(l.x, 0.0, zc))
+	var out := []
+	if cart:
+		var zc := maxf(l.y + APPROACH_RUN, tail + APPROACH_TAIL)
+		if signf(l.x) != lane_side:
+			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zc))
+		out.append(Vector3(l.x, 0.0, zc))
+	else:
+		var zf := minf(l.y - TRUCK_RUN, nose - APPROACH_NOSE)
+		if signf(l.x) != lane_side:
+			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zf))
+		out.append(Vector3(l.x, 0.0, zf))
+	var res := []
+	for q in out:
+		var p: Vector3 = a.global_transform * q
+		p.y = WorldGround.height_at(p.x, p.z)
+		res.append(p)
+	return res
+
+
+## M3.17 (F9): Wegfahren von einem Platz neben der Maschine a (Wagen bei from, Front fwd, parallel
+## zur Maschine): geradeaus weiter bis APPROACH_TAIL m hinter das Heck bzw. APPROACH_NOSE m vor die
+## Nase, dort auf die Spurseite queren – kein Wenden neben Flügel oder Propeller. [] = nicht
+## parallel bzw. ohne Layout.
+func vehicle_exit(a: Node3D, from: Vector3, fwd: Vector3) -> Array:
+	if layout == null or a == null:
+		return []
+	var inv := a.global_transform.affine_inverse()
+	var lf := inv.basis * fwd
+	lf.y = 0.0
+	if lf.length_squared() < 1e-6 or absf(lf.normalized().z) < 0.8:
+		return []
+	var lp := inv * from
+	var d = a.get("data")
+	var tail := 6.0
+	var nose := -3.0
+	if d != null:
+		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
+		nose = d.fuselage_box_center.z - d.fuselage_box_size.z * 0.5
+	var ez := tail + APPROACH_TAIL if lf.z > 0.0 else nose - APPROACH_NOSE
+	if (ez - lp.z) * signf(lf.z) < 2.0:
+		return []                        # schon jenseits des Flugzeugs
+	var out := [Vector3(lp.x, 0.0, ez)]
+	var lane_side := lane_side_of(a)
+	if signf(lp.x) != lane_side:
+		out.append(Vector3(lane_side * SPOT_SIDE, 0.0, ez))
 	var res := []
 	for q in out:
 		var p: Vector3 = a.global_transform * q
