@@ -23,3 +23,12 @@ Außerdem im Bericht F10: Frontalzusammenstoß mit Rot 1 → beide Flügelbruch,
 
 **Gruppe A (Bodenbetrieb):** F5, F6, F7, F9, F11, F12, F8 klein.
 **Gruppe B (Flug/Darstellung):** F1, F2, F3, F4, F10 inkl. Frame-Spitzen.
+
+## Umsetzung Gruppe A (Branch m3-17-boden)
+
+- **F5:** Funk-Hinweis aus der aktuellen Einstellung „Bodenpersonal (eigene Maschine)“ (GroundHud.radio_hint_text), Meldung bricht um und wächst nach links (TurnaroundDisplay.wrap_lines/notice_rect). Test test_radio_hint_text_and_fit.
+- **F6/F7:** Tankwagen parkt auf der Seite des Tankstutzens (Marker svc_fuel_cap, beim Jäger links vorn = Gegenseite der Fahrspur) parallel zur Maschine, Trommel etwa auf Stutzenhöhe; Munitionswagen auf der Spurseite Richtung Heck (GroundCrewDispatch.spot_local). Schlauch liegt am Boden: Trommel → Boden → 0,6 m neben dem Stutzen → hinauf (FuelHose.route_controls), gestrafft nur bis zur Schlauchlänge.
+- **F9:** Getrennte Anfahrwege (Tankwagen quert 10 m vor der Nase, Munitionswagen hinter dem Heck), gerader Einlauf mit Linienfolge (parallel), Wegfahren geradeaus vorbei und hinter dem Heck bzw. vor der Nase queren (vehicle_approach/vehicle_exit), Wegsuche (GroundNav) mit Sicherheitsabstand, wo eine Gerade nicht frei ist; bei Blockade erst neu planen, dann langsam herauslenken bzw. zurücksetzen. Beim Aufräumen fährt jeder Mechaniker einen Wagen. Test test_vehicles_around_parked_aircraft; Diagnose tests/diag/turnaround_vehicles_diag.gd (Hauptszene: Wagen 13,9 m auseinander, Schlauch 0 Punkte im Flugzeug, kein Befreien/Umsetzen; vorher 3,1 m, 3 Punkte, 2× Befreien).
+- **F11:** In Eile (Job, Auftrag, gerufen, Alarm) rennt das Personal ab 3,5 m Restweg (vorher erst ab 25 m).
+- **F12:** Log „Sitzwechsel KI“ statt „Spieler 0“.
+- **F8:** nicht gebaut, Notiz in plan_m4.md Abschnitt 9.
