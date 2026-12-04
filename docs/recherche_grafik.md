@@ -126,3 +126,8 @@ Konkrete Download-Kandidaten mit Link/Polycount: **noch nicht recherchiert.**
 1. Darf ein externes Wolken-Plugin (MIT o. ä.) eingebaut werden, oder soll das Wolkensystem Eigenbau bleiben?
 2. Mindest-Hardware „Mittelklasse“: welche Karte genau (z. B. GTX 1660 / RX 6600) und welche fps dort?
 3. Soll der Stil eher Richtung IL-2 (fotorealistisch, gedeckt) oder War Thunder (sattere Farben, klarer) gehen?
+
+## Antworten PO (04.12.2026)
+1. Externes Wolken-Plugin **erlaubt** (Lizenz vorher prüfen, Download nur mit Freigabe des PO).
+2. Mindest-GPU: **GTX 1660 / RX 5600**, 1080p, mittlere Einstellungen, ca. 60 fps.
+3. Stil: **Mitte aus IL-2 und War Thunder** – realistisch, aber gut lesbar für Luftkampf.
