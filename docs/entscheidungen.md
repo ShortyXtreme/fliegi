@@ -26,6 +26,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 22.11.2026 | Fliegen vs. Rollenarbeit: aus der Luft nur Befehle/Anfragen per Funk (ggf. erst mit Funk-Upgrade). Wichtige Planungen am Boden in der Halle (Planungs-/Kartentisch) |
 | 22.11.2026 | Funkgerät (M3.5) mit Kanälen per Zahlentasten; später ein Kanal je Rolle: Spieler-Rolle → Anfrage an den Spieler, sonst antwortet die KI. Tastenbelegung frei. |
 | 22.11.2026 | Realismus HUD: keine Lagerbestände im Bild (nur für den Zuständigen), keine Fortschrittsbalken, grobe Funkmeldungen, „Status?“ |
+| 04.12.2026 | **Engine bleibt Godot 4.** Unreal Engine 5 (inkl. Unreal-MCP-Plugin) geprüft und verworfen: Neustart bei null, Editor/Builds an den PC gebunden, Binär-Assets schwer für Agenten. Stattdessen großer Grafik-Durchgang in Godot (Licht, Wolken, Boden, Assets) nach M3.17. |
 
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
