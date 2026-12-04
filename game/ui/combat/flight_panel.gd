@@ -35,6 +35,11 @@ static func gather(aircraft: Aircraft, player: PlayerController, cam: CameraRig,
 	d.gear = t.gear_extension
 	d.gear_down_cmd = t.gear_down_cmd
 	d.mode = FlightAssist.MODE_NAMES[aircraft.assist_mode]
+	# M3.17: Trimmanzeige – Realistisch Stellung des Trimmrads, Arcade Auto-Trimm (Reglerstellung)
+	d.trim_auto = aircraft.assist_mode == FlightAssist.Mode.ARCADE
+	d.trim = aircraft.assist.trim_display if aircraft.assist != null else 0.0
+	if not d.trim_auto and player != null:
+		d.trim = player.trim
 	d.mouse_aim = player != null and player.mouse_aim_active()
 	d.camera = CameraRig.MODE_NAMES[cam.mode] if cam else ""
 	d.fps = Engine.get_frames_per_second() if debug else -1
@@ -197,10 +202,32 @@ func _draw() -> void:
 	cx = _chip(cx, String(data.mode), HudStyle.ACCENT)
 	if data.mouse_aim:
 		cx = _chip(cx, "Maus-Ziel", HudStyle.LABEL)
+	_draw_trim(Vector2(196.0, 166.0))
 	# M3.5: Parkbremse/Bremse zeigt die Lampe BREMSE
 	_draw_lamps(198.0)
 	if data.fps >= 0:
 		HudStyle.text(self, Vector2(W - PAD, 181), "%d FPS" % data.fps, 12, HudStyle.DIM, false, 2)
+
+
+## M3.17: Trimmanzeige in der Fußzeile: „TRIMM“, Skala mit Mitte (neutral), Marke (rechts = Nase
+## hoch); Arcade „auto“ (Auto-Trimm des Reglers).
+func _draw_trim(p: Vector2) -> void:
+	if not data.has("trim"):
+		return
+	HudStyle.heading(self, Vector2(p.x, p.y + 14), "TRIMM", 11)
+	if data.get("trim_auto", false):
+		# Arcade: der Regler trimmt selbst
+		HudStyle.text(self, Vector2(W - PAD, p.y + 14), "auto", 13, HudStyle.LABEL, false, 2)
+		return
+	var bar := Rect2(p.x + 58, p.y + 7, W - PAD - (p.x + 58), 6)
+	draw_rect(bar, Color(HudStyle.VALUE, 0.08))
+	var cx := bar.position.x + bar.size.x * 0.5
+	draw_line(Vector2(cx, bar.position.y - 3), Vector2(cx, bar.end.y + 3), Color(HudStyle.LABEL, 0.7), 1.0)
+	var tv: float = clampf(float(data.trim), -1.0, 1.0)
+	var mx := cx + tv * bar.size.x * 0.5
+	var col := HudStyle.VALUE if absf(tv) < 0.05 else HudStyle.ACCENT
+	draw_rect(Rect2(minf(cx, mx), bar.position.y, absf(mx - cx), bar.size.y), Color(col, 0.45))
+	draw_rect(Rect2(mx - 2.0, bar.position.y - 4, 4.0, bar.size.y + 8), col)
 
 
 ## M3.5: Lampenreihe + Klartext der wichtigsten Warnung (klein, keine großen Texte in der Mitte).

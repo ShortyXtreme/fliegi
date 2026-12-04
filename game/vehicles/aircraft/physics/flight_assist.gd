@@ -29,11 +29,19 @@ const LOW_SPEED_START := 1.25
 const ARCADE_PROP_COMP := 0.9
 ## M3.11: Arcade am Boden (ab 20 m/s): Seitenruder gegen die Gierrate (s).
 const GROUND_YAW_DAMP := 1.5
+## M3.17 (Tester-Wunsch 13-19-01): Höhenruder-Trimmung. Volle Trimmung (intent.trim = ±1) stellt
+## das Höhenruder ohne Knüppelkraft um diesen Anteil des Vollausschlags (Trimmklappe hält die
+## Ruderlage). Der Knüppel (fahrtabhängig begrenzt, realistic_elevator_scale) wirkt zusätzlich.
+## 0,35 ≈ 9° Anstellwinkel-Bereich (elevator_per_aoa 0,038/°): Reiseflug bis Landeanflug.
+const TRIM_RANGE := 0.35
 
 var _cmd := ControlCommands.new()
 var _pitch_i := 0.0
 ## Letzter Begrenzer-Eingriff (Diagnose/Telemetrie): 0 = keiner.
 var limiter_amount := 0.0
+## M3.17: Arcade-Auto-Trimm – Höhenruder-Grundstellung, die der Regler gerade hält (−1..1 in
+## Einheiten der Trimmung, nur Anzeige). Realistisch: Trimmstellung des Piloten.
+var trim_display := 0.0
 
 
 ## Rumpf-Anstellwinkel ohne Auftrieb (Hauptflügel), Bezug der g-Grenze.
@@ -86,11 +94,15 @@ func apply(intent: PilotIntent, t: FlightTelemetry, dt: float) -> ControlCommand
 		c.elevator = intent.pitch
 		c.aileron = intent.roll
 		c.rudder = intent.yaw
+		if intent.assist_mode == Mode.REALISTIC:
+			c.elevator = clampf(intent.pitch + intent.trim * TRIM_RANGE, -1.0, 1.0)
 		if intent.assist_mode == Mode.REALISTIC and not t.on_ground:
-			c.elevator = intent.pitch * realistic_elevator_scale(t.airspeed)
+			c.elevator = clampf(intent.pitch * realistic_elevator_scale(t.airspeed)
+				+ intent.trim * TRIM_RANGE, -1.0, 1.0)
 			c.aileron = intent.roll * realistic_aileron_scale(t.airspeed)
 			c.rudder = clampf(intent.yaw + w.y * 0.15, -1.0, 1.0)  # leichter Gierdämpfer
 		_pitch_i = 0.0
+		trim_display = intent.trim if intent.assist_mode == Mode.REALISTIC else 0.0
 		return c
 
 	# --- ARCADE ---
@@ -155,6 +167,9 @@ func apply(intent: PilotIntent, t: FlightTelemetry, dt: float) -> ControlCommand
 			elev = max_elev
 			_pitch_i = minf(_pitch_i, maxf(max_elev - ff_pitch - err * 1.6 * gs, -0.4))
 	c.elevator = clampf(elev, -1.0, 1.0)
+	# Auto-Trimm-Anzeige: geglättete Ruderlage ohne Knüppelanteil (Vorsteuerung + Integrator)
+	var auto := clampf((elev - err * 1.6 * gs) / TRIM_RANGE, -1.0, 1.0) if not t.on_ground else 0.0
+	trim_display = lerpf(trim_display, auto, clampf(dt * 1.5, 0.0, 1.0))
 
 	# Gieren: Spieler-Seitenruder + Schiebewinkel-Ausgleich (koordinierte Kurve).
 	# M3.11: am Boden Gierdämpfung (Ausbrechen durch den restlichen Propeller-Linksdrall).

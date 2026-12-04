@@ -9,6 +9,9 @@ extends RefCounted
 ##   RT = Feuer primär, LT = Feuer sekundär, LB/RB = Seitenruder (digital mit Rampe),
 ##   Steuerkreuz ↑/↓ = Gas mehr/weniger (halten), Steuerkreuz → = Fahrwerk,
 ##   Steuerkreuz ← 1 s halten = Notausstieg.
+## M3.17: Höhenruder-Trimmung – Bild↑ / Bild↓ (Nase runter / hoch); Pad in der Luft: B halten +
+##   Steuerkreuz ↑ / ↓ (B ist in der Luft sonst ohne Wirkung; Kreuz ↑↓ allein bleibt Gas). Die
+##   Kombination prüft PlayerController selbst, sie steht nicht in der InputMap (wie Feedback).
 ## Tastatur/Maus: Leertaste oder LMT (nur bei gefangener Maus) = Feuer, V oder MMT =
 ##   Sekundär, J 1 s halten = Notausstieg.
 ## Jede Taste/jeder Knopf gehört je Kontext höchstens einer Aktion (Test test_binding_conflicts).
@@ -56,7 +59,8 @@ const CONTEXT_ACTIONS := {
 		&"eject_hold", &"zoom_hold", &"mouse_look", &"joy_pitch_down", &"joy_pitch_up",
 		&"joy_roll_left", &"joy_roll_right", &"look_left", &"look_right", &"look_up",
 		&"look_down", &"zoom_in", &"zoom_out", &"engine_toggle",
-		&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold"],
+		&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold",
+		&"trim_nose_down", &"trim_nose_up"],
 	Context.CREW: [&"crew_move_forward", &"crew_move_back", &"crew_move_left",
 		&"crew_move_right", &"joy_crew_move_forward", &"joy_crew_move_back",
 		&"joy_crew_move_left", &"joy_crew_move_right", &"crew_sprint", &"crew_interact",
@@ -228,6 +232,9 @@ static func setup() -> void:
 	_keys("fuel_pump_toggle", [KEY_P])                   # Kraftstoffpumpe / Hahn
 	_keys("magneto_toggle", [KEY_L])                     # Zündmagnete
 	_keys("starter_hold", [KEY_K])                       # Schwungkraft-Anlasser (halten)
+	# --- M3.17: Höhenruder-Trimmung (halten; Pad: B + Steuerkreuz, PlayerController) ---
+	_keys("trim_nose_down", [KEY_PAGEUP])
+	_keys("trim_nose_up", [KEY_PAGEDOWN])
 	# --- M3.5: freie Tastenbelegung (Einstellungen › Tastenbelegung) ---
 	KeyRebind.remember_defaults()
 	KeyRebind.load_saved()

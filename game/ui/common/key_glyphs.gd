@@ -11,7 +11,8 @@ static var pad := false
 const PAD_FACE := {"A": Color(0.42, 0.60, 0.30), "B": Color(0.70, 0.28, 0.22),
 	"X": Color(0.30, 0.46, 0.68), "Y": Color(0.80, 0.62, 0.22)}
 const KEY_NAMES := {KEY_SHIFT: "Shift", KEY_CTRL: "Strg", KEY_SPACE: "Leertaste", KEY_TAB: "Tab",
-	KEY_ESCAPE: "Esc", KEY_ALT: "Alt", KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→"}
+	KEY_ESCAPE: "Esc", KEY_ALT: "Alt", KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→",
+	KEY_PAGEUP: "Bild↑", KEY_PAGEDOWN: "Bild↓"}
 const MOUSE_NAMES := {MOUSE_BUTTON_LEFT: "Linksklick", MOUSE_BUTTON_RIGHT: "RMT",
 	MOUSE_BUTTON_MIDDLE: "MMT", MOUSE_BUTTON_WHEEL_UP: "Mausrad", MOUSE_BUTTON_WHEEL_DOWN: "Mausrad",
 	MOUSE_BUTTON_XBUTTON1: "M4"}

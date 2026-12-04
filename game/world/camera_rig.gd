@@ -14,6 +14,8 @@ var camera: Camera3D
 var orbit_yaw := 0.6
 var orbit_pitch := -0.25
 var orbit_dist := 22.0
+## M3.17: Abstand der Verfolgerkamera (Mausrad), 1 = Standard.
+var chase_dist_mul := 1.0
 var _chase_basis := Basis.IDENTITY
 var _base_fov := 70.0
 ## Buffet-Rütteln (Vorwarnung vor dem Abriss): Stärke in Grad bei buffet = 1.
@@ -54,10 +56,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
 			orbit_yaw -= event.relative.x * 0.005
 			orbit_pitch = clampf(orbit_pitch - event.relative.y * 0.005, -1.4, 1.4)
+	# M3.17: Mausrad – Orbit-Abstand bzw. Abstand der Verfolgerkamera (0,6–2,5 ×)
 	if event.is_action_pressed("zoom_in"):
 		orbit_dist = maxf(orbit_dist * 0.9, 8.0)
+		chase_dist_mul = maxf(chase_dist_mul * 0.9, 0.6)
 	if event.is_action_pressed("zoom_out"):
 		orbit_dist = minf(orbit_dist * 1.1, 200.0)
+		chase_dist_mul = minf(chase_dist_mul * 1.1, 2.5)
 
 
 func _process(dt: float) -> void:
@@ -89,8 +94,8 @@ func _process(dt: float) -> void:
 			var want := Basis.looking_at(aim, up)
 			want = want * Basis(Vector3.UP, look.x) * Basis(Vector3.RIGHT, look.y)
 			_chase_basis = _chase_basis.slerp(want.orthonormalized(), 1.0 - exp(-6.0 / zm * dt)).orthonormalized()
-			var dist := 16.0 + target.telemetry().airspeed * 0.02
-			global_transform = Transform3D(_chase_basis, xf.origin + _chase_basis * Vector3(0, 3.2 * zm, dist))
+			var dist := (16.0 + target.telemetry().airspeed * 0.02) * chase_dist_mul
+			global_transform = Transform3D(_chase_basis, xf.origin + _chase_basis * Vector3(0, 3.2 * zm * chase_dist_mul, dist))
 			_base_fov = lerpf(_base_fov, 70.0 + target.telemetry().airspeed * 0.04, 1.0 - exp(-2.0 * dt))
 			camera.fov = ZoomRules.zoomed_fov(_base_fov, zm)
 		Mode.COCKPIT:

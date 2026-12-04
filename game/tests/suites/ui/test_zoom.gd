@@ -20,10 +20,12 @@ func test_zoom_mode_rules() -> Array:
 	var a_never := ZoomRules.allowed(REAL, up)
 	var a_never_arc := ZoomRules.allowed(ARC, d)
 	MatchRules.reset()
-	var ok := a_arc and not a_real and a_real_up and absf(f_up - 1.8) < 1e-4 and a_always \
+	# M3.17: Realistisch ohne Visier = Blick-Zoom ×1,5 (vorher kein Zoom)
+	var f_real := ZoomRules.factor(REAL, d)
+	var ok := a_arc and a_real and absf(f_real - ZoomRules.EYE_ZOOM) < 1e-4 and f_up > f_real and a_real_up and absf(f_up - 1.8) < 1e-4 and a_always \
 		and not a_never and a_never_arc and not d.has_zoom_sight
-	return [ok, "Arcade %s, Realistisch Tier I %s, mit Visier %s (×%.1f), Lobby immer %s / nie %s (Arcade %s)" % [
-		a_arc, a_real, a_real_up, f_up, a_always, a_never, a_never_arc]]
+	return [ok, "Arcade %s, Realistisch Tier I %s (×%.1f), mit Visier %s (×%.1f), Lobby immer %s / nie %s (Arcade %s)" % [
+		a_arc, a_real, f_real, a_real_up, f_up, a_always, a_never, a_never_arc]]
 
 
 func test_zoom_fov_sensitivity_camera() -> Array:
@@ -51,7 +53,7 @@ func test_zoom_fov_sensitivity_camera() -> Array:
 	var fov_c := cam.camera.fov
 	cam.next_mode()
 	cam.next_mode()
-	# Realistisch ohne Visier: kein Zoom
+	# Realistisch ohne Visier: Blick-Zoom ×1,5 (M3.17)
 	pc.assist_mode = REAL
 	await _step(60)
 	var fov_r := cam.camera.fov
@@ -59,8 +61,8 @@ func test_zoom_fov_sensitivity_camera() -> Array:
 	pc.zoom_override = false
 	cam.queue_free()
 	var ok := fov1 < fov0 * 0.5 and fov1 > fov0 * 0.35 and mid > 0.2 and mid < 0.95 \
-		and absf(sens1 * mul - sens0) < 1e-6 and fov_c < 45.0 and mul_r < 1.01 \
-		and absf(fov_r - fov0) < 3.0
+		and absf(sens1 * mul - sens0) < 1e-6 and fov_c < 45.0 and absf(mul_r - ZoomRules.EYE_ZOOM) < 0.02 \
+		and fov_r < fov0 * 0.8 and fov_r > fov1
 	return [ok, "Verfolger %.1f° → %.1f° (×%.2f, nach 5 Ticks %.0f %%), Maus %.5f → %.5f, Cockpit %.1f°, Realistisch ×%.2f %.1f°" % [
 		fov0, fov1, mul, mid * 100.0, sens0, sens1, fov_c, mul_r, fov_r]]
 

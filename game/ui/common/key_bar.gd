@@ -74,7 +74,8 @@ static func entries_for(st: Dictionary) -> Array:
 			else:
 				if st.get("combat", false):
 					out.append([&"fire_primary", "Feuer"])
-					out.append([&"zoom_hold", "Zielzoom"])
+				# M3.17 (Feedback 13-17-47): Zoom im Flug immer zeigen (auch Realistisch: Blick-Zoom)
+				out.append([&"zoom_hold", "Zoom (halten)"])
 				if st.get("eject_possible", false):
 					out.append([&"eject_hold", "Notausstieg (halten)"])
 				elif st.get("gear_down", false) and st.get("agl", 0.0) > 40.0:
