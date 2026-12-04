@@ -667,11 +667,20 @@ func _build_environment() -> void:
 	sun.rotation_degrees = sun_rotation()
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.light_energy = 1.05
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 800.0
+	setup_sun_shadows(sun)
 	add_child(sun)
 	overcast = -1.0
 	_update_sky()
+
+
+## Sonnenschatten: 800 m, 4 Kaskaden. M3.17 (F2 „Strich am Boden“, wandert mit der Kamera):
+## Kaskaden-Übergänge überblendet statt hart umgeschaltet, Schatten laufen ab 60 % der Distanz aus.
+static func setup_sun_shadows(l: DirectionalLight3D) -> void:
+	l.shadow_enabled = true
+	l.directional_shadow_max_distance = 800.0
+	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	l.directional_shadow_blend_splits = true
+	l.directional_shadow_fade_start = 0.6
 
 
 ## Euler-Winkel der Sonne passend zum HDRI (polyhaven_meta.gd, HIMMEL_KLAR.sun = Richtung zur Sonne).

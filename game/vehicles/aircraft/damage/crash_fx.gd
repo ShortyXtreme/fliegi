@@ -25,6 +25,7 @@ var _fire_snd: AudioStreamPlayer3D
 static func impact(parent: Node, pos: Vector3, burning := true, life := DEFAULT_LIFE) -> CrashFx:
 	if parent == null:
 		return null
+	FrameProbe.note("Aufschlag-Effekt")   # M3.17: Ursache für Bild-Spitzen im F8-Bericht
 	var c := CrashFx.new()
 	c.name = "CrashSite"
 	c.lifetime = life

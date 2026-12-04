@@ -25,8 +25,14 @@ const FLAP_STEPS := [0.0, 0.5, 1.0]
 const MOUSE_SENS := 0.0025
 ## Parkbremse löst sich ab dieser Gasstellung (oder mit B).
 const PARK_RELEASE_THROTTLE := 0.1
+## M3.17: Trimmrad – Stellgeschwindigkeit (Einheiten/s, −1..1 in ~6 s).
+const TRIM_RATE := 0.35
 
 var throttle := 0.0
+## M3.17: Höhenruder-Trimmung −1..1 (+ = Nase hoch), siehe FlightAssist.TRIM_RANGE.
+var trim := 0.0
+## Für Tests: Pad-Trimm-Kombination simulieren (B gehalten; Wert = Stellrichtung, + = Nase hoch) – null = echt.
+var pad_trim_override = null
 var flap_index := 0
 ## Fahrwerkshebel: true = ausgefahren.
 var gear_down := true
@@ -209,6 +215,7 @@ func toggle_gear() -> bool:
 
 func reset_state(t: float = 0.0, gear: bool = true) -> void:
 	throttle = t
+	trim = 0.0
 	flap_index = 0
 	gear_down = gear
 	parking_brake = t < PARK_RELEASE_THROTTLE
@@ -267,13 +274,22 @@ func compute_intent(dt: float) -> PilotIntent:
 		var ec := EngineControl.find(v)
 		if ec != null:
 			ec.input(assist_mode == FlightAssist.Mode.REALISTIC, KeyGlyphs.pad, dt)
-	throttle = clampf(throttle + (Input.get_action_strength("throttle_up")
-		- Input.get_action_strength("throttle_down")) * THROTTLE_RATE * dt, 0.0, 1.0)
+	# M3.17: Trimmung – Tastatur Bild↑/↓, Pad in der Luft B halten + Kreuz ↑/↓ (dann kein Gas über das Kreuz)
+	var airborne := v != null and not v.telemetry().on_ground
+	var pad_trim: Variant = pad_trim_input(airborne)
+	var trim_in := Input.get_action_strength("trim_nose_up") - Input.get_action_strength("trim_nose_down")
+	if pad_trim != null:
+		trim_in += float(pad_trim)
+	trim = clampf(trim + clampf(trim_in, -1.0, 1.0) * TRIM_RATE * dt, -1.0, 1.0)
+	if pad_trim == null:
+		throttle = clampf(throttle + (Input.get_action_strength("throttle_up")
+			- Input.get_action_strength("throttle_down")) * THROTTLE_RATE * dt, 0.0, 1.0)
 	i.pitch = stick.x
 	i.roll = stick.y
 	i.yaw = stick.z
 	i.throttle = throttle
 	i.flaps = FLAP_STEPS[flap_index]
+	i.trim = trim
 	var b_key := Input.get_action_strength("brakes")
 	if parking_brake and (throttle > PARK_RELEASE_THROTTLE or b_key > 0.5):
 		parking_brake = false
@@ -300,6 +316,24 @@ func compute_intent(dt: float) -> PilotIntent:
 		_exit_sent = true
 		exit_requested.emit()
 	return i.clamp_values()
+
+
+## M3.17: Pad-Trimmung. null = Kombination nicht aktiv (B nicht gehalten oder am Boden), sonst
+## Stellrichtung −1..1 (+ = Nase hoch: Kreuz ↓, wie Knüppel ziehen; Kreuz ↑ = Nase runter).
+func pad_trim_input(airborne: bool) -> Variant:
+	if pad_trim_override != null:
+		return pad_trim_override if airborne else null
+	if not airborne:
+		return null
+	for dev in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_B):
+			var d := 0.0
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN):
+				d += 1.0     # Kreuz ↓ = Trimmrad zurück = Nase hoch (wie Knüppel ziehen)
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP):
+				d -= 1.0
+			return d
+	return null
 
 
 func _update_eject_hold(held: bool, dt: float) -> void:

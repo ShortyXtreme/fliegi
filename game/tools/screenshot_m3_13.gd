@@ -40,6 +40,9 @@ func _shot(n: String) -> void:
 
 func _run() -> void:
 	Game.wind_override = "aus"
+	# M3.17: SHOT_VEG=0..3 setzt die Vegetationsstufe (0 = aus, schneller im Software-Renderer)
+	if OS.has_environment("SHOT_VEG"):
+		Vegetation.override_level = int(OS.get_environment("SHOT_VEG"))
 	var game: Game = load("res://world/main.tscn").instantiate()
 	root.add_child(game)
 	for i in 60:
@@ -116,6 +119,17 @@ func _run() -> void:
 			from.y = tw.height_at(from.x, from.z) + alt2
 			at = tw.to_scene(Vector3(tw._half + 5000.0, 0, 0.0))
 			at.y = 0.0
+		"strich":
+			# M3.17 (F2 „Strich am Boden“): wie die Verfolgerkamera aus SHOT_ALT m über Grund
+			# (Standard 200), Blick 18° nach unten (SHOT_PITCH) entlang der Piste nach außen.
+			var alt3 := float(OS.get_environment("SHOT_ALT")) if OS.has_environment("SHOT_ALT") else 200.0
+			var pitch3 := float(OS.get_environment("SHOT_PITCH")) if OS.has_environment("SHOT_PITCH") else 18.0
+			var p3 := af.to_global(Vector3(600, 0, -1500))
+			from = Vector3(p3.x, tw.height_at(p3.x, p3.z) + alt3, p3.z)
+			var dir3 := (af.to_global(Vector3(1600, 0, -4500)) - p3)
+			dir3.y = 0.0
+			dir3 = dir3.normalized()
+			at = from + dir3 * 1000.0 - Vector3.UP * 1000.0 * tan(deg_to_rad(pitch3))
 		"sonne":
 			from = af.to_global(Vector3(0, 30, s0))
 			at = from + tw.sun.global_transform.basis.z * 100.0
@@ -124,12 +138,14 @@ func _run() -> void:
 	c.look_at(at, Vector3.UP)
 	if veg:
 		veg.warm_up()
-	for i in 400:
+	# M3.17: SHOT_FRAMES begrenzt die Wartezeit (Software-Renderer)
+	var max_frames := int(OS.get_environment("SHOT_FRAMES")) if OS.has_environment("SHOT_FRAMES") else 400
+	for i in max_frames:
 		c.global_position = from
 		c.look_at(at, Vector3.UP)
 		await process_frame
 		# Nahansicht: Bäume im Hintergrund unwichtig, Software-Renderer sonst > 15 min
-		if i > 60 and (veg == null or veg.settled() or (mode == "wiese_nah" and i > 120)):
+		if i > mini(60, max_frames - 2) and (veg == null or veg.settled() or (mode == "wiese_nah" and i > 120)):
 			break
 	for i in 30:
 		await process_frame
@@ -138,6 +154,16 @@ func _run() -> void:
 	# M3.16: Dateiname-Präfix über SHOT_PREFIX (z. B. m3_16_), Standard m3_13_
 	var pre := OS.get_environment("SHOT_PREFIX") if OS.has_environment("SHOT_PREFIX") else "m3_13_"
 	await _shot(pre + mode + suffix)
+	# M3.17: SHOT_MOVE=m – zweites Bild nach m Metern Vorwärtsflug (wandert ein Strich mit der Kamera?)
+	if OS.has_environment("SHOT_MOVE"):
+		var fwd := -c.global_basis.z
+		fwd.y = 0.0
+		var mv := fwd.normalized() * float(OS.get_environment("SHOT_MOVE"))
+		for i in 12:
+			c.global_position = from + mv * (i + 1) / 12.0
+			c.look_at(at + mv * (i + 1) / 12.0, Vector3.UP)
+			await process_frame
+		await _shot(pre + mode + suffix + "_weiter")
 	quit(0)
 
 

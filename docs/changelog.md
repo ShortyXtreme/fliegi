@@ -1,5 +1,15 @@
 # Änderungsprotokoll Flugkern
 
+## M3.17 „Feedback M3.16“ – Flug und Darstellung (Branch m3-17-flug, `docs/feedback_m3_16_analyse.md`)
+
+- **F1 Zoom** („zomm geht nicht“, Controller, Realistisch): Realistisch hatte ohne Visier-Upgrade keinen Zoom. Jetzt Blick-Zoom ×1,5 (`ZoomRules.EYE_ZOOM`), mit Visier stärker; nur die Lobby-Option „nie“ schaltet ab. Mausrad ändert auch den Abstand der Verfolgerkamera. „Zoom (halten)“ steht im Flug immer in der Tastenleiste, Hilfe mit Kameraabstand.
+- **F3 Höhenruder-Trimmung:** Bild↑ / Bild↓ (Nase runter / hoch, frei belegbar), Controller in der Luft **B halten + Steuerkreuz ↑ / ↓** (das Kreuz ist mit Gas, Fahrwerk und Notausstieg belegt; B wirkt in der Luft sonst nicht, während der Kombination bleibt das Gas stehen). Realistisch: Trimmung = Ruder-Grundausschlag bis 35 % (`FlightAssist.TRIM_RANGE`), der Knüppel wirkt zusätzlich. Arcade trimmt selbst (Auto-Trimm). Anzeige „TRIMM“ im Flug-Panel (Skala bzw. „auto“). `PilotIntent.trim` (Index 9).
+- **F2 „Strich am Boden“:** Schlag- und Flurgrenzen im Gelände-Shader mit `fwidth` geglättet (unter einem Pixel schwächer statt flimmernd), reine Wiesengrenzen 6 % statt rund 30 % dunkel (wirkten aus 150–300 m wie schwarze Striche/Wege). Sonnenschatten: Kaskaden überblendet (`blend_splits`), Auslauf ab 60 % der 800 m. Bilder `screens_m3/m3_17_strich_*` (vorher/nachher, je 150 m weiter: kein mitwandernder Strich im OpenGL-Bild; die Schattenkaskaden gibt es so nur unter Vulkan – beim Tester prüfen).
+- **F4 Abstellplatz-Marke:** statt 2D-Ring über dem ganzen Bild (aus Cockpithöhe ein Strich quer durch das Motor-Panel) und großem Pfeil am Himmel jetzt ein gestrichelter 3D-Ring mit Pfosten/Fähnchen am Boden (Tiefentest), kleines Etikett am Ziel, sonst ein kleiner Pfeil im unteren Mittelband – nie über HUD-Panels.
+- **F10 Fallschirm:** Pilotfigur (Lederkombi, Haube, Gurtzeug) unter der Rundkappe Ø 7,3 m mit 24 Bahnen und Fangleinen, Kappe ~6 m über dem Gurt, entfaltet sich aus dem Pack und fällt nach der Landung zusammen. Fallschirmkamera 19 m hinter der Mitte Pilot/Kappe (beide im Bild).
+- **Ruckler** (Mittel 140 fps, Minimum 40 fps): Vegetation wählt die Nah-Bäume im Hintergrund-Thread (vorher GDScript-Schleife im Hauptthread alle 25 m unter 260 m über Grund) und baut neue Kollisionskörper/MultiMesh-Gruppen mit 2,5 ms Zeitbudget je Takt. `ShaderWarmup` zeichnet beim Start 4 Bilder lang Rauch, Flamme, Dampf, Aufschlag (Decal, Licht), Wasserfontäne, Treffer-Funken/Staub, Fallschirm und Abstellplatz-Marke winzig vor der Kamera (Pipelines vorab). **F8-Bericht:** die 5 längsten Bilder der letzten 60 s mit Spielzeit und Ursache (`FrameProbe`: Vegetation-Takt ≥ 3 ms, Aufschlag, Wrack, Fallschirm, Shader-Kompilierungen).
+- **Tests:** `physics/test_trim.gd`, `ui/test_zoom.gd` (neu: Blick-Zoom), `world/test_parachute_visual.gd`, `ui_ground/test_parking_marker.gd`, `ui/test_frame_spikes.gd`, `world/test_ground_lines.gd`.
+
 ## M3.16 „Durchsicht“ (Branch m3-16, `docs/durchsicht_m3_16.md`)
 
 - **M1 Alarmstart** gibt nur-auf-Funk reservierte Jobs frei (`Turnaround.quick_service`).

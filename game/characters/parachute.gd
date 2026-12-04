@@ -38,6 +38,7 @@ var _canopy: Node3D
 
 
 static func spawn_from(a: Node3D, rec: PilotRecord, survives_jump: bool) -> Parachute:
+	FrameProbe.note("Fallschirm")
 	var p := Parachute.new()
 	p.name = "Parachute"
 	p.pilot = rec
@@ -54,21 +55,167 @@ static func spawn_from(a: Node3D, rec: PilotRecord, survives_jump: bool) -> Para
 	return p
 
 
+## M3.17 (Tester-Feedback 13-30-35 „keine Person am Fallschirm“): Pilot unter dem Schirm (einfache
+## Figur aus Grundkörpern, Lederkombi, Haube), Fangleinen vom Kappenrand zu den Gurten, Rundkappe
+## Ø 7,3 m (CDA_OPEN) mit Bahnen, Leinenlänge ≈ Kappendurchmesser (Irvin: Kappe ~7 m über dem Mann).
+const CANOPY_R := 3.65
+const CANOPY_H := 2.6
+## Höhe des Kappenrands über dem Bezugspunkt (Gurtschloss des Piloten).
+const CANOPY_Y := 6.2
+const GORES := 24
+
+var _figure: Node3D
+var _lines: MeshInstance3D
+
+
 func _build_visual() -> void:
-	var m := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 3.65
-	s.height = 3.0
-	s.is_hemisphere = true
-	m.mesh = s
-	m.position = Vector3(0, 5, 0)
+	# Kappe: Halbkugel, abwechselnd helle/cremefarbene Bahnen (Seide), innen sichtbar
+	var root := Node3D.new()
+	root.name = "Canopy"
+	root.position = Vector3(0, CANOPY_Y, 0)
+	add_child(root)
+	root.add_child(_canopy_mesh())
+	_canopy = root
+	# Fangleinen: dünne Linien vom Rand zu zwei Tragegurten über den Schultern
+	_lines = MeshInstance3D.new()
+	_lines.name = "Lines"
+	_lines.mesh = _line_mesh()
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.albedo_color = Color(0.55, 0.53, 0.48)
+	_lines.material_override = lm
+	add_child(_lines)
+	_figure = pilot_figure()
+	add_child(_figure)
+	_apply_open(0.0)
+
+
+func _canopy_mesh() -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 8
+	for g in GORES:
+		var col := Color(0.93, 0.92, 0.86) if g % 2 == 0 else Color(0.84, 0.80, 0.66)
+		var a0 := TAU * g / GORES
+		var a1 := TAU * (g + 1) / GORES
+		for r in rings:
+			var t0 := float(r) / rings
+			var t1 := float(r + 1) / rings
+			var p := [_cpt(a0, t0), _cpt(a1, t0), _cpt(a1, t1), _cpt(a0, t1)]
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_color(col)
+				st.set_normal((p[i] as Vector3).normalized())
+				st.add_vertex(p[i])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.9, 0.9, 0.85)
+	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.material_override = mat
-	add_child(m)
-	_canopy = m
-	m.scale = Vector3.ONE * 0.05
+	mat.roughness = 0.85
+	# Seide ist durchscheinend: von unten (Gegenlicht) hell statt schwarz
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.75, 0.72, 0.62)
+	mi.material_override = mat
+	return mi
+
+
+## Punkt der Kappe: Winkel a um die Achse, t = 0 Scheitel … 1 Rand (Rand bei y = 0, leicht eingezogen).
+static func _cpt(a: float, t: float) -> Vector3:
+	var phi := t * PI * 0.5
+	var r := CANOPY_R * sin(phi) * (1.0 - 0.06 * smoothstep(0.85, 1.0, t))
+	return Vector3(cos(a) * r, CANOPY_H * cos(phi), sin(a) * r)
+
+
+func _line_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var risers := [Vector3(-0.22, 1.55, 0), Vector3(0.22, 1.55, 0)]
+	for g in GORES:
+		var a := TAU * g / GORES
+		var rim := _cpt(a, 1.0) + Vector3(0, CANOPY_Y, 0)
+		var riser: Vector3 = risers[0] if cos(a) < 0.0 else risers[1]
+		v.append(rim)
+		v.append(riser)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arr)
+	return m
+
+
+## Pilot hängend im Gurt: Bezugspunkt = Gurtschloss (Hüfte), Kopf ~0,75 m darüber, Hände an den Gurten.
+static func pilot_figure() -> Node3D:
+	var f := Node3D.new()
+	f.name = "Pilot"
+	var suit := _mat(Color(0.30, 0.22, 0.14))       # Lederkombi
+	var dark := _mat(Color(0.12, 0.10, 0.08))       # Stiefel, Gurte
+	var skin := _mat(Color(0.78, 0.60, 0.48))
+	var helm := _mat(Color(0.22, 0.16, 0.10))
+	_part(f, _capsule(0.19, 0.72), suit, Vector3(0, 1.05, 0))                     # Rumpf
+	_part(f, _sphere(0.12), skin, Vector3(0, 1.58, 0))                            # Gesicht
+	_part(f, _sphere(0.135), helm, Vector3(0, 1.62, -0.02))                       # Lederhaube
+	for sx in [-1.0, 1.0]:
+		var leg := _part(f, _capsule(0.085, 0.9), suit, Vector3(0.11 * sx, 0.42, 0.05))
+		leg.rotation_degrees = Vector3(8, 0, 4 * sx)
+		_part(f, _box(Vector3(0.12, 0.1, 0.26)), dark, Vector3(0.12 * sx, -0.02, 0.1))   # Stiefel
+		var arm := _part(f, _capsule(0.065, 0.62), suit, Vector3(0.21 * sx, 1.43, 0.0))
+		arm.rotation_degrees = Vector3(0, 0, -8 * sx)                             # Hände an den Gurten
+		_part(f, _box(Vector3(0.05, 0.42, 0.04)), dark, Vector3(0.22 * sx, 1.36, 0.08))  # Tragegurt
+	_part(f, _box(Vector3(0.36, 0.42, 0.14)), dark, Vector3(0, 1.08, 0.2))        # Schirmpack/Gurtzeug
+	return f
+
+
+static func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.8
+	return m
+
+
+static func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _capsule(r: float, h: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = h
+	c.radial_segments = 10
+	c.rings = 3
+	return c
+
+
+static func _sphere(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 10
+	s.rings = 6
+	return s
+
+
+static func _box(sz: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = sz
+	return b
+
+
+## Öffnungsgrad 0..1: Kappe wächst aus dem Pack, Leinen strecken sich mit.
+func _apply_open(k: float) -> void:
+	if _canopy == null:
+		return
+	var s := maxf(k, 0.05)
+	# Beim Entfalten: erst lang und schmal (Schlauch), dann rund
+	_canopy.scale = Vector3(s, lerpf(0.4, 1.0, k) * maxf(s, 0.3), s)
+	_canopy.position = Vector3(0, lerpf(1.9, CANOPY_Y, minf(k * 1.6, 1.0)), 0)
+	if _lines != null:
+		_lines.visible = k > 0.05
+		_lines.scale = Vector3(s, lerpf(0.4, 1.0, minf(k * 1.6, 1.0)), s)
 
 
 ## Wirksame Widerstandsfläche (m²) zur Zeit t nach dem Absprung.
@@ -85,6 +232,11 @@ func is_open() -> bool:
 
 func _physics_process(dt: float) -> void:
 	if on_ground:
+		if _linger == 0.0 and _canopy != null:
+			# Kappe fällt neben dem Piloten in sich zusammen
+			_canopy.scale = Vector3(1.0, 0.08, 0.7)
+			_canopy.position = Vector3(3.0, 0.15, 0.0)
+			_lines.visible = false
 		_linger += dt
 		if _linger >= LINGER_TIME:
 			queue_free()
@@ -107,8 +259,12 @@ func step(dt: float) -> void:
 		opening_g = maxf(opening_g, drag.length() / GRAVITY)
 	pos += velocity * dt
 	if _canopy != null:
-		var kk := clampf((age - PULL_DELAY) / INFLATE_TIME, 0.0, 1.0)
-		_canopy.scale = Vector3.ONE * maxf(kk, 0.05)
+		_apply_open(clampf((age - PULL_DELAY) / INFLATE_TIME, 0.0, 1.0))
+		# Pendeln/Ausrichtung: Figur schaut in Fahrtrichtung über Grund (ruhig nachgeführt)
+		var hv := Vector3(velocity.x, 0.0, velocity.z)
+		if hv.length() > 0.5 and _figure != null:
+			var want := atan2(-hv.x, -hv.z)
+			_figure.rotation.y = lerp_angle(_figure.rotation.y, want, clampf(dt * 0.8, 0.0, 1.0))
 	var g := WorldGround.height_at(pos.x, pos.z)
 	var wl := WorldGround.water_level_at(pos.x, pos.z)
 	var surface := g if is_nan(wl) else maxf(g, wl)

@@ -43,6 +43,7 @@ var _model: Node3D
 ## Kompatibel zu M2: liegendes Wrack an xf (ohne Flugzeugdarstellung).
 static func spawn_at(parent: Node, xf: Transform3D, life: float, is_burning := false,
 		vel := Vector3.ZERO, ang := Vector3.ZERO, model: Node3D = null) -> Wreck:
+	FrameProbe.note("Wrack")   # M3.17: Ursache für Bild-Spitzen im F8-Bericht
 	var w := Wreck.new()
 	w.name = "Wreck"
 	w.lifetime = life

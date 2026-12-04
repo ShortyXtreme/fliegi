@@ -32,6 +32,13 @@ var _fps_max_dt := 0.0
 
 ## [ticks_msec, Spielzeit s, Text]
 var events: Array = []
+## M3.17: Bild-Spitzen der letzten WINDOW_S: [ticks_msec, Spielzeit s, Dauer ms, Ursachen (Text)].
+const SPIKE_MAX := 48
+var spikes: Array = []
+## Gleitender Mittelwert der Bilddauer (s), Bezug für Spitzen.
+var _dt_avg := 0.0
+## Zeitpunkt von freeze() (ms), Bezug des 60-s-Fensters im Bericht; −1 = laufend.
+var frozen_at_ms := -1
 
 
 func _init() -> void:
@@ -51,6 +58,8 @@ func clear() -> void:
 	_fps_time = 0.0
 	_fps_max_dt = 0.0
 	events.clear()
+	spikes.clear()
+	_dt_avg = 0.0
 
 
 ## Kopie im Moment des Tastendrucks (Arrays kopieren, keine Formatierung).
@@ -63,6 +72,8 @@ func freeze() -> FeedbackRecorder:
 	r.fps_head = fps_head
 	r.fps_count = fps_count
 	r.events = events.duplicate()
+	r.spikes = spikes.duplicate(true)
+	r.frozen_at_ms = Time.get_ticks_msec()
 	return r
 
 
@@ -155,8 +166,15 @@ func telemetry_csv() -> String:
 
 # --- Bildrate -----------------------------------------------------------------------------------
 
-## Je Frame mit der echten Frame-Dauer aufrufen.
-func tick_fps(real_dt: float) -> void:
+## Je Frame mit der echten Frame-Dauer aufrufen. M3.17: game_t/marks (FrameProbe.take()) für die
+## Spitzenliste – Bild ≥ 2,2 × Mittel und ≥ 8 ms über dem Mittel.
+func tick_fps(real_dt: float, game_t := -1.0, marks := PackedStringArray()) -> void:
+	if _dt_avg <= 0.0:
+		_dt_avg = real_dt
+	elif real_dt > maxf(_dt_avg * 2.2, _dt_avg + 0.008) and real_dt < 5.0:
+		note_spike(Time.get_ticks_msec(), game_t, real_dt * 1000.0, ", ".join(marks))
+	else:
+		_dt_avg = lerpf(_dt_avg, real_dt, 0.05)
 	_fps_frames += 1
 	_fps_time += real_dt
 	_fps_max_dt = maxf(_fps_max_dt, real_dt)
@@ -169,6 +187,22 @@ func tick_fps(real_dt: float) -> void:
 	_fps_frames = 0
 	_fps_time = 0.0
 	_fps_max_dt = 0.0
+
+
+func note_spike(ms: int, game_t: float, dur_ms: float, cause: String) -> void:
+	while not spikes.is_empty() and ms - int(spikes[0][0]) > int(WINDOW_S * 1000.0):
+		spikes.pop_front()
+	if spikes.size() >= SPIKE_MAX:
+		spikes.pop_front()
+	spikes.append([ms, game_t, dur_ms, cause])
+
+
+## Die n längsten Bilder der letzten 60 s (bezogen auf now_ms), längstes zuerst.
+func worst_spikes(n: int, now_ms: int = -1) -> Array:
+	var now := Time.get_ticks_msec() if now_ms < 0 else now_ms
+	var l: Array = spikes.filter(func(e): return now - int(e[0]) <= int(WINDOW_S * 1000.0))
+	l.sort_custom(func(a, b): return float(a[2]) > float(b[2]))
+	return l.slice(0, n)
 
 
 ## [Mittel, Minimum] der letzten 60 s (0, 0 ohne Messung).

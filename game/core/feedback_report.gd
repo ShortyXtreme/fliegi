@@ -129,12 +129,29 @@ static func _settings_lines() -> PackedStringArray:
 
 
 static func _fps_lines(fb: Feedback) -> PackedStringArray:
-	var st: Vector2 = fb.frozen.fps_stats() if fb.frozen != null else fb.recorder.fps_stats()
-	return PackedStringArray([
+	var rec: FeedbackRecorder = fb.frozen if fb.frozen != null else fb.recorder
+	var st: Vector2 = rec.fps_stats()
+	var L := PackedStringArray([
 		"Aktuell: %.0f fps" % Engine.get_frames_per_second(),
 		"Mittel der letzten 60 s: %.1f fps" % st.x,
 		"Minimum der letzten 60 s: %.1f fps (kürzester Einzelframe-Wert je Sekunde)" % st.y,
 		"Physik: %d Hz, Zeitfaktor %.2f" % [Engine.physics_ticks_per_second, Engine.time_scale]])
+	L.append_array(spike_lines(rec))
+	return L
+
+
+## M3.17: die 5 längsten Bilder der letzten 60 s mit Spielzeit und Ursache (FrameProbe-Marken).
+static func spike_lines(rec: FeedbackRecorder) -> PackedStringArray:
+	var L := PackedStringArray()
+	var all := rec.worst_spikes(FeedbackRecorder.SPIKE_MAX, rec.frozen_at_ms)
+	var w := all.slice(0, 5)
+	L.append("Bild-Spitzen (60 s, ≥ 2,2 × Mittel): %d%s" % [all.size(), "" if w.is_empty() else ", die längsten:"])
+	for e in w:
+		var gt := float(e[1])
+		var when := "%d:%02d" % [int(gt) / 60, int(gt) % 60] if gt >= 0.0 else "–"
+		var cause := String(e[3])
+		L.append("  - %.1f ms bei Spielzeit %s: %s" % [float(e[2]), when, cause if cause != "" else "Ursache nicht markiert"])
+	return L
 
 
 static func _hardware_lines(fb: Feedback) -> PackedStringArray:
