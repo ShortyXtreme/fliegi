@@ -66,7 +66,7 @@ func test_trim_changes_attitude() -> Array:
 	var down: Array = await _hands_off(-0.6)
 	var neutral: Array = await _hands_off(0.0)
 	var up: Array = await _hands_off(0.6)
-	var ok := up[0] > neutral[0] + 3.0 and neutral[0] > down[0] + 3.0 and up[1] > down[1]
+	var ok: bool = up[0] > neutral[0] + 3.0 and neutral[0] > down[0] + 3.0 and up[1] > down[1]
 	return [ok, "Nicklage nach 2,5 s: Trimm −0,6 %.1f°, 0 %.1f°, +0,6 %.1f° (Steigen %.1f / %.1f / %.1f m/s)" % [
 		down[0], neutral[0], up[0], down[1], neutral[1], up[1]]]
 
@@ -122,7 +122,7 @@ func test_trim_binding_and_hud() -> Array:
 	var d2 := FlightPanel.gather(a, pc, null)
 	a.queue_free()
 	var help := str(GroundHelp.help_rows(InputBindings.Context.FLIGHT))
-	var ok := down == "Bild↑" and up == "Bild↓" and in_ctx and absf(float(d.trim) - 0.4) < 1e-4 \
+	var ok: bool = down == "Bild↑" and up == "Bild↓" and in_ctx and absf(float(d.trim) - 0.4) < 1e-4 \
 		and not d.trim_auto and d2.trim_auto and help.contains("Trimmung") and help.contains("Bild↑")
 	return [ok, "Tasten %s / %s, Kontext Flug %s, Panel Realistisch %.2f (auto %s), Arcade auto %s" % [
 		down, up, in_ctx, d.trim, d.trim_auto, d2.trim_auto]]

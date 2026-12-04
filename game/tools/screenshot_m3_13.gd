@@ -116,6 +116,17 @@ func _run() -> void:
 			from.y = tw.height_at(from.x, from.z) + alt2
 			at = tw.to_scene(Vector3(tw._half + 5000.0, 0, 0.0))
 			at.y = 0.0
+		"strich":
+			# M3.17 (F2 „Strich am Boden“): wie die Verfolgerkamera aus SHOT_ALT m über Grund
+			# (Standard 200), Blick 18° nach unten (SHOT_PITCH) entlang der Piste nach außen.
+			var alt3 := float(OS.get_environment("SHOT_ALT")) if OS.has_environment("SHOT_ALT") else 200.0
+			var pitch3 := float(OS.get_environment("SHOT_PITCH")) if OS.has_environment("SHOT_PITCH") else 18.0
+			var p3 := af.to_global(Vector3(600, 0, -1500))
+			from = Vector3(p3.x, tw.height_at(p3.x, p3.z) + alt3, p3.z)
+			var dir3 := (af.to_global(Vector3(1600, 0, -4500)) - p3)
+			dir3.y = 0.0
+			dir3 = dir3.normalized()
+			at = from + dir3 * 1000.0 - Vector3.UP * 1000.0 * tan(deg_to_rad(pitch3))
 		"sonne":
 			from = af.to_global(Vector3(0, 30, s0))
 			at = from + tw.sun.global_transform.basis.z * 100.0

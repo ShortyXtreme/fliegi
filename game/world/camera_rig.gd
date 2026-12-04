@@ -171,16 +171,19 @@ static func parachute_of(a: Aircraft) -> Node3D:
 	return null
 
 
-## Fallschirmkamera: hinter und etwas über dem Springer (nach Fallrichtung), Blick auf ihn.
+## Fallschirmkamera: hinter und etwas über dem Springer (nach Fallrichtung), Blick auf die Mitte
+## zwischen Pilot und Kappe (M3.17: beide im Bild, Kappe Ø 7,3 m rund 6 m über dem Gurt).
 var _chute_dir := Vector3.FORWARD
+const CHUTE_LOOK_Y := 3.6
+const CHUTE_DIST := 19.0
 func _update_chute_cam(chute: Node3D, dt: float) -> void:
-	var p := chute.global_position + Vector3.UP * 1.5
+	var p := chute.global_position + Vector3.UP * CHUTE_LOOK_Y
 	var v = chute.get("velocity")
 	if v is Vector3:
 		var hv := Vector3(v.x, 0.0, v.z)
 		if hv.length() > 1.0:
 			_chute_dir = _chute_dir.slerp(hv.normalized(), 1.0 - exp(-1.0 * dt)).normalized()
-	var want := p - _chute_dir * 14.0 + Vector3.UP * 4.0
+	var want := p - _chute_dir * CHUTE_DIST + Vector3.UP * 1.5
 	want.y = maxf(want.y, WorldGround.height_at(want.x, want.z) + 2.0)
 	var k := 1.0 - exp(-5.0 * dt)
 	var pos := global_position.lerp(want, k) if global_position.distance_to(want) < 60.0 else want

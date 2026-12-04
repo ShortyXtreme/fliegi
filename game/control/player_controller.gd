@@ -276,7 +276,7 @@ func compute_intent(dt: float) -> PilotIntent:
 			ec.input(assist_mode == FlightAssist.Mode.REALISTIC, KeyGlyphs.pad, dt)
 	# M3.17: Trimmung – Tastatur Bild↑/↓, Pad in der Luft B halten + Kreuz ↑/↓ (dann kein Gas über das Kreuz)
 	var airborne := v != null and not v.telemetry().on_ground
-	var pad_trim := pad_trim_input(airborne)
+	var pad_trim: Variant = pad_trim_input(airborne)
 	var trim_in := Input.get_action_strength("trim_nose_up") - Input.get_action_strength("trim_nose_down")
 	if pad_trim != null:
 		trim_in += float(pad_trim)
