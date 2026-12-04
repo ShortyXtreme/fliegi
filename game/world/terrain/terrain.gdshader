@@ -201,8 +201,11 @@ void fragment() {
 	fcol *= 1.0 - furrow * 0.25 * close * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 2.0));
 	// Feldraine/Hecken an Schlag- und Flurgrenzen, lückig, mit der Entfernung dünner
 	float hw = mix(0.05, 0.02, mid);
-	float hedge = (1.0 - smoothstep(hw * 0.4, hw, vc.y)) * step(0.4, nz(tpos / 160.0));
-	hedge = max(hedge, 1.0 - smoothstep(0.004, 0.012, reg.y));
+	float fw_h = fwidth(vc.y);
+	float hedge = (1.0 - smoothstep(hw * 0.4 - fw_h, hw + fw_h, vc.y)) * step(0.4, nz(tpos / 160.0))
+		* clamp(hw * 0.8 / max(fw_h * 1.5, 1e-6), 0.0, 1.0);
+	float fw_r = fwidth(reg.y);
+	hedge = max(hedge, (1.0 - smoothstep(0.004 - fw_r, 0.012 + fw_r, reg.y)) * clamp(0.012 / max(fw_r * 1.5, 1e-6), 0.0, 1.0));
 	// Grasrain zwischen den Schlägen (schmaler als die Hecke, immer da)
 	float verge = 1.0 - smoothstep(hw * 0.25, hw * 0.55, vc.y);
 	fcol = mix(fcol, grass * 1.1, verge * 0.8);
@@ -215,9 +218,16 @@ void fragment() {
 	vec3 col = mix(meadow, fcol, fields);
 	wa = mix(GA, vec4(1.0 - fdirt, 0.0, 0.0, 0.0), fields);
 	wb = mix(ZA, DB * fdirt, fields);
-	// Schlaggrenzen als feine dunkle Linien (Furche/Rain) – macht den Flickenteppich lesbar
-	col *= 1.0 - (1.0 - smoothstep(hw * 0.3, hw * 0.9, vc.y)) * mix(0.15, 0.35, fields);
-	col *= 1.0 - (1.0 - smoothstep(hw * 0.2, hw * 0.7, vc.y)) * 0.18 * mid * (1.0 - fields);
+	// Schlaggrenzen als feine dunkle Linien (Furche/Rain) – macht den Flickenteppich lesbar.
+	// M3.17 (F2 „Strich am Boden“): Die Linien liefen auch quer über reine Wiesen (Weide an Weide)
+	// und wirkten aus 150–300 m wie schwarze Striche/Wege. Jetzt: auf Wiesen nur ein Hauch (6 %),
+	// an Äckern wie bisher; beide geglättet über fwidth (Kante mindestens ~1 Pixel weich, schmaler
+	// als ein Pixel → schwächer statt flimmernd/„wandernd“ an der Grenze der Auflösbarkeit).
+	float fw_vc = fwidth(vc.y);
+	float l_cov1 = clamp(hw * 0.6 / max(fw_vc * 1.5, 1e-6), 0.0, 1.0);
+	float l_cov2 = clamp(hw * 0.5 / max(fw_vc * 1.5, 1e-6), 0.0, 1.0);
+	col *= 1.0 - (1.0 - smoothstep(hw * 0.3 - fw_vc, hw * 0.9 + fw_vc, vc.y)) * mix(0.06, 0.35, fields) * l_cov1;
+	col *= 1.0 - (1.0 - smoothstep(hw * 0.2 - fw_vc, hw * 0.7 + fw_vc, vc.y)) * 0.06 * mid * (1.0 - fields) * l_cov2;
 	float hk = hedge * fields * 0.8 * mix(0.5, 1.0, mid);
 	col = mix(col, vec3(0.018, 0.04, 0.012) * (0.8 + 0.4 * d1), hk);
 	wa = mix(wa, vec4(0.0, 0.0, 1.0, 0.0), hk);

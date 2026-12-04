@@ -40,6 +40,9 @@ func _shot(n: String) -> void:
 
 func _run() -> void:
 	Game.wind_override = "aus"
+	# M3.17: SHOT_VEG=0..3 setzt die Vegetationsstufe (0 = aus, schneller im Software-Renderer)
+	if OS.has_environment("SHOT_VEG"):
+		Vegetation.override_level = int(OS.get_environment("SHOT_VEG"))
 	var game: Game = load("res://world/main.tscn").instantiate()
 	root.add_child(game)
 	for i in 60:
@@ -151,6 +154,16 @@ func _run() -> void:
 	# M3.16: Dateiname-Präfix über SHOT_PREFIX (z. B. m3_16_), Standard m3_13_
 	var pre := OS.get_environment("SHOT_PREFIX") if OS.has_environment("SHOT_PREFIX") else "m3_13_"
 	await _shot(pre + mode + suffix)
+	# M3.17: SHOT_MOVE=m – zweites Bild nach m Metern Vorwärtsflug (wandert ein Strich mit der Kamera?)
+	if OS.has_environment("SHOT_MOVE"):
+		var fwd := -c.global_basis.z
+		fwd.y = 0.0
+		var mv := fwd.normalized() * float(OS.get_environment("SHOT_MOVE"))
+		for i in 12:
+			c.global_position = from + mv * (i + 1) / 12.0
+			c.look_at(at + mv * (i + 1) / 12.0, Vector3.UP)
+			await process_frame
+		await _shot(pre + mode + suffix + "_weiter")
 	quit(0)
 
 

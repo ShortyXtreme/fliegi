@@ -50,7 +50,9 @@ func _build(weapon_fx: Node) -> void:
 	var chute := Parachute.new()
 	chute.set_physics_process(false)
 	items.append(chute)
-	items.append(ParkingGuide.build_marker())
+	var mk := ParkingGuide.build_marker()
+	mk.top_level = false
+	items.append(mk)
 	var k := 0
 	for n in items:
 		add_child(n)
