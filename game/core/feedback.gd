@@ -146,7 +146,7 @@ func _attach(g: Node) -> void:
 			event("Auftrag %d fertig: %s" % [id, _n(target)]))
 		gb.job_blocked.connect(func(id, reason): event("Auftrag %d blockiert: %s" % [id, reason]))
 		gb.turnaround.connect(func(a, sec, helpers): event("Abfertigung fertig: %s in %.0f s, %d Helfer" % [_n(a), sec, helpers]))
-		gb.seat_changed.connect(func(peer, from_s, to_s): event("Sitzwechsel Spieler %d: %s → %s" % [peer, _seat(from_s), _seat(to_s)]))
+		gb.seat_changed.connect(func(peer, from_s, to_s): event("Sitzwechsel %s: %s → %s" % [seat_actor(peer), _seat(from_s), _seat(to_s)]))
 		gb.alarm_started.connect(func(sec): event("Alarmstart: %.0f s" % sec))
 		gb.alarm_ended.connect(func(ok): event("Alarm vorbei: %s" % ("geschafft" if ok else "nicht geschafft")))
 	var s = g.get("session")
@@ -208,6 +208,11 @@ static func _n(n) -> String:
 	if n == null or not is_instance_valid(n):
 		return "–"
 	return HudContacts.display_name(n)
+
+
+## M3.17 (F12): Wer hat den Sitz gewechselt? peer 0 = KI/Server (Controller.is_ai), sonst Spieler.
+static func seat_actor(peer: int) -> String:
+	return "KI" if peer == 0 else "Spieler %d" % peer
 
 
 static func _seat(s) -> String:

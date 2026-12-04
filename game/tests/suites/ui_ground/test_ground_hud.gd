@@ -278,3 +278,26 @@ func test_radio_only_visible() -> Array:
 	var ok: bool = waits and freed and tip and first and not second and notice and wait_text and clock
 	return [ok, "Liste „wartet auf Funk“ %s, frei %s, F1-Tipp %s, Meldung einmal %s/%s (%s), Uhr wartet %s, läuft %s" % [
 		waits, freed, tip, first, second, notice, wait_text, clock]]
+
+
+## M3.17 (F5): Funk-Hinweis nennt die aktuelle Einstellung („Nur auf Funk“, nicht „Automatik“) und
+## bricht um, statt über den rechten Bildrand hinauszulaufen.
+func test_radio_hint_text_and_fit() -> Array:
+	var t := TurnaroundDisplay.radio_hint_text("Nur auf Funk", "Automatik")
+	var names_cur := t.contains("Bodenpersonal“: Nur auf Funk") and not t.contains("Bodenpersonal“: Automatik")
+	var hud_text := GroundHud.radio_hint_text()
+	var hud_ok := hud_text.contains("Bodenpersonal“: " + GameSettings.label_of("abfertigung"))
+	var d := TurnaroundDisplay.new()
+	world.add_child(d)
+	d.show_notice(t)
+	var r := d.notice_rect(92.0)
+	var lines := TurnaroundDisplay.wrap_lines(t, 13, TurnaroundDisplay.NOTICE_MAX_W - 28)
+	var widest := 0.0
+	for l in lines:
+		widest = maxf(widest, HudStyle.text_width(l, 13, true))
+	# rechte Kante bündig mit der Uhr (W), nichts ragt nach rechts hinaus; Text passt ins Panel
+	var fits := is_equal_approx(r.end.x, TurnaroundDisplay.W) and widest + 28 <= r.size.x + 0.5 \
+			and r.size.x <= TurnaroundDisplay.NOTICE_MAX_W + 40 and lines.size() >= 3
+	d.queue_free()
+	return [names_cur and hud_ok and fits, "Text nennt Einstellung %s, HUD %s, passt %s (%d Zeilen, %.0f px)" % [
+		names_cur, hud_ok, fits, lines.size(), r.size.x]]

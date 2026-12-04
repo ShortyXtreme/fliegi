@@ -358,3 +358,99 @@ func test_cart_teleport_only_to_free_unseen_spot() -> Array:
 	var ok: bool = waited and seen_hold and moved and free_spot
 	return [ok, "Figur im Weg: wartet ohne Umsetzen %s; Kamera sieht zu: kein Umsetzen %s; sonst umgesetzt %s, Abstand Flugzeug %.1f m, Figur %.1f m (halbe Länge %.1f)" % [
 		waited, seen_hold, moved, clear_ac, clear_walker, half]]
+
+
+## M3.17 (Feedback F6/F7/F9): Platz mit Layout. Tankwagen kommt auf die Seite des Tankstutzens
+## (über das Heck, parallel), Munitionswagen auf die Spurseite; beide halten Abstand zum Flugzeug
+## (keine Berührung, kein Befreien/Umsetzen nötig), stehen nicht aneinander, der angekoppelte
+## Schlauch geht nicht durch Rumpf, Flügel oder Propeller; zurück fahren beide ohne Hängenbleiben.
+func test_vehicles_around_parked_aircraft() -> Array:
+	var s := _setup()
+	var a: Aircraft = s.a
+	var lay := AirfieldLayout.make_default(0, 1300.0)
+	var p0: Vector3 = world.runway_spawn()
+	a.place_on_ground(p0, Vector3(0, 0, 1))
+	lay.center = Vector3(p0.x, 0.0, p0.z) - lay.parking_positions[0]
+	s.disp.layout = lay
+	var vs := _vehicles(s)
+	var t: FuelTruck = vs[0]
+	var cart: AmmoCart = vs[1]
+	t.place(lay.to_scene(lay.vehicle_spawns[0]), 0.0)
+	cart.place(lay.to_scene(lay.vehicle_spawns[1]), 0.0)
+	s.disp.set_home(t, t.global_position)
+	s.disp.set_home(cart, cart.global_position)
+	await _step(2)
+	var br := _crew(s, 0, lay.to_scene(lay.crew_spawn))
+	var br2 := _crew(s, 0, lay.to_scene(lay.crew_spawn) + Vector3(2, 0, 0), "Mechaniker B")
+	var boxes := func(): return GroundNav.aircraft_boxes(a)
+	var min_d := [INF]
+	var track := func():
+		for v in [t, cart]:
+			var hw: float = maxf(v.body_radius, 1.12)
+			var hl: float = v.body_length * 0.5
+			for c in [Vector3(-hw, 0, -hl), Vector3(hw, 0, -hl), Vector3(-hw, 0, hl), Vector3(hw, 0, hl), Vector3(0, 0, -hl), Vector3(0, 0, hl)]:
+				var q: Vector3 = v.global_transform * c
+				min_d[0] = minf(min_d[0], GroundNav.min_dist(boxes.call(), q.x, q.z))
+		return false
+	s.disp.command(C.CALL_TRUCK, a)
+	var t1 := await _run(90.0, func(): track.call(); return br._leg_for == "" and br2._leg_for == "" and _home_d(s, t) > 20.0 \
+		and t.seat_speed() < 0.1 and t.driver_seat.controller == null)
+	s.disp.command(C.CALL_CART, a)
+	var t2 := await _run(90.0, func(): track.call(); return br._leg_for == "" and br2._leg_for == "" and _home_d(s, cart) > 20.0 \
+		and cart.seat_speed() < 0.1 and cart.driver_seat.controller == null)
+	var inv := a.global_transform.affine_inverse()
+	var cap_l := ServiceMarkers.aircraft_point(a, ServiceMarkers.SVC_FUEL_CAP)
+	var tl := inv * t.global_position
+	var cl := inv * cart.global_position
+	var cap_side := signf(tl.x) == signf(cap_l.x)
+	var lane_side: bool = signf(cl.x) == s.disp.lane_side_of(a)
+	var parallel := absf(t.forward().dot(-a.global_transform.basis.z)) > 0.9
+	var gap := _vehicle_gap(t, cart)
+	# Schlauch ankoppeln: keine Punkte im Flugzeug
+	t.hose.couple(a, cap_l)
+	await _step(2)
+	var hits := _hose_hits(t.hose, a)
+	t.hose.stow()
+	s.disp.command(C.TRUCK_HOME, null)
+	s.disp.command(C.CART_HOME, null)
+	var t3 := await _run(150.0, func(): track.call(); return _home_d(s, t) < GroundCrewBrain.HOME_R \
+		and _home_d(s, cart) < GroundCrewBrain.HOME_R and t.driver_seat.controller == null and cart.driver_seat.controller == null)
+	var home := _home_d(s, t) < GroundCrewBrain.HOME_R and _home_d(s, cart) < GroundCrewBrain.HOME_R
+	var unst: int = br.unstick_count[0] + br.unstick_count[1] + br2.unstick_count[0] + br2.unstick_count[1]
+	var ok: bool = cap_side and lane_side and parallel and gap > 4.0 and hits == 0 and min_d[0] > 1.0 \
+		and unst == 0 and home and t1 < 90.0 and t2 < 90.0
+	return [ok, "Tankwagen %.0f s (Stutzenseite %s, parallel %s), Wagen %.0f s (Spurseite %s), Abstand Wagen %.1f m, Schlauch im Flugzeug %d, min. Abstand Flugzeug %.2f m, Befreien %d, zurück %s nach %.0f s" % [
+		t1, cap_side, parallel, t2, lane_side, gap, hits, min_d[0], unst, home, t3]]
+
+
+static func _vehicle_gap(a: GroundVehicle, b: GroundVehicle) -> float:
+	var ob := GroundNav._box(b.global_transform, Vector3.ZERO, Vector2(maxf(b.body_radius, 1.12), b.body_length * 0.5))
+	var best := INF
+	var hw := maxf(a.body_radius, 1.12)
+	var hl := a.body_length * 0.5
+	for ix in 5:
+		for iz in 9:
+			var p := a.global_transform * Vector3(-hw + 2.0 * hw * ix / 4.0, 0, -hl + 2.0 * hl * iz / 8.0)
+			best = minf(best, GroundNav.dist_to(ob, p.x, p.z))
+	return best
+
+
+## Schlauchpunkte (fein abgetastet) in Rumpf-/Flügelbox oder Propellerkreis.
+static func _hose_hits(h: FuelHose, a: Aircraft) -> int:
+	var d := a.data
+	var inv := a.global_transform.affine_inverse()
+	var pc := ServiceMarkers.aircraft_point(a, "pivot_propeller")
+	var n := 0
+	var pts := h.points()
+	for i in range(1, pts.size() - 1):
+		for k in 4:
+			var p := inv * pts[i].lerp(pts[i + 1], k / 4.0)
+			var fc := d.fuselage_box_center
+			var fs := d.fuselage_box_size * 0.5
+			var wc := d.wing_box_center
+			var ws := d.wing_box_size * 0.5
+			if (absf(p.x - fc.x) < fs.x - 0.05 and absf(p.y - fc.y) < fs.y and absf(p.z - fc.z) < fs.z) \
+					or (absf(p.x - wc.x) < ws.x and absf(p.y - wc.y) < ws.y and absf(p.z - wc.z) < ws.z) \
+					or (Vector2(p.x - pc.x, p.y - pc.y).length() < 1.55 and absf(p.z - pc.z) < 0.4):
+				n += 1
+	return n

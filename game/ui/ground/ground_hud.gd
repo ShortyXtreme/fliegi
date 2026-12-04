@@ -504,8 +504,19 @@ func show_radio_hint_once() -> bool:
 	if radio_hint_shown or timer == null:
 		return false
 	radio_hint_shown = true
-	timer.show_notice(TurnaroundDisplay.RADIO_HINT + "\n" + TurnaroundDisplay.RADIO_HINT_2)
+	timer.show_notice(radio_hint_text())
 	return true
+
+
+## M3.17 (F5): Hinweistext aus der aktuellen Einstellung (nicht fest „Automatik“).
+static func radio_hint_text() -> String:
+	var o := GameSettings.option("abfertigung")
+	var cur := GameSettings.label_of("abfertigung")
+	var other := ""
+	for l in o[4]:
+		if String(l) != cur:
+			other = String(l)
+	return TurnaroundDisplay.radio_hint_text(cur, other)
 
 
 func _connect_bus() -> void:

@@ -16,7 +16,33 @@ var notice_left := 0.0
 const NOTICE_S := 12.0
 const WAIT_TEXT := "bereit – per Funk anfordern"
 const RADIO_HINT := "Personal kommt nur auf Funk: Funkgerät › Kanal 4 › „Kompletter Ablauf“"
-const RADIO_HINT_2 := "(Einstellung „Bodenpersonal“: Automatik)"
+## M3.17 (F5): Meldungen breiter als die Uhr wachsen nach links und brechen um (nichts abgeschnitten).
+const NOTICE_MAX_W := 420.0
+
+
+## M3.17 (F5): Funk-Hinweis aus der aktuellen Einstellung „Bodenpersonal (eigene Maschine)“
+## (current = angezeigter Wert, z. B. „Nur auf Funk“; other = Alternative, z. B. „Automatik“).
+static func radio_hint_text(current: String, other: String) -> String:
+	var s := RADIO_HINT + "\nEinstellung „Bodenpersonal“: " + current
+	if other != "" and other != current:
+		s += " (im Menü auf „%s“ umstellbar)" % other
+	return s
+
+
+## M3.17 (F5): Zeilen umbrechen, sodass keine breiter als max_w ist (Wortgrenzen).
+static func wrap_lines(text: String, size: float, max_w: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	for para in text.split("\n"):
+		var line := ""
+		for word in para.split(" ", false):
+			var t := word if line == "" else line + " " + word
+			if line != "" and HudStyle.text_width(t, size, false) > max_w:
+				out.append(line)
+				line = word
+			else:
+				line = t
+		out.append(line)
+	return out
 
 
 func show_notice(text: String, seconds := NOTICE_S) -> void:
@@ -93,16 +119,22 @@ func _draw() -> void:
 			HudStyle.text(self, Vector2(W - 14, 20), "NEUE BESTZEIT", 11, HudStyle.CAUTION, true, 2)
 
 
-func _draw_notice(y: float) -> void:
-	var lines := notice.split("\n")
+## M3.17 (F5): Rechteck der Meldung (rechtsbündig zur Uhr, wächst nach links; Zeilen umgebrochen).
+func notice_rect(y: float) -> Rect2:
+	var lines := wrap_lines(notice, 13, NOTICE_MAX_W - 28)
 	var w := W
 	for l in lines:
-		w = maxf(w, HudStyle.text_width(l, 13, false) + 28)
-	var h := 14.0 + lines.size() * 18.0
+		w = maxf(w, HudStyle.text_width(l, 13, true) + 28)
+	return Rect2(W - w, y, w, 14.0 + lines.size() * 18.0)
+
+
+func _draw_notice(y: float) -> void:
+	var lines := wrap_lines(notice, 13, NOTICE_MAX_W - 28)
+	var r := notice_rect(y)
 	var a := clampf(notice_left, 0.0, 1.0)
-	HudStyle.draw_panel(self, Rect2(0, y, w, h), 10)
+	HudStyle.draw_panel(self, r, 10)
 	for i in lines.size():
-		HudStyle.text(self, Vector2(14, y + 22 + i * 18), lines[i], 13, Color(HudStyle.VALUE, a), i == 0)
+		HudStyle.text(self, Vector2(r.position.x + 14, y + 22 + i * 18), lines[i], 13, Color(HudStyle.VALUE, a), i == 0)
 
 
 func _draw_alarm() -> void:

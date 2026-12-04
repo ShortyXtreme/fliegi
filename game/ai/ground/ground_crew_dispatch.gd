@@ -88,21 +88,129 @@ func drive_route(from: Vector3, to: Vector3) -> Array:
 	return out
 
 
-## Halteplatz eines Wagens neben der Maschine a: auf der Seite der Fahrspur, Tankwagen auf Höhe
-## des Tankdeckels, Munitionswagen weiter hinten (Richtung Heck). null = ohne Layout.
+## Halteplatz eines Wagens neben der Maschine a. null = ohne Layout.
+## M3.17 (F6/F7): Tankwagen auf der Seite des Tankstutzens (Marker svc_fuel_cap), parallel zur
+## Maschine (Trommel am Heck des Wagens Richtung Nase), Mitte TRUCK_AHEAD m vor dem Stutzen (negativ = dahinter, Trommel etwa auf Stutzenhöhe) (Schlauch läuft am Boden zum Stutzen, nicht
+## durch Rumpf oder Propeller). Munitionswagen auf der Seite der Fahrspur, SPOT_CART_BACK m
+## Richtung Heck; liegt der Stutzen auch auf der Spurseite, steht er mindestens SPOT_GAP m
+## hinter dem Tankwagen (keine Überlappung, nicht ineinander verkeilt).
 const SPOT_SIDE := 8.5
 const SPOT_CART_BACK := 9.5
+const TRUCK_AHEAD := -1.5
+const SPOT_GAP := 3.0
+const TRUCK_LEN := 6.4
+const CART_LEN := 5.6
+## Anfahrt Munitionswagen: Querung hinter dem Heck (m hinter dem Leitwerk); gerader Einlauf (m).
+const APPROACH_TAIL := 8.0
+const APPROACH_RUN := 12.0
 func vehicle_spot(a: Node3D, cart: bool):
-	if layout == null or a == null:
+	var l = spot_local(a, cart)
+	if l == null:
 		return null
-	var l := layout.to_local(a.global_position)
-	var side := Vector3(signf(LANE_X - l.x), 0.0, 0.0)
-	var fwd := -a.global_transform.basis.z
-	fwd.y = 0.0
-	fwd = fwd.normalized()
-	var p := a.global_position + side * SPOT_SIDE - (fwd * SPOT_CART_BACK if cart else Vector3.ZERO)
+	var p: Vector3 = a.global_transform * Vector3(l.x, 0.0, l.y)
 	p.y = WorldGround.height_at(p.x, p.z)
 	return p
+
+
+## M3.17: Halteplatz im Flugzeug-System (x seitlich, y = z längs, Heck +), null = ohne Layout.
+func spot_local(a: Node3D, cart: bool):
+	if layout == null or a == null:
+		return null
+	var lane_side := lane_side_of(a)
+	var cap := ServiceMarkers.aircraft_point(a, ServiceMarkers.SVC_FUEL_CAP)
+	var truck_side := signf(cap.x) if absf(cap.x) > 0.1 else lane_side
+	var tz := cap.z - TRUCK_AHEAD
+	if not cart:
+		return Vector2(truck_side * SPOT_SIDE, tz)
+	var cz := SPOT_CART_BACK
+	if truck_side == lane_side:
+		cz = maxf(cz, tz + TRUCK_LEN * 0.5 + CART_LEN * 0.5 + SPOT_GAP)
+	return Vector2(lane_side * SPOT_SIDE, cz)
+
+
+## Seite der Fahrspur im Flugzeug-System (+1 = rechts, +X).
+func lane_side_of(a: Node3D) -> float:
+	var lane := layout.to_scene(Vector3(LANE_X, 0, layout.to_local(a.global_position).z))
+	var right := a.global_transform.basis.x
+	var d := lane - a.global_position
+	var s := signf(d.x * right.x + d.z * right.z)
+	return s if s != 0.0 else 1.0
+
+
+## M3.17 (F9): Zwischenpunkte vor dem Halteplatz (Szene). Getrennte Anfahrwege, damit sich die
+## Wagen nicht in die Quere kommen: der Tankwagen kommt von vorn (quert APPROACH_NOSE m vor dem
+## Propeller, dann gerade längs Richtung Heck auf den Platz), der Munitionswagen von hinten
+## (gerade längs Richtung Nase). Beide fahren nie unter dem Flügel oder durch den Propellerkreis
+## und stehen parallel zur Maschine; zum Wegfahren geht es ohne Wenden weiter (Tankwagen
+## Richtung Heck) bzw. vom Flugzeug weg (Munitionswagen, siehe GroundCrewBrain.drive_vias).
+const APPROACH_NOSE := 10.0
+## Tankwagen: längerer gerader Einlauf (quert vor der Nase quer und muss sich erst ausrichten).
+const TRUCK_RUN := 18.0
+const EXIT_GAP := 4.0
+func vehicle_approach(a: Node3D, cart: bool) -> Array:
+	var l = spot_local(a, cart)
+	if l == null:
+		return []
+	var d = a.get("data")
+	var tail := 6.0
+	var nose := -3.0
+	if d != null:
+		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
+		nose = d.fuselage_box_center.z - d.fuselage_box_size.z * 0.5
+	var lane_side := lane_side_of(a)
+	var out := []
+	if cart:
+		var zc := maxf(l.y + APPROACH_RUN, tail + APPROACH_TAIL)
+		if signf(l.x) != lane_side:
+			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zc))
+		out.append(Vector3(l.x, 0.0, zc))
+	else:
+		var zf := minf(l.y - TRUCK_RUN, nose - APPROACH_NOSE)
+		if signf(l.x) != lane_side:
+			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zf))
+		out.append(Vector3(l.x, 0.0, zf))
+	var res := []
+	for q in out:
+		var p: Vector3 = a.global_transform * q
+		p.y = WorldGround.height_at(p.x, p.z)
+		res.append(p)
+	return res
+
+
+## M3.17 (F9): Wegfahren von einem Platz neben der Maschine a (Wagen bei from, Front fwd, parallel
+## zur Maschine): geradeaus weiter bis APPROACH_TAIL m hinter das Heck bzw. APPROACH_NOSE m vor die
+## Nase, dort auf die Spurseite queren – kein Wenden neben Flügel oder Propeller. [] = nicht
+## parallel bzw. ohne Layout.
+func vehicle_exit(a: Node3D, from: Vector3, fwd: Vector3) -> Array:
+	if layout == null or a == null:
+		return []
+	var inv := a.global_transform.affine_inverse()
+	var lf := inv.basis * fwd
+	lf.y = 0.0
+	if lf.length_squared() < 1e-6 or absf(lf.normalized().z) < 0.8:
+		return []
+	var lp := inv * from
+	var d = a.get("data")
+	var tail := 6.0
+	var nose := -3.0
+	if d != null:
+		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
+		nose = d.fuselage_box_center.z - d.fuselage_box_size.z * 0.5
+	# hinter dem Heck auch hinter dem Platz des Munitionswagens queren (nicht an ihm vorbeischrammen)
+	var ez := maxf(tail + APPROACH_TAIL, SPOT_CART_BACK + CART_LEN * 0.5 + EXIT_GAP) if lf.z > 0.0 \
+		else nose - APPROACH_NOSE
+	if (ez - lp.z) * signf(lf.z) < 2.0:
+		return []                        # schon jenseits des Flugzeugs
+	var out := [Vector3(lp.x, 0.0, ez)]
+	var lane_side := lane_side_of(a)
+	if signf(lp.x) != lane_side:
+		out.append(Vector3(lane_side * SPOT_SIDE, 0.0, ez))
+	var res := []
+	for q in out:
+		var p: Vector3 = a.global_transform * q
+		p.y = WorldGround.height_at(p.x, p.z)
+		res.append(p)
+	return res
 
 
 ## Platz aus AirfieldLayout übernehmen.
