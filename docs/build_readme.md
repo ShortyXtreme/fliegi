@@ -1,4 +1,4 @@
-# Flugkern M3.12 – Testversion „Feedback-Taste“
+# Flugkern M3.16 – Testversion „Welt, Himmel, Feedback“
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
