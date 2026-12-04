@@ -384,14 +384,7 @@ func test_vehicles_around_parked_aircraft() -> Array:
 	var br2 := _crew(s, 0, lay.to_scene(lay.crew_spawn) + Vector3(2, 0, 0), "Mechaniker B")
 	var boxes := func(): return GroundNav.aircraft_boxes(a)
 	var min_d := [INF]
-	var fr := [0]
 	var track := func():
-		fr[0] += 1
-		if OS.has_environment("DBG_DRIVE") and fr[0] % 30 == 0:
-			var il := a.global_transform.affine_inverse()
-			print("DBG %.1f T %s h%.2f v%.1f legs %s | C %s v%.1f" % [fr[0] / 60.0, (il * t.global_position).snapped(Vector3.ONE * 0.1), (il.basis * t.forward()).z, t.speed,
-				str(br._legs.map(func(l): return (il * l.pos).snapped(Vector3.ONE * 0.1) if l.has("pos") else "x").slice(0, 4)),
-				(il * cart.global_position).snapped(Vector3.ONE * 0.1), cart.speed])
 		for v in [t, cart]:
 			var hw: float = maxf(v.body_radius, 1.12)
 			var hl: float = v.body_length * 0.5

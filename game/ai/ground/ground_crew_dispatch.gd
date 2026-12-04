@@ -146,6 +146,7 @@ func lane_side_of(a: Node3D) -> float:
 const APPROACH_NOSE := 10.0
 ## Tankwagen: längerer gerader Einlauf (quert vor der Nase quer und muss sich erst ausrichten).
 const TRUCK_RUN := 18.0
+const EXIT_GAP := 4.0
 func vehicle_approach(a: Node3D, cart: bool) -> Array:
 	var l = spot_local(a, cart)
 	if l == null:
@@ -195,7 +196,9 @@ func vehicle_exit(a: Node3D, from: Vector3, fwd: Vector3) -> Array:
 	if d != null:
 		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
 		nose = d.fuselage_box_center.z - d.fuselage_box_size.z * 0.5
-	var ez := tail + APPROACH_TAIL if lf.z > 0.0 else nose - APPROACH_NOSE
+	# hinter dem Heck auch hinter dem Platz des Munitionswagens queren (nicht an ihm vorbeischrammen)
+	var ez := maxf(tail + APPROACH_TAIL, SPOT_CART_BACK + CART_LEN * 0.5 + EXIT_GAP) if lf.z > 0.0 \
+		else nose - APPROACH_NOSE
 	if (ez - lp.z) * signf(lf.z) < 2.0:
 		return []                        # schon jenseits des Flugzeugs
 	var out := [Vector3(lp.x, 0.0, ez)]

@@ -440,6 +440,8 @@ func tidy_legs(vehicles: Array, walk_home: bool) -> Array:
 			continue
 		if v.driver_seat.controller != null and v.driver_seat.controller != self:
 			continue
+		if _tidy_claimed(v):
+			continue                       # M3.17: räumt schon ein anderer Mechaniker weg
 		if hose is FuelHose and not hose.stowed:
 			legs.append({pos = hose.reel_position(), wait = 0.0, teleport = false, stow = v})
 		var home: Vector3 = dispatch.home_of(v) if dispatch != null and dispatch.has_method("home_of") else v.global_position
@@ -448,6 +450,30 @@ func tidy_legs(vehicles: Array, walk_home: bool) -> Array:
 	if walk_home and dispatch != null and (not legs.is_empty() or _flat_dist(position_now(), dispatch.crew_spawn) > 3.0):
 		legs.append({pos = dispatch.crew_spawn, wait = 0.0, teleport = false})
 	return legs
+
+
+## M3.17: Hat anderes Personal schon eine Fahrt mit v vor (Aufräumen)? Ist v dort erst ein
+## späterer Wagen (nicht der, zu dem es gerade geht bzw. den es fährt), übernimmt dieses Personal
+## ihn (dort gestrichen) – so räumen zwei Mechaniker zwei Wagen gleichzeitig weg, statt dass
+## einer beide nacheinander fährt und der andere wartet.
+func _tidy_claimed(v: GroundVehicle) -> bool:
+	for br in all:
+		if br == self or not is_instance_valid(br) or br._leg_for != "cmd" or br.dispatch != dispatch:
+			continue
+		var first = null
+		var has := false
+		for l in br._legs:
+			var lv = l.get("drive", l.get("stow"))
+			if lv != null and first == null:
+				first = lv
+			if lv == v:
+				has = true
+		if not has:
+			continue
+		if first == v or br.in_vehicle() == v:
+			return true
+		br._legs = br._legs.filter(func(l): return l.get("drive", l.get("stow")) != v)
+	return false
 
 
 ## Auftrag erledigt: aufräumen und zurück (Wagen, die zu dem Auftrag gehören).
