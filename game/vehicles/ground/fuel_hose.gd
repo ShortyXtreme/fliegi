@@ -22,6 +22,13 @@ const RADIUS := 0.035
 var length := HOSE_LENGTH
 var end_item: CarryItem
 var coupled_to: Node3D = null
+## M3.17 (F7): Ankopplung im System des Ankers (für die Führung am Boden).
+var _couple_local := Vector3.ZERO
+## M3.17 (F7): Der Schlauch liegt am Boden: von der Trommel hinunter, am Boden entlang bis
+## FOOT_OUT m neben den Stutzen (vom Rumpf weg) und dort hinauf – nicht als Gerade durch Rumpf,
+## Flügel oder Propeller. Ist der Weg länger als der Schlauch, wird er zur Geraden hin gestrafft.
+const FOOT_OUT := 0.6
+const FOOT_BACK := 0.5
 var stowed := true
 var reel_point: Interactable
 var _segs: Array[MeshInstance3D] = []
@@ -98,6 +105,7 @@ func couple(anchor: Node3D, local := Vector3.ZERO) -> bool:
 		end_item.holder.call("release_item")
 	_reparent_end(anchor, local)
 	coupled_to = anchor
+	_couple_local = local
 	stowed = false
 	end_item.set_locked(true)
 	coupled.emit(anchor)
@@ -160,9 +168,81 @@ func _physics_process(_dt: float) -> void:
 
 
 ## Kurve Trommel -> Ende, SEGMENTS + 1 Punkte, Polylinienlänge ≤ length.
+## M3.17 (F7): am Boden geführt (siehe FOOT_OUT); Ecken liegen genau auf Stützpunkten.
 func points() -> PackedVector3Array:
 	var a := reel_position()
 	var b := end_position()
+	var ctrl := route_controls(a, b)
+	var route := _sample(ctrl)
+	if _poly_len(route) <= length:
+		return route
+	# zu lang: zur Geraden (mit Durchhang) hin straffen
+	var straight := _sag_line(a, b)
+	var pts := route
+	for k in range(1, 11):
+		var f := k / 10.0
+		for i in pts.size():
+			pts[i] = route[i].lerp(straight[i], f)
+		if _poly_len(pts) <= length:
+			break
+	return pts
+
+
+## Stützpunkte: Trommel, Boden darunter (Richtung Ende versetzt), Boden neben dem Ende, Ende.
+func route_controls(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+	if flat.length() < 0.5:
+		return PackedVector3Array([a, b])
+	var dir := flat.normalized()
+	var fa := a + dir * FOOT_BACK
+	fa.y = WorldGround.height_at(fa.x, fa.z) + GROUND_CLEAR
+	var fb := b
+	if is_coupled() and coupled_to is Node3D:
+		var xf := coupled_to.global_transform
+		var side := xf.basis.x * signf(_couple_local.x) if absf(_couple_local.x) > 0.05 else -dir
+		side.y = 0.0
+		side = side.normalized() if side.length_squared() > 1e-6 else -dir
+		fb = b + side * FOOT_OUT
+	fb.y = WorldGround.height_at(fb.x, fb.z) + GROUND_CLEAR
+	if b.y - fb.y < 0.2:
+		return PackedVector3Array([a, fa, b])
+	return PackedVector3Array([a, fa, fb, b])
+
+
+## SEGMENTS + 1 Punkte auf der Polylinie ctrl; jeder Stützpunkt ist ein Punkt, Abschnitte nach Länge
+## aufgeteilt (mindestens ein Segment je Abschnitt); Zwischenpunkte nie unter dem Gelände.
+func _sample(ctrl: PackedVector3Array) -> PackedVector3Array:
+	var n := ctrl.size() - 1
+	var lens := PackedFloat32Array()
+	var total := 0.0
+	for i in n:
+		lens.append(ctrl[i].distance_to(ctrl[i + 1]))
+		total += lens[i]
+	var segs := PackedInt32Array()
+	var left := SEGMENTS - n
+	var used := 0
+	for i in n:
+		var extra := int(floor(left * lens[i] / maxf(total, 1e-4)))
+		segs.append(1 + extra)
+		used += 1 + extra
+	var k := 0
+	while used < SEGMENTS:
+		segs[k % n] += 1
+		used += 1
+		k += 1
+	var pts := PackedVector3Array()
+	for i in n:
+		for j in segs[i]:
+			var p := ctrl[i].lerp(ctrl[i + 1], float(j) / segs[i])
+			if pts.size() > 0:
+				p.y = maxf(p.y, WorldGround.height_at(p.x, p.z) + GROUND_CLEAR)
+			pts.append(p)
+	pts.append(ctrl[n])
+	return pts
+
+
+## Alte Kurve: Gerade mit Durchhang (Parabel), Länge ≤ length.
+func _sag_line(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	pts.resize(SEGMENTS + 1)
 	var d := a.distance_to(b)

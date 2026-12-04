@@ -394,7 +394,7 @@ func _vehicle_command(cmd: int, target: Node) -> bool:
 			return false
 		var cart := cmd == Command.CALL_CART
 		var pt := a.service_point(ServiceMarkers.SVC_GUN_HATCH_L if cart else ServiceMarkers.SVC_FUEL_CAP)
-		legs.append({drive = v, pos = _vehicle_spot(a, pt, cart)})
+		legs.append(_spot_leg(v, a, pt, cart))
 		if dispatch.has_method("set_self_service"):
 			dispatch.set_self_service(a, true)
 		_then_text = "%s steht bereit" % vehicle_label(v)
@@ -917,22 +917,24 @@ func _plan_legs(j: GroundJob, s: StringName) -> Array:
 
 ## Paket 14: Fahrten über die Fahrspur des Platzes (dispatch.drive_route), damit Wagen nicht
 ## quer durch Hallen oder abgestellte Maschinen fahren. Zwischenpunkte: {drive, pos, via = true}.
+## M3.17 (F9): dazu Anfahrt (leg.approach, hinter dem Heck queren, gerade auf den Platz),
+## Ausfädeln vom Flugzeug weg und Wegsuche (GroundNav) mit Sicherheitsabstand um Flugzeuge,
+## Wagen und Gebäude, wo eine Gerade nicht frei ist.
 func _route_drives(legs: Array) -> Array:
-	if dispatch == null or not dispatch.has_method("drive_route"):
-		return legs
 	var out := []
 	var at := {}
-	var cur := position_now()
 	for leg in legs:
 		if leg.has("drive") and not leg.get("via", false):
 			var v: GroundVehicle = leg.drive
-			var from: Vector3 = at.get(v, v.global_position)
-			for p in dispatch.drive_route(from, leg.pos):
-				out.append({drive = v, pos = p, via = true})
-			at[v] = leg.pos
-			cur = leg.pos
-		elif leg.has("pos"):
-			cur = leg.pos
+			var from: Vector3 = at.get(v, {pos = v.global_position, fwd = v.forward()}).pos
+			var fwd: Vector3 = at.get(v, {pos = v.global_position, fwd = v.forward()}).fwd
+			var pts := drive_vias(v, from, fwd, leg)
+			for q in pts:
+				out.append({drive = v, pos = q.pos, via = true, r = q.r})
+			var last: Vector3 = pts[-1].pos if not pts.is_empty() else from
+			var f := leg.pos - last
+			f.y = 0.0
+			at[v] = {pos = leg.pos, fwd = f.normalized() if f.length_squared() > 0.01 else fwd}
 		out.append(leg)
 	return out
 
@@ -940,16 +942,91 @@ func _route_drives(legs: Array) -> Array:
 ## Nach dem Einsteigen: Zwischenpunkte ab der aktuellen Wagenposition neu bestimmen (die Wege
 ## wurden evtl. geplant, als der Wagen noch woanders stand).
 func _reroute(v: GroundVehicle) -> void:
-	if dispatch == null or not dispatch.has_method("drive_route"):
-		return
 	while not _legs.is_empty() and _legs[0].get("drive") == v and _legs[0].get("via", false):
 		_legs.pop_front()
 	if _legs.is_empty() or _legs[0].get("drive") != v:
 		return
-	var pts: Array = dispatch.drive_route(v.global_position, _legs[0].pos)
+	var pts := drive_vias(v, v.global_position, v.forward(), _legs[0])
 	pts.reverse()
-	for p in pts:
-		_legs.push_front({drive = v, pos = p, via = true})
+	for q in pts:
+		_legs.push_front({drive = v, pos = q.pos, via = true, r = q.r})
+
+
+## M3.17 (F9): Abstand der Wagen-Wegsuche zu Hindernissen (zur halben Wagenbreite dazu) und
+## Ankunftsradius ihrer Zwischenpunkte (enger als auf der Fahrspur, damit Ecken nicht
+## abgeschnitten werden).
+const DRIVE_CLEAR := 1.6
+const NAV_VIA_R := 2.5
+const LEAVE_NEAR := 12.0
+const LEAVE_AHEAD := 6.0
+const LEAVE_OUT := 7.0
+
+
+## Zwischenpunkte [{pos, r}] einer Fahrt des Wagens v von from (Front fwd) zum Ziel des Fahrt-
+## Wegs leg (ohne das Ziel selbst).
+func drive_vias(v: GroundVehicle, from: Vector3, fwd: Vector3, leg: Dictionary) -> Array:
+	var to: Vector3 = leg.pos
+	var hw := maxf(v.body_radius, 1.12)
+	var obs := GroundNav.obstacles(_drive_exclude(v), true)
+	var chain: Array = []           # [{pos, r}]
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() > 1e-6 else Vector3.FORWARD
+	# Ausfädeln: steht der Wagen dicht am Flugzeug und liegt das Ziel hinter ihm, erst schräg
+	# vorwärts vom Flugzeug weg (sonst wendet er womöglich zur Maschine hin)
+	var ac := _nearest_aircraft(from)
+	var first: Vector3 = (leg.get("approach", []) + [to])[0]
+	var tf := first - from
+	tf.y = 0.0
+	if ac != null and GroundNav.min_dist(GroundNav.aircraft_boxes(ac), from.x, from.z) < LEAVE_NEAR \
+			and tf.dot(fwd) < 0.0:
+		var right := Vector3(-fwd.z, 0.0, fwd.x)
+		var rel := from - ac.global_position
+		var out_s := signf(rel.dot(right)) if absf(rel.dot(right)) > 0.1 else 1.0
+		var lp := from + fwd * LEAVE_AHEAD + right * out_s * LEAVE_OUT
+		lp.y = WorldGround.height_at(lp.x, lp.z)
+		if GroundNav.segment_free(obs, from, lp, hw + 0.4) and GroundNav.clear_at(obs, lp.x, lp.z, hw + DRIVE_CLEAR):
+			chain.append({pos = lp, r = NAV_VIA_R})
+	var start: Vector3 = chain[-1].pos if not chain.is_empty() else from
+	var approach: Array = leg.get("approach", [])
+	var lane_to: Vector3 = approach[0] if not approach.is_empty() else to
+	if dispatch != null and dispatch.has_method("drive_route"):
+		for p in dispatch.drive_route(start, lane_to):
+			chain.append({pos = p, r = VIA_ARRIVE})
+	for p in approach:
+		chain.append({pos = p, r = NAV_VIA_R})
+	# Wegsuche, wo eine Gerade (Wagenbreite + Saum) nicht frei ist
+	var res := []
+	var prev := from
+	for q in chain + [{pos = to, r = 0.0}]:
+		if not GroundNav.segment_free(obs, prev, q.pos, hw + 0.4, hw):
+			var path := GroundNav.find_path(obs, prev, q.pos, hw + DRIVE_CLEAR)
+			for k in path.size() - 1:
+				res.append({pos = path[k], r = NAV_VIA_R})
+		if q.r > 0.0:
+			res.append(q)
+		prev = q.pos
+	return res
+
+
+## Hindernisse der Wagen-Wegsuche ohne den Wagen selbst und das Personal.
+func _drive_exclude(v: GroundVehicle) -> Array:
+	var ex: Array = [v]
+	var bd := body()
+	if bd != null:
+		ex.append(bd)
+	return ex
+
+
+func _nearest_aircraft(p: Vector3) -> Aircraft:
+	var best: Aircraft = null
+	var bd := INF
+	for m in GroundNav.movers:
+		if m is Aircraft and is_instance_valid(m) and m.is_inside_tree() and not (m as Aircraft).damage.is_destroyed:
+			var d := _flat_dist(p, (m as Aircraft).global_position)
+			if d < bd:
+				bd = d
+				best = m
+	return best
 
 
 func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
@@ -981,7 +1058,7 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 						var dp := _depot_fill_pos(truck, depot)
 						legs.append({drive = truck, pos = dp})
 						legs.append({fill = truck, src = depot, grade = j.grade, need = need})
-					legs.append({drive = truck, pos = _vehicle_spot(a, cap, false)})
+					legs.append(_spot_leg(truck, a, cap, false))
 				legs.append({pos = cap, wait = 0.0, teleport = false})
 				return legs
 			if not r.truck_at_spot and j.source_node == null:
@@ -1004,7 +1081,7 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 			if cart != null and is_instance_valid(cart) and j.store == cart.store:
 				if _flat_dist(cart.global_position, hatch) > CART_MAX:
 					var cs := _vehicle_spot(a, hatch, true)
-					legs.append({drive = cart, pos = cs})
+					legs.append(_spot_leg(cart, a, hatch, true))
 					var to_h := hatch - cs
 					to_h.y = 0.0
 					legs.append({pos = cs + to_h.normalized() * 2.5, wait = 0.0, teleport = false})
@@ -1291,6 +1368,14 @@ func _rough_pos(j: GroundJob) -> Vector3:
 ## Waagerechte Richtung vom Flugzeug weg (seitlich des Servicepunkts).
 ## Paket 14: Halteplatz für Tankwagen (cart = false) bzw. Munitionswagen an der Seite zur
 ## Fahrspur (dispatch.vehicle_spot), sonst wie bisher vom Servicepunkt weg.
+## M3.17 (F9): Fahrt zum Halteplatz an a mit Anfahrt (dispatch.vehicle_approach).
+func _spot_leg(v: GroundVehicle, a: Aircraft, p: Vector3, cart: bool) -> Dictionary:
+	var leg := {drive = v, pos = _vehicle_spot(a, p, cart)}
+	if dispatch != null and dispatch.has_method("vehicle_approach"):
+		leg.approach = dispatch.vehicle_approach(a, cart)
+	return leg
+
+
 func _vehicle_spot(a: Aircraft, p: Vector3, cart: bool) -> Vector3:
 	if dispatch != null and dispatch.has_method("vehicle_spot"):
 		var v = dispatch.vehicle_spot(a, cart)
@@ -1477,7 +1562,7 @@ func _run_drive(leg: Dictionary, dt: float) -> void:
 		return
 	_drive_goal = leg.pos
 	if leg.get("via", false):
-		if _flat_dist(v.global_position, leg.pos) <= VIA_ARRIVE:
+		if _flat_dist(v.global_position, leg.pos) <= float(leg.get("r", VIA_ARRIVE)):
 			_legs.pop_front()
 		return
 	if _flat_dist(v.global_position, leg.pos) <= DRIVE_ARRIVE and v.seat_speed() < 0.3:

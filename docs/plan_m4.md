@@ -459,3 +459,16 @@ Alle Werte liegen in `.tres`. „/min“ heißt Partieminute, Tempo multiplizier
 - **KI fair:** Die KI-Nation muss die Wirtschaft des Spielers genauso erst entdecken (keine Allwissenheit); ihre Aufklärungsflüge sind sichtbar/abfangbar.
 - **Spielfluss:** Damit die ersten 15 min nicht leer sind, starten beide Nationen mit grober Aufklärung des Grenzgebiets (z. B. 1–2 grenznahe Ziele bekannt) und die KI schickt früh Aufklärer; Testpartie-Ablauf in Abschnitt 4 entsprechend anpassen.
 - **Abnahmetests:** Unentdecktes Ziel erscheint nicht auf Karte/Planungstisch; nach Überflug innerhalb Sichtweite wird es entdeckt; KI greift nur entdeckte Ziele an; Zustandsinfo veraltet mit Zeitstempel.
+
+## 9. Nachträge aus dem Tester-Feedback M3.16
+
+- **F8 Unterstände für Fahrzeuge (Wunsch PO-Test 4.12.2026, „bunker bzw. unterstellmöglichkeiten wie in real“):**
+  Splitterschutzwälle (Erd-/Sandsackwall, U-förmig, offene Seite zur Fahrspur) bzw. einfacher
+  Unterstand mit Tarnnetz als Abstellplatz für Tankwagen und Munitions-Lkw. Umsetzung zusammen mit
+  den festen Bauplätzen am Flugplatz (Antwort 7): je Platz ein Wall für den Tankwagen und einer für
+  den Munitions-Lkw, Low-Poly im Stil B (Grafik-Agent). Technik: Wall-Modell mit Kollision
+  (Layers.WORLD) und GroundNav.register_model; die Rückfahrziele der Wagen (Dispatch home_of /
+  AirfieldLayout.vehicle_spawns) zeigen in den Wall, Einfahrt rückwärts oder vorwärts mit
+  Anfahrpunkt vor der Öffnung (wie GroundCrewDispatch.vehicle_approach). Spielwert in M4:
+  Wagen im Wall überstehen Bombentreffer daneben (Splitterschutz), Wagen im Freien nicht.
+  In M3.17 bewusst nicht gebaut (Umfang).
