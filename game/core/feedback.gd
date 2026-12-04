@@ -232,7 +232,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_usec()
-	recorder.tick_fps((now - _last_us) * 1e-6)
+	recorder.tick_fps((now - _last_us) * 1e-6, game_time, FrameProbe.take())
 	_last_us = now
 	if state == State.TYPING and get_tree().paused:
 		paused_during = true

@@ -38,6 +38,7 @@ var _canopy: Node3D
 
 
 static func spawn_from(a: Node3D, rec: PilotRecord, survives_jump: bool) -> Parachute:
+	FrameProbe.note("Fallschirm")
 	var p := Parachute.new()
 	p.name = "Parachute"
 	p.pilot = rec

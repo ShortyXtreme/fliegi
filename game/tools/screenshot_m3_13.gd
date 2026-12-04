@@ -135,12 +135,14 @@ func _run() -> void:
 	c.look_at(at, Vector3.UP)
 	if veg:
 		veg.warm_up()
-	for i in 400:
+	# M3.17: SHOT_FRAMES begrenzt die Wartezeit (Software-Renderer)
+	var max_frames := int(OS.get_environment("SHOT_FRAMES")) if OS.has_environment("SHOT_FRAMES") else 400
+	for i in max_frames:
 		c.global_position = from
 		c.look_at(at, Vector3.UP)
 		await process_frame
 		# Nahansicht: Bäume im Hintergrund unwichtig, Software-Renderer sonst > 15 min
-		if i > 60 and (veg == null or veg.settled() or (mode == "wiese_nah" and i > 120)):
+		if i > mini(60, max_frames - 2) and (veg == null or veg.settled() or (mode == "wiese_nah" and i > 120)):
 			break
 	for i in 30:
 		await process_frame

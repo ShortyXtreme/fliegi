@@ -1,0 +1,93 @@
+class_name ShaderWarmup
+extends Node3D
+## M3.17 (Ruckler: in allen Testberichten Minimum ≈ 40 fps bei 140 fps im Mittel): Shader und
+## Render-Pipelines von Effekten, die erst mitten im Spiel zum ersten Mal sichtbar werden
+## (Rauch, Flammen, Dampf, Explosion mit Krater-Decal und Licht, Wasserfontäne, Treffer-Funken,
+## Staub, Fallschirm mit Pilot, Abstellplatz-Marke), vorab einmal zeichnen. Ohne Vorwärmen kompiliert
+## der Treiber sie im ersten Bild, in dem sie zu sehen sind – eine Einzelbild-Spitze.
+##
+## Ablauf: beim Spielstart ein Knoten FRAMES Bilder lang 6 m vor der Kamera, winzig skaliert
+## (SCALE), danach weg. Pipelines hängen nicht von der Größe ab. Tonquellen werden sofort gestoppt.
+## Headless: nichts. Pipeline-Zählung vorher/nachher in compiled (Diagnose, Log).
+
+const FRAMES := 4
+const SCALE := 0.02
+const DIST := 6.0
+
+var cam: Camera3D
+var _left := FRAMES
+var _p0 := 0
+## Pipelines, die das Vorwärmen ausgelöst hat (Diagnose).
+var compiled := 0
+var _wfx: Node
+
+
+static func run(parent: Node, camera: Camera3D, weapon_fx: Node = null) -> ShaderWarmup:
+	if DisplayServer.get_name() == "headless" or parent == null or camera == null:
+		return null
+	var w := ShaderWarmup.new()
+	w.name = "ShaderWarmup"
+	w.cam = camera
+	w.top_level = true
+	parent.add_child(w)
+	w._build(weapon_fx)
+	return w
+
+
+func _build(weapon_fx: Node) -> void:
+	_p0 = FrameProbe.pipelines()
+	var items: Array[Node3D] = []
+	items.append(DamageFx.make_smoke(true))
+	items.append(DamageFx.make_smoke(false))
+	items.append(DamageFx.make_flame())
+	items.append(DamageFx.make_vapor())
+	var crash := CrashFx.new()
+	crash.set_process(false)
+	items.append(crash)
+	var water := CrashFx.new()
+	water.set_process(false)
+	items.append(water)
+	var chute := Parachute.new()
+	chute.set_physics_process(false)
+	items.append(chute)
+	items.append(ParkingGuide.build_marker())
+	var k := 0
+	for n in items:
+		add_child(n)
+		n.position = Vector3((k % 4 - 1.5) * 0.15, (k / 4 - 0.5) * 0.15, 0.0)
+		if n is GPUParticles3D:
+			(n as GPUParticles3D).emitting = true
+		k += 1
+	crash._build(true)
+	water._build_water()
+	chute._build_visual()
+	chute._apply_open(1.0)
+	for n in find_children("*", "AudioStreamPlayer3D", true, false):
+		(n as AudioStreamPlayer3D).stop()
+		(n as AudioStreamPlayer3D).volume_db = -80.0
+	for n in find_children("*", "OmniLight3D", true, false):
+		(n as OmniLight3D).light_energy = 0.01
+	_wfx = weapon_fx
+	_place()
+
+
+func _place() -> void:
+	if cam == null or not is_instance_valid(cam):
+		return
+	global_transform = Transform3D(cam.global_basis.scaled(Vector3.ONE * SCALE),
+		cam.global_position - cam.global_basis.z * DIST)
+
+
+func _process(_dt: float) -> void:
+	_place()
+	# Treffer-Funken und Staub der Waffen-Effekte (Pools existieren schon, nur noch nie gezeigt),
+	# im zweiten Bild, wenn die Kamera steht
+	if _left == FRAMES - 1 and _wfx != null and is_instance_valid(_wfx) and _wfx.has_method("on_impact"):
+		var p := cam.global_position - cam.global_basis.z * (DIST * 4.0)
+		_wfx.on_impact(0, p, -cam.global_basis.z, ProjectileSystem.Impact.TARGET, null, 0)
+		_wfx.on_impact(0, p, -cam.global_basis.z, ProjectileSystem.Impact.GROUND, null, 0)
+	_left -= 1
+	if _left <= 0:
+		compiled = FrameProbe.pipelines() - _p0
+		print("Vorwärmen: %d Pipelines in %d Bildern" % [compiled, FRAMES])
+		queue_free()

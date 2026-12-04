@@ -48,6 +48,20 @@ var _shapes := {}
 var _tick := 0.0
 var _lvl := -1
 var _busy := true
+## M3.17 (Ruckler): Nah-Auswahl im Hintergrund (vorher bis ~10 ms GDScript im Hauptthread je 25 m
+## Kamera-Weg unter 260 m über Grund), Ergebnis im nächsten Bild übernommen.
+var _near_task := -1
+var _near_result: Array = []
+var _near_gen := 0
+## M3.17: Zeitbudget je Takt (0,2 s) für neue Kollisionskörper und MultiMesh-Gruppen (vorher alle
+## fälligen Zellen in einem Bild: Spitzen beim Überfliegen von Waldrändern). Mindestens eine
+## Gruppe je Takt; was nicht mehr passt, kommt im nächsten Takt (settled() wartet darauf).
+const TICK_BUDGET_US := 2500
+var _deadline_us := 0
+var _built_this_tick := 0
+var _deferred := false
+## Messung: Dauer des letzten Takts (ms) und Marke für FrameProbe ab NOTE_MS.
+const NOTE_MS := 3.0
 
 
 static func set_level(l: int) -> void:
@@ -100,6 +114,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _near_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_near_task)
+		_near_task = -1
 	for k in pending:
 		if pending[k] >= 0:
 			WorkerThreadPool.wait_for_task_completion(pending[k])
@@ -132,6 +149,7 @@ func _apply_level() -> void:
 	for k in cells.keys():
 		_free_cell(k)
 	near_center = Vector3(INF, 0, INF)
+	_near_gen += 1
 	for m in near_mmis:
 		m.multimesh.instance_count = 0
 	var p: Array = PARAMS[level]
@@ -172,7 +190,7 @@ func warm_up() -> void:
 
 ## Alle Zellen in Sichtweite fertig (für Screenshots/Tests).
 func settled() -> bool:
-	return not _busy or level == 0
+	return not (_busy or _deferred) or level == 0
 
 
 func tree_radius() -> float:
@@ -202,11 +220,15 @@ func _process(dt: float) -> void:
 	var gh := gen.height(p.x, p.z)
 	var agl := p.y - gh
 	_update_grass(p, agl, o)
-	mats[1].set_shader_parameter("near_center", near_center + o)
+	_apply_near()
 	_tick -= dt
 	if _tick > 0.0:
 		return
 	_tick = 0.2
+	var t0 := Time.get_ticks_usec()
+	_deadline_us = t0 + TICK_BUDGET_US
+	_built_this_tick = 0
+	_deferred = false
 	var r: float = PARAMS[level][0]
 	_collect()
 	if r <= 0.0:
@@ -237,6 +259,9 @@ func _process(dt: float) -> void:
 		else:
 			_update_cell(key, d, r)
 	_update_near(p, agl)
+	var ms := (Time.get_ticks_usec() - t0) * 0.001
+	if ms >= NOTE_MS:
+		FrameProbe.note("Vegetation %.1f ms" % ms)
 
 
 func _task(key: Vector2i) -> void:
@@ -282,7 +307,7 @@ func _update_cell(key: Vector2i, d: Vector2, _r: float) -> void:
 	_ensure_mmis(c, "mmi1", 1, d.x < LOD_R + 30.0)
 	_ensure_mmis(c, "mmi2", 2, d.y > LOD_R - 30.0)
 	var want_body := d.x < COLLIDE_R
-	if want_body and c.body == null:
+	if want_body and c.body == null and _may_build():
 		c.body = _make_body(c.data.col)
 		c.node.add_child(c.body)
 	elif not want_body and c.body != null:
@@ -292,7 +317,7 @@ func _update_cell(key: Vector2i, d: Vector2, _r: float) -> void:
 
 func _ensure_mmis(c: Dictionary, key: String, lod: int, want: bool) -> void:
 	var l: Array = c[key]
-	if want and l.is_empty():
+	if want and l.is_empty() and _may_build():
 		for s in VegetationGen.SPECIES.size():
 			var cnt: int = c.data.counts[s]
 			if cnt == 0:
@@ -311,6 +336,15 @@ func _ensure_mmis(c: Dictionary, key: String, lod: int, want: bool) -> void:
 		for m in l:
 			m.queue_free()
 		l.clear()
+
+
+## Zeitbudget des Takts: true = jetzt bauen (zählt mit), false = auf den nächsten Takt verschieben.
+func _may_build() -> bool:
+	if _built_this_tick > 0 and Time.get_ticks_usec() > _deadline_us:
+		_deferred = true
+		return false
+	_built_this_tick += 1
+	return true
 
 
 func _make_body(col: PackedFloat32Array) -> StaticBody3D:
@@ -337,41 +371,69 @@ func _free_cell(key: Vector2i) -> void:
 	cells.erase(key)
 
 
-## Nah-Instanzen (LOD0) um den Bezugspunkt neu auswählen.
+## Nah-Instanzen (LOD0) um den Bezugspunkt neu auswählen (M3.17: Auswahl im Hintergrund).
 func _update_near(p: Vector3, agl: float) -> void:
 	if agl > NEAR_MAX_AGL or level == 0:
 		if near_center.x != INF:
 			near_center = Vector3(INF, 0, INF)
+			_near_gen += 1
 			mats[1].set_shader_parameter("near_r", 0.0)
 			for m in near_mmis:
 				m.multimesh.instance_count = 0
 		return
-	if Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE:
+	if _near_task >= 0 or Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE:
 		return
-	near_center = Vector3(p.x, 0, p.z)
-	var arrs := []
-	for s in VegetationGen.SPECIES.size():
-		arrs.append(PackedFloat32Array())
-	var r2 := NEAR_R * NEAR_R
+	var center := Vector3(p.x, 0, p.z)
+	var src := []
 	for key in cells:
 		var d := _cell_dist(key, Vector3(p.x, -1.0e6, p.z))
-		if d.x > NEAR_R:
-			continue
-		var x0: float = key.x * CELL - gen.half
-		var z0: float = key.y * CELL - gen.half
-		var data: Dictionary = cells[key].data
-		for s in VegetationGen.SPECIES.size():
-			var b: PackedFloat32Array = data.bufs[s]
-			var out: PackedFloat32Array = arrs[s]
-			for i in range(0, b.size(), VegetationGen.FLOATS):
-				var dx: float = b[i + 3] + x0 - p.x
-				var dz: float = b[i + 11] + z0 - p.z
+		if d.x <= NEAR_R:
+			src.append([key.x * CELL - gen.half, key.y * CELL - gen.half, cells[key].data.bufs])
+	var g := _near_gen
+	_near_task = WorkerThreadPool.add_task(func(): _near_select(src, center, g), false, "Vegetation nah")
+
+
+## Hintergrund: Instanzen im Umkreis NEAR_R um center je Art (Puffer mit absoluten Lagen).
+func _near_select(src: Array, center: Vector3, g: int) -> void:
+	var arrs := []
+	var r2 := NEAR_R * NEAR_R
+	var nf := VegetationGen.FLOATS
+	for s in VegetationGen.SPECIES.size():
+		var out := PackedFloat32Array()
+		for e in src:
+			var x0: float = e[0]
+			var z0: float = e[1]
+			var b: PackedFloat32Array = e[2][s]
+			for i in range(0, b.size(), nf):
+				var dx: float = b[i + 3] + x0 - center.x
+				var dz: float = b[i + 11] + z0 - center.z
 				if dx * dx + dz * dz < r2:
-					var inst := b.slice(i, i + VegetationGen.FLOATS)
-					inst[3] += x0
-					inst[11] += z0
-					out.append_array(inst)
-			arrs[s] = out
+					var at := out.size()
+					out.append_array(b.slice(i, i + nf))
+					out[at + 3] += x0
+					out[at + 11] += z0
+		arrs.append(out)
+	_mutex.lock()
+	_near_result = [g, center, arrs]
+	_mutex.unlock()
+
+
+## Fertige Nah-Auswahl übernehmen (Hauptthread).
+func _apply_near() -> void:
+	if _near_task < 0 or not WorkerThreadPool.is_task_completed(_near_task):
+		if tw != null:
+			mats[1].set_shader_parameter("near_center", near_center + tw.origin())
+		return
+	WorkerThreadPool.wait_for_task_completion(_near_task)
+	_near_task = -1
+	_mutex.lock()
+	var res := _near_result
+	_near_result = []
+	_mutex.unlock()
+	if res.is_empty() or int(res[0]) != _near_gen or level == 0:
+		return
+	near_center = res[1]
+	var arrs: Array = res[2]
 	for s in VegetationGen.SPECIES.size():
 		var a: PackedFloat32Array = arrs[s]
 		var mm := near_mmis[s].multimesh
@@ -381,6 +443,7 @@ func _update_near(p: Vector3, agl: float) -> void:
 		if s == VegetationGen.BUSCH:
 			near_mmis[s].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mats[1].set_shader_parameter("near_r", NEAR_R)
+	mats[1].set_shader_parameter("near_center", near_center + tw.origin())
 
 
 # --- Gras --------------------------------------------------------------------------------------
