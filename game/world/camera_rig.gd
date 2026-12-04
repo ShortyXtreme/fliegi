@@ -34,7 +34,7 @@ func _ready() -> void:
 	# Kamera wird pro Frame aus der interpolierten Flugzeuglage gesetzt -> selbst nicht interpolieren.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
-	camera.far = 20000.0
+	camera.far = 60000.0   # M3.16 (K3): Sichtweite wie TerrainWorld.VIEW_DISTANCE
 	camera.near = 0.1
 	camera.fov = 70.0
 	add_child(camera)

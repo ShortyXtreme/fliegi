@@ -150,3 +150,39 @@ func test_terrain_takeoff_landing() -> Array:
 	var up := a.global_transform.basis.y.y
 	var ok: bool = took_off and liftoff > 0.0 and on_rwy and a.telemetry().airspeed < 1.0 and up > 0.9 and not crashed[0]
 	return [ok, "Abheben bei %.0f km/h; Landung: steht=%s auf Piste=%s, aufrecht %.2f, Crash=%s" % [kmh(liftoff), a.telemetry().airspeed < 1.0, on_rwy, up, crashed[0]]]
+
+
+## M3.16 (PO-Wunsch K3): Außenring ohne harte Kante – reicht über die Sichtweite (20 km) hinaus,
+## schließt am Kartenrand knapp unter der Randhöhe an (Schürzen decken), liegt im Überlappband unter
+## dem Gelände, hat innen ein Loch, keine Kollision und geht nach außen in Hügel um die Randhöhe über.
+func test_far_ring_no_hard_edge() -> Array:
+	var tw := _tw()
+	var mi := tw.build_far_ring()
+	var aabb := mi.mesh.get_aabb()
+	var reach: float = minf(-aabb.position.x, aabb.end.x) - tw._half
+	var n := FastNoiseLite.new()
+	n.seed = 7
+	n.frequency = 1.0 / 9000.0
+	var worst_edge := 0.0
+	var worst_inside := -INF
+	for i in 21:
+		var t := -tw._half + 2.0 * tw._half * i / 20.0
+		for e in [Vector2(t, tw._half), Vector2(tw._half, t), Vector2(t, -tw._half)]:
+			var h_edge := tw.height_at_terrain(e.x, e.y)
+			worst_edge = maxf(worst_edge, absf(tw.far_height(e.x, e.y, 100.0, n) - (h_edge - 3.0)))
+			var ins: Vector2 = e * ((tw._half - 300.0) / tw._half)
+			worst_inside = maxf(worst_inside, tw.far_height(ins.x, ins.y, 100.0, n) - tw.height_at_terrain(ins.x, ins.y))
+	var far_h := tw.far_height(tw._half + 20000.0, 0.0, 100.0, n)
+	# Loch in der Mitte: kein Dreieck über dem Kartenzentrum
+	var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var hole := true
+	for v in verts:
+		if absf(v.x) < tw._half - TerrainWorld.FAR_OVERLAP - TerrainWorld.FAR_CELL and absf(v.z) < tw._half - TerrainWorld.FAR_OVERLAP - TerrainWorld.FAR_CELL:
+			hole = false
+			break
+	var no_coll := mi.get_children().is_empty() and mi.find_children("*", "CollisionObject3D").is_empty()
+	mi.queue_free()
+	var ok: bool = reach >= 20000.0 and worst_edge < 0.01 and worst_inside <= -20.0 and absf(far_h - 100.0) <= TerrainWorld.FAR_HILLS * 1.3 \
+		and hole and no_coll
+	return [ok, "Ring bis %.0f km hinter dem Rand, Randabweichung %.2f m, innen ≥ %.0f m unter dem Gelände, 20 km draußen %.0f m (Mittel 100), Loch %s, ohne Kollision %s, %d Ecken" % [
+		reach / 1000.0, worst_edge, -worst_inside, far_h, hole, no_coll, verts.size()]]

@@ -40,6 +40,7 @@
 - Echte Klänge (M3.14): Motor, MG, Treffer, Explosionen, Tankwagen, Alarm, Wiese.
 - Menüs mit dem Controller: A bestätigt, B zurück. Kamera folgt am Fallschirm dem Piloten.
 - Hecken am Platzrand aus Büschen statt grüner Quader und **fest wie Bäume** (tief hindurch = Absturz, zu Fuß und mit dem Wagen kein Durchkommen; über der Pistenachse ist sie für An- und Abflug offen), Feldfarben ruhiger (kein Rosa/Lila), Pistenrand weich, Hallenboden grau, kein heller Streifen am Horizont.
+- **Kein Ende der Welt mehr:** Hinter dem Kartenrand geht die Landschaft weiter und verschwindet im Dunst. Wer zu nah an den Rand fliegt, bekommt „Kartenrand – Rückkehr befohlen“. Der Boden wirkt von oben gedeckter, ohne Glanz.
 - Kamera zu Fuß steckt nicht mehr in Hallenwänden, Wagen oder Rumpf. Wagen werden nicht mehr vor deinen Augen oder in Figuren hinein „umgesetzt“.
 - Weniger Ruckler am Platz (Wegsuche des Personals etwa viermal schneller in den Spitzen).
 

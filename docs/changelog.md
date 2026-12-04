@@ -14,6 +14,8 @@
 - **S10 Hecke** aus Büschen (`busch_1`, Baum-Shader) statt Quadern.
 - **S11 Wegsuche** bitgleich, aber schneller (Spitze 21 → 4,5 ms, Summe 100 → 36 ms in `airfield_perf_diag`); **Farben:** Feldpalette ohne Rosa/Lila, weiche Pistenkante, grauer Hallenboden.
 - **S12 Horizont:** unter dem Horizont Farbe des vernebelten Geländes, Dunst abgedunkelt.
+- **Nachtrag Hecken fest** (PO): Kollisionsbox je Abschnitt (WORLD), Lücken offen, An-/Abflugkorridor frei, Aufprall mit Geschwindigkeit vor dem Physik-Schritt.
+- **Nachtrag Kartenrand (K3):** Außenring ohne Kollision bis 60 km, Sichtweite 60 km (Land läuft im Tiefennebel aus, Himmel unter dem Horizont = Nebelfarbe), weiche Grenze „Rückkehr befohlen“. **Boden gedeckter:** Verstärkung 2,1 → 1,85, 12 % entsättigt, Spekular 0,3 → 0,15.
 - **S13 Absturz beim Beenden** (Exit 134 nach den Duellen): Lambdas an statischen Bussen; `AppShutdown.release_statics()` vor jedem `quit()`. `run_tests.sh` meldet Fehlschläge und Absturz beim Beenden getrennt.
 - **Tests:** u. a. `world/test_sky_shaders.gd` (Shader laden, Parameter, Himmel, Farben), `world/test_hedge.gd`, `test_shutdown.gd`, `ai_ground/test_ground_nav::test_fast_path_identical` (gegen `nav_reference.gd`).
 

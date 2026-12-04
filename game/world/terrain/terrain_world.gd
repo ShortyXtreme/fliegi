@@ -21,7 +21,8 @@ const DATA_PATH := "res://world/terrain/data/terrain_main.res"
 const RUNWAY_LENGTH := 1300.0
 const RUNWAY_WIDTH := 60.0
 ## Sichtweite: Ende des fernsten LODs; Nebel ist darauf abgestimmt.
-const VIEW_DISTANCE := 19000.0
+## M3.16 (K3): 19 -> 60 km – mit dem Außenring läuft das Land im Nebel aus statt an einer Kante.
+const VIEW_DISTANCE := 60000.0
 const LOD_STEPS := [1, 4, 16]
 const LOD_RANGES := [[0.0, 3200.0], [3200.0, 9000.0], [9000.0, VIEW_DISTANCE]]
 
@@ -88,6 +89,8 @@ func _ready() -> void:
 		_build_environment()
 		water = RiverWater.create(self)
 		terrain_root.add_child(water)
+		if far_ring_enabled and OS.get_environment("FAR_RING") != "0":
+			far_ring = build_far_ring()   # M3.16 (K3): kein harter Kartenrand
 		# M3.7: Bäume, Büsche, Gras (nur mit Optik; Stufe aus den Einstellungen)
 		vegetation = Vegetation.new()
 		vegetation.setup(self)
@@ -436,6 +439,105 @@ func _material() -> ShaderMaterial:
 	return mat
 
 
+## M3.16 (PO-Wunsch K3): Außenring ohne Kollision bis FAR_RING_M über den Kartenrand hinaus.
+## Gitter FAR_CELL m; innen FAR_OVERLAP m unter das echte Gelände geschoben (25 m tiefer, verdeckt),
+## am Rand 3 m unter der Randhöhe (Kachel-Schürzen decken den Spalt), nach außen über FAR_BLEND m in
+## Rausch-Hügel um die mittlere Randhöhe. Großfarbe: terrain_far.gdshader, Dunst: Godots Nebel.
+const FAR_RING_M := 60000.0
+const FAR_CELL := 600.0
+const FAR_OVERLAP := 600.0
+const FAR_BLEND := 9000.0
+const FAR_HILLS := 160.0
+var far_ring: MeshInstance3D
+## Tests/Vergleichsbilder: Außenring abschalten (auch per Umgebung FAR_RING=0).
+static var far_ring_enabled := true
+
+
+func far_height(x: float, z: float, mean: float, n: FastNoiseLite) -> float:
+	var out := maxf(absf(x), absf(z)) - _half
+	var edge := height_at_terrain(clampf(x, -_half, _half), clampf(z, -_half, _half))
+	if out < 0.0:
+		return edge - 25.0
+	var far := mean + n.get_noise_2d(x, z) * FAR_HILLS + n.get_noise_2d(x * 3.1 + 500.0, z * 3.1) * FAR_HILLS * 0.25
+	return lerpf(edge - 3.0, far, smoothstep(0.0, FAR_BLEND, out))
+
+
+func build_far_ring() -> MeshInstance3D:
+	var r := _half + FAR_RING_M
+	var inner := _half - FAR_OVERLAP
+	var cnt := int(ceil(2.0 * r / FAR_CELL)) + 1
+	var n := FastNoiseLite.new()
+	n.seed = data.seed + 41
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 1.0 / 9000.0
+	n.fractal_octaves = 3
+	var mean := 0.0
+	var k := 0
+	for i in 41:
+		var t := -_half + 2.0 * _half * i / 40.0
+		for e in [Vector2(t, -_half), Vector2(t, _half), Vector2(-_half, t), Vector2(_half, t)]:
+			mean += height_at_terrain(e.x, e.y)
+			k += 1
+	mean /= maxf(k, 1)
+	var hs := PackedFloat32Array()
+	hs.resize(cnt * cnt)
+	for j in cnt:
+		for i in cnt:
+			var x := -r + i * FAR_CELL
+			var z := -r + j * FAR_CELL
+			hs[j * cnt + i] = far_height(x, z, mean, n)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var vid := PackedInt32Array()
+	vid.resize(cnt * cnt)
+	vid.fill(-1)
+	var used := func(i: int, j: int) -> bool:
+		# Zelle (i, j) – (i+1, j+1) wird gebraucht, wenn sie nicht ganz im inneren Bereich liegt
+		var x0 := -r + i * FAR_CELL
+		var z0 := -r + j * FAR_CELL
+		return not (x0 >= -inner and x0 + FAR_CELL <= inner and z0 >= -inner and z0 + FAR_CELL <= inner)
+	for j in cnt - 1:
+		for i in cnt - 1:
+			if not used.call(i, j):
+				continue
+			var q := [j * cnt + i, j * cnt + i + 1, (j + 1) * cnt + i, (j + 1) * cnt + i + 1]
+			for c in q:
+				if vid[c] < 0:
+					var ci: int = c % cnt
+					var cj: int = c / cnt
+					vid[c] = verts.size()
+					verts.append(Vector3(-r + ci * FAR_CELL, hs[c], -r + cj * FAR_CELL))
+					var hl := hs[cj * cnt + maxi(ci - 1, 0)]
+					var hr := hs[cj * cnt + mini(ci + 1, cnt - 1)]
+					var hd := hs[maxi(cj - 1, 0) * cnt + ci]
+					var hu := hs[mini(cj + 1, cnt - 1) * cnt + ci]
+					norms.append(Vector3(hl - hr, 2.0 * FAR_CELL, hd - hu).normalized())
+			idx.append_array([vid[q[0]], vid[q[1]], vid[q[2]], vid[q[1]], vid[q[3]], vid[q[2]]])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://world/terrain/terrain_far.gdshader")
+	var c: Dictionary = _cache[data_path]
+	if c.tex != null:
+		mat.set_shader_parameter("noise_tex", c.tex[2])
+		mat.set_shader_parameter("warp_lo", c.tex[6])
+		mat.set_shader_parameter("warp_mid", c.tex[7])
+	mat.set_shader_parameter("half_size", _half)
+	var mi := MeshInstance3D.new()
+	mi.name = "FarRing"
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_root.add_child(mi)
+	return mi
+
+
 ## M3.7: kleine kachelbare Detail-Texturen (je 512², zur Laufzeit, keine Bilddateien):
 ## fBm (Grasbüschel/Krume), Zellen (Schollen, Steine, Felsrisse), Normal-Detail aus beidem.
 static func _detail_textures(seed_: int) -> Array:
@@ -535,8 +637,6 @@ var _sky_level := -1
 const SKY_QUALITY := [["viertel", 28], ["halb", 48], ["halb", 64]]
 const SKY_SHADER := "res://world/terrain/sky_hdri.gdshader"
 static var _sky_shaders := {}
-## S12: mittlere Bodenfarbe (linear, Wiese/Felder) für den Dunst unter dem Horizont
-const GROUND_ALBEDO := Color(0.085, 0.11, 0.05)
 
 
 func _build_environment() -> void:
@@ -624,18 +724,6 @@ static func sky_steps(level: int) -> int:
 	return int(SKY_QUALITY[clampi(level, 0, 2)][1])
 
 
-## M3.16 (S12): Farbe des vernebelten Geländes in Kartenrand-Entfernung (linear): Bodenfarbe im
-## Sonnen- und Himmelslicht, gemischt mit der Nebelfarbe wie Godots Tiefennebel (1 - e^(-d·Dichte)).
-static func ground_haze_color(fog: Color, density: float, sun_energy: float, dist: float) -> Color:
-	var fl := fog.srgb_to_linear()
-	var light := sun_energy * 0.74 + 0.55 * 0.45    # Sonne 48° hoch + Umgebungslicht
-	var g := GROUND_ALBEDO * light
-	var f := 1.0 - exp(-density * dist)
-	# Grünstich: aus der Luft liegt dort Wiese/Wald im Dunst, kein Graublau („Meer“)
-	# Helligkeit an das vernebelte Gelände am Kartenrand angeglichen (Bild m3_16_himmel_luft, ×1,3)
-	return Color(lerpf(g.r, fl.r, f) * 1.3, lerpf(g.g, fl.g, f) * 1.36, lerpf(g.b, fl.b, f) * 1.1)
-
-
 ## Kachelbares Wolken-Rauschen (512², fBm, zur Laufzeit – keine Bilddatei).
 static func _cloud_noise() -> ImageTexture:
 	var n := FastNoiseLite.new()
@@ -705,8 +793,11 @@ func _update_sky() -> void:
 	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)
 	env.fog_light_color = ground_fog_color(oc)
 	if sky_mat is ShaderMaterial:
-		var gh := ground_haze_color(env.fog_light_color, env.fog_density, sun.light_energy, maxf(_half, 3000.0))
+		# M3.16 (K3/S12): Das Land läuft bis 60 km in Godots Tiefennebel aus (Nebelfarbe); der Himmel unter
+		# dem Horizont bekommt genau diese Farbe – Land und Himmel treffen sich ohne Streifen.
+		var gh := env.fog_light_color.srgb_to_linear()
 		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gh.r, gh.g, gh.b))
+
 
 
 ## Pisten, Markierungen, Windsack; Hallen/Turm-Platzhalter nur ohne Gebäudemodelle (M3.1).

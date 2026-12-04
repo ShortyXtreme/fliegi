@@ -443,6 +443,39 @@ func _unhandled_input(event: InputEvent) -> void:
 var pause_menu: GameMenu
 
 
+## M3.16 (PO-Wunsch K3): weiche Spielgrenze. Jenseits des Kartenrands gibt es nur noch den
+## Außenring (ohne Kollision). Kommt der Spieler im Flugzeug näher als EDGE_WARN_M an den Rand,
+## meldet die Bodenleitung „Rückkehr befohlen“ (alle EDGE_REPEAT_S Sekunden, solange er draußen ist).
+const EDGE_WARN_M := 2000.0
+const EDGE_REPEAT_S := 20.0
+var _edge_t := 0.0
+var edge_warnings := 0
+
+
+## Abstand (m) der Szenenlage p zum Kartenrand (negativ = außerhalb), INF ohne Gelände.
+func map_edge_distance(p: Vector3) -> float:
+	if not (world is TerrainWorld):
+		return INF
+	var tw := world as TerrainWorld
+	var t := p - tw.origin()
+	return tw._half - maxf(absf(t.x), absf(t.z))
+
+
+func _check_map_edge(dt: float) -> void:
+	_edge_t = maxf(_edge_t - dt, 0.0)
+	if player_aircraft == null or not is_instance_valid(player_aircraft) or player_aircraft.seat_on_ground():
+		return
+	if map_edge_distance(player_aircraft.global_position) > EDGE_WARN_M:
+		_edge_t = 0.0
+		return
+	if _edge_t > 0.0:
+		return
+	_edge_t = EDGE_REPEAT_S
+	edge_warnings += 1
+	if hud != null and hud.combat != null:
+		hud.combat.kill_feed.add_text(null, "Bodenleitung: Kartenrand – Rückkehr befohlen", player_aircraft)
+
+
 ## M3.16 (Durchsicht S4/S13): Spiel aus dem Menü beenden. Pause aufheben und den Aufruf an
 ## das Bildende legen, damit kein Physik-/Audio-Schritt mitten im Abbau läuft.
 static func quit_game(tree: SceneTree, code := 0) -> void:
@@ -492,6 +525,7 @@ func _physics_process(dt: float) -> void:
 			trigger_alarm()
 			_alarm_next = _rng.randf_range(alarm_interval.x, alarm_interval.y)
 	_update_parking_guide()
+	_check_map_edge(dt)
 
 
 ## Nach der Landung (Spieler im Cockpit, am Boden, langsam): gelbe Bodenmarke zum freien Platz.

@@ -134,7 +134,8 @@ vec4 sky_body(vec3 d, vec3 L, vec3 sun, vec3 cam, vec2 frag) {
 	vec3 hz = mix(horizon_color * mix(0.92, 0.85, overcast), ground_haze, 0.3);
 	skyc = mix(skyc, hz, clamp(haze, 0.0, 1.0) * 0.6);
 	// S12: darunter die Farbe des vernebelten Geländes am Kartenrand statt Hellgrau/Graublau
-	float below = smoothstep(0.0, -0.012, d.y);
+	// M3.16 (K3): weicher – direkt unter dem Horizont noch der helle Dunst, in den das Land ausläuft
+	float below = smoothstep(-0.005, -0.10, d.y);
 	skyc = mix(skyc, ground_haze, below);
 	return vec4(skyc, T * (1.0 - below) * (1.0 - haze * 0.6));
 }

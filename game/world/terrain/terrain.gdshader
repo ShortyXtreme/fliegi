@@ -31,7 +31,9 @@ uniform int samples = 2049;
 uniform int tile_cells = 128;
 uniform float skirt_depth = 40.0;
 // Palette ist auf Cycles-Licht der Vorschau abgestimmt; Godot-Sonne ist schwächer
-uniform float albedo_gain = 2.1;
+// M3.16 (PO-Wunsch B „Boden leuchtet“): 2,1 -> 1,85 und 12 % entsättigt, Spekular 0,3 -> 0,15 –
+// von oben gedeckter wie auf Sommerluftbildern (sonnige Hänge waren gelbgrün, ~(150,170,70) sRGB)
+uniform float albedo_gain = 1.85;
 // M3.7: Radius, in dem echte Bäume stehen (Vegetation); darin zeigt der Waldboden statt
 // der Kronen-Farbe. 0 = keine Bäume (Kronen-Farbe überall).
 uniform float tree_radius = 0.0;
@@ -367,9 +369,10 @@ void fragment() {
 		}
 	}
 
+	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
 	ALBEDO = col * albedo_gain;
 	ROUGHNESS = mix(rough_t, 0.35, max(water, mud_k * 0.7));
-	SPECULAR = mix(0.3, 0.5, max(water, mud_k * 0.5));
+	SPECULAR = mix(0.15, 0.5, max(water, mud_k * 0.5));
 	// Normal-Detail nah (Fels stärker), auf Wasser keines; M3.13: mit Texturen aus der Detail-Ebene
 	NORMAL_MAP = texture(detail_nrm, tpos / 3.1).rgb;
 	NORMAL_MAP_DEPTH = close * mix(0.6, 1.6, max(rock, bare)) * (1.0 - water) * (1.0 - tex_on);

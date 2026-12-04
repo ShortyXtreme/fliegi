@@ -146,21 +146,29 @@ func test_sky_material_static_while_flying() -> Array:
 	return [same and moved, "Material unverändert %s, Kamera als globale Uniform mitgeführt %s" % [same, moved]]
 
 
-## S12: Unter dem Horizont die Farbe des vernebelten Geländes: dunkler als der Dunst darüber
-## (Horizontfarbe), grünlich statt Graublau (Grün über Rot und Blau).
+## S12: Unter dem Horizont hat der Himmel genau die Nebelfarbe, in die das Land bis zur Sichtweite
+## ausläuft (kein heller Streifen zwischen Gelände und Himmel), dunkler als der Himmel am Horizont.
 func test_ground_haze_darker_than_old_band() -> Array:
-	var fog: Color = TerrainWorld.FOG_COLOR[0]
-	var fl := fog.srgb_to_linear()
-	var gh := TerrainWorld.ground_haze_color(TerrainWorld.ground_fog_color(0.0), TerrainWorld.FOG_DENSITY[0], TerrainWorld.SUN_ENERGY[0], 8000.0)
-	var old := fl * 0.8
-	var lum := func(c: Color) -> float: return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-	# dunkler als der Himmelsdunst darüber (Horizontfarbe), grünlich wie Gelände statt Graublau
-	var darker: bool = lum.call(gh) < lum.call(fl) * 0.9
-	var less_blue: bool = gh.b < gh.g and gh.r < gh.g
+	var tw := TerrainWorld.new()
+	tw.env = Environment.new()
+	tw.sun = DirectionalLight3D.new()
+	tw.add_child(tw.sun)
+	tw.sky_mat = tw._make_sky()
+	world.add_child(tw)
+	TerrainWorld.overcast_override = 0.0
+	tw.overcast = -1.0
+	tw._update_sky()
+	var gh: Vector3 = (tw.sky_mat as ShaderMaterial).get_shader_parameter("ground_haze")
+	var fl := tw.env.fog_light_color.srgb_to_linear()
+	var hz: Vector3 = (tw.sky_mat as ShaderMaterial).get_shader_parameter("horizon_color")
+	TerrainWorld.overcast_override = -1.0
+	tw.queue_free()
+	var same := gh.is_equal_approx(Vector3(fl.r, fl.g, fl.b))
+	var lum := func(c: Vector3) -> float: return 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
+	var darker: bool = lum.call(gh) < lum.call(hz)
 	var code := _code_of(SKY)
-	var used := code.contains("ground_haze")
-	return [darker and less_blue and used, "Gelände-Dunst %s (Helligkeit %.3f) gegen alt %s (%.3f); weniger blau %s" % [
-		gh, lum.call(gh), old, lum.call(old), less_blue]]
+	return [same and darker and code.contains("ground_haze"), "unter dem Horizont %s = Nebelfarbe %s: %s, dunkler als Horizont %s" % [
+		gh, fl, same, darker]]
 
 
 ## S5: Messung im F8-Bericht – Himmelsanteil aus der Kamera, GPU-Zeit getrennt nach viel/wenig Himmel.
@@ -254,3 +262,27 @@ func test_hangar_floor_grey() -> Array:
 		txt = "Platte %s, innen %s, grau %s" % [(f.mesh as PlaneMesh).size, inside, grey]
 	h.queue_free()
 	return [ok, txt]
+
+
+## M3.16 (PO-Wunsch K3/B): Sichtweite 60 km (Land läuft im Tiefennebel aus), Kamera sieht so weit,
+## Boden von oben gedeckter: Verstärkung ≤ 1,9 in Gelände und Ring gleich, leicht entsättigt,
+## Gras ohne Glanz (Spekular ≤ 0,2).
+func test_far_view_and_ground_tone() -> Array:
+	var ter := _strip_comments(_code_of("res://world/terrain/terrain.gdshader"))
+	var ring := _strip_comments(_code_of("res://world/terrain/terrain_far.gdshader"))
+	var re_gain := RegEx.create_from_string("albedo_gain = ([\\d.]+)")
+	var g1 := float(re_gain.search(ter).get_string(1))
+	var g2 := float(re_gain.search(ring).get_string(1))
+	var spec := ter.contains("SPECULAR = mix(0.15,") and ring.contains("SPECULAR = 0.15")
+	var desat := ter.contains("dot(col, vec3(0.2126, 0.7152, 0.0722))") and ring.contains("dot(col, vec3(0.2126, 0.7152, 0.0722))")
+	var rig := CameraRig.new()
+	world.add_child(rig)
+	await _step(1)
+	var cam_far: float = rig.camera.far
+	rig.queue_free()
+	var view: bool = TerrainWorld.VIEW_DISTANCE >= 40000.0 and cam_far >= TerrainWorld.VIEW_DISTANCE \
+		and TerrainWorld.FAR_RING_M >= 40000.0
+	var fog_far := 1.0 - exp(-TerrainWorld.FOG_DENSITY[0] * TerrainWorld.VIEW_DISTANCE)
+	var ok: bool = view and fog_far > 0.95 and g1 <= 1.9 and is_equal_approx(g1, g2) and spec and desat
+	return [ok, "Sichtweite %.0f km (Kamera %.0f km, Ring %.0f km), Nebel dort %.0f %%, Verstärkung %.2f/%.2f, ohne Glanz %s, entsättigt %s" % [
+		TerrainWorld.VIEW_DISTANCE / 1000.0, cam_far / 1000.0, TerrainWorld.FAR_RING_M / 1000.0, fog_far * 100.0, g1, g2, spec, desat]]

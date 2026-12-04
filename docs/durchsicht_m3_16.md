@@ -265,3 +265,20 @@ Was ihn als Nächstes stören dürfte, in dieser Reihenfolge:
 - **Warum Box statt Baum-Abfrage (TreeObstacles):** Ein eigener Layer „nur Figuren/Wagen“ bräuchte einen neuen Physik-Layer (Vertrag: nur Paket 14). Es sind nur etwa 16 Boxen je Platz, Jolt erledigt die Abfrage für alle; der Kontakt wird für Flugzeuge mit der Geschwindigkeit **vor** dem Physik-Schritt gewertet (Gruppe `solid_obstacle`, `Aircraft._v_before`), sonst hätte der Solver die Fahrt schon abgebaut und der Aufprall bliebe folgenlos.
 - **An-/Abflug:** Nord- und Südhecke liegen 120 m hinter den Pistenenden quer zur Anflugachse. Über der verlängerten Mittellinie ist die Hecke auf ± (Pistenbreite/2 + 60 m) offen. Rollwege und Abstellflächen liegen weit innerhalb (Westhecke bei x = −165, Hallentore bei x ≈ −83).
 - **Tests:** `world/test_hedge.gd` (Abschnitte auf WORLD, Westhecke dicht, Lücken offen, Korridor frei, über 4 m frei, GroundNav; Tiefflug mit 55 m/s in 1,6 m Höhe prallt auf und stürzt ab). airfield-, ai_ground- und Duell-Suiten grün (siehe Abschlussbericht).
+
+## Nachtrag 04.12.2026: Kein Kartenrand (K3) und „Boden leuchtet“ (PO-Wunsch A/B)
+
+**A – Außenring** (`TerrainWorld.build_far_ring`, `world/terrain/terrain_far.gdshader`):
+- Grobes Gitter (600 m) ohne Kollision von 600 m innerhalb des Kartenrands bis 60 km hinaus.
+- Höhe: am Rand 3 m unter der echten Randhöhe (Kachel-Schürzen decken den Spalt), innen 25 m unter dem Gelände, nach außen über 9 km in Rausch-Hügel (± 160 m) um die mittlere Randhöhe.
+- Farbe: dieselbe Großpalette wie das Gelände (Wiese mit Höhenstufen, Felder aus `fields.gdshaderinc`, Wald als Flecken), Masken aus Rauschen.
+- Sichtweite 19/20 km → 60 km (`TerrainWorld.VIEW_DISTANCE`, Flugkamera `far`). Das Land läuft in Godots Tiefennebel aus (bei 60 km 99 % Nebel), statt an der Sichtweite abzubrechen. Der Himmel unter dem Horizont hat genau die Nebelfarbe (`ground_haze` = Nebelfarbe), Land und Himmel treffen sich ohne Streifen. Ein erster Versuch mit eigener Nebelausgabe (`FOG`) im Gelände-Shader wirkte im Compatibility-Renderer anders als der Himmel (heller Saum) und ist verworfen – die Tiefennebel-Lösung ist in beiden Renderern gleich.
+- Spielgrenze gab es keine. Neu ist eine weiche Grenze: unter 2 km vor dem Rand meldet die Bodenleitung „Kartenrand – Rückkehr befohlen“ (alle 20 s, `Game._check_map_edge`). Physisch endet die Karte weiterhin am Rand (der Ring trägt nicht).
+- Tests: `world/test_terrain.gd::test_far_ring_no_hard_edge`, `world/test_main_scene_ground.gd::test_map_edge_return_order`, `world/test_sky_shaders.gd::test_far_view_and_ground_tone`, `test_ground_haze_darker_than_old_band` (Himmel unter dem Horizont = Nebelfarbe).
+
+**B – Boden leuchtet:** Erst A gebaut und verglichen (wie vom PO gewünscht). Ergebnis: Der Kontrast zum leeren Rand war ein Teil des Eindrucks, aber auch mit Ring waren sonnige Hänge aus 1,5–3 km deutlich gelbgrün und hell (etwa sRGB 150/170/70, echte Sommerluftbilder eher 90/105/70). Ursachen geprüft:
+- Umgebungslicht/Radiance (0,55 aus dem HDRI) und Tonemapping (Filmic): nicht auffällig, **unverändert**.
+- Spekular: Gras hatte 0,3 → unter flachem Blickwinkel Fresnel-Glanz des hellen Himmels. **Jetzt 0,15** (Wasser/Schlamm unverändert).
+- Großfarbe: Palette war auf Cycles-Licht abgestimmt (Verstärkung 2,1). **Jetzt 1,85 und 12 % entsättigt** (Gelände und Ring gleich).
+- Luftperspektive: Dunst nimmt mit der Entfernung zu (Tiefennebel, jetzt bis 60 km sichtbar); die Luftperspektive (Himmelsfarbe im Nebel) ist seit S12 auf 0,08 gesenkt.
+- Bilder: `docs/screens_m3/m3_16_luft_vorher.png` und `m3_16_luft_nachher.png` (oben 1.500 m, unten 3.000 m, Blick zum Kartenrand).

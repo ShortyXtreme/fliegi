@@ -57,7 +57,7 @@ func _run() -> void:
 	var s0 := l.runway_start.z
 	var c := Camera3D.new()
 	c.fov = 55.0
-	c.far = 20000.0
+	c.far = 60000.0
 	game.add_child(c)
 	c.make_current()
 	var from: Vector3
@@ -109,6 +109,13 @@ func _run() -> void:
 			from = Vector3(p2.x, tw.height_at(p2.x, p2.z) + 1200.0, p2.z)
 			at = af.to_global(Vector3(3500, 0, -5500))
 			at.y = tw.height_at(at.x, at.z)
+		"rand":
+			# M3.16 (K3): Blick zum Kartenrand aus SHOT_ALT m (Standard 1.500), 9 km innen
+			var alt2 := float(OS.get_environment("SHOT_ALT")) if OS.has_environment("SHOT_ALT") else 1500.0
+			from = tw.to_scene(Vector3(tw._half - 9000.0, 0, 1500.0))
+			from.y = tw.height_at(from.x, from.z) + alt2
+			at = tw.to_scene(Vector3(tw._half + 5000.0, 0, 0.0))
+			at.y = 0.0
 		"sonne":
 			from = af.to_global(Vector3(0, 30, s0))
 			at = from + tw.sun.global_transform.basis.z * 100.0

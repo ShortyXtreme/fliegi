@@ -1,0 +1,70 @@
+shader_type spatial;
+// M3.16 (PO-Wunsch K3): Außenring jenseits des Kartenrands – grobes Gelände ohne Kollision, damit aus
+// der Luft keine harte Kante am Ende der Welt zu sehen ist. Großfarbe wie terrain.gdshader aus der
+// Ferne (Wiese mit Höhenstufen, Felder aus fields.gdshaderinc, Wald als dunkle Flecken); die Masken
+// kommen hier aus Rauschen statt aus der Bodenmaske. Den Übergang in den Dunst macht Godots Tiefennebel
+// (Sichtweite 60 km: das Land läuft in die Nebelfarbe, der Himmel unter dem Horizont hat dieselbe).
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+#include "res://world/terrain/fields.gdshaderinc"
+uniform float albedo_gain = 1.85;
+uniform float half_size = 20000.0;
+
+varying vec2 tpos;
+varying float th;
+
+float nz(vec2 p) {
+	return texture(noise_tex, p).r;
+}
+
+void vertex() {
+	tpos = VERTEX.xz;
+	th = VERTEX.y;
+}
+
+void fragment() {
+	float n1 = nz(tpos / 2300.0);
+	float n2 = nz(tpos / 610.0 + 0.37);
+	vec3 grass = mix(vec3(0.040, 0.085, 0.016), vec3(0.075, 0.110, 0.025), n1);
+	grass *= 0.85 + 0.3 * n2;
+	float alt = smoothstep(350.0, 750.0, th + (n1 - 0.5) * 160.0);
+	grass = mix(grass, grass * vec3(1.35, 1.05, 0.75) + vec3(0.02, 0.008, 0.0), alt);
+	vec3 soil = vec3(0.10, 0.075, 0.048);
+	vec4 reg;
+	vec2 fq;
+	vec4 vc = field_cell(tpos, reg, fq);
+	float cell = vc.z;
+	vec3 fcol;
+	if (cell < 0.14) {
+		fcol = vec3(0.205, 0.160, 0.068);
+	} else if (cell < 0.25) {
+		fcol = mix(vec3(0.175, 0.150, 0.090), soil, 0.2);
+	} else if (cell < 0.40) {
+		fcol = mix(vec3(0.045, 0.090, 0.024), soil, 0.3);
+	} else if (cell < 0.50) {
+		fcol = vec3(0.040, 0.085, 0.022);
+	} else if (cell < 0.57) {
+		fcol = mix(vec3(0.03, 0.07, 0.02), soil, 0.45);
+	} else if (cell < 0.67) {
+		fcol = soil * vec3(1.08, 1.0, 0.80);
+	} else if (cell < 0.685) {
+		fcol = vec3(0.19, 0.17, 0.06);
+	} else {
+		fcol = grass * vec3(1.12, 1.06, 0.8);
+	}
+	fcol *= 0.86 + 0.28 * vc.w;
+	float tint = fract(sin(dot(vc.zw * 7.1, vec2(127.1, 311.7))) * 43758.5453) - 0.5;
+	fcol *= vec3(1.0 + 0.10 * tint, 1.0 + 0.03 * tint, 1.0 - 0.12 * tint);
+	// Feld- und Waldflächen aus Rauschen (statt Bodenmaske), Felder eher in Tälern
+	float fm = nz(tpos / 5200.0 + 0.21) * 0.9 - alt * 0.25;
+	float fields = smoothstep(0.5, 0.56, fm + (vc.w - 0.5) * 0.5 + (n2 - 0.5) * 0.15);
+	vec3 col = mix(grass, fcol, fields);
+	float wood = smoothstep(0.58, 0.66, nz(tpos / 4100.0 + 0.77) * 0.8 + nz(tpos / 900.0 + 0.4) * 0.3);
+	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), 0.5 + 0.3 * (n1 - 0.5)) * (0.8 + 0.4 * n2);
+	col = mix(col, forest, wood);
+	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
+	ALBEDO = col * albedo_gain;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+}

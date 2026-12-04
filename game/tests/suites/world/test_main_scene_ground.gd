@@ -107,3 +107,30 @@ func test_crew_model_and_points() -> Array:
 	g.queue_free()
 	await _step(2)
 	return [ok, "Punkte %d, Animationen %d, Meshes %d, Hitbox-Zonen %d (%s)" % [pts.size(), anim, meshes, zones, src]]
+
+
+## M3.16 (PO-Wunsch K3): weiche Spielgrenze – nahe am Kartenrand meldet die Bodenleitung
+## „Rückkehr befohlen“, wiederholt erst nach 20 s; mitten auf der Karte nicht.
+func test_map_edge_return_order() -> Array:
+	var g := await _game()
+	var a: Aircraft = g.player_aircraft
+	var tw := g.world as TerrainWorld
+	var inside: Vector3 = tw.to_scene(Vector3(0, 0, 0))
+	a.place(Transform3D(Basis(), inside + Vector3(0, 900, 0)), 100.0, 0.7)
+	await _step(3)
+	g._check_map_edge(0.1)
+	var none: bool = g.edge_warnings == 0
+	var near: Vector3 = tw.to_scene(Vector3(tw._half - 500.0, 0, 0))
+	a.place(Transform3D(Basis(), near + Vector3(0, 900, 0)), 100.0, 0.7)
+	await _step(3)
+	g._check_map_edge(0.1)
+	var one: bool = g.edge_warnings == 1
+	g._check_map_edge(5.0)
+	var still_one: bool = g.edge_warnings == 1
+	g._check_map_edge(16.0)
+	var two: bool = g.edge_warnings == 2
+	var d := g.map_edge_distance(a.global_position)
+	g.queue_free()
+	await _step(2)
+	return [none and one and still_one and two, "Mitte keine Meldung %s, Rand (%.0f m) Meldung %s, nicht sofort wieder %s, nach 20 s wieder %s" % [
+		none, d, one, still_one, two]]
