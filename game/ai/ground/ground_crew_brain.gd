@@ -43,6 +43,11 @@ const LOD_RANGE := 2000.0
 const ARRIVE_R := 1.0
 const PROP_THROTTLE := 0.05
 const SPRINT_FROM := 25.0
+## M3.17 (F11): In Eile (Abfertigung, Auftrag, Wagen/Mechaniker gerufen, Alarm) rennt das Personal
+## schon ab HURRY_FROM m Restweg (vorher erst ab SPRINT_FROM, auf dem Platz also nie); auf den
+## letzten Metern und mit Last wird gegangen. Zurück zum Stellplatz: gehen.
+const HURRY_FROM := 3.5
+var _hurry_cmd := false
 const SPRINT_SPEED := CrewCharacter.SPRINT_SPEED
 const TRUCK_STOP := 8.0         # „Tankwagen zu mir“: Halteabstand
 const TRUCK_PARK := 7.0         # Tankwagen zum Tanken: Abstand zum Tankdeckel (Schlauch 12 m)
@@ -370,6 +375,7 @@ func command(cmd: int, target: Node, exclusive := false) -> bool:
 				away = Vector3.RIGHT
 			_legs = _route_drives([{drive = t, pos = goal + away.normalized() * TRUCK_STOP}])
 			_leg_for = "cmd"
+			_hurry_cmd = true
 	return true
 
 
@@ -409,6 +415,7 @@ func _vehicle_command(cmd: int, target: Node) -> bool:
 	_then_kind = Command.FULL_SERVICE
 	_legs = _route_drives(legs)
 	_leg_for = "cmd"
+	_hurry_cmd = call
 	_leg_left = -1.0
 	_report("verstanden – %s %s" % [vehicle_label(v), "kommt" if call else "fährt zurück"])
 	return true
@@ -458,6 +465,7 @@ func _finish_order() -> void:
 		_then_text = ""
 		return
 	_leg_for = "cmd"
+	_hurry_cmd = false
 	_leg_left = -1.0
 	_report("%s erledigt, räume auf und fahre zurück" % what)
 
@@ -508,6 +516,7 @@ func _walk_command(cmd: int, target: Node) -> bool:
 	command_target = null
 	_legs = _route_drives(legs)
 	_leg_for = "cmd"
+	_hurry_cmd = cmd == Command.CALL_MECH
 	_leg_left = -1.0
 	_report({Command.CALL_MECH: "verstanden, komme", Command.MECH_HOME: "verstanden, gehe zurück",
 		Command.ALL_HOME: "verstanden, räume auf und gehe zurück"}[cmd])
@@ -1120,8 +1129,19 @@ func _go_to(p: Vector3, _dt: float) -> bool:
 	dir = safe
 	_intent.look_yaw = atan2(-dir.x, -dir.z)
 	_intent.move = Vector2(0.0, 1.0)
-	_intent.sprint = d.length() > SPRINT_FROM and not _carrying
+	_intent.sprint = not _carrying and (d.length() > SPRINT_FROM or (hurry() and d.length() > HURRY_FROM))
 	return false
+
+
+## M3.17 (F11): In Eile? Job oder Auftrag an einer Maschine, gerufen (Wagen/Mechaniker) oder Alarm.
+## Aufräumen und Rückweg zum Stellplatz nicht.
+func hurry() -> bool:
+	if _leg_for == "cmd":
+		return _hurry_cmd
+	if command_kind in [Command.PAUSE, Command.FOLLOW, Command.STANDBY]:
+		return false
+	var b := _board()
+	return _leg_for != "" or ordered or (b != null and b.alarm)
 
 
 ## Richtung (oder gedreht bis ±180°), die den Abstand zu Hindernissen nicht unter SAFE_R
@@ -1219,11 +1239,13 @@ func _speed() -> float:
 	return r.walk_speed * (r.crate_speed_mul if _carrying else 1.0)
 
 
-## Gehzeit wie in der vollen Darstellung: über SPRINT_FROM m Sprint, danach Gehen.
+## Gehzeit wie in der vollen Darstellung: über SPRINT_FROM m (in Eile HURRY_FROM m) Sprint,
+## danach Gehen.
 func _walk_time(d: float) -> float:
-	if _carrying or d <= SPRINT_FROM:
+	var walk_last := HURRY_FROM if hurry() else SPRINT_FROM
+	if _carrying or d <= walk_last:
 		return d / _speed()
-	return (d - SPRINT_FROM) / SPRINT_SPEED + SPRINT_FROM / _speed()
+	return (d - walk_last) / SPRINT_SPEED + walk_last / _speed()
 
 
 func _face(j: GroundJob) -> void:
