@@ -72,6 +72,7 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	WorldGround.clear_provider(self)
 	Weather.clear_terrain(self)
+	GraphicsQuality.remove_cloud_listener(_on_clouds_setting)
 
 
 func _ready() -> void:
@@ -607,8 +608,8 @@ const SKY_CLEAR := "res://assets/textures/polyhaven/himmel_klar_2k.hdr"
 const SKY_OVERCAST := "res://assets/textures/polyhaven/himmel_bedeckt_2k.hdr"
 ## Helligkeit der Panoramen (bedeckt ist im Original heller als der klare Himmel ohne Sonne)
 const SKY_ENERGY := [1.0, 0.5]
-## Sonne 48° hoch (HDRI) statt 30°: Energie so, dass flacher Boden gleich hell bleibt (1,05·sin30° ≈ 0,75·sin48°)
-const SUN_ENERGY := [0.75, 0.24]
+## Sonnen- und Umgebungslicht, Tonemapping, Glow, SSAO: GraphicsQuality (Grafik-Schritt 1; bis M3.18
+## Sonne 0,75/0,24, Umgebung 0,55, Filmic Weiß 6).
 const FOG_DENSITY := [0.00007, 0.00011]
 const FOG_COLOR := [Color(0.68, 0.75, 0.83), Color(0.62, 0.65, 0.68)]
 ## M3.16 (Durchsicht S12): Nebel über dem Gelände etwas grün-grauer als der Himmelshorizont – fernes
@@ -633,6 +634,9 @@ var _cloud_ofs := Vector2.ZERO
 var sky_view_pos := Vector3.ZERO
 var _cloud_wind := Vector2(3.0, 1.0)
 var _sky_level := -1
+## Wolken-Prototyp: WorldEnvironment (Compositor) und volumetrische Wolken (null = einfacher Himmel)
+var world_env: WorldEnvironment
+var vol_clouds: VolumetricClouds
 ## Himmel je Texturqualität: [Auflösung des Wolkendurchgangs, Raymarch-Schritte]
 const SKY_QUALITY := [["viertel", 28], ["halb", 48], ["halb", 64]]
 const SKY_SHADER := "res://world/terrain/sky_hdri.gdshader"
@@ -650,9 +654,6 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_light_color = ground_fog_color(0.0)
 	env.fog_density = 0.00007
@@ -661,6 +662,7 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	world_env = we
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	# M3.13: Richtung wie die Sonne im HDRI (vorher -30°/-35°: gleiches Azimut, flacher)
@@ -669,8 +671,26 @@ func _build_environment() -> void:
 	sun.light_energy = 1.05
 	setup_sun_shadows(sun)
 	add_child(sun)
+	GraphicsQuality.register(env, sun)   # Tonemapping, Umgebungslicht, Glow, SSAO je Stufe
+	GraphicsQuality.add_cloud_listener(_on_clouds_setting)
 	overcast = -1.0
 	_update_sky()
+	_on_clouds_setting()
+
+
+## Wolken-Prototyp: Einstellung „Wolken“ umsetzen. Volumetrisch nur mit Forward+/RenderingDevice
+## (VolumetricClouds.supported); dann zeichnet der Himmels-Shader keine eigenen Wolken (cloud_steps 0).
+func _on_clouds_setting() -> void:
+	var want := GraphicsQuality.clouds == "volumetrisch" and VolumetricClouds.supported()
+	if want and vol_clouds == null:
+		vol_clouds = VolumetricClouds.create(self, world_env, sun)
+		if vol_clouds != null:
+			add_child(vol_clouds)
+	elif not want and vol_clouds != null:
+		vol_clouds.queue_free()
+		vol_clouds = null
+	if sky_mat is ShaderMaterial:
+		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_steps", 0 if vol_clouds != null else sky_steps(_sky_level))
 
 
 ## Sonnenschatten: 800 m, 4 Kaskaden. M3.17 (F2 „Strich am Boden“, wandert mit der Kamera):
@@ -789,14 +809,15 @@ func _update_sky() -> void:
 	if GroundTextures.level != _sky_level and sky_mat is ShaderMaterial:
 		_sky_level = GroundTextures.level
 		(sky_mat as ShaderMaterial).shader = sky_shader(_sky_level)
-		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_steps", sky_steps(_sky_level))
+		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_steps", 0 if vol_clouds != null else sky_steps(_sky_level))
 	SkyStats.sample(cam, dt, _sky_level)
 	if oc == overcast:
 		return
 	overcast = oc
 	if sky_mat is ShaderMaterial:
 		(sky_mat as ShaderMaterial).set_shader_parameter("overcast", oc)
-	sun.light_energy = lerpf(SUN_ENERGY[0], SUN_ENERGY[1], oc)
+	sun.light_energy = GraphicsQuality.sun_energy(oc)
+	env.ambient_light_energy = GraphicsQuality.ambient_energy(oc)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.92, 0.94, 1.0), oc)
 	sun.shadow_opacity = lerpf(1.0, 0.45, oc)
 	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)

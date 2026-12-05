@@ -5,6 +5,9 @@ extends RefCounted
 ## Neu: [m3_2] flug = "arcade" | "realistisch", radar = "immer" | "kampf", maus = 0,5 … 2,0.
 ## M3.8: [m3_8] wind = "aus" | "schwach" | "normal" | "stark".
 ## M3.13: [m3_13] texturen = "niedrig" | "mittel" | "hoch".
+## Grafik-Schritt 1: [grafik] kantenglaettung = smaa|fsr2_77|fsr2|taa|msaa2, ssao = aus|niedrig|hoch,
+## glow = aus|an, wolken = einfach|volumetrisch. „grafik“ (Voreinstellung) wird nicht gespeichert, sondern
+## aus kantenglaettung/ssao/glow/texturen/vegetation abgeleitet; Setzen schreibt diese Werte.
 ## M3.3: [audio] vol_master/vol_motor/vol_waffen/vol_umgebung/vol_ui = 0,0 … 1,0, alarmton = "sirene" | "glocke".
 ## apply_runtime() setzt die sofort wirksamen Werte (Flugmodus, Radar, Maus) im laufenden Spiel.
 
@@ -42,10 +45,19 @@ const OPTIONS := [
 		["Nur auf Funk", "Automatik"], "funk"],
 	["funk_piep", "m3_5", "Funk-Klang", ["an", "aus"], ["An", "Aus"], "an"],
 	["alarmton", "audio", "Alarmton", ["sirene", "glocke"], ["Sirene", "Glocke"], "sirene"],
-	# M3.7: Bäume, Büsche, Gras (Dichte und Sichtweite), Standard Mittel
-	["vegetation", "m3_7", "Vegetation", Vegetation.LEVELS, Vegetation.LABELS, "mittel"],
+	# Grafik-Schritt 1 (GraphicsQuality): Voreinstellung (abgeleitet aus den Einzelwerten darunter),
+	# Kantenglättung/Renderskalierung, SSAO, Glow; Texturqualität und Vegetation gehören dazu.
+	["grafik", "grafik", "Grafik-Voreinstellung", GraphicsQuality.PRESET_VALUES, GraphicsQuality.PRESET_LABELS, "mittel"],
+	["kantenglaettung", "grafik", "Kantenglättung", GraphicsQuality.AA, GraphicsQuality.AA_LABELS, "fsr2_77"],
+	["ssao", "grafik", "Umgebungsverdeckung", GraphicsQuality.AO, GraphicsQuality.AO_LABELS, "niedrig"],
+	["glow", "grafik", "Leuchten (Glow)", GraphicsQuality.ONOFF, GraphicsQuality.ONOFF_LABELS, "an"],
 	# M3.13: Texturqualität (Boden, Rinde, Holz): Niedrig = prozedural, Mittel = 1K, Hoch = Gelände 2K
 	["texturen", "m3_13", "Texturqualität", GroundTextures.LEVELS, GroundTextures.LABELS, "mittel"],
+	# M3.7: Bäume, Büsche, Gras (Dichte und Sichtweite), Standard Mittel
+	["vegetation", "m3_7", "Vegetation", Vegetation.LEVELS, Vegetation.LABELS, "mittel"],
+	# Wolken-Prototyp: Einfach = Himmels-Shader (bis M3.18), Volumetrisch (Test) = Sunshine Clouds 2
+	# (nur Forward+/Vulkan; sonst bleibt der einfache Himmel). Nicht Teil der Voreinstellung.
+	["wolken", "grafik", "Wolken", GraphicsQuality.CLOUDS, GraphicsQuality.CLOUD_LABELS, "einfach"],
 	# M3.8: Wind (gilt ab der nächsten Partie; Tutorial höchstens schwach, Selbsttest aus)
 	["wind", "m3_8", "Wind", Weather.LEVELS, Weather.LABELS, "normal"],
 	# M3.11: Bildschirmeffekt der g-Toleranz (Grauschleier, Blackout, Redout)
@@ -73,12 +85,27 @@ static func option(key: String) -> Array:
 
 
 static func get_value(key: String):
+	if key == "grafik":
+		var vals := {}
+		for k in GraphicsQuality.PRESET_KEYS:
+			vals[k] = get_value(k)
+		return GraphicsQuality.preset_of(vals)
 	var o := option(key)
 	var v = _cfg().get_value(o[1], o[0], o[5])
 	return v if (o[3] as Array).has(v) else o[5]
 
 
 static func set_value(key: String, v) -> void:
+	if key == "grafik":
+		# Voreinstellung: deren Einzelwerte schreiben („benutzer“ ändert nichts)
+		if GraphicsQuality.PRESETS.has(v):
+			var c0 := _cfg()
+			var p: Dictionary = GraphicsQuality.PRESETS[v]
+			for k in GraphicsQuality.PRESET_KEYS:
+				var ok := option(k)
+				c0.set_value(ok[1], ok[0], p[k])
+			c0.save(PATH)
+		return
 	var o := option(key)
 	var c := _cfg()
 	c.set_value(o[1], o[0], v)
@@ -96,6 +123,13 @@ static func label_of(key: String) -> String:
 
 ## Wert um d Schritte weiterschalten (zyklisch) und speichern.
 static func cycle(key: String, d: int) -> void:
+	if key == "grafik":   # nur Niedrig/Mittel/Hoch; „Benutzerdefiniert“ entsteht durch Einzeländerung
+		var order: Array = GraphicsQuality.PRESETS_ORDER
+		var i: int = order.find(get_value("grafik"))
+		if i < 0:
+			i = 1 - signi(d)   # aus „Benutzerdefiniert“: ▶ → Mittel, ◀ → Mittel
+		set_value("grafik", order[posmod(i + d, order.size())])
+		return
 	var vals: Array = option(key)[3]
 	if is_slider(key) or key == "aufloesung":   # Regler: am Rand stehen bleiben
 		set_value(key, vals[clampi(index_of(key) + d, 0, vals.size() - 1)])
@@ -152,7 +186,12 @@ static func apply_runtime(game: Node = null) -> void:
 	RadioPanel.beep_on = get_value("funk_piep") != "aus"
 	GEffectOverlay.enabled = get_value("g_effekte") != "aus"
 	Vegetation.set_level(maxi(Vegetation.LEVELS.find(String(get_value("vegetation"))), 0))
-	GroundTextures.set_level_name(String(get_value("texturen")))
+	var tex := String(get_value("texturen"))
+	if GraphicsQuality.PRESETS.has(GraphicsQuality.override_level):   # Screenshots: Stufe erzwungen
+		tex = String(GraphicsQuality.PRESETS[GraphicsQuality.override_level].texturen)
+	GroundTextures.set_level_name(tex)
+	GraphicsQuality.configure(String(get_value("kantenglaettung")), String(get_value("ssao")),
+		String(get_value("glow")), String(get_value("wolken")))
 	CombatHud.radar_mode = CombatHud.RadarMode.ALWAYS if get_value("radar") == "immer" \
 		else CombatHud.RadarMode.COMBAT_ONLY
 	if game != null:

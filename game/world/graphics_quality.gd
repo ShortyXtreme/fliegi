@@ -1,0 +1,257 @@
+class_name GraphicsQuality
+extends RefCounted
+## Grafik-Schritt 1 (docs/recherche_grafik.md, Pakete G0 + G1 + G4, dazu SSAO aus G2):
+## Licht und Farbe (AgX, Sonne/Umgebungslicht/Belichtung, Farbstil), dezentes Glow, dezentes SSAO,
+## Kantenglättung TAA/FSR2 statt MSAA und Grafik-Voreinstellungen Niedrig/Mittel/Hoch.
+##
+## Stil (PO): Mitte aus IL-2 und War Thunder – Palette gedeckt wie IL-2 (Sättigung leicht unter 1),
+## Licht und Kontrast wie War Thunder (Sonne kräftig, Schattenseite ≈ 30 % der Sonnenseite,
+## AgX-Kontrast leicht erhöht). Flugzeuge bleiben vor Boden und Himmel lesbar: kein Bloom auf
+## Flächen (Glow erst ab HDR-Schwelle > 1, nur Sonne, Feuer, Mündungsfeuer), SSAO nur mit kleinem
+## Radius und nur auf das Umgebungslicht (keine dunklen Höfe um Flugzeuge vor dem Himmel).
+##
+## Einstellungen (GameSettings, Abschnitt [grafik]): grafik (Voreinstellung, abgeleitet),
+## kantenglaettung, ssao, glow, wolken. Die Voreinstellung setzt außerdem Texturqualität und
+## Vegetation (bestehende Schlüssel). Wolken „Volumetrisch (Test)“ ist nicht Teil der Voreinstellung.
+##
+## Wirkung je Renderer: Forward+ (Spiel, Vulkan) alles. Compatibility/OpenGL (Screenshot-Werkzeuge
+## unter xvfb) kennt weder SSAO noch TAA/FSR2/SMAA – dort bleibt MSAA 2× (wie bis M3.18).
+## Headless: nur Werte, keine Viewport-Änderung.
+
+const PRESETS_ORDER := ["niedrig", "mittel", "hoch"]
+const PRESET_VALUES := ["niedrig", "mittel", "hoch", "benutzer"]
+const PRESET_LABELS := ["Niedrig", "Mittel", "Hoch", "Benutzerdefiniert"]
+const AA := ["smaa", "fsr2_77", "fsr2", "taa", "msaa2"]
+const AA_LABELS := ["SMAA, Skalierung 77 %", "FSR2 Qualität (77 %)", "FSR2 nativ (100 %)", "TAA", "MSAA 2× (alt)"]
+const AO := ["aus", "niedrig", "hoch"]
+const AO_LABELS := ["Aus", "Niedrig", "Hoch"]
+const ONOFF := ["aus", "an"]
+const ONOFF_LABELS := ["Aus", "An"]
+const CLOUDS := ["einfach", "volumetrisch"]
+const CLOUD_LABELS := ["Einfach", "Volumetrisch (Test)"]
+
+## Voreinstellungen: Kantenglättung, SSAO, Glow und die bestehenden Schlüssel Texturen/Vegetation.
+const PRESETS := {
+	"niedrig": {"kantenglaettung": "smaa", "ssao": "aus", "glow": "aus", "texturen": "niedrig", "vegetation": "niedrig"},
+	"mittel": {"kantenglaettung": "fsr2_77", "ssao": "niedrig", "glow": "an", "texturen": "mittel", "vegetation": "mittel"},
+	"hoch": {"kantenglaettung": "fsr2", "ssao": "hoch", "glow": "an", "texturen": "hoch", "vegetation": "hoch"},
+}
+## Schlüssel, die zur Voreinstellung gehören (Änderung eines davon → „Benutzerdefiniert“).
+const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "texturen", "vegetation"]
+
+## --- Licht und Farbe (G1, alle Stufen gleich) ---
+## Sonne klar/bedeckt. M3.18: 0,75/0,24 mit Filmic (Weiß 6) und Umgebung 0,55 → Schattenseite fast so hell
+## wie die Sonnenseite. Jetzt kräftige Sonne gegen gesenktes Himmelslicht, Belichtung gleicht aus.
+const SUN_ENERGY := [1.35, 0.40]
+const AMBIENT_ENERGY := [0.36, 0.50]
+const EXPOSURE := 1.0
+const AGX_WHITE := 10.0
+const AGX_CONTRAST := 1.32
+## gedeckte Palette (IL-2): Sättigung leicht reduziert, Kontrast kommt aus AgX
+const SATURATION := 0.92
+## Werte bis M3.18 (Vergleichsbilder, Messwerkzeug)
+const LEGACY_SUN := [0.75, 0.24]
+const LEGACY_AMBIENT := 0.55
+
+## Glow (dezent): nur Bildteile über der HDR-Schwelle (Sonne, Feuer, Mündungsfeuer, Leuchtspur)
+const GLOW_INTENSITY := 0.3
+const GLOW_THRESHOLD := 1.1
+## SSAO (dezent): kleiner Radius (Räder, Kisten, Hallenecken), wirkt nur aufs Umgebungslicht,
+## blendet zwischen 60 und 350 m aus (aus der Luft keine Wirkung, keine Höfe um Flugzeuge).
+const SSAO_RADIUS := 1.1
+const SSAO_INTENSITY := 1.4
+const SSAO_POWER := 1.5
+
+## Renderskalierung der Stufen
+const SCALE_77 := 0.77
+const FSR_SHARPNESS := 0.25
+
+## Aktuelle Werte (GameSettings.apply_runtime → configure)
+static var aa := "fsr2_77"
+static var ao := "niedrig"
+static var glow := "an"
+static var clouds := "einfach"
+## Screenshots/Tests: Voreinstellung erzwingen ("" = Einstellungen)
+static var override_level := ""
+## Vergleichsbilder: Licht und Farbe wie bis M3.18 (Filmic, schwache Sonne, kein Glow/SSAO, MSAA 2×)
+static var legacy := false
+static var _envs: Array = []
+static var _suns: Array = []
+## Signal-Ersatz: Rückrufe bei Änderung der Wolken-Einstellung (TerrainWorld schaltet den Himmel)
+static var _cloud_listeners: Array[Callable] = []
+
+
+## Werte übernehmen (aus GameSettings) und auf Viewport, Umgebungen und Sonnen anwenden.
+static func configure(p_aa: String, p_ao: String, p_glow: String, p_clouds: String) -> void:
+	var old_clouds := clouds
+	aa = p_aa if AA.has(p_aa) else "fsr2_77"
+	ao = p_ao if AO.has(p_ao) else "niedrig"
+	glow = p_glow if ONOFF.has(p_glow) else "an"
+	clouds = p_clouds if CLOUDS.has(p_clouds) else "einfach"
+	if override_level != "" and PRESETS.has(override_level):
+		var p: Dictionary = PRESETS[override_level]
+		aa = p.kantenglaettung
+		ao = p.ssao
+		glow = p.glow
+	apply_all()
+	if clouds != old_clouds:
+		for cb in _cloud_listeners.duplicate():
+			if cb.is_valid():
+				cb.call()
+
+
+static func add_cloud_listener(cb: Callable) -> void:
+	_cloud_listeners = _cloud_listeners.filter(func(c): return c.is_valid())
+	_cloud_listeners.append(cb)
+
+
+static func remove_cloud_listener(cb: Callable) -> void:
+	_cloud_listeners.erase(cb)
+
+
+## Voreinstellung zu den Einzelwerten ("benutzer", wenn keine passt).
+static func preset_of(values: Dictionary) -> String:
+	for lv in PRESETS_ORDER:
+		var p: Dictionary = PRESETS[lv]
+		var same := true
+		for k in PRESET_KEYS:
+			if String(values.get(k, "")) != String(p[k]):
+				same = false
+				break
+		if same:
+			return lv
+	return "benutzer"
+
+
+static func register(env: Environment, sun: DirectionalLight3D = null) -> void:
+	_envs = _envs.filter(func(w): return w.get_ref() != null)
+	_envs.append(weakref(env))
+	if sun != null:
+		_suns = _suns.filter(func(w): return w.get_ref() != null)
+		_suns.append(weakref(sun))
+	apply_environment(env, 0.0)
+
+
+static func apply_all() -> void:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		apply_viewport((ml as SceneTree).root)
+	for w in _envs:
+		var e: Environment = w.get_ref()
+		if e != null:
+			apply_environment(e)
+
+
+static func is_rd_renderer() -> bool:
+	var m := RenderingServer.get_current_rendering_method()
+	return m == "forward_plus" or m == "mobile"
+
+
+## Kantenglättung und Renderskalierung (G4). Gilt nur für 3D, das HUD bleibt scharf.
+static func apply_viewport(vp: Viewport) -> void:
+	if vp == null or DisplayServer.get_name() == "headless":
+		return
+	var s := viewport_settings(aa, is_rd_renderer() and not legacy)
+	vp.msaa_3d = s.msaa
+	vp.screen_space_aa = s.ssaa
+	vp.use_taa = s.taa
+	vp.scaling_3d_mode = s.mode
+	vp.scaling_3d_scale = s.scale
+	vp.fsr_sharpness = FSR_SHARPNESS
+
+
+## Viewport-Werte je Stufe (rd = Forward+/Mobile; sonst Rückfall MSAA 2× wie bis M3.18).
+static func viewport_settings(p_aa: String, rd: bool) -> Dictionary:
+	var s := {"msaa": Viewport.MSAA_DISABLED, "ssaa": Viewport.SCREEN_SPACE_AA_DISABLED, "taa": false,
+		"mode": Viewport.SCALING_3D_MODE_BILINEAR, "scale": 1.0}
+	if not rd:
+		s.msaa = Viewport.MSAA_2X
+		return s
+	match p_aa:
+		"smaa":
+			# Niedrig: SMAA, 77 % mit FSR 1 (räumlich, billig) hochskaliert
+			s.ssaa = Viewport.SCREEN_SPACE_AA_SMAA
+			s.mode = Viewport.SCALING_3D_MODE_FSR
+			s.scale = SCALE_77
+		"fsr2_77":
+			s.mode = Viewport.SCALING_3D_MODE_FSR2
+			s.scale = SCALE_77
+		"fsr2":
+			s.mode = Viewport.SCALING_3D_MODE_FSR2
+			s.scale = 1.0
+		"taa":
+			s.taa = true
+		_:
+			s.msaa = Viewport.MSAA_2X
+	return s
+
+
+static func sun_energy(oc: float) -> float:
+	var e: Array = LEGACY_SUN if legacy else SUN_ENERGY
+	return lerpf(e[0], e[1], oc)
+
+
+static func ambient_energy(oc: float) -> float:
+	return LEGACY_AMBIENT if legacy else lerpf(AMBIENT_ENERGY[0], AMBIENT_ENERGY[1], oc)
+
+
+## Licht, Farbe, Glow, SSAO auf eine Umgebung. oc ≥ 0: Umgebungslicht für diese Bedeckung setzen
+## (sonst bleibt es, TerrainWorld._update_sky führt es mit der Bedeckung nach).
+static func apply_environment(env: Environment, oc: float = -1.0) -> void:
+	if env == null:
+		return
+	if oc >= 0.0:
+		env.ambient_light_energy = ambient_energy(oc)
+	if legacy:
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_white = 6.0
+		env.tonemap_exposure = 1.0
+		env.adjustment_enabled = false
+		env.glow_enabled = false
+		env.ssao_enabled = false
+		return
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = EXPOSURE
+	env.tonemap_agx_white = AGX_WHITE
+	env.tonemap_agx_contrast = AGX_CONTRAST
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.0
+	env.adjustment_saturation = SATURATION
+	env.glow_enabled = glow == "an"
+	env.glow_intensity = GLOW_INTENSITY
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = GLOW_THRESHOLD
+	env.glow_hdr_scale = 2.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.ssao_enabled = ao != "aus"
+	env.ssao_radius = SSAO_RADIUS
+	env.ssao_intensity = SSAO_INTENSITY
+	env.ssao_power = SSAO_POWER
+	env.ssao_detail = 0.5
+	env.ssao_horizon = 0.06
+	env.ssao_sharpness = 0.98
+	env.ssao_light_affect = 0.0
+	env.ssao_ao_channel_affect = 0.0
+	if ao != "aus" and is_rd_renderer():
+		# Niedrig: halbe Auflösung, Qualität niedrig · Hoch: volle Auflösung, Qualität mittel
+		var hi := ao == "hoch"
+		RenderingServer.environment_set_ssao_quality(
+			RenderingServer.ENV_SSAO_QUALITY_MEDIUM if hi else RenderingServer.ENV_SSAO_QUALITY_LOW,
+			not hi, 0.5, 2, 60.0, 350.0)
+
+
+## Geschätzte GPU-Mehrkosten je Stufe gegenüber M3.18 (ms, 1080p) – Doku/F8-Bericht.
+const COST_ESTIMATE := {
+	"niedrig": "GTX 1660 ≈ −2,5 … −1,5 ms (77 % + SMAA statt MSAA 2×)",
+	"mittel": "GTX 1660 ≈ −1,5 … 0 ms (FSR2 77 % spart mehr als SSAO/Glow kosten)",
+	"hoch": "RTX 3070 ≈ +1,0 … +1,8 ms (FSR2 nativ, SSAO voll, Glow)",
+}
+
+
+## Kurzbeschreibung für den F8-Bericht.
+static func describe() -> String:
+	var s := viewport_settings(aa, is_rd_renderer())
+	return "AA %s (Skalierung %d %%), SSAO %s, Glow %s, Wolken %s, Renderer %s" % [aa,
+		roundi(float(s.scale) * 100.0), ao, glow, clouds, RenderingServer.get_current_rendering_method()]
