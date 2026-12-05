@@ -259,6 +259,7 @@ func warm_up() -> void:
 	for key in pending.keys():
 		if pending[key] >= 0:
 			WorkerThreadPool.wait_for_task_completion(pending[key])
+			pending[key] = -1
 	_collect(1 << 30)
 	_unbudgeted = true
 	_scan_center = NO_CELL

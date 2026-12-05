@@ -202,6 +202,7 @@ func _ready() -> void:
 	_print_ground_diagnostics()
 	Feedback.attach_game(self)   # Feedback-Taste: Ringpuffer, Ereignisse dieser Partie
 	ShaderWarmup.run(self, cam.camera, weapon_fx)   # M3.17: Effekt-Shader vorab kompilieren (Ruckler)
+	LoadCover.run(self, world)   # M3.18: Vegetation und Pipelines hinter dem Ladebildschirm aufbauen
 	if Selbsttest.requested():
 		var st := Selbsttest.new()
 		st.name = "Selbsttest"

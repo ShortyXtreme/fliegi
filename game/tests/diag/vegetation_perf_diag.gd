@@ -52,6 +52,15 @@ func _run() -> void:
 	print("  Zellen %d, Instanzen %d, fertig %s nach %.1f s" % [veg.cell_count(), veg.instance_count(), veg.settled(), (Time.get_ticks_msec() - t0) / 1000.0])
 	# Pfad A: Tiefflug 30 m über Grund, 300 km/h, Kurs 116° (Bericht „bäume springen“)
 	var pa := Vector3(-8113.0, 0.0, 10273.5) - tw.origin()
+	# Start mit Ladebildschirm (LoadCover): am neuen Ort blockierend aufbauen, dann 10 s im Stand
+	if veg.has_method("max_tasks") or veg.get("max_tasks") != null:
+		_place(pa + Vector3(0, gh.call(pa.x, pa.z) + 30.0, 0), 116.0)
+		await process_frame
+		var w0 := Time.get_ticks_usec()
+		veg.warm_up()
+		var wms := (Time.get_ticks_usec() - w0) * 0.001
+		var rw := await _measure(10.0, func(_t: float): pass)
+		_report("Start mit Ladebildschirm (warm_up %.0f ms, %d Zellen)" % [wms, veg.cell_count()], rw)
 	await _settle(veg, pa + Vector3(0, gh.call(pa.x, pa.z) + 30.0, 0))
 	var dir_a := Vector3(sin(deg_to_rad(116.0)), 0, -cos(deg_to_rad(116.0)))
 	var ra := await _measure(secs, func(t: float):
