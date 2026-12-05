@@ -38,8 +38,10 @@ static func gather(aircraft: Aircraft, player: PlayerController, cam: CameraRig,
 	# M3.17: Trimmanzeige – Realistisch Stellung des Trimmrads, Arcade Auto-Trimm (Reglerstellung)
 	d.trim_auto = aircraft.assist_mode == FlightAssist.Mode.ARCADE
 	d.trim = aircraft.assist.trim_display if aircraft.assist != null else 0.0
+	d.rudder_trim = aircraft.assist.rudder_trim_display if aircraft.assist != null else 0.0
 	if not d.trim_auto and player != null:
 		d.trim = player.trim
+		d.rudder_trim = player.rudder_trim
 	d.mouse_aim = player != null and player.mouse_aim_active()
 	d.camera = CameraRig.MODE_NAMES[cam.mode] if cam else ""
 	d.fps = Engine.get_frames_per_second() if debug else -1
@@ -211,6 +213,7 @@ func _draw() -> void:
 
 ## M3.17: Trimmanzeige in der Fußzeile: „TRIMM“, Skala mit Mitte (neutral), Marke (rechts = Nase
 ## hoch); Arcade „auto“ (Auto-Trimm des Reglers).
+## M3.18 (G6): zwei Zeilen – „H“ Höhenruder (rechts = Nase hoch), „S“ Seitenruder (rechts = Nase rechts).
 func _draw_trim(p: Vector2) -> void:
 	if not data.has("trim"):
 		return
@@ -219,15 +222,21 @@ func _draw_trim(p: Vector2) -> void:
 		# Arcade: der Regler trimmt selbst
 		HudStyle.text(self, Vector2(W - PAD, p.y + 14), "auto", 13, HudStyle.LABEL, false, 2)
 		return
-	var bar := Rect2(p.x + 58, p.y + 7, W - PAD - (p.x + 58), 6)
+	_trim_bar(p + Vector2(0, 2), "H", float(data.trim))
+	_trim_bar(p + Vector2(0, 13), "S", float(data.get("rudder_trim", 0.0)))
+
+
+func _trim_bar(p: Vector2, tag: String, value: float) -> void:
+	HudStyle.text(self, Vector2(p.x + 50, p.y + 8), tag, 9, HudStyle.LABEL, false)
+	var bar := Rect2(p.x + 62, p.y + 2, W - PAD - (p.x + 62), 5)
 	draw_rect(bar, Color(HudStyle.VALUE, 0.08))
 	var cx := bar.position.x + bar.size.x * 0.5
-	draw_line(Vector2(cx, bar.position.y - 3), Vector2(cx, bar.end.y + 3), Color(HudStyle.LABEL, 0.7), 1.0)
-	var tv: float = clampf(float(data.trim), -1.0, 1.0)
+	draw_line(Vector2(cx, bar.position.y - 2), Vector2(cx, bar.end.y + 2), Color(HudStyle.LABEL, 0.7), 1.0)
+	var tv := clampf(value, -1.0, 1.0)
 	var mx := cx + tv * bar.size.x * 0.5
 	var col := HudStyle.VALUE if absf(tv) < 0.05 else HudStyle.ACCENT
 	draw_rect(Rect2(minf(cx, mx), bar.position.y, absf(mx - cx), bar.size.y), Color(col, 0.45))
-	draw_rect(Rect2(mx - 2.0, bar.position.y - 4, 4.0, bar.size.y + 8), col)
+	draw_rect(Rect2(mx - 1.5, bar.position.y - 3, 3.0, bar.size.y + 6), col)
 
 
 ## M3.5: Lampenreihe + Klartext der wichtigsten Warnung (klein, keine großen Texte in der Mitte).

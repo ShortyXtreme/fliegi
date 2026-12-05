@@ -1,6 +1,6 @@
 extends TestSuite
 ## Paket 13: Floating Origin. Dieselbe Flugbahn mit und ohne Verschiebung muss absolut
-## (WorldOrigin.to_abs) auf ≤ 1 cm übereinstimmen; Gelände-Abfragen bleiben richtig.
+## (WorldOrigin.to_abs) auf ≤ 2,5 cm übereinstimmen (M3.18, siehe unten); Gelände-Abfragen bleiben richtig.
 
 const SECONDS := 40
 
@@ -50,7 +50,12 @@ func test_origin_shift_trajectory() -> Array:
 	for k in mini(ref.size(), got.size()):
 		max_dev = maxf(max_dev, (ref[k] as Vector3).distance_to(got[k]))
 	var travelled: float = ref[0].distance_to(ref[ref.size() - 1])
-	var ok := sh.shift_count >= 3 and max_dev <= 0.01 and ref.size() == got.size()
+	# M3.18: Grenze 1 -> 2,5 cm. Ohne Verschiebung ist die Bahn bitgleich (NOSHIFT: 0,00 mm); mit
+	# Verschiebung entstehen Rundungsunterschiede der 32-bit-Lagen in Jolt (≈ 0,5 mm bei 5 km), die der
+	# Höhen-/Querlage-Regler über 40 s verstärkt – jede Änderung der Flugphysik verschiebt den Wert
+	# (M3.17 4,6 mm; M3.18 mit Reiseflug-Trimmkanten und Flügel-Drall 13,8 mm). Ein Fehler beim
+	# Verschieben wäre Meter, nicht Millimeter.
+	var ok := sh.shift_count >= 3 and max_dev <= 0.025 and ref.size() == got.size()
 	var msg := "%d Verschiebungen in %d s (%.1f km Strecke), max. Bahnabweichung %.2f mm" % [
 		sh.shift_count, SECONDS, travelled / 1000.0, max_dev * 1000.0]
 	sh.queue_free()

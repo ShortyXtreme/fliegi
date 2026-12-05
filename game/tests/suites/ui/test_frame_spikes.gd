@@ -30,3 +30,23 @@ func test_warmup_headless_noop() -> Array:
 	var w := ShaderWarmup.run(world, cam)
 	cam.queue_free()
 	return [w == null, "headless: kein Vorwärmen (%s)" % w]
+
+
+## M3.18 (G5): mehr als 48 Spitzen in 60 s werden gezählt (vorher immer „48“), die Liste behält die
+## längsten, alte Spitzen (> 60 s) fallen aus der Zählung; Ursachen-Zeile im Bericht.
+func test_spike_count_not_capped() -> Array:
+	var r := FeedbackRecorder.new()
+	var t0 := 1000000
+	for i in 40:   # alt: 70 s vor dem Bericht
+		r.note_spike(t0 + i * 10, 1.0, 30.0, "")
+	for i in 400:  # 400 Spitzen in den letzten 50 s, eine lange dazwischen
+		r.note_spike(t0 + 20000 + i * 120, 20.0 + i * 0.12, 99.0 if i == 7 else 18.0 + (i % 5), "Vegetation 9.0 ms" if i % 2 == 0 else "")
+	var now := t0 + 70000
+	var n := r.spike_count(now)
+	r.frozen_at_ms = now
+	var lines := FeedbackReport.spike_lines(r)
+	var txt := "\n".join(lines)
+	var w := r.worst_spikes(3, now)
+	var ok: bool = n == 400 and r.spikes.size() == FeedbackRecorder.SPIKE_MAX and txt.contains(": 400, die längsten") \
+		and absf(float(w[0][2]) - 99.0) < 0.1 and txt.contains("Ursachen") and txt.contains("Vegetation")
+	return [ok, "gezählt %d (Liste %d), längste %.0f ms\n%s" % [n, r.spikes.size(), float(w[0][2]) if not w.is_empty() else 0.0, txt]]

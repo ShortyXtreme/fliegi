@@ -34,6 +34,10 @@ const GROUND_YAW_DAMP := 1.5
 ## Ruderlage). Der Knüppel (fahrtabhängig begrenzt, realistic_elevator_scale) wirkt zusätzlich.
 ## 0,35 ≈ 9° Anstellwinkel-Bereich (elevator_per_aoa 0,038/°): Reiseflug bis Landeanflug.
 const TRIM_RANGE := 0.35
+## M3.18 (G6 „neigt immer nach links“): Seitenruder-Trimmung. Volle Trimmung (intent.rudder_trim = ±1)
+## stellt das Seitenruder um diesen Anteil des Vollausschlags (25° -> ±5°): reicht für den
+## Vollgas-Steigflug (Drall/P-Faktor) und den Gleitflug mit Leerlauf.
+const RUDDER_TRIM_RANGE := 0.2
 
 var _cmd := ControlCommands.new()
 var _pitch_i := 0.0
@@ -42,6 +46,9 @@ var limiter_amount := 0.0
 ## M3.17: Arcade-Auto-Trimm – Höhenruder-Grundstellung, die der Regler gerade hält (−1..1 in
 ## Einheiten der Trimmung, nur Anzeige). Realistisch: Trimmstellung des Piloten.
 var trim_display := 0.0
+## M3.18: Seitenruder-Trimmung (Anzeige): Realistisch Stellung des Piloten, Arcade Ausgleich des
+## Reglers (Schiebewinkel-/Propeller-Ausgleich, geglättet, in Einheiten von RUDDER_TRIM_RANGE).
+var rudder_trim_display := 0.0
 
 
 ## Rumpf-Anstellwinkel ohne Auftrieb (Hauptflügel), Bezug der g-Grenze.
@@ -96,13 +103,16 @@ func apply(intent: PilotIntent, t: FlightTelemetry, dt: float) -> ControlCommand
 		c.rudder = intent.yaw
 		if intent.assist_mode == Mode.REALISTIC:
 			c.elevator = clampf(intent.pitch + intent.trim * TRIM_RANGE, -1.0, 1.0)
+			c.rudder = clampf(intent.yaw + intent.rudder_trim * RUDDER_TRIM_RANGE, -1.0, 1.0)
 		if intent.assist_mode == Mode.REALISTIC and not t.on_ground:
 			c.elevator = clampf(intent.pitch * realistic_elevator_scale(t.airspeed)
 				+ intent.trim * TRIM_RANGE, -1.0, 1.0)
 			c.aileron = intent.roll * realistic_aileron_scale(t.airspeed)
-			c.rudder = clampf(intent.yaw + w.y * 0.15, -1.0, 1.0)  # leichter Gierdämpfer
+			c.rudder = clampf(intent.yaw + intent.rudder_trim * RUDDER_TRIM_RANGE
+				+ w.y * 0.15, -1.0, 1.0)  # leichter Gierdämpfer
 		_pitch_i = 0.0
 		trim_display = intent.trim if intent.assist_mode == Mode.REALISTIC else 0.0
+		rudder_trim_display = intent.rudder_trim if intent.assist_mode == Mode.REALISTIC else 0.0
 		return c
 
 	# --- ARCADE ---
@@ -175,4 +185,6 @@ func apply(intent: PilotIntent, t: FlightTelemetry, dt: float) -> ControlCommand
 	# M3.11: am Boden Gierdämpfung (Ausbrechen durch den restlichen Propeller-Linksdrall).
 	c.rudder = clampf(intent.yaw + (t.sideslip * 2.5 + w.y * 0.4 if not t.on_ground \
 		else w.y * GROUND_YAW_DAMP), -1.0, 1.0)
+	var auto_r := clampf((c.rudder - intent.yaw) / RUDDER_TRIM_RANGE, -1.0, 1.0) if not t.on_ground else 0.0
+	rudder_trim_display = lerpf(rudder_trim_display, auto_r, clampf(dt * 1.5, 0.0, 1.0))
 	return c

@@ -229,7 +229,8 @@ func _has_body(k: Vector2i) -> bool:
 	if v == null or not is_instance_valid(v):
 		return false
 	var c = v.cells.get(k)
-	return c != null and c.body != null
+	# M3.18: Körper entstehen in Portionen – erst der vollständige zählt (sonst Lücke ohne Kollision)
+	return c != null and bool(c.get("body_done", false))
 
 
 ## Bäume (Gelände-Koordinaten) im Rechteck [lo, hi] (x/z). Rückgabe: Liste [x, y0, z, y1].

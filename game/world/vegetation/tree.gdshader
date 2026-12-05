@@ -3,13 +3,22 @@ shader_type spatial;
 // Detailstufe je Instanz: mode 0 = nah (LOD0, von der CPU ausgewählt), 1 = mittel (LOD1,
 // ohne die Nah-Instanzen und ohne alles hinter lod_r), 2 = fern (LOD2 ab lod_r, schrumpft am
 // Rand der Sichtweite in den Boden statt zu ploppen). Wind: Wiegen nach Höhe, Phase und Farbton je Instanz aus der Lage.
+// M3.18 (G4 „Bäume springen“): keine harten Wechsel mehr. Jede Instanz bekommt aus ihrer Lage die
+// Gewichte w0 (LOD0, fällt über fade_near innen an near_r um die Kamera; nur Instanzen der
+// CPU-Auswahl bis near_sel_r um near_center), w1/w2 (LOD1/LOD2, Übergang über fade_lod
+// um lod_r). Jede Stufe zeichnet nur die Pixel, deren Bildschirm-Dither in ihrem Anteil
+// [lo, hi) liegt – die Stufen ergänzen sich pixelgenau, der Baum wird nie leer oder doppelt.
 render_mode diffuse_burley, specular_schlick_ggx, cull_back;
 
 uniform int mode = 0;
 uniform vec3 near_center = vec3(0.0);
 uniform float near_r = 0.0;
+uniform float near_sel_r = 0.0;        // Auswahlradius der CPU um near_center (LOD0-Instanzen)
+uniform float near_follow_cam = 1.0;   // 1 = Nahring um die Kamera (M3.18), 0 = um near_center (M3.17, Vergleich)
 uniform float lod_r = 380.0;
 uniform float far_r = 2200.0;
+uniform float fade_lod = 70.0;
+uniform float fade_near = 25.0;
 uniform float wind = 1.0;
 global uniform vec4 wind_state;   // M3.8: x, z Richtung „wohin“, y Stärke m/s, w Böe 0..1
 uniform float albedo_gain = 3.0;   // Vertexfarben dunkel (Cycles-Palette), Gras ist heller
@@ -25,19 +34,30 @@ uniform float bark_size = 1.1;
 varying vec3 tint;
 varying vec3 lpos;
 varying vec3 lnrm;
+varying flat vec2 band;   // Dither-Anteil [lo, hi) dieser Stufe
 
 void vertex() {
 	vec3 io = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 cam = INV_VIEW_MATRIX[3].xyz;
+	// M3.18: Hauptkamera auch im Schattenpass (dort ist INV_VIEW_MATRIX das Licht)
+	vec3 cam = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	float d = distance(io, cam);
 	float keep = 1.0;
-	if (mode == 1) {
-		if (near_r > 0.0 && distance(io.xz, near_center.xz) < near_r) keep = 0.0;
-		if (d > lod_r) keep = 0.0;
-	} else if (mode == 2) {
-		if (d <= lod_r) keep = 0.0;
+	float w0 = 0.0;
+	if (near_r > 0.0 && distance(io.xz, near_center.xz) < near_sel_r) {
+		vec2 rc = mix(near_center.xz, cam.xz, near_follow_cam);
+		w0 = 1.0 - smoothstep(near_r - fade_near, near_r, distance(io.xz, rc));
+	}
+	float wl = 1.0 - smoothstep(lod_r - 0.5 * fade_lod, lod_r + 0.5 * fade_lod, d);
+	float w1 = (1.0 - w0) * wl;
+	if (mode == 0) {
+		band = vec2(0.0, w0);
+	} else if (mode == 1) {
+		band = vec2(w0, w0 + w1);
+	} else {
+		band = vec2(w0 + w1, 1.0);
 		keep *= smoothstep(far_r, far_r * 0.86, d);
 	}
+	if (band.y - band.x < 0.004) keep = 0.0;
 	// Farbton und Wind-Phase je Instanz aus der Lage (keine Instanzdaten nötig)
 	vec3 hv = fract(sin(vec3(dot(io.xz, vec2(12.9898, 78.233)), dot(io.xz, vec2(39.346, 11.135)),
 		dot(io.xz, vec2(73.156, 52.235)))) * 43758.5453);
@@ -63,6 +83,11 @@ void vertex() {
 }
 
 void fragment() {
+	if (band.x > 0.002 || band.y < 0.998) {
+		// Interleaved Gradient Noise (gleich in allen Stufen -> komplementär)
+		float h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (h < band.x || h >= band.y) discard;
+	}
 	ALBEDO = COLOR.rgb * tint * albedo_gain;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.25;

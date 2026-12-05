@@ -12,6 +12,8 @@ extends RefCounted
 ## M3.17: Höhenruder-Trimmung – Bild↑ / Bild↓ (Nase runter / hoch); Pad in der Luft: B halten +
 ##   Steuerkreuz ↑ / ↓ (B ist in der Luft sonst ohne Wirkung; Kreuz ↑↓ allein bleibt Gas). Die
 ##   Kombination prüft PlayerController selbst, sie steht nicht in der InputMap (wie Feedback).
+## M3.18: Seitenruder-Trimmung – Entf / Ende (links / rechts); Pad in der Luft: B halten +
+##   Steuerkreuz ← / → (Fahrwerk und Notausstieg über das Kreuz ruhen, solange B gehalten wird).
 ## Tastatur/Maus: Leertaste oder LMT (nur bei gefangener Maus) = Feuer, V oder MMT =
 ##   Sekundär, J 1 s halten = Notausstieg.
 ## Jede Taste/jeder Knopf gehört je Kontext höchstens einer Aktion (Test test_binding_conflicts).
@@ -60,7 +62,7 @@ const CONTEXT_ACTIONS := {
 		&"joy_roll_left", &"joy_roll_right", &"look_left", &"look_right", &"look_up",
 		&"look_down", &"zoom_in", &"zoom_out", &"engine_toggle",
 		&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold",
-		&"trim_nose_down", &"trim_nose_up"],
+		&"trim_nose_down", &"trim_nose_up", &"trim_rudder_left", &"trim_rudder_right"],
 	Context.CREW: [&"crew_move_forward", &"crew_move_back", &"crew_move_left",
 		&"crew_move_right", &"joy_crew_move_forward", &"joy_crew_move_back",
 		&"joy_crew_move_left", &"joy_crew_move_right", &"crew_sprint", &"crew_interact",
@@ -235,6 +237,9 @@ static func setup() -> void:
 	# --- M3.17: Höhenruder-Trimmung (halten; Pad: B + Steuerkreuz, PlayerController) ---
 	_keys("trim_nose_down", [KEY_PAGEUP])
 	_keys("trim_nose_up", [KEY_PAGEDOWN])
+	# --- M3.18: Seitenruder-Trimmung (halten; Pad: B + Steuerkreuz ← →, PlayerController) ---
+	_keys("trim_rudder_left", [KEY_DELETE])
+	_keys("trim_rudder_right", [KEY_END])
 	# --- M3.5: freie Tastenbelegung (Einstellungen › Tastenbelegung) ---
 	KeyRebind.remember_defaults()
 	KeyRebind.load_saved()
