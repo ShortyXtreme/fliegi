@@ -102,3 +102,44 @@ sowie der Rückfall für alle Klänge sind weiterhin eigene prozedurale Erzeugun
 | 136287__juskiddink__storm-wind | juskiddink | https://freesound.org/s/136287/ | CC BY 4.0 – **Namensnennung Pflicht** | wind |
 
 Namensnennung (CC BY 4.0) für die zwei Dateien von klankbeeld und juskiddink: `docs/credits.md`, README, Build-Readme.
+
+## Grafik G6 (Wolken-Prototyp): Sunshine Clouds 2
+
+| Feld | Wert |
+|---|---|
+| Asset | Sunshine Clouds 2 (Godot-Addon, CompositorEffect für volumetrische Wolken), Version 2.7 (`plugin.cfg`) |
+| Autor | David House („Bonkahe“) |
+| Quelle | offizielles Repo https://github.com/Bonkahe/SunshineClouds2 (Asset Library: https://www.godotengine.org/asset-library/asset/4079), Stand `main` Commit `a73a80b08fb37b255f8f10d49debd71e5541bd70` (05.09.2026) |
+| Lizenz | **MIT** (Datei `LICENSE` im Repo geprüft, beigelegt als `game/addons/SunshineClouds2/LICENSE`) |
+| Im Projekt | `game/addons/SunshineClouds2/` ohne den Visual-Studio-Ordner `.vs` (Editor-Cache des Autors). Nicht übernommen: Demo-Projekt, `SunshineTest.exe/.pck`, `CloudsMask.exr`, `githubstuff/` |
+| Download | 05.12.2026, vom PO freigegeben (Grafik-Schritt 1 + Wolken-Prototyp) |
+| Eingriffe | keine Änderung am Addon-Code; eigene Ansteuerung in `game/world/sky/volumetric_clouds.gd` und `cloud_weather_map.gd` |
+
+Lizenztext (MIT, unverändert):
+
+```
+MIT License
+
+Copyright (c) 2025 David House
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+MIT verlangt, dass Copyright-Hinweis und Lizenztext jeder Kopie beiliegen: im Export über die Datei im
+Addon-Ordner; für die Auslieferung zusätzlich in `docs/credits.md` aufnehmen, sobald das Addon fest übernommen wird.
