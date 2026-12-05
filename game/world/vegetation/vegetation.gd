@@ -6,9 +6,21 @@ extends Node3D
 ##
 ## Detailstufen je Instanz (tree.gdshader): LOD0 bis NEAR_R um einen Bezugspunkt (die CPU wählt
 ## die Instanzen aus, neu ab 25 m Kamera-Weg), LOD1 bis LOD_R, LOD2 bis zur Sichtweite.
+## M3.18 (G4 „Bäume springen“): die Wechsel LOD0↔LOD1 und LOD1↔LOD2 blenden über FADE_NEAR bzw.
+## FADE_LOD Meter per Bildschirm-Dither über (beide Stufen zeichnen komplementäre Pixel, Gewicht
+## aus der Instanz-Lage – kein hartes Umschalten); die MultiMesh-Gruppen einer Zelle entstehen und
+## verschwinden mit Hysterese außerhalb des Blendbereichs. Plätze je Zelle sind fest (Seed aus der
+## Zellnummer), ein Neuaufbau setzt jeden Baum wieder an dieselbe Stelle.
 ## Kollision: einfache Zylinder (Stamm + Krone) für Bäume in Zellen bis COLLIDE_R um die
 ## Kamera (Layers.WORLD) – tief fliegende Flugzeuge zerschellen daran. Büsche ohne Kollision.
 ## Platzflächen, Roll-/Fahrwege und die An-/Abflugschneisen bleiben frei (VegetationGen.keepout).
+##
+## M3.18 (G5 Ruckler „Vegetation 8–13 ms“ alle 0,2 s, auch auf 3.000 m und zu Fuß): kein Takt mehr,
+## der alle ~500 Zellen auf einmal prüft. Je Bild läuft ein Zeiger über die Zellen (nächste
+## zuerst) bis FRAME_BUDGET_US; Aufbauarbeit (MultiMesh je Art, Kollision je 64-m-Block als
+## eigener Körper) zählt in dasselbe Budget, was nicht passt, folgt im nächsten Bild. Zellhöhen für
+## den Abstand kommen aus einem Raster (einmal im Hintergrund gerechnet). Gemessen mit
+## tests/diag/vegetation_perf_diag.gd (siehe Changelog M3.18).
 ##
 ## Einstellung "Vegetation" (GameSettings): Aus / Niedrig / Mittel / Hoch, Standard Mittel;
 ## im Selbsttest aus (Software-Darstellung, Laufzeit wie bisher).
@@ -24,8 +36,24 @@ const NEAR_MAX_AGL := 260.0
 const COLLIDE_R := 700.0
 const TREE_RADIUS := 0.45
 const MODEL := "res://assets/ground/vegetation.glb"
-const MAX_TASKS := 2
+## Gleichzeitige Zell-Aufgaben im WorkerThreadPool (M3.18: nach Kernen, 16 Kerne -> 3).
+var max_tasks := clampi(OS.get_processor_count() / 4, 1, 3)
 const CELL := VegetationGen.CELL
+## M3.18 (G4): Blendbreite (m) LOD1↔LOD2 um LOD_R und LOD0↔LOD1 innen an NEAR_R.
+const FADE_LOD := 70.0
+const FADE_NEAR := 25.0
+## Hysterese der MultiMesh-Gruppen (m) über den Blendbereich hinaus: anlegen ab, abbauen erst ab.
+const HYST_ON := 20.0
+const HYST_OFF := 70.0
+const COLLIDE_HYST := 60.0
+## M3.18 (G5): Hauptthread-Budget je Bild (µs) für Zellprüfung und Aufbau;
+## fertige Zellen je Bild übernehmen; Zellen je Bild auf Abbau prüfen.
+const FRAME_BUDGET_US := 900
+## Kollision: Blöcke je Zellkante (4 -> 64 m, ein Körper je Block).
+const BODY_BLOCKS := 4
+const COLLECT_MAX := 2
+const NO_CELL := Vector2i(-1048576, -1048576)
+const FREE_STEP := 32
 
 ## Aktive Stufe (Index in LEVELS); override_level >= 0 (Screenshots) hat Vorrang vor der Einstellung.
 static var level := 2
@@ -35,7 +63,9 @@ var tw: TerrainWorld
 var gen: VegetationGen
 var meshes := []          # je Art [lod0, lod1, lod2]
 var mats: Array[ShaderMaterial] = []
-var cells := {}           # Vector2i -> {node, data, mmi1: [], mmi2: [], body}
+## Vector2i -> {node, data, mmi1: [], mmi2: [], body (Halter der Block-Körper), body_g (nächster
+## Block), body_done}
+var cells := {}
 var pending := {}         # Vector2i -> Task-ID
 var near_mmis: Array[MultiMeshInstance3D] = []
 var near_center := Vector3(INF, 0, INF)   # Gelände-Koordinaten
@@ -45,23 +75,34 @@ var af_masks: Array[ImageTexture] = []
 var _results := {}
 var _mutex := Mutex.new()
 var _shapes := {}
-var _tick := 0.0
 var _lvl := -1
-var _busy := true
 ## M3.17 (Ruckler): Nah-Auswahl im Hintergrund (vorher bis ~10 ms GDScript im Hauptthread je 25 m
 ## Kamera-Weg unter 260 m über Grund), Ergebnis im nächsten Bild übernommen.
 var _near_task := -1
 var _near_result: Array = []
 var _near_gen := 0
-## M3.17: Zeitbudget je Takt (0,2 s) für neue Kollisionskörper und MultiMesh-Gruppen (vorher alle
-## fälligen Zellen in einem Bild: Spitzen beim Überfliegen von Waldrändern). Mindestens eine
-## Gruppe je Takt; was nicht mehr passt, kommt im nächsten Takt (settled() wartet darauf).
-const TICK_BUDGET_US := 2500
+## M3.18: Zeiger über die Zell-Versätze (nach Abstand sortiert) um die Kamerazelle.
+var _offsets: Array[Vector2i] = []
+var _scan_i := 0
+var _scan_center := NO_CELL
+var _pass_want := false
+var _pass_pos := Vector3.ZERO
+## Neuer Umlauf nach einem fertigen erst ab so viel Kamera-Weg (m).
+const RESCAN_MOVE := 12.0
+var _settled := false
+var _free_keys: Array = []
+var _free_i := 0
 var _deadline_us := 0
-var _built_this_tick := 0
-var _deferred := false
-## Messung: Dauer des letzten Takts (ms) und Marke für FrameProbe ab NOTE_MS.
+var _unbudgeted := false
+## M3.18: Geländehöhe je Zellmitte (Raster _ncell²), im Hintergrund gerechnet.
+var _ncell := 0
+var _hcache := PackedFloat32Array()
+var _hcache_task := -1
+var _hcache_tmp := PackedFloat32Array()
+## Messung: Hauptthread-Zeit des letzten Bildes (µs) und Marke für FrameProbe ab NOTE_MS.
 const NOTE_MS := 3.0
+var frame_us := 0
+var max_frame_us := 0
 
 
 static func set_level(l: int) -> void:
@@ -91,6 +132,8 @@ func _ready() -> void:
 		l = 0
 	level = l
 	gen = VegetationGen.create(tw)
+	_ncell = int(ceil(gen.size / CELL))
+	_hcache_task = WorkerThreadPool.add_task(_hcache_build.bind(_ncell), false, "Vegetation Höhen")
 	_load_meshes()
 	for m in 3:
 		var sm := ShaderMaterial.new()
@@ -114,6 +157,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _hcache_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_hcache_task)
+		_hcache_task = -1
 	if _near_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_near_task)
 		_near_task = -1
@@ -160,17 +206,43 @@ func _apply_level() -> void:
 		grass = null
 	if p[1] > 0.0:
 		_build_grass(p[1], p[2])
+	_build_offsets(p[0])
 
 
-## Alle Zellen in Sichtweite um die Kamera sofort erzeugen (blockierend, parallel) – für
-## Screenshots und den Spielstart.
+## M3.18: Zell-Versätze um die Kamerazelle bis zur Sichtweite, nächste zuerst.
+func _build_offsets(r: float) -> void:
+	_offsets.clear()
+	_scan_i = 0
+	_scan_center = NO_CELL
+	_settled = false
+	if r <= 0.0:
+		return
+	var k := int(ceil(r / CELL)) + 1
+	var l := []
+	for dj in range(-k, k + 1):
+		for di in range(-k, k + 1):
+			# kleinster möglicher Abstand einer Zelle mit diesem Versatz (Kamera irgendwo in der Mitte)
+			var dx := maxf(absf(di) - 1.0, 0.0) * CELL
+			var dz := maxf(absf(dj) - 1.0, 0.0) * CELL
+			if Vector2(dx, dz).length() < r:
+				l.append([Vector2(di, dj).length(), Vector2i(di, dj)])
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	for e in l:
+		_offsets.append(e[1])
+
+
+## Alle Zellen in Sichtweite um die Kamera sofort erzeugen (blockierend, parallel) und ohne
+## Zeitbudget aufbauen (MultiMesh, Kollision) – für Screenshots und den Ladebildschirm.
 func warm_up() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or level == 0:
 		return
+	if _hcache_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_hcache_task)
+		_take_hcache()
 	var p := cam.global_position - tw.origin()
 	var r: float = PARAMS[level][0]
-	var n := int(ceil(gen.size / CELL))
+	var n := _ncell
 	var k := int(ceil(r / CELL)) + 1
 	var ci := int(floor((p.x + gen.half) / CELL))
 	var cj := int(floor((p.z + gen.half) / CELL))
@@ -184,13 +256,19 @@ func warm_up() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(gid)
 	for key in keys:
 		pending[key] = -1
-	_collect()
-	_tick = 0.0
+	for key in pending.keys():
+		if pending[key] >= 0:
+			WorkerThreadPool.wait_for_task_completion(pending[key])
+	_collect(1 << 30)
+	_unbudgeted = true
+	_scan_center = NO_CELL
+	_scan(p, r, 1 << 62)
+	_unbudgeted = false
 
 
 ## Alle Zellen in Sichtweite fertig (für Screenshots/Tests).
 func settled() -> bool:
-	return not (_busy or _deferred) or level == 0
+	return level == 0 or (_settled and pending.is_empty())
 
 
 func tree_radius() -> float:
@@ -212,72 +290,124 @@ func instance_count() -> int:
 # --- Laufzeit ----------------------------------------------------------------------------------
 
 func _process(dt: float) -> void:
+	var f0 := Time.get_ticks_usec()
+	_process_inner(dt)
+	frame_us = Time.get_ticks_usec() - f0
+	max_frame_us = maxi(max_frame_us, frame_us)
+	if frame_us >= NOTE_MS * 1000.0:
+		FrameProbe.note("Vegetation %.1f ms" % (frame_us * 0.001))
+
+
+func _process_inner(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or tw == null:
 		return
+	var t0 := Time.get_ticks_usec()
 	var o := tw.origin()
 	var p := cam.global_position - o
 	var gh := gen.height(p.x, p.z)
 	var agl := p.y - gh
 	_update_grass(p, agl, o)
 	_apply_near()
-	_tick -= dt
-	if _tick > 0.0:
-		return
-	_tick = 0.2
-	var t0 := Time.get_ticks_usec()
-	_deadline_us = t0 + TICK_BUDGET_US
-	_built_this_tick = 0
-	_deferred = false
+	if _hcache_task >= 0 and WorkerThreadPool.is_task_completed(_hcache_task):
+		WorkerThreadPool.wait_for_task_completion(_hcache_task)
+		_take_hcache()
 	var r: float = PARAMS[level][0]
-	_collect()
 	if r <= 0.0:
 		return
-	# fehlende Zellen anstoßen (nächste zuerst), entfernte abbauen
-	var n := int(ceil(gen.size / CELL))
-	var ci := int(floor((p.x + gen.half) / CELL))
-	var cj := int(floor((p.z + gen.half) / CELL))
-	var k := int(ceil(r / CELL)) + 1
-	var want := []
-	for j in range(maxi(cj - k, 0), mini(cj + k + 1, n)):
-		for i in range(maxi(ci - k, 0), mini(ci + k + 1, n)):
-			var key := Vector2i(i, j)
-			var d := _cell_dist(key, p)
-			if d.x < r and not cells.has(key) and not pending.has(key):
-				want.append([d.x, key])
-	want.sort_custom(func(a, b): return a[0] < b[0])
-	_busy = not want.is_empty() or not pending.is_empty()
-	for w in want:
-		if pending.size() >= MAX_TASKS:
-			break
-		var key: Vector2i = w[1]
-		pending[key] = WorkerThreadPool.add_task(_task.bind(key), false, "Vegetation")
-	for key in cells.keys():
-		var d := _cell_dist(key, p)
-		if d.x > r + CELL * 0.5:
-			_free_cell(key)
-		else:
-			_update_cell(key, d, r)
+	_deadline_us = t0 + FRAME_BUDGET_US
+	_collect(COLLECT_MAX)
+	_free_step(p, r)
+	_scan(p, r, _deadline_us)
 	_update_near(p, agl)
-	var ms := (Time.get_ticks_usec() - t0) * 0.001
-	if ms >= NOTE_MS:
-		FrameProbe.note("Vegetation %.1f ms" % ms)
+
+
+## Ein Stück des Zellumlaufs: fehlende Zellen anstoßen (nächste zuerst), vorhandene auf
+## Detailstufen und Kollision bringen. Bricht am Budget ab und macht im nächsten Bild an derselben
+## Zelle weiter; ein vollständiger Umlauf ohne offene Arbeit setzt _settled.
+func _scan(p: Vector3, r: float, deadline: int) -> void:
+	var cc := Vector2i(int(floor((p.x + gen.half) / CELL)), int(floor((p.z + gen.half) / CELL)))
+	if cc != _scan_center:
+		_scan_center = cc
+		_scan_i = 0
+		_pass_want = false
+		_settled = false
+	# fertig und kaum bewegt: kein neuer Umlauf (spart das Budget im Stand/zu Fuß)
+	if _scan_i == 0 and _settled and p.distance_to(_pass_pos) < RESCAN_MOVE:
+		return
+	if _scan_i == 0:
+		_pass_pos = p
+	var n := _ncell
+	while _scan_i < _offsets.size():
+		if Time.get_ticks_usec() > deadline:
+			return
+		var key := cc + _offsets[_scan_i]
+		if key.x >= 0 and key.y >= 0 and key.x < n and key.y < n:
+			var d := _cell_dist(key, p)
+			if cells.has(key):
+				if not _update_cell(key, d):
+					_pass_want = true
+					return    # Aufbau verschoben: im nächsten Bild hier weiter
+			elif d.x < r:
+				_pass_want = true
+				if not pending.has(key) and pending.size() < max_tasks:
+					pending[key] = WorkerThreadPool.add_task(_task.bind(key), false, "Vegetation")
+		_scan_i += 1
+	_settled = not _pass_want and pending.is_empty()
+	_scan_i = 0
+	_pass_want = false
+
+
+## Zellen weit hinter der Sichtweite abbauen (einige je Bild).
+func _free_step(p: Vector3, r: float) -> void:
+	if _free_i >= _free_keys.size():
+		_free_keys = cells.keys()
+		_free_i = 0
+	var k := 0
+	while _free_i < _free_keys.size() and k < FREE_STEP:
+		var key: Vector2i = _free_keys[_free_i]
+		_free_i += 1
+		k += 1
+		if cells.has(key) and _cell_dist(key, p).x > r + CELL * 0.5:
+			_free_cell(key)
 
 
 func _task(key: Vector2i) -> void:
 	var res := gen.build_cell(key.x, key.y)
+	res["col_groups"] = col_groups(res.col)
 	_mutex.lock()
 	_results[key] = res
 	_mutex.unlock()
 
 
-func _collect() -> void:
+## M3.18: Kollisionsliste (x, y, z, h lokal zur Zellecke) nach 64-m-Blöcken (4 × 4) aufteilen.
+static func col_groups(col: PackedFloat32Array) -> Array:
+	var tmp := []
+	for g in BODY_BLOCKS * BODY_BLOCKS:
+		tmp.append([])
+	var bs := CELL / BODY_BLOCKS
+	for i in range(0, col.size(), 4):
+		var bx := clampi(int(col[i] / bs), 0, BODY_BLOCKS - 1)
+		var bz := clampi(int(col[i + 2] / bs), 0, BODY_BLOCKS - 1)
+		(tmp[bz * BODY_BLOCKS + bx] as Array).append_array([col[i], col[i + 1], col[i + 2], col[i + 3]])
+	var out := []
+	for a in tmp:
+		out.append(PackedFloat32Array(a))
+	return out
+
+
+## Fertige Zellen übernehmen (höchstens max_n je Aufruf).
+func _collect(max_n: int) -> void:
+	var got := 0
 	for key in pending.keys():
+		if got >= max_n:
+			return
 		var tid: int = pending[key]
 		if tid < 0 or WorkerThreadPool.is_task_completed(tid):
 			if tid >= 0:
 				WorkerThreadPool.wait_for_task_completion(tid)
 			pending.erase(key)
+			got += 1
 			_mutex.lock()
 			var res: Dictionary = _results.get(key, {})
 			_results.erase(key)
@@ -287,7 +417,27 @@ func _collect() -> void:
 				node.name = "Zelle_%d_%d" % [key.x, key.y]
 				node.position = Vector3(key.x * CELL - gen.half, 0, key.y * CELL - gen.half)
 				tw.terrain_root.add_child(node)
-				cells[key] = {"node": node, "data": res, "mmi1": [], "mmi2": [], "body": null}
+				cells[key] = {"node": node, "data": res, "mmi1": [], "mmi2": [], "body": null, "body_g": 0, "body_done": false}
+
+
+## Hintergrund: Geländehöhe je Zellmitte.
+func _hcache_build(n: int) -> void:
+	var a := PackedFloat32Array()
+	a.resize(n * n)
+	for j in n:
+		for i in n:
+			a[j * n + i] = gen.height(i * CELL - gen.half + CELL * 0.5, j * CELL - gen.half + CELL * 0.5)
+	_mutex.lock()
+	_hcache_tmp = a
+	_mutex.unlock()
+
+
+func _take_hcache() -> void:
+	_hcache_task = -1
+	_mutex.lock()
+	_hcache = _hcache_tmp
+	_hcache_tmp = PackedFloat32Array()
+	_mutex.unlock()
 
 
 ## (kleinster, größter) Abstand der Zelle zum Punkt (Gelände-Koordinaten, mit Höhe)
@@ -298,30 +448,47 @@ func _cell_dist(key: Vector2i, p: Vector3) -> Vector2:
 	var dz := maxf(maxf(z0 - p.z, p.z - z0 - CELL), 0.0)
 	var fx := maxf(absf(p.x - x0), absf(p.x - x0 - CELL))
 	var fz := maxf(absf(p.z - z0), absf(p.z - z0 - CELL))
-	var dy := maxf(p.y - gen.height(x0 + CELL * 0.5, z0 + CELL * 0.5) - 20.0, 0.0)
+	var hk := key.y * _ncell + key.x
+	var h := _hcache[hk] if hk >= 0 and hk < _hcache.size() else gen.height(x0 + CELL * 0.5, z0 + CELL * 0.5)
+	var dy := maxf(p.y - h - 20.0, 0.0)
 	return Vector2(Vector3(dx, dy, dz).length(), Vector3(fx, dy, fz).length())
 
 
-func _update_cell(key: Vector2i, d: Vector2, _r: float) -> void:
+## Detailstufen und Kollision einer Zelle nachführen. false = Aufbau wegen des Budgets verschoben.
+## Mit Hysterese: LOD1 ab nächstem Punkt < LOD_R + Blende + HYST_ON, weg erst ab + HYST_OFF;
+## LOD2 ab fernstem Punkt > LOD_R − Blende − HYST_ON, weg erst ab − HYST_OFF.
+func _update_cell(key: Vector2i, d: Vector2) -> bool:
 	var c: Dictionary = cells[key]
-	_ensure_mmis(c, "mmi1", 1, d.x < LOD_R + 30.0)
-	_ensure_mmis(c, "mmi2", 2, d.y > LOD_R - 30.0)
-	var want_body := d.x < COLLIDE_R
-	if want_body and c.body == null and _may_build():
-		c.body = _make_body(c.data.col)
-		c.node.add_child(c.body)
-	elif not want_body and c.body != null:
-		c.body.queue_free()
-		c.body = null
+	var edge1 := LOD_R + FADE_LOD * 0.5
+	var edge2 := LOD_R - FADE_LOD * 0.5
+	var ok := true
+	if d.x < edge1 + HYST_ON:
+		ok = _ensure_mmis(c, "mmi1", 1) and ok
+	elif d.x > edge1 + HYST_OFF:
+		_drop_mmis(c, "mmi1")
+	if ok and d.y > edge2 - HYST_ON:
+		ok = _ensure_mmis(c, "mmi2", 2) and ok
+	elif d.y < edge2 - HYST_OFF:
+		_drop_mmis(c, "mmi2")
+	if ok and d.x < COLLIDE_R:
+		ok = _ensure_body(c) and ok
+	elif d.x > COLLIDE_R + COLLIDE_HYST and c.body != null:
+		_drop_body(c)
+	return ok
 
 
-func _ensure_mmis(c: Dictionary, key: String, lod: int, want: bool) -> void:
+## MultiMesh-Gruppen einer Stufe anlegen, eine Art je Budget-Schritt. true = vollständig.
+func _ensure_mmis(c: Dictionary, key: String, lod: int) -> bool:
 	var l: Array = c[key]
-	if want and l.is_empty() and _may_build():
-		for s in VegetationGen.SPECIES.size():
-			var cnt: int = c.data.counts[s]
-			if cnt == 0:
-				continue
+	var done_key := key + "_n"
+	var s: int = c.get(done_key, 0)
+	var ns := VegetationGen.SPECIES.size()
+	while s < ns:
+		var cnt: int = c.data.counts[s]
+		if cnt > 0:
+			if not _may_build():
+				c[done_key] = s
+				return false
 			var mm := _mm(meshes[s][lod])
 			mm.instance_count = cnt
 			mm.buffer = c.data.bufs[s]
@@ -332,37 +499,72 @@ func _ensure_mmis(c: Dictionary, key: String, lod: int, want: bool) -> void:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			c.node.add_child(mmi)
 			l.append(mmi)
-	elif not want and not l.is_empty():
-		for m in l:
-			m.queue_free()
-		l.clear()
-
-
-## Zeitbudget des Takts: true = jetzt bauen (zählt mit), false = auf den nächsten Takt verschieben.
-func _may_build() -> bool:
-	if _built_this_tick > 0 and Time.get_ticks_usec() > _deadline_us:
-		_deferred = true
-		return false
-	_built_this_tick += 1
+		s += 1
+	c[done_key] = s
 	return true
 
 
-func _make_body(col: PackedFloat32Array) -> StaticBody3D:
-	var b := StaticBody3D.new()
-	b.name = "Baeume"
-	b.collision_layer = Layers.WORLD
-	b.collision_mask = 0
-	for i in range(0, col.size(), 4):
-		var h := snappedf(col[i + 3] * 0.9, 2.0)
-		if not _shapes.has(h):
-			var cs := CylinderShape3D.new()
-			cs.radius = TREE_RADIUS
-			cs.height = h
-			_shapes[h] = cs
-		var ow := b.create_shape_owner(b)
-		b.shape_owner_add_shape(ow, _shapes[h])
-		b.shape_owner_set_transform(ow, Transform3D(Basis(), Vector3(col[i], col[i + 1] + h * 0.5 - 0.3, col[i + 2])))
-	return b
+func _drop_mmis(c: Dictionary, key: String) -> void:
+	var l: Array = c[key]
+	for m in l:
+		m.queue_free()
+	l.clear()
+	c[key + "_n"] = 0
+
+
+## Kollisionskörper je 64-m-Block (Gruppen aus _task, im Hintergrund sortiert): ein Block je
+## Budget-Schritt (≤ ~100 Zylinder, Jolt baut die kleine Form beim Einhängen schnell). Erst wenn alle
+## Blöcke hängen, gilt die Zelle als „body_done“ (TreeObstacles prüft bis dahin selbst). true = fertig.
+func _ensure_body(c: Dictionary) -> bool:
+	if c.body_done:
+		return true
+	var groups: Array = c.data.col_groups
+	if c.body == null:
+		var holder := Node3D.new()
+		holder.name = "Baeume"
+		c.node.add_child(holder)
+		c.body = holder
+		c.body_g = 0
+	var g: int = c.body_g
+	while g < groups.size():
+		var col: PackedFloat32Array = groups[g]
+		if col.is_empty():
+			g += 1
+			continue
+		if not _may_build():
+			c.body_g = g
+			return false
+		var b := StaticBody3D.new()
+		b.collision_layer = Layers.WORLD
+		b.collision_mask = 0
+		for i in range(0, col.size(), 4):
+			var h := snappedf(col[i + 3] * 0.9, 2.0)
+			var cs: CylinderShape3D = _shapes.get(h)
+			if cs == null:
+				cs = CylinderShape3D.new()
+				cs.radius = TREE_RADIUS
+				cs.height = h
+				_shapes[h] = cs
+			var ow := b.create_shape_owner(b)
+			b.shape_owner_add_shape(ow, cs)
+			b.shape_owner_set_transform(ow, Transform3D(Basis(), Vector3(col[i], col[i + 1] + h * 0.5 - 0.3, col[i + 2])))
+		(c.body as Node).add_child(b)
+		g += 1
+	c.body_g = g
+	c.body_done = true
+	return true
+
+
+func _drop_body(c: Dictionary) -> void:
+	(c.body as Node).queue_free()
+	c.body = null
+	c.body_g = 0
+	c.body_done = false
+
+
+## Zeitbudget des Bildes: true = jetzt bauen, false = auf das nächste Bild verschieben.
+func _may_build() -> bool:
+	return _unbudgeted or Time.get_ticks_usec() < _deadline_us
 
 
 func _free_cell(key: Vector2i) -> void:
@@ -371,13 +573,15 @@ func _free_cell(key: Vector2i) -> void:
 	cells.erase(key)
 
 
-## Nah-Instanzen (LOD0) um den Bezugspunkt neu auswählen (M3.17: Auswahl im Hintergrund).
+## Nah-Instanzen (LOD0) um den Bezugspunkt neu auswählen (M3.17: Auswahl im Hintergrund;
+## M3.18: nur die Zellen im Umkreis, nicht alle durchsuchen).
 func _update_near(p: Vector3, agl: float) -> void:
 	if agl > NEAR_MAX_AGL or level == 0:
 		if near_center.x != INF:
 			near_center = Vector3(INF, 0, INF)
 			_near_gen += 1
-			mats[1].set_shader_parameter("near_r", 0.0)
+			for m in [mats[0], mats[1]]:
+				m.set_shader_parameter("near_r", 0.0)
 			for m in near_mmis:
 				m.multimesh.instance_count = 0
 		return
@@ -385,10 +589,15 @@ func _update_near(p: Vector3, agl: float) -> void:
 		return
 	var center := Vector3(p.x, 0, p.z)
 	var src := []
-	for key in cells:
-		var d := _cell_dist(key, Vector3(p.x, -1.0e6, p.z))
-		if d.x <= NEAR_R:
-			src.append([key.x * CELL - gen.half, key.y * CELL - gen.half, cells[key].data.bufs])
+	var i0 := int(floor((p.x - NEAR_R + gen.half) / CELL))
+	var i1 := int(floor((p.x + NEAR_R + gen.half) / CELL))
+	var j0 := int(floor((p.z - NEAR_R + gen.half) / CELL))
+	var j1 := int(floor((p.z + NEAR_R + gen.half) / CELL))
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var key := Vector2i(i, j)
+			if cells.has(key):
+				src.append([key.x * CELL - gen.half, key.y * CELL - gen.half, cells[key].data.bufs])
 	var g := _near_gen
 	_near_task = WorkerThreadPool.add_task(func(): _near_select(src, center, g), false, "Vegetation nah")
 
