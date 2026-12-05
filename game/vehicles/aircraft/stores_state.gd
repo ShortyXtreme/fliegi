@@ -174,31 +174,30 @@ func on_trigger(group: int, pressed: bool) -> void:
 		OrdnanceSystem.current.release_from(aircraft, r.def, r.local_pos, r.armed)
 
 
-## [ordnance_index je Aufhängung (-1 leer, 0 bomb50, 1 bomb250), Träger-Bits, Scharf-Bits]
+## [Last je Aufhängung (-1 leer, 0 bomb50, 1 bomb250) …, Träger je Aufhängung (gleiche Codes) …,
+##  Scharf-Bits]
 func to_array() -> PackedInt32Array:
 	var a := PackedInt32Array()
-	var rack_bits := 0
 	var arm_bits := 0
 	for i in slots.size():
 		a.append(_ord_index(slots[i]))
-		if racks[i] != null:
-			rack_bits |= 1 << i
+	for i in racks.size():
+		a.append(_ord_index(racks[i]))
 		if armed[i] != 0:
 			arm_bits |= 1 << i
-	a.append(rack_bits)
 	a.append(arm_bits)
 	return a
 
 
 func from_array(a: PackedInt32Array) -> void:
 	var n := slots.size()
-	if a.size() < n + 2:
+	if a.size() < 2 * n + 1:
 		push_error("StoresState.from_array: zu kurz")
 		return
 	for i in n:
 		slots[i] = _ord_from(a[i])
-		racks[i] = slots[i] if a[n] & (1 << i) else null
-		armed[i] = 1 if a[n + 1] & (1 << i) else 0
+		racks[i] = _ord_from(a[n + i])
+		armed[i] = 1 if a[2 * n] & (1 << i) else 0
 	changed.emit()
 
 

@@ -93,11 +93,10 @@ func advance_ticks(n: int) -> void:
 			_step()
 
 
-## n ganze Schritte (Tests, Balance-Skript, Zeitraffer im Selbsttest).
+## n ganze Schritte bis zur n-ten Schrittgrenze (Tests, Balance-Skript, Zeitraffer im Selbsttest).
 func advance_steps(n: int) -> void:
-	advance_ticks(n * TICKS_PER_STEP - tick % TICKS_PER_STEP)
-	for i in n - 1:
-		advance_ticks(TICKS_PER_STEP)
+	if n > 0:
+		advance_ticks(n * TICKS_PER_STEP - tick % TICKS_PER_STEP)
 
 
 func _step() -> void:
