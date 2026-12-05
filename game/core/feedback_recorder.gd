@@ -180,7 +180,7 @@ func tick_fps(real_dt: float, game_t := -1.0, marks := PackedStringArray()) -> v
 		_dt_avg = real_dt
 	elif real_dt > maxf(_dt_avg * 2.2, _dt_avg + 0.008) and real_dt < 5.0:
 		note_spike(Time.get_ticks_msec(), game_t, real_dt * 1000.0, ", ".join(marks))
-	else:
+	elif real_dt < 5.0:   # M3.18: Ladebild (Vegetationsaufbau) nicht ins Mittel
 		_dt_avg = lerpf(_dt_avg, real_dt, 0.05)
 	_fps_frames += 1
 	_fps_time += real_dt
