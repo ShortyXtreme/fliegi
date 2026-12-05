@@ -27,6 +27,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 22.11.2026 | Funkgerät (M3.5) mit Kanälen per Zahlentasten; später ein Kanal je Rolle: Spieler-Rolle → Anfrage an den Spieler, sonst antwortet die KI. Tastenbelegung frei. |
 | 22.11.2026 | Realismus HUD: keine Lagerbestände im Bild (nur für den Zuständigen), keine Fortschrittsbalken, grobe Funkmeldungen, „Status?“ |
 | 04.12.2026 | **Engine bleibt Godot 4.** Unreal Engine 5 (inkl. Unreal-MCP-Plugin) geprüft und verworfen: Neustart bei null, Editor/Builds an den PC gebunden, Binär-Assets schwer für Agenten. Stattdessen großer Grafik-Durchgang in Godot (Licht, Wolken, Boden, Assets) nach M3.17. |
+| 05.12.2026 | **Reihenfolge:** M3.17 testen → Fehlerkorrekturen M3.18 → **M4 (Mechanik) zuerst**; parallel nur Grafik-Schritt 1 (Licht/Farbe/AA) und 1-Tag-Wolken-Prototyp. Großer Grafik-Durchgang (Wolken, Schatten, Gelände, Materialien) **nach M4**. |
 
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
