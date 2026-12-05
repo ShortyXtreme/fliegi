@@ -359,13 +359,21 @@ func test_bomb_blast_structure() -> Array:
 	var st1 := refinery.state
 	var h2 := os.blast(Vector3(-2, 0, 1), b250, 7, Nations.BLUE)
 	var far := os.blast(Vector3(200, 0, 0), b250, 7, Nations.BLUE)
+	# Unterstand (plan_m4 §9): Wagen im Wall bekommt nur blast_mul der Sprengwirkung
+	var walled := []
+	var cart := reg.register_box(0, DamageEvent.TargetKind.VEHICLE, Nations.RED, GroundTargetRegistry.Armor.SOFT,
+		Vector3(200, 0, 0), 0.0, Vector3(1, 1, 2), func(ev: DamageEvent): walled.append(ev.amount))
+	cart.blast_mul = 0.2
+	os.blast(Vector3(200, 0, 0), b50, 7, Nations.BLUE)
+	reg.unregister(cart.id)
 	var t250 := OrdnanceSystem.fall_time(b250, 1000.0)
 	var t50 := OrdnanceSystem.fall_time(b50, 1000.0)
 	var falloff := [b250.damage_at(5.0), b250.damage_at(25.0), b250.damage_at(40.0)]
 	var dmg_log := Array(EconomyEvents.bus().event_log).filter(func(e: String): return e.contains(":dmg:")).size()
 	var ok: bool = h1 == 1 and st1 == Structure.State.DAMAGED and h2 == 1 and refinery.state == Structure.State.DESTROYED \
 		and far == 0 and t250 > 13.5 and t250 < 15.5 and t50 > 13.5 and t50 < 16.0 \
-		and falloff == [1600.0, 800.0, 0.0] and dmg_log == 2 and reg.count() == 1 \
+		and falloff == [1600.0, 800.0, 0.0] and dmg_log == 3 and reg.count() == 1 \
+		and walled.size() == 1 and is_equal_approx(walled[0], 80.0) \
 		and b50.mass_kg + b50.rack_mass_kg == 55.0 and b250.mass_kg + b250.rack_mass_kg == 270.0
 	return [ok, "2 × 250 kg: %d/%d Treffer -> zerstört, Fallzeit 1.000 m %.1f/%.1f s, Abfall %s" % [h1, h2, t250, t50, falloff]]
 

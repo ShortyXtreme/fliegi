@@ -31,6 +31,9 @@ class GroundTarget:
 	var radius := 1.0
 	## Erkennbarkeit von oben (StructureDef.visibility, Wald-Halt ×0,3).
 	var visibility := 1.0
+	## Splitterschutz (plan_m4 §9 Unterstände): Faktor auf BLAST/FRAGMENT, z. B. 0,2 für einen
+	## Wagen im Erdwall. Setzt der Besitzer (Bodenfahrzeug am Stellplatz), 1 = ungeschützt.
+	var blast_mul := 1.0
 	var enabled := true
 	## func(ev: DamageEvent) -> void (Besitzer, nur Server).
 	var receiver := Callable()
@@ -205,6 +208,8 @@ func apply_damage(ev: DamageEvent) -> bool:
 		if not MatchRules.friendly_fire_damage:
 			ev.amount = 0.0
 	ev.amount *= armor_mul(t.armor, ev.kind)
+	if ev.kind == DamageEvent.Kind.BLAST or ev.kind == DamageEvent.Kind.FRAGMENT:
+		ev.amount *= t.blast_mul
 	if ev.amount <= 0.0:
 		return false
 	if t.receiver.is_valid():
