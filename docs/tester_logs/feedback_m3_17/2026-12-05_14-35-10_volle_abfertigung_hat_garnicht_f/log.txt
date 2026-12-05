@@ -1,0 +1,15 @@
+Flugkern M3.17 – Feedback, Text: volle abfertigung hat garnicht funktioniert wagen wurrde stehen gelassen und munition nicht befüllt und kein schlauch weggeamcht
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -54.9 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-05_14-33-43_munitions_man_bewegt_sich_nichto
+[  -28.2 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-05_14-34-10_nur_einer_laeuft_und_arbeitet
+
+== Spielereignisse (letzte 60 s) ==
+[  -17.7 s | Spielzeit 0:01:21] Funk Munition: Munitionswart: zurück am Stellplatz
+[  -11.2 s | Spielzeit 0:01:27] Funk Tankwart: Tankwart: Schlauch ist noch angekoppelt – erst abkoppeln
+[  -11.2 s | Spielzeit 0:01:27] Funk Tankwart: Tankwart: nicht möglich – Tankwagen wegschicken
+[  -11.2 s | Spielzeit 0:01:27] Funk an Tankwart: Tankwagen wegschicken
+[   -7.1 s | Spielzeit 0:01:31] Auftrag 2: Schritt detach (Rot Rot-Mechaniker 1)
+[   -4.6 s | Spielzeit 0:01:34] Auftrag 2 fertig: Rot 1
+[    0.0 s | Spielzeit 0:01:38] Feedback-Taste gedrückt

@@ -1,0 +1,32 @@
+Flugkern M3.17 – Feedback, Text: munitions man bewegt sich nichtobwohl komplatte abfertigung
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -27.8 s] Diagnose Wetter: Wind aus Nordwest, mäßig (aus 295°, 3.5 m/s in 10 m, Stufe Normal, Seed 2172641808, Trend -22 %)
+[  -26.9 s] Treffer-Log: C:/Users/Daniel/AppData/Roaming/Godot/app_userdata/Flugkern M2/logs/kampf_20261205_143257.csv
+[  -26.9 s] Diagnose PlayerAircraft: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -26.9 s] Diagnose AIAircraft1: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -26.9 s] Diagnose AIAircraft2: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -26.9 s] Diagnose AIAircraft3: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -26.9 s] Diagnose Audio-Busse 5 (Master -6 dB, Motor -8 dB, Waffen -8 dB, Umgebung -8 dB, UI -10 dB), Streams geladen 42/42 (echt 29), Motor-Layer 8/8
+[  -26.9 s] Diagnose Boden Platz 0 (Blau): Layout Datei, Abstellplätze 6, Lager 6000 l Flugbenzin/3000 l Ersatz, Bunker 37000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -26.9 s] Diagnose Boden Platz 1 (Rot): Layout Datei, Abstellplätze 6, Lager 6000 l Flugbenzin/3000 l Ersatz, Bunker 37000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -26.9 s] Diagnose Spielerfigur: Mesh 1, Animationen 8, AnimationTree true
+[  -26.9 s] Flugkern M3.17: Luftkampf 1 gegen 3, KI-Stufe Rekrut
+[  -25.1 s] Vorwärmen: 70 Pipelines in 4 Bildern
+
+== Spielereignisse (letzte 60 s) ==
+[  -26.9 s | Spielzeit 0:00:00] Partie gestartet (Freies Spiel)
+[  -25.2 s | Spielzeit 0:00:00] Auftrag 1 neu: refuel an Blau 1
+[  -25.2 s | Spielzeit 0:00:00] Auftrag 2 neu: refuel an Rot 1
+[  -25.2 s | Spielzeit 0:00:00] Auftrag 3 neu: refuel an Rot 2
+[  -25.2 s | Spielzeit 0:00:00] Auftrag 4 neu: refuel an Rot 3
+[  -21.4 s | Spielzeit 0:00:03] Meldung: — Bodenpersonal: Wind aus Nordwest, mäßig.
+[  -21.3 s | Spielzeit 0:00:04] Sitzwechsel KI: Rot Rot-Mechaniker 2/CrewSeat → Rot FuelTruck1/DriverSeat
+[  -15.3 s | Spielzeit 0:00:10] Kontext: Zu Fuß
+[  -15.3 s | Spielzeit 0:00:10] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[   -8.0 s | Spielzeit 0:00:17] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[   -8.0 s | Spielzeit 0:00:17] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[   -8.0 s | Spielzeit 0:00:17] Funk an Bodenpersonal: Kompletter Ablauf
+[   -3.9 s | Spielzeit 0:00:21] Sitzwechsel KI: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[    0.0 s | Spielzeit 0:00:25] Feedback-Taste gedrückt

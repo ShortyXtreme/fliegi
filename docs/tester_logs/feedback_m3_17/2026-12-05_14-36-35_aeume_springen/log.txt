@@ -1,0 +1,17 @@
+Flugkern M3.17 – Feedback, Text: äume springen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -57.0 s] Diagnose Wetter: Wind flaut ab
+
+== Spielereignisse (letzte 60 s) ==
+[  -49.2 s | Spielzeit 0:02:37] Kontext: Flug
+[  -49.2 s | Spielzeit 0:02:37] Sitzwechsel Spieler 1: Blau PlayerCrew/CrewSeat → Blau 1/PilotSeat
+[  -46.2 s | Spielzeit 0:02:40] Motor: Hauptschalter an
+[  -45.7 s | Spielzeit 0:02:41] Motor: Kraftstoffpumpe an
+[  -45.3 s | Spielzeit 0:02:41] Motor: Zündung an
+[  -44.4 s | Spielzeit 0:02:42] Motor-Phase: Anlasser läuft hoch
+[  -38.3 s | Spielzeit 0:02:48] Motor-Phase: dreht durch
+[  -36.9 s | Spielzeit 0:02:50] Motor-Phase: läuft
+[  -36.9 s | Spielzeit 0:02:50] Motor: Motor läuft
+[    0.0 s | Spielzeit 0:03:27] Feedback-Taste gedrückt

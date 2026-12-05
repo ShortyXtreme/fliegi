@@ -1,0 +1,18 @@
+Flugkern M3.17 – Feedback, Text: respawn aber nps stehen noch immer rum
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+
+== Spielereignisse (letzte 60 s) ==
+[  -18.8 s | Spielzeit 0:11:43] Notausstieg: Blau 1
+[  -18.8 s | Spielzeit 0:11:43] Meldung: Du ausgestiegen
+[  -18.8 s | Spielzeit 0:11:43] Abschuss: Blau 1 (ausgestiegen)
+[  -18.8 s | Spielzeit 0:11:43] Meldung: Du ausgestiegen
+[  -18.8 s | Spielzeit 0:11:43] Motor-Phase: läuft aus
+[  -16.6 s | Spielzeit 0:11:46] Motor-Phase: aus
+[   -3.8 s | Spielzeit 0:11:58] Neue Maschine: Blau 1
+[   -3.8 s | Spielzeit 0:11:58] Auftrag 5 neu: refuel an Blau 1
+[   -3.8 s | Spielzeit 0:11:58] Auftrag 6 neu: rearm an Blau 1
+[   -3.8 s | Spielzeit 0:11:58] Auftrag 7 neu: rearm an Blau 1
+[   -3.8 s | Spielzeit 0:11:58] Meldung: Du Blau 1 gelandet
+[    0.0 s | Spielzeit 0:12:02] Feedback-Taste gedrückt

@@ -1,0 +1,32 @@
+Flugkern M3.17 – Feedback, Text: nur einer läuft und arbeitet
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -19.4 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-05_14-33-43_munitions_man_bewegt_sich_nichto
+
+== Spielereignisse (letzte 60 s) ==
+[  -45.9 s | Spielzeit 0:00:17] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[  -45.9 s | Spielzeit 0:00:17] Funk Bodenpersonal: Bodenpersonal: verstanden – Voll abfertigen
+[  -45.9 s | Spielzeit 0:00:17] Funk an Bodenpersonal: Kompletter Ablauf
+[  -41.8 s | Spielzeit 0:00:21] Sitzwechsel KI: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[  -33.2 s | Spielzeit 0:00:30] Sitzwechsel KI: Rot FuelTruck1/DriverSeat → Rot Rot-Mechaniker 2/CrewSeat
+[  -32.7 s | Spielzeit 0:00:30] Sitzwechsel KI: Rot Rot-Mechaniker 1/CrewSeat → Rot FuelTruck1/DriverSeat
+[  -30.2 s | Spielzeit 0:00:33] Auftrag 3: Schritt bring (Rot Rot-Mechaniker 2)
+[  -30.2 s | Spielzeit 0:00:33] Auftrag 3: Schritt attach (Rot Rot-Mechaniker 2)
+[  -27.7 s | Spielzeit 0:00:35] Auftrag 3: Schritt pump (Rot Rot-Mechaniker 2)
+[  -19.4 s | Spielzeit 0:00:43] Feedback gespeichert: 2026-12-05_14-33-43_munitions_man_bewegt_sich_nichto
+[  -14.8 s | Spielzeit 0:00:48] Sitzwechsel KI: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[  -12.6 s | Spielzeit 0:00:50] Auftrag 1: Schritt bring (Blau Mechaniker A)
+[  -12.6 s | Spielzeit 0:00:50] Auftrag 1: Schritt attach (Blau Mechaniker A)
+[  -10.1 s | Spielzeit 0:00:53] Auftrag 1: Schritt pump (Blau Mechaniker A)
+[  -10.1 s | Spielzeit 0:00:53] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -10.0 s | Spielzeit 0:00:53] Funk Tankwart: Tankwart: Halb voll.
+[   -7.7 s | Spielzeit 0:00:55] Funk Munition: Munitionswart: verstanden – Aufmunitionieren
+[   -7.7 s | Spielzeit 0:00:55] Funk an Munition: Aufmunitionieren
+[   -7.7 s | Spielzeit 0:00:55] Funk Munition: Munitionswart: Aufmunitionieren erledigt, räume auf und fahre zurück
+[   -7.7 s | Spielzeit 0:00:55] Funk Bodenpersonal: Bodenpersonal: Voll abfertigen erledigt
+[   -7.2 s | Spielzeit 0:00:56] Sitzwechsel KI: Rot FuelTruck1/DriverSeat → Rot Rot-Mechaniker 1/CrewSeat
+[   -4.2 s | Spielzeit 0:00:59] Auftrag 2: Schritt bring (Rot Rot-Mechaniker 1)
+[   -4.2 s | Spielzeit 0:00:59] Auftrag 2: Schritt attach (Rot Rot-Mechaniker 1)
+[   -1.7 s | Spielzeit 0:01:01] Auftrag 2: Schritt pump (Rot Rot-Mechaniker 1)
+[    0.0 s | Spielzeit 0:01:03] Feedback-Taste gedrückt
