@@ -661,6 +661,59 @@ func to_array() -> PackedFloat32Array:
 	return a
 
 
+## Schadensmodell P0: vollständiger Zustand (Messbasis TtkSim: Prognose „kampfunfähig in 120 s“
+## ohne weitere Treffer; später spätes Beitreten im Netz). Tiefe Kopie, keine Knoten.
+func get_state() -> Dictionary:
+	return {
+		"hp": hp.duplicate(), "is_destroyed": is_destroyed, "destroy_cause": destroy_cause,
+		"elapsed": elapsed, "last_hit_time": last_hit_time, "pilot_state": pilot_state,
+		"outcome": outcome, "fire_time": fire_time.duplicate(), "fire_acc": _fire_acc.duplicate(),
+		"seize_timer": seize_timer, "engine_dead": engine_dead, "rng": rng.state,
+		"wound_noise": _wound_noise, "overload": _overload.duplicate(),
+		"fuel": [fuel.liters.duplicate(), fuel.leak_lps.duplicate(), fuel.leaked_total, fuel.grade_mix],
+		"stuck": modifiers.stuck.duplicate(), "stuck_value": modifiers.stuck_value.duplicate(),
+		"fuel_empty": _fuel_empty,
+	}
+
+
+## Gegenstück zu get_state() (killer/last_attacker bleiben unverändert). Rechnet die Modifier neu.
+func set_state(s: Dictionary) -> void:
+	hp = (s.hp as PackedFloat32Array).duplicate()
+	is_destroyed = s.is_destroyed
+	destroy_cause = s.destroy_cause
+	elapsed = s.elapsed
+	last_hit_time = s.last_hit_time
+	pilot_state = s.pilot_state
+	outcome = s.outcome
+	fire_time = (s.fire_time as PackedFloat32Array).duplicate()
+	_fire_acc = (s.fire_acc as PackedFloat32Array).duplicate()
+	seize_timer = s.seize_timer
+	engine_dead = s.engine_dead
+	rng.state = s.rng
+	_wound_noise = s.wound_noise
+	_overload = (s.overload as PackedFloat32Array).duplicate()
+	fuel.liters = (s.fuel[0] as PackedFloat32Array).duplicate()
+	fuel.leak_lps = (s.fuel[1] as PackedFloat32Array).duplicate()
+	fuel.leaked_total = s.fuel[2]
+	fuel.grade_mix = s.fuel[3]
+	_fuel_empty = s.fuel_empty
+	modifiers.stuck = (s.stuck as PackedByteArray).duplicate()
+	modifiers.stuck_value = (s.stuck_value as PackedFloat32Array).duplicate()
+	_apply_modifiers()
+
+
+## Schadensmodell P0: Läuft ein zeitabhängiger Vorgang, der das Flugzeug ohne weitere Treffer
+## noch kampfunfähig machen kann (Brand, Festfressen, Lecks)? Sonst ist die 120-s-Prognose
+## überflüssig (TtkSim spart Rechenzeit).
+func has_pending_threat() -> bool:
+	return is_burning() or seize_timer >= 0.0 or fuel.is_leaking()
+
+
+## Kampfunfähig: abgeschossen oder Motor steht (Abschuss-Definition der Zieltabelle §4.12).
+func is_disabled() -> bool:
+	return is_destroyed or modifiers.engine_failed or pilot_state == PilotState.DEAD
+
+
 func from_array(a: PackedFloat32Array) -> void:
 	for i in mini(a.size(), Zone.COUNT):
 		hp[i] = a[i]
