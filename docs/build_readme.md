@@ -1,4 +1,4 @@
-# Flugkern M3.17 – Testversion „Feedback M3.16“
+# Flugkern M3.18 – Testversion „Feedback M3.17“
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`.
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M3.17“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M3.18“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -16,6 +16,15 @@
   schreibgeschützt, unter `%APPDATA%\Godot\app_userdata\Flugkern M2\feedback\`; das Spiel zeigt den Pfad an).
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M3.18 (dein Feedback zu M3.17)
+
+- **Kompletter Ablauf repariert:** „Voll abfertigen erledigt“ kommt erst, wenn getankt, abgekoppelt, eingerollt und beide Wagen samt Personal wieder am Stellplatz sind. Ist etwas schon voll, sagt der Mechaniker das per Funk und hilft beim anderen Teil.
+- **Aufräumen immer:** Startest du mitten im Ablauf, wirst du abgeschossen oder bekommst eine neue Maschine, räumt das Personal auf und fährt zurück. „Tankwagen wegschicken“ koppelt den Schlauch vorher selbst ab.
+- **Neue Maschine:** Meldung „Neue Maschine bereit – Bodenpersonal per Funk anfordern (Kanal 4)“ (bei „Nur auf Funk“).
+- **Ruckler durch Bäume:** Der Vegetationsaufbau ist jetzt auf viele Bilder verteilt; neuer Ladebildschirm „Lade Gelände …“ baut alles vor dem Start auf. F8-Bericht zählt jetzt alle Spitzen.
+- **Bäume springen nicht mehr:** weiche Überblendung zwischen den Detailstufen.
+- **Neigung nach links:** Propellerstrahl-Effekt ergänzt, feste Trimmkanten auf Reiseflug eingestellt. **Neu: Seitenruder-Trimmung** – Tastatur Entf/Ende, Controller in der Luft B halten + Steuerkreuz ←/→. Anzeige „H“/„S“ im Flug-Panel. Bei Vollgas bleibt ein leichter Linksdrall wie im Original.
 
 ## Neu in M3.17 (dein Feedback zu M3.16)
 
