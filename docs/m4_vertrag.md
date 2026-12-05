@@ -265,3 +265,8 @@ Weiche Abhängigkeiten (ersetzt durch Fakes, keine Wartezeit): W2 nutzt bis W5 e
    - **A (Empfehlung):** Du wartest am Boden und spielst solange eine Rolle am Planungstisch oder hilfst beim Bodenpersonal; die nächste fertige Maschine bekommst du zuerst. Beide Nationen starten mit gleich vielen Maschinen (7, deine eingerechnet).
    - B: Du bekommst nach einer Wartezeit (z. B. 3 min) trotzdem eine Maschine, die KI nicht.
    - C: Wie A, aber Rot startet wie im Plan mit 7 und Blau mit 6 plus deiner.
+
+## Antworten PO zu §9 (05.12.2026)
+1. **Startwissen: nur grobe Richtung** des Gegners (ungefähres Gebiet, keine genauen Standorte) – auch der feindliche Flugplatz muss entdeckt werden. Gilt symmetrisch für die KI.
+2. **Feindliche Kriegskraft am Planungstisch: grobe Schätzung** („stark / mittel / schwach“), abgeleitet nur aus dem Wissen der eigenen Aufklärung.
+3. **Keine Maschine frei:** Der Spieler kann **einem KI-Piloten seine Maschine abnehmen** (wie Plan §8 (3)); ist auch keine KI-Maschine verfügbar, wartet er am Boden und spielt eine Rolle.
