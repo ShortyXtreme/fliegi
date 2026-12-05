@@ -4,7 +4,8 @@ shader_type spatial;
 // ohne die Nah-Instanzen und ohne alles hinter lod_r), 2 = fern (LOD2 ab lod_r, schrumpft am
 // Rand der Sichtweite in den Boden statt zu ploppen). Wind: Wiegen nach Höhe, Phase und Farbton je Instanz aus der Lage.
 // M3.18 (G4 „Bäume springen“): keine harten Wechsel mehr. Jede Instanz bekommt aus ihrer Lage die
-// Gewichte w0 (LOD0, fällt über fade_near innen an near_r), w1/w2 (LOD1/LOD2, Übergang über fade_lod
+// Gewichte w0 (LOD0, fällt über fade_near innen an near_r um die Kamera; nur Instanzen der
+// CPU-Auswahl bis near_sel_r um near_center), w1/w2 (LOD1/LOD2, Übergang über fade_lod
 // um lod_r). Jede Stufe zeichnet nur die Pixel, deren Bildschirm-Dither in ihrem Anteil
 // [lo, hi) liegt – die Stufen ergänzen sich pixelgenau, der Baum wird nie leer oder doppelt.
 render_mode diffuse_burley, specular_schlick_ggx, cull_back;
@@ -12,6 +13,8 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_back;
 uniform int mode = 0;
 uniform vec3 near_center = vec3(0.0);
 uniform float near_r = 0.0;
+uniform float near_sel_r = 0.0;        // Auswahlradius der CPU um near_center (LOD0-Instanzen)
+uniform float near_follow_cam = 1.0;   // 1 = Nahring um die Kamera (M3.18), 0 = um near_center (M3.17, Vergleich)
 uniform float lod_r = 380.0;
 uniform float far_r = 2200.0;
 uniform float fade_lod = 70.0;
@@ -35,12 +38,14 @@ varying flat vec2 band;   // Dither-Anteil [lo, hi) dieser Stufe
 
 void vertex() {
 	vec3 io = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 cam = INV_VIEW_MATRIX[3].xyz;
+	// M3.18: Hauptkamera auch im Schattenpass (dort ist INV_VIEW_MATRIX das Licht)
+	vec3 cam = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	float d = distance(io, cam);
 	float keep = 1.0;
 	float w0 = 0.0;
-	if (near_r > 0.0) {
-		w0 = 1.0 - smoothstep(near_r - fade_near, near_r, distance(io.xz, near_center.xz));
+	if (near_r > 0.0 && distance(io.xz, near_center.xz) < near_sel_r) {
+		vec2 rc = mix(near_center.xz, cam.xz, near_follow_cam);
+		w0 = 1.0 - smoothstep(near_r - fade_near, near_r, distance(io.xz, rc));
 	}
 	float wl = 1.0 - smoothstep(lod_r - 0.5 * fade_lod, lod_r + 0.5 * fade_lod, d);
 	float w1 = (1.0 - w0) * wl;

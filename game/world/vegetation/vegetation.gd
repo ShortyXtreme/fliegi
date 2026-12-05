@@ -4,8 +4,9 @@ extends Node3D
 ## Hintergrund erzeugt von VegetationGen) und Gras-Büschel (GPU, grass.gdshader).
 ## Nur mit Optik (TerrainWorld.build_visuals); headless gibt es keine Vegetation.
 ##
-## Detailstufen je Instanz (tree.gdshader): LOD0 bis NEAR_R um einen Bezugspunkt (die CPU wählt
-## die Instanzen aus, neu ab 25 m Kamera-Weg), LOD1 bis LOD_R, LOD2 bis zur Sichtweite.
+## Detailstufen je Instanz (tree.gdshader): LOD0 bis NEAR_R um die Kamera (die CPU wählt die
+## Instanzen bis NEAR_SEL_R um einen Bezugspunkt aus, neu ab 25 m Kamera-Weg), LOD1 bis LOD_R, LOD2
+## bis zur Sichtweite.
 ## M3.18 (G4 „Bäume springen“): die Wechsel LOD0↔LOD1 und LOD1↔LOD2 blenden über FADE_NEAR bzw.
 ## FADE_LOD Meter per Bildschirm-Dither über (beide Stufen zeichnen komplementäre Pixel, Gewicht
 ## aus der Instanz-Lage – kein hartes Umschalten); die MultiMesh-Gruppen einer Zelle entstehen und
@@ -31,6 +32,11 @@ const LABELS := ["Aus", "Niedrig", "Mittel", "Hoch"]
 const PARAMS := [[0.0, 0.0, 0.0], [1300.0, 24.0, 0.8], [2200.0, 42.0, 0.6], [3200.0, 64.0, 0.5]]
 const LOD_R := 380.0
 const NEAR_R := 110.0
+## M3.18 (G4): Die CPU wählt LOD0-Instanzen bis NEAR_SEL_R um den Bezugspunkt (neu ab NEAR_MOVE
+## Kamera-Weg); der sichtbare Nahring (NEAR_R, Blende FADE_NEAR) folgt im Shader stetig der Kamera.
+## Vorher lag der Ring auf dem Bezugspunkt und sprang alle 25 m – ein ganzer Kranz Bäume in
+## 85–110 m wechselte auf einmal das Modell (der eigentliche „Bäume springen“-Effekt im Tiefflug).
+const NEAR_SEL_R := NEAR_R + 25.0 + 20.0
 const NEAR_MOVE := 25.0
 const NEAR_MAX_AGL := 260.0
 const COLLIDE_R := 700.0
@@ -594,10 +600,10 @@ func _update_near(p: Vector3, agl: float) -> void:
 		return
 	var center := Vector3(p.x, 0, p.z)
 	var src := []
-	var i0 := int(floor((p.x - NEAR_R + gen.half) / CELL))
-	var i1 := int(floor((p.x + NEAR_R + gen.half) / CELL))
-	var j0 := int(floor((p.z - NEAR_R + gen.half) / CELL))
-	var j1 := int(floor((p.z + NEAR_R + gen.half) / CELL))
+	var i0 := int(floor((p.x - NEAR_SEL_R + gen.half) / CELL))
+	var i1 := int(floor((p.x + NEAR_SEL_R + gen.half) / CELL))
+	var j0 := int(floor((p.z - NEAR_SEL_R + gen.half) / CELL))
+	var j1 := int(floor((p.z + NEAR_SEL_R + gen.half) / CELL))
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
 			var key := Vector2i(i, j)
@@ -607,10 +613,10 @@ func _update_near(p: Vector3, agl: float) -> void:
 	_near_task = WorkerThreadPool.add_task(func(): _near_select(src, center, g), false, "Vegetation nah")
 
 
-## Hintergrund: Instanzen im Umkreis NEAR_R um center je Art (Puffer mit absoluten Lagen).
+## Hintergrund: Instanzen im Umkreis NEAR_SEL_R um center je Art (Puffer mit absoluten Lagen).
 func _near_select(src: Array, center: Vector3, g: int) -> void:
 	var arrs := []
-	var r2 := NEAR_R * NEAR_R
+	var r2 := NEAR_SEL_R * NEAR_SEL_R
 	var nf := VegetationGen.FLOATS
 	for s in VegetationGen.SPECIES.size():
 		var out := PackedFloat32Array()
@@ -660,6 +666,7 @@ func _apply_near() -> void:
 	# LOD0 und LOD1 bekommen Bezugspunkt und Radius im selben Bild wie die neue Auswahl (Überblendung)
 	for m in [mats[0], mats[1]]:
 		m.set_shader_parameter("near_r", NEAR_R)
+		m.set_shader_parameter("near_sel_r", NEAR_SEL_R)
 		m.set_shader_parameter("near_center", near_center + tw.origin())
 
 
