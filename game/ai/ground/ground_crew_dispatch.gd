@@ -53,6 +53,23 @@ var _home := {}
 ## Letzte Meldungen (Text, für HUD/Tests), neueste zuletzt.
 var reports: Array = []
 
+## M3.18 (Feedback G1/G2): Gesamtablauf je Maschine (Funk-/Befehlsrad-Auftrag), Maschine ->
+## {cmd, label, brains: Array, aborted: bool}. Fertig erst, wenn alle beteiligten Mechaniker ihren
+## Teil inklusive Aufräumen (Schlauch ab und eingerollt, Wagen am Stellplatz, Figur am Crew-Platz)
+## abgeschlossen haben – dann genau eine Meldung „… erledigt – alles zurück am Stellplatz“.
+var _groups := {}
+## M3.18 (PO zu G3): Wagen, die KI-Personal für eine Abfertigung bewegt hat und die nach dem Ende
+## (auch nach Abbruch: Abflug, Abschuss, Neue Maschine) wieder zum Stellplatz gehören.
+var _needs_return := {}
+## M3.18 (G3): Maschinen nach „Neue Maschine“, deren Abfertigung auf Funk wartet.
+var _await_radio := {}
+## M3.18 (G3, PO entscheidet noch): neue Maschine nach Respawn automatisch abfertigen (wie
+## „Voll abfertigen“ per Funk). Default: aus – es gilt die Einstellung „Bodenpersonal“
+## (Nur auf Funk: Meldung „Neue Maschine bereit – Bodenpersonal per Funk anfordern“).
+const RESPAWN_AUTO_SERVICE_DEFAULT := false
+static var respawn_auto_service := RESPAWN_AUTO_SERVICE_DEFAULT
+const RESPAWN_TEXT := "Neue Maschine bereit – Bodenpersonal per Funk anfordern (Kanal 4)"
+
 ## Nachtanken erst ab dieser Lücke (Leerlauf verbraucht etwas, kein Dauer-Nachfüllen).
 const TOP_UP_MARGIN := 0.03
 
@@ -263,7 +280,7 @@ func refresh_player_mode() -> int:
 		return 0
 	var n := 0
 	for a in _watched():
-		if not is_player_aircraft(a) or auto_exclude.has(a):
+		if not is_player_aircraft(a) or auto_exclude.has(a) or service_active(a):
 			continue
 		var ro := radio_only(a)
 		for j: GroundJob in board.open_jobs(a):
@@ -297,6 +314,8 @@ func tick(_dt: float) -> void:
 		_check(a)
 	_check_refill()
 	_radio_milestones()
+	_check_groups()
+	_check_returns()
 
 
 ## Paket 14: „Wagen nachfüllen“ – fast leerer Tankwagen wird am Lager wieder befüllt
@@ -365,18 +384,21 @@ func _check(a: Aircraft) -> void:
 			_known.erase(a)
 			if a.seat_speed() > 3.0:
 				board.clear_finished(a)
-		if a.seat_speed() > 3.0 or not a.seat_on_ground():
-			for j in board.open_jobs(a):   # Paket 14: Maschine rollt/fliegt weg -> Abfertigung abbrechen
-				board.cancel(j.id)
+		# Paket 14: Maschine rollt/fliegt weg -> Abfertigung abbrechen. M3.18 (PO zu G3): auch
+		# zerstört oder außerhalb des Platzes (Abschuss, Notausstieg) – sonst hängen die Aufträge
+		# und niemand räumt auf.
+		if a.seat_speed() > 3.0 or not a.seat_on_ground() or a.damage.is_destroyed \
+				or (radius > 0.0 and a.global_position.distance_to(center) > radius):
+			abort_service(a)
 		return
 	if not board.open_jobs(a).is_empty() or not needs_service(a):
 		return
 	if auto_exclude.has(a) or radio_only(a):
-		# M3.5: Selbstbedienung – Jobs für den Spieler anlegen, die das KI-Personal nicht nimmt
+		# M3.5: Selbstbedienung – Jobs für den Spieler anlegen, die das KI-Personal nicht nimmt.
+		# M3.18 (G3): schon beim Anlegen als „wartet auf Funk“ markiert (reserved vor add_job,
+		# Log: „Auftrag n neu: … (wartet auf Funk/Selbstbedienung)“).
 		var own := board.plan_service(a, fuel_source(), ammo_store(), {"priority": priority_for(a),
-				"fuel_target": fuel_target, "fuel_node": fuel_truck})
-		for id in own:
-			board.get_job(id).reserved = true
+				"fuel_target": fuel_target, "fuel_node": fuel_truck, "reserved": true})
 		_announce(a, own)
 		return
 	var ids := board.plan_service(a, fuel_source(), ammo_store(), {"priority": priority_for(a),
@@ -430,6 +452,13 @@ func command(cmd: int, target: Node, crew: Node = null) -> int:
 		var free := free_crews(t.global_position)
 		list = free if cmd == C.FULL_SERVICE and free.size() > 1 else free.slice(0, 1)
 	var n := GroundCrewBrain.issue(cmd, t, list)
+	if n > 0 and cmd in GroundCrewBrain.JOB_COMMANDS and t is Aircraft:
+		_await_radio.erase(t)
+		var took := list.filter(func(b): return is_instance_valid(b) and b.ordered and b.command_target == t)
+		for b in took:
+			_join_group(t, b, cmd)
+	elif n > 0 and cmd in [C.TRUCK_HOME, C.CART_HOME]:
+		_needs_return.erase(fuel_truck if cmd == C.TRUCK_HOME else ammo_cart)
 	return n
 
 
@@ -448,6 +477,174 @@ func free_crews(ref: Vector3) -> Array:
 		return a.position_now().distance_to(ref) < b.position_now().distance_to(ref))
 	var out := list.filter(func(b): return is_free.call(b))
 	return out if not out.is_empty() else list.slice(0, 1)
+
+
+# --- M3.18 (Feedback G1/G2/G3): Gesamtablauf, Abbruch, Aufräumen, Neue Maschine --------------
+
+func _join_group(a: Aircraft, br: GroundCrewBrain, cmd: int) -> void:
+	for other in _groups.keys():
+		if other != a:
+			(_groups[other].brains as Array).erase(br)
+	if not _groups.has(a):
+		_groups[a] = {cmd = cmd, label = GroundCrewBrain.COMMAND_LABELS[cmd], brains = [], aborted = false}
+	var g: Dictionary = _groups[a]
+	if not (g.brains as Array).has(br):
+		g.brains.append(br)
+
+
+## Mechaniker br verlässt seinen Gesamtablauf (neuer Befehl). Rückgabe: Maschine oder null.
+func leave_group(br: GroundCrewBrain) -> Node:
+	for a in _groups.keys():
+		if (_groups[a].brains as Array).has(br):
+			_groups[a].brains.erase(br)
+			return a
+	return null
+
+
+## Gesamtablauf, an dem br beteiligt ist ({} = keiner).
+func group_of(br: GroundCrewBrain) -> Dictionary:
+	for a in _groups.keys():
+		if (_groups[a].brains as Array).has(br):
+			return _groups[a]
+	return {}
+
+
+## Läuft für a ein Gesamtablauf (Funk/Befehlsrad)?
+func service_active(a: Node) -> bool:
+	return _groups.has(a)
+
+
+## Ist br in seinem Gesamtablauf noch beschäftigt (Auftrag oder Aufräum-Wege)?
+static func _brain_busy(br: GroundCrewBrain, a: Node) -> bool:
+	if not is_instance_valid(br):
+		return false
+	if br.ordered and br.command_target == a:
+		return true
+	return br._leg_for == "cmd"           # Aufräum-Wege laufen bzw. Schlussmeldung steht noch aus
+
+
+## Wird vom Brain gerufen, sobald sein Auftrag samt Aufräumen fertig ist (ereignisgesteuert,
+## damit die Schlussmeldung im selben Bild kommt). Auch im tick geprüft.
+func crew_done(_br: GroundCrewBrain) -> void:
+	_check_groups()
+
+
+func _check_groups() -> void:
+	for a in _groups.keys():
+		var g: Dictionary = _groups[a]
+		var valid := is_instance_valid(a)
+		var brains: Array = (g.brains as Array).filter(func(b): return is_instance_valid(b))
+		g.brains = brains
+		if brains.any(func(b): return _brain_busy(b, a)):
+			continue
+		if valid and board != null and board.open_jobs(a).any(func(j): return not j.reserved and j.for_worker == null \
+				and brain_of(j.worker) != null):
+			continue                       # noch ein Teil in Arbeit (anderer Mechaniker)
+		_groups.erase(a)
+		if g.aborted:
+			report("Abfertigung abgebrochen – alles zurück am Stellplatz", null, &"crew")
+		else:
+			report("%s erledigt – alles zurück am Stellplatz" % g.label, null, &"crew")
+
+
+## Abfertigung von a abbrechen (Abflug, Abschuss, Neue Maschine): offene Jobs weg (Schlauch wird
+## dabei abgekoppelt, Klappen zu), Mechaniker mit Auftrag räumen auf und gehen zurück.
+func abort_service(a: Node) -> void:
+	if board == null:
+		return
+	for j in board.open_jobs(a):
+		board.cancel(j.id)
+	if _groups.has(a):
+		_groups[a].aborted = true
+	for br in crews:
+		if is_instance_valid(br) and br.command_target == a and br.ordered:
+			br.abort_order()
+
+
+## M3.18 (G3, PO-Klarstellung): neue Maschine (Respawn) – alte, nicht mehr gültige Aufträge
+## löschen, Personal räumt auf und geht zurück. Danach gilt die Einstellung „Bodenpersonal“:
+## Nur auf Funk -> Meldung, keine Aufträge, bis der Spieler per Funk anfordert; Automatik bzw.
+## respawn_auto_service -> abfertigen. Rückgabe: Meldung an den Spieler ("" = keine).
+func on_respawned(a: Node) -> String:
+	if not (a is Aircraft) or (a as Aircraft).nation_id != nation_id:
+		return ""
+	abort_service(a)
+	if board != null:
+		board.clear_finished(a)
+	_known.erase(a)
+	_airborne.erase(a)
+	auto_exclude.erase(a)
+	if not is_player_aircraft(a):
+		return ""
+	if respawn_auto_service and radio_only(a):
+		_pending_auto[a] = true            # sobald die Maschine steht: „Voll abfertigen“
+		return ""
+	if radio_only(a):
+		_await_radio[a] = true
+		report(RESPAWN_TEXT, null, &"crew")
+		return RESPAWN_TEXT
+	return ""
+
+
+var _pending_auto := {}
+
+
+## Wartet a nach „Neue Maschine“ auf eine Funk-Anforderung?
+func awaiting_radio(a: Node) -> bool:
+	return _await_radio.has(a)
+
+
+## Wagen v steht auf Wunsch des Spielers (gerufen bzw. selbst gefahren): nicht wegräumen.
+func unmark_return(v: Node) -> void:
+	_needs_return.erase(v)
+
+
+## KI-Personal hat Wagen v für eine Abfertigung bewegt (gehört danach zurück zum Stellplatz).
+func mark_return(v: Node) -> void:
+	if v != null and is_instance_valid(v):
+		_needs_return[v] = true
+
+
+## Braucht Wagen v nach dem Ende einer Abfertigung den Weg zurück (Aufräumen im Leerlauf)?
+## Nicht, solange ein offener Job ihn nutzt, der Schlauch angekoppelt ist oder jemand fährt.
+func wants_return(v: GroundVehicle) -> bool:
+	if v == null or not is_instance_valid(v) or not _needs_return.has(v):
+		return false
+	if v.driver_seat.controller != null:
+		return false
+	var hose = v.get("hose")
+	if hose is FuelHose and hose.is_coupled():
+		return false
+	if board != null:
+		for j in board.open_jobs():
+			if j is RefuelJob and (j.source_node == v or j.target == v):
+				return false
+			if j is RearmJob and v is AmmoCart and j.store == (v as AmmoCart).store:
+				return false
+	if _flat(v.global_position, home_of(v)) <= GroundCrewBrain.HOME_R:
+		if hose is FuelHose and not hose.stowed:
+			return true
+		_needs_return.erase(v)
+		return false
+	return true
+
+
+func _check_returns() -> void:
+	for v in _needs_return.keys():
+		if not is_instance_valid(v):
+			_needs_return.erase(v)
+		elif v.driver_seat.is_human_occupied():
+			_needs_return.erase(v)         # der Spieler fährt selbst: sein Wagen
+	for a in _pending_auto.keys():
+		if not is_instance_valid(a):
+			_pending_auto.erase(a)
+		elif is_parked(a) and a.seat_speed() < 0.5:
+			_pending_auto.erase(a)
+			command(GroundCrewBrain.Command.FULL_SERVICE, a)
+
+
+static func _flat(p: Vector3, q: Vector3) -> float:
+	return Vector2(p.x - q.x, p.z - q.z).length()
 
 
 ## Meldung des Personals (Funk), Signal crew_report.
@@ -589,7 +786,13 @@ func set_self_service(a: Node, on: bool) -> void:
 		return
 	for j in board.open_jobs(a):
 		if on:
-			# KI-Personal ohne Auftrag gibt die Jobs dieser Maschine ab (laufendes Pumpen läuft weiter)
+			# KI-Personal ohne Auftrag gibt die Jobs dieser Maschine ab (laufendes Pumpen läuft weiter).
+			# M3.18 (Feedback G2): nur noch nicht begonnene Jobs und nicht die eines Mechanikers mit
+			# Auftrag für diese Maschine – vorher verlor der Tank-Job mitten im Pumpen seinen
+			# Bearbeiter, wurde „reserviert“ und niemand koppelte mehr ab.
+			var started: bool = j.step_index > 0 or j.progress > 0.0
+			if started or _ordered_worker(j, a):
+				continue
 			if j.worker != null and is_instance_valid(j.worker) and board.is_ai_worker(j.worker) \
 					and j.for_worker == null:
 				board.release(j.id, j.worker)
@@ -597,6 +800,24 @@ func set_self_service(a: Node, on: bool) -> void:
 				j.reserved = j.for_worker == null
 		else:
 			j.reserved = false
+
+
+## Arbeitet ein Mechaniker mit Auftrag für a (ordered, command_target == a) am Job j?
+func _ordered_worker(j: GroundJob, a: Node) -> bool:
+	var br := brain_of(j.worker)
+	return br != null and br.ordered and br.command_target == a
+
+
+## GroundCrewBrain hinter einem Job-Bearbeiter (Figur oder Brain), null = keiner/Spieler.
+static func brain_of(worker: Node) -> GroundCrewBrain:
+	if worker == null or not is_instance_valid(worker):
+		return null
+	if worker is GroundCrewBrain:
+		return worker
+	var seat = worker.get("crew_seat")
+	if seat is Seat and seat.controller is GroundCrewBrain:
+		return seat.controller
+	return null
 
 
 func is_self_service(a: Node) -> bool:

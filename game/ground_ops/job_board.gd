@@ -209,6 +209,8 @@ func plan_service(a: Aircraft, fuel_src: FuelSource, ammo_store: AmmoStore, opts
 	if not Authority.is_server() or a == null:
 		return ids
 	var prio: int = opts.get("priority", 0)
+	# M3.18 (G3): Selbstbedienung/„wartet auf Funk“ schon beim Anlegen (Log und HUD zeigen das)
+	var res: bool = opts.get("reserved", false)
 	var open := open_jobs(a)
 	if opts.get("fuel", true) and fuel_src != null:
 		var ft: float = opts.get("fuel_target", 1.0)
@@ -221,6 +223,7 @@ func plan_service(a: Aircraft, fuel_src: FuelSource, ammo_store: AmmoStore, opts
 			rj.target_fraction = ft
 			rj.source_node = opts.get("fuel_node", null)
 			rj.priority = prio
+			rj.reserved = res
 			ids.append(add_job(rj))
 	if opts.get("ammo", true) and ammo_store != null:
 		for i in a.weapons.gun_count():
@@ -231,13 +234,14 @@ func plan_service(a: Aircraft, fuel_src: FuelSource, ammo_store: AmmoStore, opts
 				mj.gun_index = i
 				mj.store = ammo_store
 				mj.priority = prio
+				mj.reserved = res
 				ids.append(add_job(mj))
 	if opts.get("repair", true):
-		ids.append_array(_plan_repair(a, prio, open))
+		ids.append_array(_plan_repair(a, prio, open, res))
 	return ids
 
 
-func _plan_repair(a: Aircraft, prio: int, open: Array) -> Array:
+func _plan_repair(a: Aircraft, prio: int, open: Array, res := false) -> Array:
 	var ids := []
 	for z in DamageModel.Zone.COUNT:
 		if not a.damage.can_repair(z):
@@ -248,6 +252,7 @@ func _plan_repair(a: Aircraft, prio: int, open: Array) -> Array:
 		rj.target = a
 		rj.zone = z
 		rj.priority = prio
+		rj.reserved = res
 		ids.append(add_job(rj))
 	return ids
 

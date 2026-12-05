@@ -132,6 +132,18 @@ var _then_kind := Command.FULL_SERVICE
 var _then_text := ""
 ## M3.5: Funkkanal der aktuellen Aufgabe (&"fuel", &"ammo", &"repair", &"crew").
 var channel: StringName = &"crew"
+## M3.18 (Feedback G1): Mechaniker mit Auftrag, für den gerade kein Teil frei ist (z. B. Munition
+## schon voll, Kollege tankt) – meldet das einmal und hilft an der Maschine (Radkeile, beim
+## Abkoppeln dabei, räumt danach mit auf) statt am Stellplatz stehen zu bleiben.
+var helping := false
+var _help_goal = null              # Vector3 oder null
+## M3.18 (PO zu G3): Leerlauf ohne Auftrag/Job (s); ab IDLE_TIDY_S räumt das Personal auf
+## (Wagen einer beendeten oder abgebrochenen Abfertigung zurück, selbst zum Crew-Platz).
+const IDLE_TIDY_S := 4.0
+const IDLE_HOME_R := 12.0
+var _idle_t := 0.0
+## Meldung beim Abschluss schon gegeben (z. B. „Munition ist schon voll – nichts zu tun“).
+var _finish_said := false
 
 var _intent := CrewIntent.new()
 var _goal := Vector3.ZERO
@@ -216,6 +228,16 @@ func crew_name() -> String:
 func _report(text: String) -> void:
 	if dispatch != null and dispatch.has_method("report"):
 		dispatch.report(text, self, channel)
+
+
+## M3.18: neuer Befehl – bisherigen Gesamtablauf verlassen, Helfer-/Leerlauf-Zustand zurücksetzen.
+func _new_command() -> void:
+	if dispatch != null and dispatch.has_method("leave_group"):
+		dispatch.leave_group(self)
+	helping = false
+	_help_goal = null
+	_idle_t = 0.0
+	_finish_said = false
 
 
 func _vehicle_for(cmd: int) -> GroundVehicle:
@@ -334,6 +356,7 @@ func command(cmd: int, target: Node, exclusive := false) -> bool:
 		return _vehicle_command(cmd, target)
 	if cmd in [Command.CALL_MECH, Command.MECH_HOME, Command.ALL_HOME]:
 		return _walk_command(cmd, target)
+	_new_command()
 	_release_mine()
 	_drop_focus()
 	command_kind = cmd
@@ -371,6 +394,7 @@ func command(cmd: int, target: Node, exclusive := false) -> bool:
 						if j.worker == null or not is_instance_valid(j.worker):
 							j.for_worker = self
 				_report("verstanden – %s" % COMMAND_LABELS[cmd])
+				_nothing_to_do(target as Aircraft, cmd)
 			elif cmd == Command.FULL_SERVICE:
 				_report("Automatik – arbeitet selbstständig")
 		Command.TRUCK_TO_ME:
@@ -404,16 +428,37 @@ func _vehicle_command(cmd: int, target: Node) -> bool:
 		legs.append(_spot_leg(v, a, pt, cart))
 		if dispatch.has_method("set_self_service"):
 			dispatch.set_self_service(a, true)
+		if dispatch.has_method("unmark_return"):
+			dispatch.unmark_return(v)          # M3.18: gerufen = bleibt für den Spieler stehen
 		_then_text = "%s steht bereit" % vehicle_label(v)
 	else:
+		var detach := false
 		if hose is FuelHose and hose.is_coupled():
-			_report("Schlauch ist noch angekoppelt – erst abkoppeln")
-			return false
-		legs = tidy_legs([v], true)
+			# M3.18 (Feedback G2): statt abzulehnen erst zum Tankstutzen, abkoppeln (laufendes
+			# Tanken endet), Schlauch einrollen, dann zurückfahren
+			legs = _detach_legs(v)
+			detach = true
+		else:
+			legs = tidy_legs([v], true)
 		if legs.is_empty():
 			_report("%s steht schon am Stellplatz" % vehicle_label(v))
 			return true
 		_then_text = "%s am Stellplatz" % vehicle_label(v)
+		if detach:
+			_new_command()
+			_release_mine()
+			_drop_focus()
+			ordered = false
+			command_kind = Command.FULL_SERVICE
+			command_target = null
+			_then_kind = Command.FULL_SERVICE
+			_legs = _route_drives(legs)
+			_leg_for = "cmd"
+			_hurry_cmd = false
+			_leg_left = -1.0
+			_report("verstanden – koppele den Schlauch ab, dann fährt der Tankwagen zurück")
+			return true
+	_new_command()
 	_release_mine()
 	_drop_focus()
 	ordered = false
@@ -426,6 +471,44 @@ func _vehicle_command(cmd: int, target: Node) -> bool:
 	_leg_left = -1.0
 	_report("verstanden – %s %s" % [vehicle_label(v), "kommt" if call else "fährt zurück"])
 	return true
+
+
+## M3.18 (G2): Wege „Schlauch abkoppeln, einrollen, Tankwagen zum Stellplatz, zu Fuß zurück“
+## für den angekoppelten Tankwagen v.
+func _detach_legs(v: GroundVehicle) -> Array:
+	var hose = v.get("hose")
+	var a: Aircraft = hose.coupled_to as Aircraft if hose is FuelHose else null
+	var legs := []
+	var r := rules()
+	if a != null and is_instance_valid(a):
+		var cap := a.service_point(ServiceMarkers.SVC_FUEL_CAP)
+		legs.append({pos = cap, wait = 0.0, teleport = false})
+		legs.append({pos = cap, wait = maxf(r.hose_detach_s, 0.5), teleport = false, detach = v})
+	else:
+		legs.append({pos = v.global_position, wait = 0.5, teleport = false, detach = v})
+	if hose is FuelHose:
+		legs.append({pos = hose.reel_position(), wait = 0.0, teleport = false, stow = v})
+	var home: Vector3 = dispatch.home_of(v) if dispatch != null and dispatch.has_method("home_of") else v.global_position
+	if _flat_dist(v.global_position, home) > HOME_R:
+		legs.append({drive = v, pos = home})
+	if dispatch != null:
+		legs.append({pos = dispatch.crew_spawn, wait = 0.0, teleport = false})
+	return legs
+
+
+## Schlauch von v abkoppeln: laufender Tank-Job mit diesem Wagen endet (Abbruch gibt den Rest
+## zurück, Deckel zu), sonst nur abkoppeln.
+func _detach_now(v: Node) -> void:
+	if v == null or not is_instance_valid(v):
+		return
+	var hose = v.get("hose")
+	var b := _board()
+	if b != null:
+		for j: GroundJob in b.open_jobs():
+			if j is RefuelJob and j.source_node == v:
+				b.cancel(j.id)
+	if hose is FuelHose and hose.is_coupled():
+		hose.uncouple()
 
 
 ## Aufräumen: Schlauch einrollen (Tankwagen), Wagen zum Stellplatz fahren, zu Fuß zum Crew-Platz.
@@ -477,30 +560,165 @@ func _tidy_claimed(v: GroundVehicle) -> bool:
 
 
 ## Auftrag erledigt: aufräumen und zurück (Wagen, die zu dem Auftrag gehören).
-func _finish_order() -> void:
+## M3.18 (G1/G2): Im Gesamtablauf (dispatch.group_of) meldet erst die Dispatch „… erledigt“, wenn
+## alle Beteiligten samt Aufräumen fertig sind; hier nur „mein Teil fertig, räume auf“.
+## aborted: Abbruch (Abflug, Abschuss, Neue Maschine) – trotzdem aufräumen.
+func _finish_order(aborted := false) -> void:
 	var vs := []
 	if dispatch != null:
-		if command_kind in [Command.FULL_SERVICE, Command.FUEL_ONLY, Command.QUICK_SERVICE]:
+		if command_kind in [Command.FULL_SERVICE, Command.FUEL_ONLY, Command.QUICK_SERVICE] or aborted:
 			vs.append(dispatch.fuel_truck)
-		if command_kind in [Command.FULL_SERVICE, Command.AMMO_ONLY, Command.QUICK_SERVICE, Command.REPAIR]:
+		if command_kind in [Command.FULL_SERVICE, Command.AMMO_ONLY, Command.QUICK_SERVICE, Command.REPAIR] or aborted:
 			vs.append(dispatch.ammo_cart)
 	var what: String = COMMAND_LABELS[command_kind]
+	var grp: Dictionary = dispatch.group_of(self) if dispatch != null and dispatch.has_method("group_of") else {}
+	var in_group := not grp.is_empty()
+	var many := in_group and (grp.brains as Array).size() > 1
 	ordered = false
+	helping = false
+	_help_goal = null
 	_drop_focus()
 	_legs = _route_drives(tidy_legs(vs, true))
 	_then_kind = Command.FULL_SERVICE
 	command_kind = Command.FULL_SERVICE
 	command_target = null
-	_then_text = "zurück am Stellplatz"
+	_then_text = "" if in_group else "zurück am Stellplatz"   # im Ablauf meldet die Dispatch den Schluss
+	var said := _finish_said
+	_finish_said = false
 	if _legs.is_empty():
-		_report("%s erledigt" % what)
+		if not said and not in_group:
+			_report("%s erledigt" % what)
 		channel = &"crew"
 		_then_text = ""
+		_crew_done()
 		return
 	_leg_for = "cmd"
 	_hurry_cmd = false
 	_leg_left = -1.0
-	_report("%s erledigt, räume auf und fahre zurück" % what)
+	if said:
+		pass
+	elif aborted:
+		_report("Abbruch – räume auf und gehe zurück")
+	elif many:
+		_report("Mein Teil ist fertig, räume auf")
+	elif in_group:
+		_report("%s fertig, räume auf und fahre zurück" % what)
+	else:
+		_report("%s erledigt, räume auf und fahre zurück" % what)
+
+
+## M3.18: Dispatch bricht die Abfertigung der Zielmaschine ab -> aufräumen und zurück.
+func abort_order() -> void:
+	if ordered:
+		_finish_order(true)
+
+
+func _crew_done() -> void:
+	if dispatch != null and dispatch.has_method("crew_done"):
+		dispatch.crew_done(self)
+
+
+## M3.18 (G1): Auftrag ohne eigene Arbeit (z. B. „Aufmunitionieren“, Munition schon voll).
+## Arbeitet jemand anders an der Maschine, hilft der Mechaniker dort (Befehl wird „Voll
+## abfertigen“ für diese Maschine), sonst meldet er „nichts zu tun“ und räumt auf.
+func _nothing_to_do(a: Aircraft, cmd: int) -> void:
+	var b := _board()
+	if a == null or b == null:
+		return
+	if b.open_jobs(a).any(func(j): return _job_allowed(j) and not j.reserved):
+		return
+	var full: String = {Command.FUEL_ONLY: "Tank ist schon voll", Command.AMMO_ONLY: "Munition ist schon voll",
+		Command.REPAIR: "Keine Schäden zu reparieren"}.get(cmd, "Maschine ist schon versorgt")
+	var others := b.open_jobs(a).filter(func(j): return not j.reserved)
+	if not others.is_empty():
+		command_kind = Command.FULL_SERVICE
+		helping = true
+		_report("%s – helfe %s" % [full, _help_part(others)])
+		_help_goal = _help_spot(a)
+		return
+	_report("%s – nichts zu tun" % full)
+	_finish_said = true
+
+
+static func _help_part(jobs: Array) -> String:
+	if jobs.any(func(j): return j is RefuelJob):
+		return "beim Tanken"
+	if jobs.any(func(j): return j is RearmJob):
+		return "beim Aufmunitionieren"
+	if jobs.any(func(j): return j is RepairJob):
+		return "bei der Reparatur"
+	return "mit"
+
+
+## Helferplatz: am Hauptfahrwerk auf der Seite des Tankstutzens (Radkeile, beim Abkoppeln dabei),
+## außerhalb der Propellerzone.
+func _help_spot(a: Aircraft) -> Vector3:
+	var cap := ServiceMarkers.aircraft_point(a, ServiceMarkers.SVC_FUEL_CAP)
+	var sx := signf(cap.x) if absf(cap.x) > 0.1 else 1.0
+	var p := a.global_transform * Vector3(sx * 1.8, 0.0, 1.4)
+	p.y = WorldGround.height_at(p.x, p.z)
+	return p
+
+
+## Gesamtablauf: kein freier Teil, aber Kollegen arbeiten noch -> einmal melden, an die Maschine.
+func _start_helping(a: Aircraft) -> void:
+	helping = true
+	var b := _board()
+	var others: Array = b.open_jobs(a).filter(func(j): return not j.reserved) if b != null else []
+	var why := "Alles verteilt"
+	if a.weapons.ammo() >= a.weapons.ammo_max() and not others.any(func(j): return j is RearmJob):
+		why = "Munition ist voll"
+	elif a.damage.fuel.fraction() >= 0.985 and not others.any(func(j): return j is RefuelJob):
+		why = "Tank ist voll"
+	channel = &"crew"
+	_report("%s – helfe %s" % [why, _help_part(others)])
+	_help_goal = _help_spot(a)
+
+
+## Hält dieses Personal einen offenen Job (z. B. Pumpe läuft, Anspruch bleibt)?
+func _holds_job() -> bool:
+	var b := _board()
+	if b == null:
+		return false
+	var me := _worker_node()
+	for j: GroundJob in b.open_jobs():
+		if j.worker == me:
+			return true
+	return false
+
+
+## M3.18 (PO zu G3): Leerlauf-Aufräumen. Wagen, die nach einer beendeten oder abgebrochenen
+## Abfertigung noch draußen stehen, fährt freies Personal zurück; danach zu Fuß zum Crew-Platz.
+func _idle_tidy(dt: float) -> bool:
+	if dispatch == null or ordered or command_kind != Command.FULL_SERVICE or _holds_job():
+		_idle_t = 0.0
+		return false
+	_idle_t += dt
+	if _idle_t < IDLE_TIDY_S:
+		return false
+	_idle_t = 0.0
+	var vs := []
+	if dispatch.has_method("wants_return"):
+		for v in [dispatch.fuel_truck, dispatch.ammo_cart]:
+			if dispatch.wants_return(v):
+				vs.append(v)
+	var legs := tidy_legs(vs, true) if not vs.is_empty() else []
+	var silent := legs.is_empty() or not legs.any(func(l): return l.has("drive") or l.has("stow"))
+	if legs.is_empty() and _flat_dist(position_now(), dispatch.crew_spawn) > IDLE_HOME_R:
+		legs = [{pos = dispatch.crew_spawn, wait = 0.0, teleport = false}]
+	if legs.is_empty():
+		return false
+	_drop_focus()
+	_legs = _route_drives(legs)
+	_leg_for = "cmd"
+	_hurry_cmd = false
+	_leg_left = -1.0
+	_then_kind = Command.FULL_SERVICE
+	_then_text = ""
+	if not silent:
+		channel = &"crew"
+		_report("räume auf, fahre %s zurück" % " und ".join(vs.map(func(v): return vehicle_label(v))))
+	return true
 
 
 ## Hat der Auftrag noch offene Arbeit (Jobs an der Zielmaschine, die dieser Befehl erlaubt)?
@@ -542,6 +760,7 @@ func _walk_command(cmd: int, target: Node) -> bool:
 			_then_text = "alles zurück am Stellplatz"
 			if target is Aircraft and dispatch.has_method("set_self_service"):
 				dispatch.set_self_service(target, true)
+	_new_command()
 	_release_mine()
 	_drop_focus()
 	ordered = false
@@ -797,6 +1016,7 @@ func think(dt: float) -> void:
 			if _then_text != "":
 				_report(_then_text)
 				_then_text = ""
+			_crew_done()
 		else:
 			_run_legs(dt)
 			return
@@ -832,7 +1052,15 @@ func think(dt: float) -> void:
 			state = State.IDLE
 			if ordered and not _order_open():
 				_finish_order()
+			elif ordered and command_target is Aircraft and not _holds_job():
+				# M3.18 (G1): Teil schon fertig/voll, Kollege arbeitet noch -> helfen statt stehen
+				if not helping:
+					_start_helping(command_target)
+				_help_move(command_target, dt)
+			elif not ordered and _idle_tidy(dt):
+				return
 			return
+	_idle_t = 0.0
 	_work_on(j, dt)
 
 
@@ -968,7 +1196,12 @@ func _worker_node() -> Node:
 
 ## Wege zum Schritt: Liste von Zielen; wait = feste Zeit (z. B. Tankwagen fahren).
 func _plan_legs(j: GroundJob, s: StringName) -> Array:
-	return _route_drives(_plan_legs_raw(j, s))
+	var raw := _plan_legs_raw(j, s)
+	if dispatch != null and dispatch.has_method("mark_return"):
+		for l in raw:
+			if l.has("drive"):
+				dispatch.mark_return(l.drive)   # M3.18: nach der Abfertigung zurück zum Stellplatz
+	return _route_drives(raw)
 
 
 ## Paket 14: Fahrten über die Fahrspur des Platzes (dispatch.drive_route), damit Wagen nicht
@@ -1198,6 +1431,8 @@ func _run_legs(dt: float) -> void:
 func _arrive() -> void:
 	var leg: Dictionary = _legs.pop_front()
 	_leg_left = -1.0
+	if leg.has("detach"):
+		_detach_now(leg.detach)              # M3.18: erst abkoppeln, dann einrollen und wegfahren
 	if leg.has("stow"):
 		var h = leg.stow.get("hose") if is_instance_valid(leg.stow) else null
 		if h is FuelHose and not h.is_coupled():
@@ -1385,6 +1620,24 @@ func _walk_time(d: float) -> float:
 	if _carrying or d <= walk_last:
 		return d / _speed()
 	return (d - walk_last) / SPRINT_SPEED + walk_last / _speed()
+
+
+## M3.18 (G1): zum Helferplatz gehen (Sim-LOD: hinsetzen), dort zur Maschine schauen.
+func _help_move(a: Aircraft, dt: float) -> void:
+	if _help_goal == null:
+		_help_goal = _help_spot(a)
+	var arrived := false
+	if abstract_mode:
+		_place(_help_goal)
+		arrived = true
+	else:
+		state = State.TRAVEL
+		arrived = _go_to(_help_goal, dt)
+	if arrived:
+		state = State.IDLE
+		var d := a.global_position - position_now()
+		if Vector2(d.x, d.z).length() > 0.1:
+			_intent.look_yaw = atan2(-d.x, -d.z)
 
 
 func _face(j: GroundJob) -> void:

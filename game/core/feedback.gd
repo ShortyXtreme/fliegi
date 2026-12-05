@@ -136,7 +136,8 @@ func _attach(g: Node) -> void:
 	var gb := GroundEvents.bus()
 	if gb != _ground_bus:
 		_ground_bus = gb
-		gb.job_added.connect(func(id, kind, target): event("Auftrag %d neu: %s an %s" % [id, kind, _n(target)]))
+		gb.job_added.connect(func(id, kind, target): event("Auftrag %d neu: %s an %s%s" % [id, kind, _n(target),
+			_job_wait_suffix(id)]))
 		gb.job_progress.connect(func(id, step, _p, worker):
 			if _job_steps.get(id, &"") != step:
 				_job_steps[id] = step
@@ -202,6 +203,13 @@ func event(t: String) -> void:
 
 static func _zone(z: int) -> String:
 	return DamageModel.ZONE_NAMES[z] if z >= 0 and z < DamageModel.ZONE_NAMES.size() else str(z)
+
+
+## M3.18 (G3): Auftrag für den Spieler/„wartet auf Funk“ (KI-Personal nimmt ihn nicht) kenntlich machen.
+static func _job_wait_suffix(id: int) -> String:
+	var b := JobBoard.current
+	var j: GroundJob = b.get_job(id) if b != null else null
+	return " (wartet auf Funk/Selbstbedienung)" if j != null and j.reserved else ""
 
 
 static func _n(n) -> String:

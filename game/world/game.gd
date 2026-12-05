@@ -552,6 +552,12 @@ func _update_parking_guide() -> void:
 
 
 func _on_respawned(a: Node3D) -> void:
+	# M3.18 (Feedback G3): alte Aufträge der Maschine löschen, Personal räumt auf; eigene Maschine
+	# „Nur auf Funk“: klare Meldung statt wartender Aufträge ohne Hinweis
+	for ops in airfields.values():
+		var msg: String = ops.dispatch.on_respawned(a)
+		if msg != "" and ops == blue_ops and hud.combat != null:
+			hud.combat.kill_feed.add_text(null, "Bodenpersonal: %s." % msg, a)
 	if a != player_aircraft:
 		return
 	_was_airborne = false

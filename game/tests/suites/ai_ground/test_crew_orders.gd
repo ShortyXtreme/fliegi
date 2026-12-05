@@ -109,7 +109,8 @@ func test_call_truck() -> Array:
 
 
 ## „Tankwagen zurück“: Schlauch liegt am Boden -> einrollen, zum Stellplatz fahren, zu Fuß zurück.
-## Mit angekoppeltem Schlauch wird der Befehl abgelehnt.
+## M3.18 (Feedback G2): Mit angekoppeltem Schlauch wird der Befehl nicht mehr abgelehnt – der
+## Mechaniker geht zum Tankstutzen, koppelt ab, rollt ein und fährt dann zurück.
 func test_send_truck_home() -> Array:
 	var s := _setup()
 	var vs := _vehicles(s)
@@ -118,15 +119,21 @@ func test_send_truck_home() -> Array:
 	var br := _crew(s, 1, s.disp.crew_spawn)
 	s.disp.set_self_service(s.a, true)          # Spieler hat selbst getankt (Automatik aus)
 	t.hose.couple(s.a, ServiceMarkers.aircraft_point(s.a, ServiceMarkers.SVC_FUEL_CAP))
-	var refused: bool = s.disp.command(C.TRUCK_HOME, null) == 0
+	var n1: int = s.disp.command(C.TRUCK_HOME, null)
+	var tt1 := await _run(240.0, func(): return br._leg_for == "")
+	var detached := not t.hose.is_coupled() and t.hose.stowed and _home_d(s, t) < GroundCrewBrain.HOME_R
+	var no_refuse: bool = not s.said.any(func(x): return String(x).contains("erst abkoppeln"))
+	# Schlauch liegt am Boden (abgekoppelt, nicht eingerollt)
+	t.place(s.a.global_position + s.side * 8.0, 0.0)
+	t.hose.couple(s.a, ServiceMarkers.aircraft_point(s.a, ServiceMarkers.SVC_FUEL_CAP))
 	t.hose.uncouple()
 	var lying := not t.hose.stowed
 	var n: int = s.disp.command(C.TRUCK_HOME, null)
 	var tt := await _run(240.0, func(): return br._leg_for == "")
-	var ok: bool = refused and lying and n == 1 and t.hose.stowed and _home_d(s, t) < GroundCrewBrain.HOME_R \
-		and _spawn_d(br, s) < 2.0 and br.in_vehicle() == null
-	return [ok, "abgelehnt %s, %.0f s, Schlauch ein %s, Wagen %.1f m vom Stellplatz, Figur %.1f m, %s" % [refused, tt,
-		t.hose.stowed, _home_d(s, t), _spawn_d(br, s), str(s.said)]]
+	var ok: bool = n1 == 1 and detached and no_refuse and lying and n == 1 and t.hose.stowed \
+		and _home_d(s, t) < GroundCrewBrain.HOME_R and _spawn_d(br, s) < 2.0 and br.in_vehicle() == null
+	return [ok, "angekoppelt: abgekoppelt+zurück %s nach %.0f s; liegend: %.0f s, Schlauch ein %s, Wagen %.1f m vom Stellplatz, Figur %.1f m, %s" % [
+		detached, tt1, tt, t.hose.stowed, _home_d(s, t), _spawn_d(br, s), str(s.said)]]
 
 
 ## „Munitionswagen kommen“ und „Munitionswagen zurück“.
@@ -454,3 +461,166 @@ static func _hose_hits(h: FuelHose, a: Aircraft) -> int:
 					or (Vector2(p.x - pc.x, p.y - pc.y).length() < 1.55 and absf(p.z - pc.z) < 0.4):
 				n += 1
 	return n
+
+
+# --- M3.18 (Feedback M3.17, Gruppe A) ------------------------------------------------------
+
+## Zwei Mechaniker, Maschine steht, Automatik aus (Funk-Betrieb).
+func _two_crews(fuel: float, ammo: float, layout := false) -> Dictionary:
+	var s := _setup()
+	var a: Aircraft = s.a
+	a.damage.fuel.set_fraction(fuel)
+	a.weapons.set_ammo_fraction(ammo)
+	var tz := DamageModel.Zone.TAIL
+	a.damage.hp[tz] = a.damage.hp_max[tz]
+	if layout:
+		var lay := AirfieldLayout.make_default(0, 1300.0)
+		var p0: Vector3 = world.runway_spawn()
+		a.place_on_ground(p0, Vector3(0, 0, 1), false)
+		a.damage.fuel.set_fraction(fuel)
+		a.weapons.set_ammo_fraction(ammo)
+		lay.center = Vector3(p0.x, 0.0, p0.z) - lay.parking_positions[0]
+		s.disp.layout = lay
+	var vs := _vehicles(s)
+	if layout:
+		var lay: AirfieldLayout = s.disp.layout
+		vs[0].place(lay.to_scene(lay.vehicle_spawns[0]), 0.0)
+		vs[1].place(lay.to_scene(lay.vehicle_spawns[1]), 0.0)
+		s.disp.set_home(vs[0], vs[0].global_position)
+		s.disp.set_home(vs[1], vs[1].global_position)
+		s.disp.crew_spawn = lay.to_scene(lay.crew_spawn)
+	s.disp.set_self_service(a, true)
+	s.t = vs[0]
+	s.cart = vs[1]
+	s.ba = _crew(s, 1, s.disp.crew_spawn, "Mechaniker A")
+	s.bb = _crew(s, 1, s.disp.crew_spawn + Vector3(0, 0, 2.5), "Mechaniker B")
+	return s
+
+
+func _all_home(s: Dictionary) -> bool:
+	return _home_d(s, s.t) < GroundCrewBrain.HOME_R and _home_d(s, s.cart) < GroundCrewBrain.HOME_R \
+		and _spawn_d(s.ba, s) < 2.5 and _spawn_d(s.bb, s) < 2.5 and s.t.hose.stowed and not s.t.hose.is_coupled() \
+		and s.ba._leg_for == "" and s.bb._leg_for == "" and s.ba.in_vehicle() == null and s.bb.in_vehicle() == null
+
+
+func _count(said: Array, part: String) -> int:
+	return said.filter(func(x): return String(x).contains(part)).size()
+
+
+## G1/G2 (Bericht „volle abfertigung hat garnicht funktioniert“): Munition voll, Tank halb, Funk
+## „Kompletter Ablauf“ an beide Mechaniker. Vorher: „Voll abfertigen erledigt“ sofort bzw. beim
+## Aufmunitionieren-Funk, Tankwagen blieb mit angekoppeltem Schlauch stehen. Jetzt: B meldet
+## „Munition ist voll – helfe beim Tanken“ und geht an die Maschine, „Voll abfertigen erledigt“
+## kommt genau einmal und erst, wenn getankt, abgekoppelt, eingerollt und alles am Stellplatz ist.
+func test_full_service_ammo_full_fuel_half() -> Array:
+	var s := await _full_service_case(false)
+	return s.res
+
+
+## Wie oben, aber wie im Tester-Log: mitten im Tanken Funk „Aufmunitionieren“ (Munition voll).
+## Der Tank-Job darf dabei weder Bearbeiter noch Aufräumen verlieren.
+func test_full_service_with_ammo_call_midway() -> Array:
+	var s := await _full_service_case(true)
+	return s.res
+
+
+func _full_service_case(ammo_call: bool) -> Dictionary:
+	var s := _two_crews(0.5, 1.0)
+	var a: Aircraft = s.a
+	await _step(10)
+	var n: int = s.disp.command(C.FULL_SERVICE, a)
+	var early := [false]
+	var b_near := [INF]
+	var called := [false]
+	var tt := await _run(400.0, func():
+		b_near[0] = minf(b_near[0], s.bb.position_now().distance_to(a.global_position))
+		if _count(s.said, "Voll abfertigen erledigt") > 0 and not _all_home(s):
+			early[0] = true
+		if ammo_call and not called[0] and s.t.hose.is_coupled():
+			called[0] = true
+			s.disp.command(C.AMMO_ONLY, a)
+		return _count(s.said, "Voll abfertigen erledigt") > 0 and _all_home(s))
+	await _step(30)
+	var done: int = _count(s.said, "Voll abfertigen erledigt")
+	var reserved: int = s.board.open_jobs(a).size()
+	var help: bool = _count(s.said, "Munition ist") > 0 and _count(s.said, "helfe beim Tanken") > 0
+	var ok: bool = n == 2 and a.damage.fuel.fraction() > 0.99 and done == 1 and not early[0] and _all_home(s) \
+		and help and b_near[0] < 5.0 and reserved == 0 and (called[0] or not ammo_call)
+	s.res = [ok, "%.0f s, Tank %.2f, Meldung erledigt %d× (zu früh %s), alles zurück %s, B an der Maschine %.1f m, offen %d, Funk %s" % [
+		tt, a.damage.fuel.fraction(), done, early[0], _all_home(s), b_near[0], reserved, str(s.said)]]
+	return s
+
+
+## PO zu G3: Abflug mitten im Ablauf (Schlauch angekoppelt) -> Abbruch, Schlauch ab und ein,
+## beide Wagen zurück, beide Mechaniker am Crew-Platz.
+func test_takeoff_midway_all_home() -> Array:
+	var s := _two_crews(0.2, 0.0)
+	var a: Aircraft = s.a
+	await _step(10)
+	s.disp.command(C.FULL_SERVICE, a)
+	await _run(200.0, func(): return s.t.hose.is_coupled() and _home_d(s, s.cart) > 8.0)
+	var coupled: bool = s.t.hose.is_coupled()
+	var b := Basis.looking_at(TestWorld.RUNWAY_DIR, Vector3.UP)
+	a.place(Transform3D(b, a.global_position + Vector3(0, 400, 0)), 80.0, 0.8, true, false)
+	var tt := await _run(300.0, func(): return _all_home(s))
+	var ok: bool = coupled and _all_home(s) and s.board.open_jobs(a).is_empty() and _count(s.said, "abgebrochen") == 1
+	return [ok, "Schlauch war dran %s, nach %.0f s alles zurück %s (Tankwagen %.1f m, Munitionswagen %.1f m, A %.1f m, B %.1f m), %s" % [
+		coupled, tt, _all_home(s), _home_d(s, s.t), _home_d(s, s.cart), _spawn_d(s.ba, s), _spawn_d(s.bb, s), str(s.said)]]
+
+
+## PO zu G3: Abschuss mitten im Ablauf (Maschine zerstört am Platz) -> ebenso Abbruch und Aufräumen.
+func test_destroyed_midway_all_home() -> Array:
+	var s := _two_crews(0.2, 0.0)
+	var a: Aircraft = s.a
+	await _step(10)
+	s.disp.command(C.FULL_SERVICE, a)
+	await _run(200.0, func(): return s.t.hose.is_coupled())
+	var coupled: bool = s.t.hose.is_coupled()
+	a.damage.is_destroyed = true
+	var tt := await _run(300.0, func(): return _all_home(s))
+	var ok: bool = coupled and _all_home(s) and s.board.open_jobs(a).is_empty()
+	return [ok, "Schlauch war dran %s, nach %.0f s alles zurück %s, %s" % [coupled, tt, _all_home(s), str(s.said)]]
+
+
+## G3: Neue Maschine (Respawn) mitten im Ablauf, Einstellung „Nur auf Funk“: alte Aufträge weg,
+## Personal räumt auf; klare Meldung; neue Aufträge nur „wartet auf Funk“ (KI nimmt sie nicht).
+func test_respawn_clears_orders_and_tells_player() -> Array:
+	var s := _two_crews(0.2, 0.0)
+	var a: Aircraft = s.a
+	s.disp.player_aircraft = [a]
+	s.disp.auto_exclude.erase(a)
+	await _step(10)
+	s.disp.command(C.FULL_SERVICE, a)
+	await _run(200.0, func(): return s.t.hose.is_coupled())
+	var old_ids: Array = s.board.open_jobs(a).map(func(j): return j.id)
+	var msg: String = s.disp.on_respawned(a)
+	var tt := await _run(300.0, func(): return _all_home(s))
+	await _step(30)
+	var open: Array = s.board.open_jobs(a)
+	var stale: bool = open.any(func(j): return old_ids.has(j.id))
+	var all_wait: bool = open.all(func(j): return j.reserved and j.worker == null)
+	var ok: bool = msg == GroundCrewDispatch.RESPAWN_TEXT and _count(s.said, "Neue Maschine bereit") == 1 \
+		and _all_home(s) and not stale and all_wait and s.disp.awaiting_radio(a)
+	return [ok, "Meldung „%s“, nach %.0f s alles zurück %s, alte Aufträge übrig %s, neue nur wartend %s (%d)" % [
+		msg, tt, _all_home(s), stale, all_wait, open.size()]]
+
+
+## PO zu G3: Automatik (KI-Maschine) – nach der Abfertigung fährt freies Personal die Wagen zurück
+## und geht zum Crew-Platz (vorher blieben sie neben der Maschine stehen).
+func test_auto_service_tidies_after() -> Array:
+	var s := _setup()
+	var a: Aircraft = s.a
+	var tz := DamageModel.Zone.TAIL
+	a.damage.hp[tz] = a.damage.hp_max[tz]
+	var vs := _vehicles(s)
+	s.t = vs[0]
+	s.cart = vs[1]
+	s.ba = _crew(s, 1, s.disp.crew_spawn, "Mechaniker A")
+	s.bb = _crew(s, 1, s.disp.crew_spawn + Vector3(0, 0, 2.5), "Mechaniker B")
+	var serviced := [false]
+	var tt := await _run(500.0, func():
+		serviced[0] = serviced[0] or (a.damage.fuel.fraction() > 0.99 and a.weapons.ammo() == a.weapons.ammo_max())
+		return serviced[0] and _all_home(s))
+	var ok: bool = serviced[0] and _all_home(s)
+	return [ok, "versorgt %s, nach %.0f s alles zurück %s (Tankwagen %.1f m, Munitionswagen %.1f m), %s" % [
+		serviced[0], tt, _all_home(s), _home_d(s, s.t), _home_d(s, s.cart), str(s.said)]]
