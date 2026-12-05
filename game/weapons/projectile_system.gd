@@ -16,6 +16,10 @@ extends Node
 ## Lese-Schnittstelle für Effekte/HUD (WeaponFx, nur lesen): capacity(), is_active(i),
 ## is_tracer(i), position(i), prev_position(i), velocity(i), age(i), shooter_of(i),
 ## weapon_of(i), active_slots(), tracer_slots() sowie die Signale spawned/impact.
+## M4 (Paket 0b, docs/m4_vertrag.md §3.4): bodennah zusätzlich gegen GroundTargetRegistry
+## (Gebäude, Lkw, Flak, Brücken ohne Physikkörper). Treffer -> DamageEvent (BULLET) ->
+## GroundTargetRegistry.apply_damage (nur Server), Signal ground_hit, impact mit Art WORLD.
+## Ohne Registry oder ohne Bodenziele bleibt der Ablauf bitgenau wie in M3.
 
 enum Impact { EXPIRED, GROUND, WORLD, TARGET }
 
@@ -34,6 +38,8 @@ signal spawned(slot: int)
 signal hit_resolved(shooter: Node, target: Node, zone: int, damage: float, world_point: Vector3,
 		local_point: Vector3, result: int)
 signal impact(slot: int, position: Vector3, velocity: Vector3, kind: int, target: Node, zone: int)
+## M4: Treffer auf ein Bodenziel (ev.applied erst nach apply_damage gesetzt; Client: nur Anzeige).
+signal ground_hit(shooter: Node, target_id: int, ev: DamageEvent, world_point: Vector3)
 
 static var current: ProjectileSystem = null
 ## Registrierte Ziele (weltübergreifend; ungültige werden beim Tick entfernt).
@@ -47,6 +53,8 @@ var use_raycast := true
 ## Statistik
 var hits_total := 0
 var hits_rejected := 0
+## M4: Treffer auf Bodenziele (GroundTargetRegistry).
+var ground_hits := 0
 ## Genaue Segment-gegen-Hitbox-Prüfungen seit Start (Diagnose/Selbsttest, M2.2).
 var segment_tests := 0
 ## Trefferprüfung (Server): jeder Treffer eines bekannten Schützen läuft als HitReport durch.
@@ -347,6 +355,10 @@ func step(dt: float, tick: int) -> void:
 		inv_prev.append(pv.affine_inverse())
 		inv_now.append(xf.affine_inverse())
 	var nt := tn.size()
+	# M4 (Paket 0b): Bodenziel-Register nur, wenn es Ziele hat
+	var gtr: GroundTargetRegistry = GroundTargetRegistry.current
+	if gtr != null and gtr.count() == 0:
+		gtr = null
 	# 2. Geschosse
 	var h := dt / Ballistics.SUBSTEPS
 	var g := Ballistics.GRAVITY
@@ -401,6 +413,13 @@ func step(dt: float, tick: int) -> void:
 		if p1.y <= gy:
 			var gy0 := WorldGround.height_at(p0.x, p0.z)
 			ground_t = clampf((p0.y - gy0) / maxf((p0.y - gy0) - (p1.y - gy), 1e-6), 0.0, 1.0)
+		# M4: Bodenziele (bodennah, wie der Physik-Raycast)
+		var gt_t := 2.0
+		var gt_hit := {}
+		if gtr != null and p1.y - gy < RAY_HEIGHT:
+			gt_hit = gtr.intersect_segment(p0, p1)
+			if not gt_hit.is_empty():
+				gt_t = gt_hit.t
 		var world_t := 2.0
 		var world_pt := Vector3.ZERO
 		if use_raycast and p1.y - gy < RAY_HEIGHT and vp != null:
@@ -414,8 +433,10 @@ func step(dt: float, tick: int) -> void:
 			if not rr.is_empty():
 				world_pt = rr.position
 				world_t = p0.distance_to(world_pt) / maxf(seg_len, 1e-6)
-		if best_j >= 0 and best_t <= ground_t and best_t <= world_t:
+		if best_j >= 0 and best_t <= ground_t and best_t <= world_t and best_t <= gt_t:
 			_hit_target(i, tn[best_j], best_hit, p0.lerp(p1, best_t), server, tick)
+		elif gt_t <= 1.0 and gt_t <= ground_t and gt_t <= world_t:
+			_hit_ground_target(i, gtr, gt_hit, server)
 		elif ground_t <= 1.0 and ground_t <= world_t:
 			_end(i, p0.lerp(p1, ground_t), Impact.GROUND)
 		elif world_t <= 1.0:
@@ -465,6 +486,23 @@ func _hit_target(i: int, t: Target, hit: Dictionary, world_point: Vector3, serve
 			HitValidator.Result.OK)
 	CombatEvents.bus().hit_confirmed.emit(shooter, t.node, zone, dmg)
 	_end(i, world_point, Impact.TARGET, t.node, zone)
+
+
+## M4 (Paket 0b): Bordwaffen-Treffer auf ein Bodenziel. Rüstklasse/Eigenbeschuss rechnet
+## GroundTargetRegistry.apply_damage (nur Server). Darstellung wie ein Gebäudetreffer (WORLD).
+func _hit_ground_target(i: int, gtr: GroundTargetRegistry, hit: Dictionary, server: bool) -> void:
+	var w := _weapons[_wi[i]]
+	var shooter := shooter_of(i)
+	var sn = shooter.get("nation_id") if shooter != null else null
+	var ev := DamageEvent.make(int(hit.id), DamageEvent.Kind.BULLET, w.damage, w.ammo_type,
+			_owner_id[i], sn if sn is int else Nations.NONE)
+	ev.world_point = hit.point
+	ev.part_index = int(hit.get("box", -1))
+	ground_hits += 1
+	if server:
+		gtr.apply_damage(ev)
+	ground_hit.emit(shooter, ev.target_id, ev, hit.point)
+	_end(i, hit.point, Impact.WORLD)
 
 
 func _end(i: int, p: Vector3, kind: int, target: Node = null, zone := -1) -> void:

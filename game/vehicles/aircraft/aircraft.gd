@@ -10,6 +10,10 @@ extends RigidBody3D
 ## M3-Vertrag (Paket 0b): place(..., refill, service), service_point(marker),
 ## seat_on_ground()/seat_speed() für SeatService, pilot_seat.entry_offset = svc_entry.
 ## In _integrate_forces liest FlightModel die FlightModifiers (damage.modifiers).
+## M4-Vertrag (Paket 0b, docs/m4_vertrag.md §3.5): stores (StoresState, Außenlasten). Ihre
+## Masse geht wie Treibstoff/Munition in mass ein, ihr Widerstand als
+## flight.external_drag_area. Abwurf: WeaponSystem.trigger_changed(SECONDARY) -> stores.on_trigger.
+## Leere Aufhängungen = Flugverhalten bitgenau wie M3. place() ändert die Belegung nicht.
 
 signal crashed(aircraft: Aircraft)
 ## Pilot hat Notausstieg verlangt (steigende Flanke von intent.eject).
@@ -34,6 +38,8 @@ var pilot: PilotRecord = null
 ## Kampfsysteme (Stubs aus Paket 0).
 var weapons: WeaponSystem
 var damage: DamageModel
+## M4: Außenlasten (Bomben) an den Aufhängungen hardpoint_*.
+var stores: StoresState
 ## M3.11: g-Toleranz des Piloten (Grauschleier/Blackout/Redout), Spieler und KI.
 var pilot_g := PilotGTolerance.new()
 ## M3.5: Teile abtrennen (Flügel, Leitwerk) -> Debris.
@@ -98,6 +104,8 @@ func _build(with_visual: bool) -> void:
 	assist = FlightAssist.new(data)
 	damage = DamageModel.new(self, flight.modifiers)
 	weapons = WeaponSystem.new(self)
+	stores = StoresState.new(self)
+	weapons.trigger_changed.connect(stores.on_trigger)
 	damage.grounded.connect(_on_grounded)
 	breakup = AircraftBreakup.new()
 	breakup.setup(self)
@@ -178,6 +186,10 @@ func _update_fuel(_dt: float) -> void:
 	_ammo_mass_missing = maxf(weapons.ammo_mass_full_kg() - weapons.ammo_mass_kg(), 0.0) \
 			if weapons != null else 0.0
 	var total := _fuel_mass_applied + _ammo_mass_missing
+	# M4 (Paket 0b): Außenlasten machen schwerer und bremsen (0 ohne Bomben)
+	if stores != null:
+		total -= stores.stores_mass_kg()
+		flight.external_drag_area = stores.stores_drag_area()
 	if absf(total - _mass_applied) > 0.5:
 		_mass_applied = total
 		mass = maxf(data.mass - total, data.mass * 0.5)

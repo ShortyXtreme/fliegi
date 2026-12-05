@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="OrdnanceDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ordnance/ordnance_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bomb250"
+display_name = "SC 250"
+mass_kg = 250.0
+rack_mass_kg = 20.0
+drag_area = 0.035
+ballistic_k = 8.0e-5
+damage = 1600.0
+blast_inner_m = 10.0
+blast_outer_m = 40.0
+aircraft_radius_m = 60.0
