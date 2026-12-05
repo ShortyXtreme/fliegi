@@ -33,8 +33,13 @@ var _fps_max_dt := 0.0
 ## [ticks_msec, Spielzeit s, Text]
 var events: Array = []
 ## M3.17: Bild-Spitzen der letzten WINDOW_S: [ticks_msec, Spielzeit s, Dauer ms, Ursachen (Text)].
-const SPIKE_MAX := 48
+## M3.18 (G5): vorher 48 Einträge, die ältesten flogen raus – der Bericht zeigte immer „48“. Jetzt
+## bis SPIKE_MAX Einträge (voll: der kürzeste fliegt raus, die längsten bleiben) und die Zählung
+## über alle Spitzen des Fensters (spike_ms, nur Zeitstempel).
+const SPIKE_MAX := 256
+const SPIKE_COUNT_MAX := 20000
 var spikes: Array = []
+var spike_ms := PackedInt64Array()
 ## Gleitender Mittelwert der Bilddauer (s), Bezug für Spitzen.
 var _dt_avg := 0.0
 ## Zeitpunkt von freeze() (ms), Bezug des 60-s-Fensters im Bericht; −1 = laufend.
@@ -59,6 +64,7 @@ func clear() -> void:
 	_fps_max_dt = 0.0
 	events.clear()
 	spikes.clear()
+	spike_ms.clear()
 	_dt_avg = 0.0
 
 
@@ -73,6 +79,7 @@ func freeze() -> FeedbackRecorder:
 	r.fps_count = fps_count
 	r.events = events.duplicate()
 	r.spikes = spikes.duplicate(true)
+	r.spike_ms = spike_ms.duplicate()
 	r.frozen_at_ms = Time.get_ticks_msec()
 	return r
 
@@ -190,11 +197,35 @@ func tick_fps(real_dt: float, game_t := -1.0, marks := PackedStringArray()) -> v
 
 
 func note_spike(ms: int, game_t: float, dur_ms: float, cause: String) -> void:
-	while not spikes.is_empty() and ms - int(spikes[0][0]) > int(WINDOW_S * 1000.0):
+	var win := int(WINDOW_S * 1000.0)
+	while not spikes.is_empty() and ms - int(spikes[0][0]) > win:
 		spikes.pop_front()
+	var cut := 0
+	while cut < spike_ms.size() and ms - spike_ms[cut] > win:
+		cut += 1
+	if cut > 0 or spike_ms.size() >= SPIKE_COUNT_MAX:
+		spike_ms = spike_ms.slice(maxi(cut, spike_ms.size() - SPIKE_COUNT_MAX + 1))
+	spike_ms.append(ms)
 	if spikes.size() >= SPIKE_MAX:
-		spikes.pop_front()
+		# voll: den kürzesten Eintrag verwerfen (die längsten bleiben für den Bericht)
+		var k := 0
+		for i in spikes.size():
+			if float(spikes[i][2]) < float(spikes[k][2]):
+				k = i
+		if float(spikes[k][2]) >= dur_ms:
+			return
+		spikes.remove_at(k)
 	spikes.append([ms, game_t, dur_ms, cause])
+
+
+## M3.18: Anzahl aller Spitzen der letzten 60 s (bezogen auf now_ms), ohne Obergrenze der Liste.
+func spike_count(now_ms: int = -1) -> int:
+	var now := Time.get_ticks_msec() if now_ms < 0 else now_ms
+	var n := 0
+	for t in spike_ms:
+		if now - t <= int(WINDOW_S * 1000.0):
+			n += 1
+	return n
 
 
 ## Die n längsten Bilder der letzten 60 s (bezogen auf now_ms), längstes zuerst.

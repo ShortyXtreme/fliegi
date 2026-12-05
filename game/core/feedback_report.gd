@@ -145,12 +145,26 @@ static func spike_lines(rec: FeedbackRecorder) -> PackedStringArray:
 	var L := PackedStringArray()
 	var all := rec.worst_spikes(FeedbackRecorder.SPIKE_MAX, rec.frozen_at_ms)
 	var w := all.slice(0, 5)
-	L.append("Bild-Spitzen (60 s, ≥ 2,2 × Mittel): %d%s" % [all.size(), "" if w.is_empty() else ", die längsten:"])
+	var count := maxi(rec.spike_count(rec.frozen_at_ms), all.size())
+	L.append("Bild-Spitzen (60 s, ≥ 2,2 × Mittel): %d%s" % [count, "" if w.is_empty() else ", die längsten:"])
 	for e in w:
 		var gt := float(e[1])
 		var when := "%d:%02d" % [int(gt) / 60, int(gt) % 60] if gt >= 0.0 else "–"
 		var cause := String(e[3])
 		L.append("  - %.1f ms bei Spielzeit %s: %s" % [float(e[2]), when, cause if cause != "" else "Ursache nicht markiert"])
+	# M3.18: Ursachen über alle gespeicherten Spitzen (erstes Wort der Marke, z. B. „Vegetation“)
+	if all.size() > 5:
+		var by := {}
+		for e in all:
+			var c := String(e[3])
+			var key := "nicht markiert" if c == "" else c.split(",")[0].split(" ")[0]
+			by[key] = int(by.get(key, 0)) + 1
+		var keys := by.keys()
+		keys.sort_custom(func(a, b): return by[a] > by[b])
+		var parts := PackedStringArray()
+		for k in keys:
+			parts.append("%s %d" % [k, by[k]])
+		L.append("  Ursachen (%s Spitzen): %s" % [("alle %d" % all.size()) if all.size() >= count else ("die längsten %d von %d" % [all.size(), count]), ", ".join(parts)])
 	return L
 
 
