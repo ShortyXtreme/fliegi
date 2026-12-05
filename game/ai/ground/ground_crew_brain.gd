@@ -263,7 +263,13 @@ func status() -> Dictionary:
 	if _leg_for == "cmd" and not _legs.is_empty():
 		var leg: Dictionary = _legs[0]
 		if leg.has("drive"):
-			var back: bool = _then_text.contains("Stellplatz")
+			var dest: Vector3 = leg.pos
+			for l in _legs:
+				if l.get("drive") == leg.drive and not l.get("via", false):
+					dest = l.pos
+					break
+			var back: bool = _then_text.contains("Stellplatz") or (dispatch != null and dispatch.has_method("home_of") \
+				and _flat_dist(dest, dispatch.home_of(leg.drive)) < HOME_R)
 			return {text = "fährt %s %s" % [vehicle_label(leg.drive), "zurück" if back else "her"], progress = -1.0}
 		if leg.has("stow"):
 			return {text = "rollt Schlauch ein", progress = -1.0}
@@ -275,6 +281,8 @@ func status() -> Dictionary:
 				j = oj
 				break
 	if j == null:
+		if ordered and helping:
+			return {text = "hilft an der Maschine", progress = -1.0}
 		return {text = "wartet" if ordered else "bereit", progress = -1.0}
 	var a := j.aircraft()
 	if j is RefuelJob:
