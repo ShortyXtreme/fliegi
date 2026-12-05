@@ -1,0 +1,267 @@
+# M4-Vertrag (Paket 0 „Vertragsschnitt“, Teile 0a und 0b)
+
+Stand: 05.12.2026 · Basis: `docs/plan_m4.md` (§2–4, §6, §8 PO-Antworten, §9 Unterstände), `docs/entscheidungen.md`, `docs/recherche_m4_wirtschaft.md`, `docs/recherche_m4_rollen.md`, `docs/m3_vertrag.md`, Code M3.18 (`d3cd0e0`) · Godot 4.7.2, Jolt, 60 Hz · Branch `m4-vertrag`
+
+Dieses Dokument legt fest, welche Schnittstellen zwischen den M4-Systemen feststehen, wem welche Dateien gehören und in welchen Paketen danach **drei Agenten parallel** bauen, ohne sich zu blockieren. Der Code-Rahmen (Stubs mit Signaturen und Doku-Kommentaren) liegt im Branch und wird von `tests/suites/test_contract_m4.gd` (24 Tests, Suite fast) geprüft. Kein bestehendes Verhalten ist geändert: Die neuen Dienste sind noch nirgends in `game.gd` angelegt, und alle Hooks in heißen Dateien sind ohne neue Daten neutral (bitgenau wie M3).
+
+> Hinweis: `architektur.md` liegt nur in den Projekt-Dokumenten, nicht im Repository, und war für diesen Schnitt nicht lesbar. Die Architekturregeln hier stammen aus `plan_m4.md` §3.7, `m2_vertrag.md`/`m3_vertrag.md` und dem Code.
+
+## 1. Regeln (gelten für alle M4-Pakete)
+
+1. **Eingefroren** sind ab jetzt zusätzlich zu M3-Vertrag §1: `core/*` (inkl. der neuen `sim_clock.gd`, `sim_rng.gd`, `economy_events.gd`, `damage_event.gd`, `entity_ids.gd`), `economy/structure.gd`, `economy/structure_def.gd`, `economy/goods.gd`, `weapons/ground_target_registry.gd`, `weapons/projectile_system.gd`, `weapons/ordnance/ordnance_def.gd`, `vehicles/aircraft/stores_state.gd`, `vehicles/aircraft/aircraft.gd`, `vehicles/aircraft/physics/flight_model.gd`, `intel/intel.gd`, `intel/intel_record.gd`, `roles/role_service.gd`, `roles/role_command.gd`, `roles/nation_view.gd`, `ai/roles/role_brain.gd`, `ai/roles/nation_ai.gd`, `ai/air/sortie.gd`, `ui/strategy/map_access.gd`, `ground_ops/radio/radio_channel.gd`, `world/terrain/terrain_data.gd`, `tests/test_runner.gd`, `core/app_shutdown.gd`, `tests/suites/test_contract_m4.gd`. Braucht ein Paket dort einen neuen Hook, notiert es ihn im Bericht für die Integration (Paket I) und baut bis dahin eine Ersatzlösung in eigenen Dateien. Neue **Felder/Methoden ergänzen** ist bei Stub-Dateien des eigenen Strangs erlaubt, **umbenennen oder Signaturen ändern nie**.
+2. **Server-autoritativ.** Zustand ändert nur der Server (`Authority.is_server()`); jede neue öffentliche Änderungsfunktion lehnt einen simulierten Client ab (`Authority.simulate_client = true`) und hat dafür einen Test. Rollenaktionen laufen **ausschließlich** über `RoleService.submit()`, Bodenbetrieb weiter über `JobBoard`/`SeatService`. Offline ist das ein direkter Aufruf, in M5 ein RPC.
+3. **Deterministisch.** Wirtschaft, Konvois, Bau, Forschung, Intel, Rollen-KIs und Partie laufen nur im `SimClock`-Schritt (1 s = 60 Ticks), in fester Reihenfolge (Phase → Nation → Id), mit Zufall nur aus `SimRng`. Verboten in `economy/`, `intel/`, `roles/`, `ai/roles/`, `ai/air/`: `randf()`, `randi()`, `randomize()`, `Time.*`, `OS.get_ticks*`, Jolt-Abfragen, Kamera, Floating Origin, Grafikstufe. Dictionaries werden vor dem Iterieren nach Schlüssel sortiert, wo die Reihenfolge Wirkung hat.
+4. **Kompakte Zustände.** Jeder Dienst und jede Datenklasse hat `to_array()` (und wo nötig `from_array()`) – Grundlage für Replikation und Speichern/Laden in M5.
+5. **Sichtbarkeit über Intel.** Fremde Boden-Entitäten kennt eine Nation nur über ihr `Intel` (PO-Antwort 5: alles entdecken, auch Standorte – für Spieler **und** KI). Rollen-KIs, Strategiekarte, Lagebesprechung und Funk lesen die Welt nur über `NationView`.
+6. **Realismus-HUD.** Lagerzahlen nur für die zuständige Rolle am Tisch (`StockView`, `MapAccess.can_see_stocks`), Kriegskraft nur am Planungstisch (`MapAccess.can_see_war_power`), im Flug nur grobe Funkmeldungen ohne Zahlen (`RadioReports.coarse_*`).
+7. **Mengen-Erhalt.** Waren bewegen sich nur über `Goods.take()/put()` bzw. die Lager-Methoden, die die tatsächlich bewegte Menge zurückgeben. Was nicht angenommen wird, geht zurück. Verlust nur durch Verbrauch (Bodenbetrieb, Flak, Bau) und Brand (zerstörtes Lager, Lkw-Verlust) – beides wird über `EconomyEvents` protokolliert.
+8. **Tests** liegen unter `tests/suites/<ordner>/` (`extends TestSuite`). Der Läufer setzt vor jedem Test zusätzlich `EconomyEvents` und `EntityIds` zurück. Neue Node-Dienste melden sich als `<Klasse>.current` an und ab; `AppShutdown.release_statics()` leert alle `current`. Alle M1–M3-Tests und `export` bleiben grün.
+
+## 2. Kern (0a, `core/`, eingefroren)
+
+### 2.1 `MatchRules` (ergänzt)
+`Tempo {SCHNELL, NORMAL, LANG}`, `tempo` (NORMAL), `tempo_mul(t = -1)` (1,5 / 1,0 / 0,6 – Produktion, Forschung, Bau, Reparatur; nie Fahren/Fliegen), `parse_tempo()`, `tempo_name()`, `time_limit_min` (75, 0 = aus), `protection_min` (10), `capitulation_min` (10), `capitulation_frac` (0,25), `match_seed` (1), `load_match_config(path, args)` (`[m4] tempo/zeitlimit/seed`, `--tempo=`, `--zeitlimit=`, `--seed=`; die Kommandozeile gewinnt). `reset()` setzt alles zurück.
+
+### 2.2 `EconomyEvents` (Bus, nur Server sendet) und `DamageEvent`
+Zugriff `EconomyEvents.bus()`, `reset()`, `log_enabled`, `event_log`, `log_hash()` (leer = 0). Das Log zählt **SimClock-Ticks**, Parameter sind Ids und StringNames (keine Nodes). Abnahme 10 vergleicht diesen Hash über zwei Läufe.
+
+| Signal | Sender | Bedeutung |
+|---|---|---|
+| `damage_applied(ev: DamageEvent)` | GroundTargetRegistry | Schaden an einem Bodenziel nach Rüstklasse (`ev.applied` gesetzt) |
+| `structure_damaged(id, amount, attacker_id)` | Structure | HP verloren |
+| `structure_state(id, old, new)` | Structure | INTACT/DAMAGED/DESTROYED gewechselt |
+| `production_stalled(id, reason)` | NationEconomy | Engpass geändert (`STALL_REASONS`: ok, input_missing, output_full, damaged, destroyed, no_crew, research_idle) |
+| `stock_changed(nation, store_id, good)` | NationEconomy | spürbare Bestandsänderung (nicht je Liter) |
+| `convoy_event(id, kind)` | ConvoyService | `CONVOY_KINDS`: departed, arrived, rerouted, halted, resumed, attacked, truck_lost, lost, returning, unloaded |
+| `crew_event(crew_id, kind, target_id)` | BuildService | `CREW_KINDS`: queued, departed, arrived, started, done, blocked, lost, replaced |
+| `research_done(nation, node_id)`, `tier_reached(nation, tier)` | Research | Knoten fertig, Meilenstein „Übergang Tier II“ |
+| `aircraft_pool_changed(nation, ready, in_transit)` | AircraftPool | Kontingent geändert |
+| `raid_announced(nation, target_hint, eta_s)` | SquadronPlanner | Sammeln vor einem Angriff |
+| `plot_report(nation, plot_id)` | IntelService | Postenmeldung (Plot) |
+| `entity_discovered(nation, id, source)`, `intel_updated(nation, id, source)` | IntelService | Entdeckung / neue Zustandsinfo |
+| `war_power(nation, value)` | WarPower/Economy | Kriegskraft neu (nur am Tisch sichtbar) |
+| `role_changed(nation, role, peer)`, `role_command(nation, role, peer, kind)` | RoleService | Besetzung, eingereichter Befehl (Aktionsprotokoll) |
+| `request_posted/answered/expired(id[, choice])` | RequestBus | Anfragen zwischen Rollen |
+| `radio_report(nation, report_id)` | RadioReports | Funkmeldung an eine Nation |
+| `match_ended(winner, reason)` | MatchDirector | `END_REASONS`: capitulation, time_limit, abort |
+
+**`DamageEvent` – gemeinsames Schadensformat.** Felder: `target_id`, `target_kind` (`TargetKind {AIRCRAFT, STRUCTURE, TRUCK, FLAK, BRIDGE, PARKED_AIRCRAFT, VEHICLE, CREW}`), `part` (StringName, Zone/Bauteil), `part_index`, `amount` (Nennschaden), `applied` (tatsächlich), `kind` (`Kind {BULLET, BLAST, FRAGMENT, FIRE, IMPACT, SECONDARY}`), `weapon` (`ammo_type`/`OrdnanceDef.id`), `attacker_id`, `attacker_nation`, `world_point`, `distance`, `flags` (`FLAG_FIRE`, `FLAG_DETACH`, `FLAG_KILL`, `FLAG_FRIENDLY`), `tick`. `make()`, `to_array()`/`from_array()` (16 Werte), `log_line()` (ohne Weltort, unabhängig vom Floating Origin).
+Heute erzeugen es `ProjectileSystem` (Bordwaffen → Bodenziel) und `OrdnanceSystem` (Bomben). **Der Flugzeugschaden bleibt in M4 unverändert** (`DamageModel.apply_hit`). Für das parallel recherchierte Schadensmodell (Bauteil-Abtrennung) ist vorgesehen: `DamageModel.apply_damage_event(ev)` als zusätzlicher Eingang, `part`/`part_index` = Zone bzw. abtrennbares Bauteil, `FLAG_DETACH` = Teil abgetrennt, Meldung über denselben Bus-Typ. So nutzen Bodenziele und Flugzeuge ein Format für Log, Treffer-Debug (F3), Funk und Netz. Diese Umstellung gehört nicht zu M4.
+
+### 2.3 `SimClock` und `SimRng`
+- `SimClock` (Node unter Game, `current`): `TICKS_PER_STEP = 60`, `tick`, `step_index` (= Partie-s), `paused`, `sim_time()`, `now_tick()`/`now_s()` (statisch, 0 ohne Uhr), `register(phase, nation, id, call)`, `unregister()`, `advance_ticks(n)`, `advance_steps(n)` (Tests/Zeitraffer), Signal `stepped(step_index)`, `to_array()`. Taktet nur auf dem Server.
+- Phasen in dieser Reihenfolge: `COMMANDS` (RoleService.drain, RequestBus.tick) → `PRODUCTION` (NationEconomy.tick) → `CONVOY` → `BUILD` → `RESEARCH` → `INTEL` → `WAR_POWER` → `BRAINS` (NationAI, dann SquadronPlanner) → `MATCH` → `REPORTS` (RadioReports). Befehle aus Schritt *n* wirken also ab Schritt *n* (vor der Produktion), KI-Entscheidungen aus Schritt *n* ab Schritt *n+1* – für Mensch und KI gleich.
+- `SimRng.make(system, nation, salt)` → eigener `RandomNumberGenerator` je Teilsystem und Nation, `seed_for()`, `unit(system, a, b, c)` (zustandslos, z. B. Brandchance je Treffer).
+
+### 2.4 `EntityIds`
+Ein Id-Raum für alles, was getroffen, entdeckt, gemeldet oder repliziert wird. Flugzeuge behalten `Aircraft.entity_id` (1, 2, …). Boden-Entitäten (Gebäude, Brücken, Flak, Lkw, Bauaufträge, Bauplätze, Posten) bekommen `EntityIds.next()` ab `GROUND_BASE = 1.000.000`, in fester Erzeugungsreihenfolge (Standorte in Dateireihenfolge, dann Kolonnen nach Nation). `Structure.id` = Registry-Id = Intel-Id.
+
+## 3. Systeme
+
+Je System: **Verantwortung · Daten · Ereignisse · Autorität · betroffene Dateien · Tests.** „Stub“ heißt: Signatur und Doku stehen, der Rumpf ist `push_error("TODO …")` oder leer und gehört dem genannten Paket.
+
+### 3.1 Wirtschaftskette (Strang W)
+**Verantwortung:** 8 Gebäude je Nation, Rezepte, Puffer, Lager, Werksverkehr (abstrakt ≤ 1,5 km), Schadenszustände, Engpass, Folgeschaden, Tempo und Forschungs-Multiplikatoren.
+**Daten:**
+- `Goods` (eingefroren): Waren `ROUNDWOOD`, `TIMBER`, `CRUDE`, `AVGAS` (= `FuelSystem.GRADE_AVIATION`), `ERSATZ`, `AMMO_792` (= `AmmoBunker.AMMO_792`), `AMMO_20`, `BOMB50`, `BOMB250`, `AIRCRAFT`, `RESEARCH`; `CARGO`, `UNITS`, `PALLET` (Palette = 600 l / 5.000 Schuss / 4×50 kg / 1×250 kg / 600 Schuss 2 cm / 1 t), `TRUCK_PALLETS = 6`; einheitlicher Lagerzugriff `available/take/put(store, good, amount)` für `FuelSource`, `AmmoStore` und `GoodsStore`.
+- `GoodsStore` (allgemeines Lager mit Kapazität je Ware, `burn(frac)`), `TimberStore` (Bauhof 12/6 t). Platz-Lager bleiben `FuelDepot`/`AmmoBunker` aus M3; `AmmoBunker.stock` nimmt zusätzlich `&"20mm"`, `&"bomb50"`, `&"bomb250"`.
+- `StructureDef` (.tres in `economy/data/`, eingefroren): `id`, `category`, `hp`, `armor {SOFT, HARD}`, `inputs`/`outputs` je Partieminute oder `modes` (Munitionsfabrik), `input_buffer`/`output_buffer`, `store_caps`/`store_start`, `repair_min`/`rebuild_min`/`repair_timber_t`/`rebuild_timber_t`, `build_min`/`build_timber_t` (Neubau am Bauplatz), `war_power_weight`, `destroyed_stock_loss` (0,5), `model_path`, `footprint` (Hitbox, Entdeckung), `visibility`. **Alle Zahlen aus plan_m4 §6 liegen hier.**
+- `Structure` (eingefroren, **Sim-Daten, kein Node**): `id`, `def`, `nation_id`, `site_id`, `position`, `yaw`, `hp`, `state {INTACT, DAMAGED, DESTROYED}`, `makeshift`, `mode`, `input_store`, `output_store`, `stall_reason`; `output_mul()` (1,0 / 0,5 / 0,0, Behelf 0,6), `take_damage(ev)` (Behelf + Treffer = zerstört, setzt `ev.applied`/`FLAG_KILL`), `repair(hp)`, `rebuild()`, `set_makeshift()`, Signale `state_changed`, `damaged`, `to_array()/from_array()`. Schwellen: < 70 % HP beschädigt, 0 HP zerstört.
+- `NationEconomy` (Stub): `structures` (nach Id), `stores` (Structure-Id → Lager), `aircraft: AircraftPool`, `research`, `war_power`, `war_power_peak`, `stock(good)`, `stock_fill_fraction()`, `bottleneck(id)` (genau ein Grund, Reihenfolge destroyed > damaged > no_crew > output_full > input_missing > ok), `tick(step)`.
+- `Economy` (Node, `current`, Stub): `nations`, `nation(n)`, `structure(id)` (nur Server-Systeme!), `add_structure(def, nation, site, pos, yaw)` (legt an **und** meldet als Bodenziel an), `load_def(id)`, `setup(terrain, clock)`, `tick(step)`.
+- **Feste Bauplätze** (PO-Antwort 7): `TerrainData.sites[]` mit `type = &"build_slot"` (je 3 am Flugplatz und an der Industrie), dazu `&"post_slot"`, `&"flak_slot"`, `&"ford"`. Neubau = `BuildOrder.Kind.NEW_BUILD` mit `site_id` und `def_id`; der Bauplatz ist danach belegt. **Unterstände (§9):** je Platz 2 Splitterschutzwälle als StructureDef (`&"revetment"`, Kategorie SUPPORT) an festen Stellplätzen; ein Wagen im Wall setzt an seinem Bodenziel `blast_mul = 0,2` (Splitterschutz), im Freien 1,0.
+
+**Ereignisse:** `structure_damaged`, `structure_state`, `production_stalled`, `stock_changed`.
+**Autorität:** Nur Server; NationEconomy.tick im SimClock (PRODUCTION).
+**Betroffen:** neu `economy/*`; Lager-Klassen `ground_ops/supply/fuel_depot.gd`, `ammo_bunker.gd` (Paket W1 darf Kapazitäten, Bombentypen, `to_array` für alle Typen ergänzen – Signaturen aus M3 bleiben).
+**Tests (W1):** `test_chain_steady` (60 min, Depot-Zuflüsse ±2 %), `test_damage_states`, `test_tempo`, `test_conservation` (±0,1 % über 30 min), `test_bottleneck_single_reason`, `test_client_rejected`, `test_determinism_hash` (2 Läufe gleich).
+
+### 3.2 Straßen, Lkw-Kolonnen und Bautrupps (Strang W)
+**Verantwortung:** Straßengraph, Routen, Kolonnen fahren/laden/entladen automatisch, Umleitung bei Brückensperre (≤ 5 s), Furt, Wald-Halt, Angreifbarkeit; Bautrupps fahren echt und arbeiten nur am Ort.
+**Daten:**
+- `TerrainData.roads = {nodes: PackedVector3Array, edges: [{a, b, kind, width, speed_kmh, bridge_site}]}` und `TerrainData.sites` (siehe §3.1) – Felder angelegt, befüllt von Paket W5 (Karte).
+- `RoadNet` (Stub): `EdgeKind {ROAD, TRACK, BRIDGE, FORD}`, `SPEED_KMH` (30/18/15/6), `from_dict()`, `from_terrain()`, `neighbors()`, `edge_time()`, `block_bridge(site, on)`, `nearest_node()`, `route(from, to, avoid, speed_mul) -> Route` (**TODO W2**: A*, deterministische Gleichstände), `eta()`, `to_dict()`.
+- `Route`: `nodes`, `edges`, `length_m`, `point_at(net, progress_m) -> Transform3D` (**TODO W2**), `to_array()/from_array()`.
+- `Convoy` (Daten): `State {LOADING, DRIVING, HALT, UNLOADING, RETURNING, LOST, IDLE}`, `Kind {TRUCKS, LOWLOADER, BUILD_CREW}`, `trucks: Array[Truck]` (je `id` = Registry-Id, `hp` 80, `cargo [{good, amount}]` ≤ 6 Paletten, `lost`, `driver_peer`, `position`, `yaw`), `from_store`, `to_store`, `route`, `progress_m`, `halt_left_s`, `escort_request`, `ordered_by_role/peer` (Kettenkredit). Konstanten: Abstand 25 m, Laden 60 s je Lkw, Wald-Halt 120 s, Erkennung ×0,3.
+- `ConvoyService` (Node, `current`, Stub): `dispatch(nation, from_store, to_store, cargo, escort) -> id`, `convoys(nation)`, `get_convoy(id)`, `eta(id)`, `halt(id, forest)`, `resume(id)`, `on_bridge_state(site, passable)`, `tick(step)`.
+- **Angreifbarkeit:** Jeder Lkw ist ein Bodenziel (`TargetKind.TRUCK`, weich). ConvoyService bewegt ihn je Schritt mit `GroundTargetRegistry.move()`; Treffer kommen als `DamageEvent` an den Lkw (Brandchance Tank-Lkw 15 %/Treffer über `SimRng.unit`, Munitions-Lkw explodiert nach 8 s Brand → `OrdnanceSystem.blast` mit `Kind.SECONDARY`). Die Darstellung (`ConvoyVisual`, Paket A6) folgt der Sim-Position nur im 6-km-Umkreis; Treffer hängen **nie** an der Darstellung.
+- `BuildOrder`: `Kind {REPAIR, REBUILD, MAKESHIFT, NEW_BUILD, MAKESHIFT_BRIDGE}`, `State`, `target_id`, `site_id`, `def_id`, `work_done_s`, `blocked_reason`. `BuildService` (Node, `current`; im Plan „BuildCrew“): `queue(nation, order)`, `reorder(nation, ids)`, `cancel()`, `queue_of()`, `crews(nation)` (**TODO W3**), `tick(step)`.
+
+**Ereignisse:** `convoy_event`, `crew_event`, `stock_changed`.
+**Autorität:** Aufträge nur über RoleService-Befehle (`DISPATCH_CONVOY`, `CONVOY_HALT`, `QUEUE_BUILD` …) bzw. Rollen-KIs mit Peer 0.
+**Tests (W2/W3):** `test_convoy_delivers`, `test_bridge_reroute` (≤ 5 s, ETA länger), `test_ford_speed`, `test_truck_lost_cargo_split`, `test_convoy_independent_of_camera`, `test_perf_8_convoys` (< 0,3 ms/Tick), `test_repair_times` (±10 %), `test_makeshift_breaks_on_hit`, `test_crew_drives_to_site`, `test_crew_lost_under_attack`, `test_no_timber_blocks`. Bis die Karte fertig ist, auf einem Test-Graphen unter `tests/suites/economy/`.
+
+### 3.3 Flugzeug-Kontingent für alle (Strang W)
+**Verantwortung:** PO-Antwort 3 – Flugzeuge sind Ware, für Mensch und KI gleich begrenzt. Ohne freie Maschine kann der Spieler einem KI-Piloten die Maschine abnehmen.
+**Daten:** `AircraftPool` (je NationEconomy): `ready`, `in_transit`, `in_use` (entity_id → Peer, 0 = KI), `lost`, `HANGAR_MAX = 10`; `operational()`, `claim(aircraft_id, peer)`, `release(id)`, `take_over_from_ai(id, peer)`, `lose(id)`, `add_built(n)` (Werk), `deliver(n)` (Tieflader am Hangar), `to_array()/from_array()`.
+**Ereignisse:** `aircraft_pool_changed`. **Autorität:** nur Server.
+**Betroffen (Integration):** `world/spawn_manager.gd` fragt vor jedem Neustart `claim()`, Abschuss → `lose()`, Landung/Abstellen → `release()`. Bis dahin unverändert.
+**Tests:** im Vertragstest; W1 ergänzt `test_pool_blocks_spawn`, `test_lowloader_delivers`.
+
+### 3.4 Bodenziele und Bordwaffen (Strang A)
+**Verantwortung:** Alle Bodenziele als Boxlisten ohne Physikkörper; Bordwaffen-Treffer, Rüstklassen, Eigenbeschuss, Splitterschutz.
+**Daten:** `GroundTargetRegistry` (Node, `current`, eingefroren): innere Klasse `GroundTarget {id, kind, nation, armor, position, yaw, boxes [{center, half}], radius, visibility, blast_mul, enabled, receiver: Callable(ev), owner}`; `register(t)`, `register_box(...)`, `unregister()`, `get_target()`, `move()`, `set_enabled()`, `query_radius(p, r, nation)` (aufsteigende Ids), `intersect_segment(p0, p1)` (Slab-Test mit Gier), `armor_mul(armor, kind)` (Bordwaffe gegen hart ×0,1), `apply_damage(ev)` (Rüstklasse → Splitterschutz → Eigenbeschuss → `receiver` → `damage_applied`).
+**Hook in `ProjectileSystem.step()` (0b, fertig):** bodennah (< 60 m über Grund, wie der Physik-Raycast) zusätzlich `intersect_segment`; Treffer → `DamageEvent(BULLET, w.damage, w.ammo_type)` → `apply_damage` (nur Server), Signal `ground_hit(shooter, target_id, ev, point)`, `impact` mit Art `WORLD` (Funken wie Gebäude), Zähler `ground_hits`. Ohne Registry oder ohne Ziele bitgenau M3.
+**Tests (A1):** `test_strafe_truck_6_12_hits`, `test_mg_vs_hard_target`, `test_fuel_truck_fire`, `test_ammo_truck_explodes`, `test_ground_hits_server_only`, `test_revetment_blast_mul`.
+
+### 3.5 Bomben am Jäger (Strang A)
+**Verantwortung:** Jabo-Ausrüstung am vorhandenen Jäger (PO-Antwort 1): Aufhängung, Laden am Boden, Masse/Widerstand, Abwurf, Fall, Sprengwirkung auf Bodenziele (und Flugzeuge in der Nähe).
+**Daten:**
+- `OrdnanceDef` (.tres, eingefroren): `id` (= Ware), `mass_kg`, `rack_mass_kg`, `drag_area`, `ballistic_k`, `damage`, `blast_inner_m`, `blast_outer_m`, `aircraft_radius_m`, `fuse_delay_s`, `model_path`, `damage_at(d)`. Daten `weapons/ordnance/data/bomb50.tres` (50 + 5 kg, 0,01 m², 400 / 5–20 m) und `bomb250.tres` (250 + 20 kg, 0,035 m², 1.600 / 10–40 m).
+- `StoresState` (eingefroren, je `Aircraft.stores`): `Loadout {FIGHTER, JABO_LIGHT, JABO_HEAVY}` mit `LOADOUTS` (Flügel 2×50 kg bzw. Rumpf 1×250 kg), `hardpoint_names/positions/max_kg` aus `AircraftMarkers`, `slots`, `racks`, `armed`; `mount(i, def, arm)` (nur Server, Höchstlast), `unmount(i)`, `clear_racks()`, `stores_mass_kg()`, `stores_drag_area()`, `next_release()` (Flügel paarweise, dann Rumpf), `release_next()`, `on_trigger(group, pressed)`, Signale `changed`, `released`, `to_array()/from_array()`.
+- **Hooks (0b, fertig):** `Aircraft._build` legt `stores` an und verbindet `weapons.trigger_changed` → `stores.on_trigger` (Sekundärwaffe V / mittlere Maustaste / LT). `Aircraft._update_fuel` zieht `stores_mass_kg()` von der Massenminderung ab und setzt `flight.external_drag_area = stores_drag_area()`. `FlightModel.external_drag_area` (neu) geht in den Rumpfwiderstand ein – **getrennt von `FlightModifiers.extra_drag_area`**, weil DamageModel jenen Wert absolut schreibt und bei `reset()` löscht. `place()` ändert die Belegung nicht (Ausrüstung bleibt beim Neustart, bis die Werkstatt umrüstet). Offene Feinheit für A3: Trägheit mit Außenlast in `_current_inertia()` (Notiz für Integration).
+- `OrdnanceSystem` (Node, `current`, Stub): `release_from(shooter, def, local_pos, armed)`, `release(shooter, def, pos, vel, armed)` (**TODO A2**: Struct-of-Arrays, Fall wie `Ballistics`, Aufschlag Boden/Wasser/Brücke, Zünder 0,5 s), `blast(pos, def, attacker_id, attacker_nation) -> Treffer` (fertig als Rundlauf: Registry → `DamageEvent(BLAST)` mit linearem Abfall), `fall_time(def, h)`, Signale `released`, `impacted`, `detonated`.
+- `LoadOrdnanceJob` (M3-Stub, `ground_ops/jobs/`) wird in A4 echt: Bombe aus `AmmoBunker` (`&"bomb50"`/`&"bomb250"`) → Wagen (4×50 kg oder 1×250 kg) → `StoresState.mount()`; Schritte je Realismusstufe in `ground_rules_*.tres`; Werkstatt-Befehl `SET_LOADOUT`/`PREORDER` (Kanal 5).
+
+**Ereignisse:** `damage_applied`, `structure_state`, OrdnanceSystem-Signale für Effekte und Funk.
+**Autorität:** Laden, Abwurf, Sprengung nur Server.
+**Tests:** Vertrag: Masse +270 kg/0,035 m², nach Abwurf +20 kg (Träger), 2 × 250 kg zerstören die Raffinerie, Fallzeit 1.000 m ≈ 14,5 s. A2/A3: `test_bomb_fall_time` (±5 %), `test_blast_falloff`, `test_bridge_one_250kg`, `test_refinery_two_hits`, `test_bomb_in_water`, `test_self_damage_low_release`, `test_jabo_mass_drag` (−25–40 km/h, Steigen −15–25 %), `test_release_pairs`, `test_impact_predictor_accuracy`; A4: `test_load_times_per_stage`, `test_bomb_conservation`, `test_cart_bomb_slots`, `test_ai_loads_for_sortie`, `test_client_rejected`.
+
+### 3.6 Forschung und Tier-II-Bonus (Strang W)
+**Daten:** `ResearchNodeDef` (.tres: `id`, `cost`, `requires_any`, `requires_count`, `effects [{target, field, mul, add}]`, `grants_tier`), `Research` (je Nation): `nodes`, `points`, `current`, `progress`, `done`, `tier`, `spent`; `can_choose()`, `cost_of(id, other_has)` (Technologiefluss −30 %), `choose(id)` (nur über `RoleCommand.CHOOSE_RESEARCH`), `add_points(p)` (**TODO W4**).
+**Tier-II (PO-Antwort 8):** Meilenstein „Übergang Tier II“ (180 FP, 3 der 5 Knoten) setzt `tier = 2`, sendet `tier_reached` und gibt **dauerhaft `WarPower.TIER2_BONUS` = +15 Kriegskraft-Punkte**; RadioReports meldet es auf Kanal 0 (an alle, auch an den Gegner). Die Partie läuft weiter.
+**Tests (W4):** `test_research_36min` (33–40 min ungestört), `test_tech_flow_discount`, `test_tier2_bonus_and_radio`.
+
+### 3.7 Kriegskraft und Partie (Strang W)
+**Verantwortung:** Stand der Partie, Kapitulation, Zeitlimit, Schutzphase.
+**Daten:** `WarPower`: `KK = 100 × (0,4·Industrie + 0,2·Lager + 0,3·Flugzeuge + 0,1·Forschung) + Bonus`, Anteile je 0..1: Industrie = Σ Gewicht × `output_mul` / Σ Gewicht, Lager = mittlerer Füllstand der Schlüsselwaren, Flugzeuge = `operational()` / 7, Forschung = `spent` / 360. `combine(parts)`, `parts_of(ne)`, `value_of(ne)`. Ein Treffer wirkt **sofort** (Industrie-Anteil über `output_mul`). `MatchDirector` (Node, `current`, Stub): `Phase {PROTECTION, RUNNING, ENDED}`, `is_protected(defender, attacker)`, `notify_attack(attacker)` (eigene Schutzphase endet), `time_left_s()`, `tick()` (**TODO W4**), `end_match(winner, reason)`.
+**Sichtbarkeit (PO-Antwort 4):** Zahl nur am Planungstisch und in der Lagebesprechung (`NationView.war_power(access)` liefert −1 ohne `MapAccess.PLAN`); im Flug nur `RadioReports.coarse_change()` („Feind-Kriegskraft deutlich gesunken“).
+**Tests (W4):** `test_war_power_drops_on_hit`, `test_capitulation_10min`, `test_time_limit_winner`, `test_protection_phase`.
+
+### 3.8 Entdeckung und Aufklärung (Strang R)
+**Verantwortung:** PO-Antwort 5 (B) – alles muss erst entdeckt werden, auch Standorte, für beide Nationen gleich. Standorte bleiben bekannt, Zustand/Füllstand altern.
+**Daten (eingefroren):**
+- `IntelRecord`: `entity_id`, `kind`, `owner_nation`, `type` (erkannter Gebäudetyp), `position`, `discovered_s`, `seen_s`, `state` (−1 unbekannt), `state_seen_s`, `stock` (`Stock {UNKNOWN, EMPTY, LOW, GOOD, FULL}`), `source`, `quality`; `age_s()`, `state_age_s()`.
+- `Plot`: `id`, `position`, `heading_deg`, `count_min/max` (±50 %), `alt_band {LOW, MID, HIGH}`, `seen_s`, `source`, `circling` (Sammeln).
+- `Intel` (je Nation): `knows()`, `record()`, `report(...)` (→ neu entdeckt?), `known_ids(owner, kind)`, `age_s()`, `forget()`, `add_plot()`, `prune_plots()`, `to_array()`. Eigene Entitäten stehen nicht darin.
+- `IntelService` (Node, `current`): `Source {START, PILOT_SIGHT, POST, RECON_FLIGHT, CONVOY_TRACE, PRISONER, RADIO_INTERCEPT}`, `intel(n)`, `knows(nation, id)` (eigene immer), `sight_range(agl, visibility)` (3 km bis 1.500 m über Grund), `observe(nation, pos, agl, source, quality)` (fertig: Registry-Abfrage, Zustand aus der Wahrheit, Ereignisse), `seed_start(terrain)` und `tick()` (**TODO R1**: Posten 8 km/20–40 s, Sichtmeldung aller Flugzeuge je Schritt, Wald-Halt ×0,3, Plot-Alterung).
+- `NationView` (eingefroren): `own()`, `intel()`, `enemy_known(kind)`, `can_target(id)`, `plots()`, `stock_for(role, good)` (−1 ohne Recht), `war_power(access)`.
+**Startwissen:** `TerrainData.sites[].known_at_start = [Nationen]` (siehe Frage 1).
+**KI-Fairness:** Rollen-KIs, SquadronPlanner und `Sortie.validate()` sehen fremde Ziele nur über NationView; KI-Aufklärungsflüge sind normale Sorties (sichtbar, abfangbar).
+**Tests (R1):** Vertrag: unentdeckt nicht sichtbar, Entdeckung nur ≤ 3 km und ≤ 1.500 m über Grund, Alter läuft, Rot weiß nichts. R1: `test_intel_ages`, `test_plot_fuzzy_count`, `test_post_reports_20_40s`, `test_ai_targets_only_known`, `test_forest_halt_hides`.
+
+### 3.9 Rollen, Befehle, Anfragen (Strang R)
+**Daten (eingefroren):**
+- `RoleService` (Node, `current`): `Role {COMMAND, SUPPLY, FIELD, WORKSHOP, RECON, PILOT}`, `ROLE_KEYS` (`&"command"`, `&"supply"`, `&"field"`, `&"workshop"`, `&"recon"`, `&"pilot"`), `HUMAN_ROLES` (die ersten vier), `Automation {SUGGEST, ROUTINE, FULL}`, `Policy {AS_BEFORE, SPARING, AGGRESSIVE}`, `Result {OK, NOT_SERVER, BAD_NATION, BAD_ROLE, NOT_OCCUPANT, OCCUPIED, NOT_ALLOWED, INVALID}`; `occupant()`, `is_ai()`, `request_take(peer, nation, role)`, `release()`, `release_all(peer)`, `automation()`/`set_automation()`, `handover(peer, policy)`, `set_away(peer, away)` (Spieler fliegt), `ai_drives(nation, role)`, **`submit(peer, nation, role, cmd) -> Result`**, `register_handler(kind, callable)`, `drain()` (Phase COMMANDS), `action_log`, Signale `command_queued`, `command_applied`.
+- `RoleCommand`: Befehlsarten als StringName-Konstanten, `KINDS` (Reihenfolge = Funk-Code `RADIO_BASE + i`, nur anhängen), `ALLOWED` (Rolle → Arten), `UNDOABLE` + `UNDO_WINDOW_S = 30`, `make()`, `is_allowed()`, `radio_code()`/`from_radio_code()`.
+- `RequestBus` (Node, `current`): `post(nation, from_role, to_role, kind, payload, deadline_s, reward, ai_choice) -> id`, `answer(id, choice, peer)` (`accept`/`decline`/`ai`), `open_for(nation, role)`, `tick()` (Frist → KI entscheidet).
+- `ServiceRecord` (Stub R4): Kennzahlen je Rolle, Highlight alle 10 min, Kettenkredit über `Convoy.ordered_by_*`.
+**Handler-Zuordnung (wer `register_handler` aufruft):** W: `DISPATCH_CONVOY`, `SET_MIN_STOCK`, `SET_STORE_PRIORITY`, `CONVOY_HALT`, `CONVOY_RESUME`, `EXTRA_SHIFT`, `SET_FACTORY_MODE`, `QUEUE_BUILD`, `REORDER_BUILD`, `CANCEL_BUILD`, `CHOOSE_RESEARCH`, `ORDER_EMERGENCY_REPAIR`, `ORDER_SPECIAL_CONVOY`. A: `SET_LOADOUT`, `PREORDER`. R: `SET_FOCUS`, `CLEAR_FOCUS`, `ORDER_MAJOR_RAID`, `POST_BOUNTY`, `ACCEPT_BRIEFING`, `REQUEST_ESCORT`, `ALARM_START`, `VECTOR`, `UNDO`, `STATUS`.
+**Tests:** Vertrag: Rechte-Matrix inkl. simuliertem Client, KI nur auf freien Sitzen bzw. bei abwesendem Inhaber. R2: `test_take_release`, `test_handover_policy`, `test_undo_30s`, `test_request_expires_to_ai`, je Befehl ein Test über `submit`.
+
+### 3.10 Nations-KI = Summe der Rollen-KIs (Strang R, Sortie-Ausführung Strang A)
+**Daten (eingefroren):**
+- `RoleBrain`: `nation_id`, `role`, `view: NationView`, `rng` (`SimRng`, je Rolle/Nation), Reaktionszeit 60–120 s (`next_decision_s`), `suggestion {cmd, reason}` (Vorschlagsleiste), `policy`; `setup()`, `tick(step) -> eingereichte Befehle` (ruft `think()`, reicht über `RoleService.submit(0, …)` ein), `think(now) -> Array[Dictionary]`, `reason_for(cmd)`.
+- `CommandBrain`, `SupplyBrain`, `FieldBrain`, `WorkshopBrain`, `ReconBrain` (Stubs R3), Aufgaben siehe Doku-Kopf der Dateien und plan_m4 Paket 14.
+- `NationAI`: `create(nation)` legt die fünf Brains an – **für beide Nationen dieselben Klassen**; `ai_drives()`, `tick(step)`, `register(clock)`.
+- `Sortie`: `Kind {PATROL, ESCORT, INTERCEPT, CONVOY_HUNT, STRIKE, RECON_FLIGHT}`, `State`, `target_id`, `plot_id`, `escort_of`, `target_pos`, `window_start_s/end_s`, `rally_s`, `loadout`, `aircraft_ids`, `bounty_pct`; `validate(view)` (Bodenziele nur, wenn bekannt).
+- `SquadronPlanner` (Stub R3): `setup()`, `add(sortie)` (nur gültige), `active()`, `tick()`; Angriffe alle 8–12 min nach der Schutzphase, Sammeln 2–5 min (`raid_announced`), Mindestreserve 2, Maschinen nur aus dem AircraftPool.
+- **Ausführung im Flug** (Strang A, A5): `AIPilotBrain` (`ai/brain/`) bekommt eine Sortie über ein neues Feld `sortie` und fliegt Tiefangriff/Sturzangriff; Bodenschutz hat Vorrang. Der Planer ruft nichts im AIPilotBrain auf außer diesem Feld.
+**Tests:** Vertrag: gleiche Klassen, Reaktionsfenster, KI führt nur freie Sitze. R3: `test_ai_nation_full_match` (75 min), `test_reaction_time_window`, `test_raid_interval`, `test_raid_announced_2min`, `test_reaction_after_hit`, `test_no_bonus_resources`, `test_same_classes_both_nations`.
+
+### 3.11 Planungstisch (Strang R)
+**Verantwortung:** PO-Antwort 6 – planen nur am Tisch in Halle/Gefechtsstand; am Boden überall Karte ansehen und funken; im Flug nur funken.
+**Daten:** `MapAccess` (eingefroren): `Access {NONE, VIEW, PLAN}`, `access_for(context, at_table)` (FLIGHT → NONE, CREW/DRIVE → VIEW, am Tisch → PLAN), `can_plan`, `can_view_map`, `can_see_war_power` (nur PLAN), `can_see_stocks(access, role)` (nur PLAN + StockView-Rolle). `PlanningTable` (Node3D-Stub R5): Interactable `table_use` mit Aktion `&"planning_table"` (0,6 s halten), `open_for(peer)`, `close()`, Signale `opened/closed`. `StrategyMap` (Control-Stub R5/R6): `setup(view, access, peer)`, `visible_entries(now)` (eigene + **nur entdeckte** fremde), `request(role, cmd)` → `RoleService.submit` (ohne PLAN abgelehnt).
+**Betroffen (Integration):** Tisch-Modell in der Flugleitung, Input-Kontext „Planungstisch“ in `InputBindings` (eingefroren → Integration), F1-Hilfe, Karte-ansehen-Taste am Boden.
+**Tests:** Vertrag: Zugangsregeln, Tisch-Interactable. R5/R6: `test_map_hides_unknown`, `test_map_hides_stocks_without_role`, Pad-Navigation, je Reiter ein Befehlstest.
+
+### 3.12 Funkmeldungen (Strang R)
+**Daten:** `RadioChannel.role_channels()` (eingefroren): Kanäle 5 Werkstatt (`workshop`), 6 Nachschub (`supply`), 7 Platzleitung (`field`), 8 Einsatzleiter (`command`) mit RoleCommand-Funk-Codes (≥ 100). **Noch nicht** in `default_channels()` – das Funkgerät zeigt bis R6 nur 1–4. `RadioReports` (Node, `current`): innere Klasse `RadioReport {id, nation, channel (0 = alle), priority, key, args, sim_s}`, `post()`, `get_report()`, `coarse_change(frac)`, `coarse_stock(fill)`, `text(report)` (Text erst beim Empfänger, ohne Zahlen außer Kolonnennummern).
+**Regel:** Feindziele werden nur namentlich gemeldet, wenn das Intel sie kennt. Wirkung in Sekunden (Abnahme 4): Ein `structure_state` auf ein Schlüsselziel erzeugt im selben SimClock-Schritt eine Meldung an den Angreifer (≤ 1 s).
+**Tests:** Vertrag: Kanäle 5–8, Codes, keine Ziffern in groben Texten. R6: `test_radio_8_channels`, `test_request_shortcut_in_flight`, `test_no_stock_numbers_in_hud`, `test_hit_report_within_3s`.
+
+## 4. Datenfluss-Beispiel „Bombe trifft Raffinerie“
+1. Spieler drückt Sekundärwaffe → `WeaponSystem.trigger_changed(SECONDARY)` → `StoresState.on_trigger` → `release_next()` → `OrdnanceSystem.release_from()`.
+2. Aufschlag nach ≈ 14 s, Zünder 0,5 s → `OrdnanceSystem.blast()` → `GroundTargetRegistry.query_radius()` → je Ziel `DamageEvent(BLAST)` → `apply_damage()` → `Structure.take_damage()` → `structure_damaged` + `structure_state(DAMAGED)` + `damage_applied`.
+3. Gleicher Physik-Tick: StructureVisual (A6) schaltet Rauch an (Abnahme 4: ≤ 3 s).
+4. Nächster SimClock-Schritt: `NationEconomy.tick` produziert mit 50 % (`output_mul`), `WarPower` sinkt sofort, `RadioReports` meldet dem Angreifer „Raffinerie Ost beschädigt – Feind-Kriegskraft deutlich gesunken“, `IntelService` frischt den Zustand im Intel des Angreifers auf (er hat es gesehen), FieldBrain von Rot reiht eine Reparatur ein (nach 60–120 s Reaktionszeit über `RoleService.submit(0, …)`).
+
+## 5. Eigentum je Strang (exklusiv)
+
+| Strang | Dateien/Ordner | Tests |
+|---|---|---|
+| **W Wirtschaft & Karte** | `economy/` (alles außer den eingefrorenen `structure.gd`, `structure_def.gd`, `goods.gd` und außer `economy/convoy/convoy_visual.gd`), `economy/data/*.tres`, `ground_ops/supply/fuel_depot.gd`, `ground_ops/supply/ammo_bunker.gd`, `world/terrain/terrain_generator.gd`, `tools/build_terrain.gd`, `world/terrain/data/`, `tools/economy_sim.gd`, `tools/plot_roads.py` | `tests/suites/economy/`, `tests/suites/world_m4/` |
+| **A Angriff & Welt** | `weapons/ordnance/` (ohne `ordnance_def.gd`), `weapons/ordnance/data/`, `weapons/ground/`, `weapons/flak/`, `ground_ops/jobs/load_ordnance_job.gd`, `ground_ops/data/` (Bombenschritte), `ai/ground/` (Bomben laden), `ai/brain/` (Tief-/Sturzangriff, Sortie-Ausführung), `world/structures/`, `world/terrain/roads*.gd`, `world/terrain/bridges.gd`, `economy/convoy/convoy_visual.gd`, `vehicles/ground/` (nur neue Dateien) | `tests/suites/weapons_m4/`, `tests/suites/ai_m4/`, `tests/suites/structures/` |
+| **R Wissen, Rollen, KI-Führung, Oberfläche** | `intel/` (ohne eingefrorene), `roles/` (ohne eingefrorene), `ai/roles/` (ohne `role_brain.gd`, `nation_ai.gd`), `ai/air/` (ohne `sortie.gd`), `ui/strategy/` (ohne `map_access.gd`), `ui/match/`, `ui/ground/radio_panel.gd`, neue Dateien in `ui/combat/` | `tests/suites/roles/`, `tests/suites/intel/`, `tests/suites/ui_m4/` |
+| **I Integration** | alle eingefrorenen Dateien, `world/game.gd`, `world/combat_scenario.gd` → `world/match_scenario.gd`, `world/spawn_manager.gd`, `ui/hud.gd`, `core/input_bindings.gd`, `project.godot`, F1-Hilfe, `docs/changelog.md`, `game/README.md` | Hauptszenen-Tests |
+| **G Grafik** (parallel, eigener Agent) | `art/scripts/build_industry.py`, `build_vehicles_m4.py`, `art/models/`, `art/licenses/`, `game/assets/industry/`, `characters/crew/anim/` | `tests/suites/art/` (neue Dateien) |
+| **S Selbsttest/Build** | `world/selbsttest.gd`, `tests/suites/export/`, `tools/soak.gd`, `docs/` (außer diesem Vertrag) | – |
+
+Lesen darf jeder alles. Fremde Dateien nutzt ein Strang nur über die Schnittstellen aus §2–3.
+
+## 6. Paketaufteilung für die Umsetzung (3 parallele Agenten)
+
+Jedes Paket ist nach ≤ 45 min committbar (WIP-Commits), große Pakete sind geteilt. Reihenfolge innerhalb eines Strangs von oben nach unten. Zwischen den Strängen gibt es **keine harte Wartestelle**: Jeder Strang testet gegen die Vertrags-Stubs bzw. eigene Fake-Daten.
+
+### Strang W – Wirtschaft & Karte
+| # | Paket | Inhalt | Abnahme |
+|---|---|---|---|
+| W1 | Economy-Kern | 8 StructureDef + Platz-Lager-Defs (.tres), `NationEconomy.tick` (Rezepte, Puffer, Tempo, Werksverkehr, Engpass, Folgeschaden 50 %), `Economy.setup` mit Test-Standorten, AircraftPool im Werk, Handler `EXTRA_SHIFT`/`SET_FACTORY_MODE`/`SET_MIN_STOCK` | Tests §3.1 + Hash 2× gleich; 75 min headless < 1 s Rechenzeit |
+| W2 | RoadNet + Konvoi-Sim | A*, `Route.point_at`, Kolonnen fahren/laden/entladen, Bodenziele je Lkw, Umleitung ≤ 5 s, Furt, Wald-Halt, Lkw-Verlust, Tieflader → `AircraftPool.deliver`; Handler `DISPATCH_CONVOY`, `CONVOY_HALT/RESUME`, `ORDER_SPECIAL_CONVOY` | Tests §3.2 (Konvoi), `test_perf_8_convoys` < 0,3 ms |
+| W3 | Bau | BuildService mit 2 Trupps (als Convoy BUILD_CREW), Reparatur/Wiederaufbau/Behelf/Neubau an Bauplätzen/Behelfsbrücke, Bauholz; Handler `QUEUE_BUILD`, `REORDER_BUILD`, `CANCEL_BUILD`, `ORDER_EMERGENCY_REPAIR` | Tests §3.2 (Bau) |
+| W4 | Forschung, Kriegskraft, Partie | Knoten-.tres, `Research.add_points`, Tier-II-Bonus, `WarPower` vollständig, `MatchDirector` (Schutzphase, Kapitulation, Zeitlimit); Handler `CHOOSE_RESEARCH`; `tools/economy_sim.gd` | Tests §3.6/3.7, Balance-Prüfwerte plan_m4 §6 (a–d) |
+| W5 | Kartendaten | `TerrainData.roads/sites` erzeugen (Standorte, Bachbrücken, Furten, Bauplätze, Posten-/Flak-Plätze, `known_at_start`), Flugplätze unverändert | `test_roads_connected`, `test_road_slope_max`, `test_bridge_on_main_route`, `test_airfields_unchanged`, Paket ≤ 30 MB |
+
+### Strang A – Angriff & Welt
+| # | Paket | Inhalt | Abnahme |
+|---|---|---|---|
+| A1 | Bordwaffen gegen Bodenziele | Brand an Fässern/Tank-Lkw (SimRng), Munitions-Lkw explodiert, Treffer-Debug F3 für Bodenziele, Splitterschutz-Test | Tests §3.4 |
+| A2 | Bomben-Sim | `OrdnanceSystem.release/step` (SoA, Fall, Aufschlag Boden/Wasser/Brücke, Zünder), `blast` verfeinert (Boxabstand, Flugzeuge in der Nähe über `DamageModel.apply_hit`), Krater/Fontäne (CrashFx) | Tests §3.5 (Bomben) |
+| A3 | Jabo-Ausrüstung | Abwurf-Feinheiten, Trägheit mit Außenlast (Hook-Notiz für I), Aufschlagpunkt-Marker Arcade, Marke Realistisch | `test_jabo_mass_drag`, `test_release_pairs`, `test_impact_predictor_accuracy`, Bodenschutz-Regression |
+| A4 | Bomben laden | `LoadOrdnanceJob` echt, Bomben auf Wagen/Bunker, KI-Personal lädt nach `SET_LOADOUT`/`PREORDER` (Handler) | Tests §3.5 (Laden) |
+| A5 | KI-Bodenangriff | AIPilotBrain: Feld `sortie`, Tiefangriff/Konvoi-Jagd, Sturzangriff 45–60°, Abwurf 600–800 m, Begleitschutz, Abfangen auf Plot | 10 Seeds: ≥ 7/10 stoppen einen Lkw, ≥ 6/10 beschädigen die Raffinerie, 0 Bodenberührungen |
+| A6 | Welt-Darstellung | `world/structures/` (StructureVisual: Platzhalter, Rauch/Brand/Trümmer/Gerüst nach `Structure.state`), `ConvoyVisual` (6-km-Umkreis), Straßen sichtbar + Bachbrücken mit Zuständen, Flak 2 cm (`weapons/flak/`, Structure + Geschütz, Vorrat aus Flak-Lager) | `test_structure_hitboxes_registered`, `test_state_visuals_switch`, `test_visual_follows_sim`, `test_flak_hit_rate` |
+
+### Strang R – Wissen, Rollen, KI-Führung, Oberfläche
+| # | Paket | Inhalt | Abnahme |
+|---|---|---|---|
+| R1 | Aufklärung | `IntelService.tick` (Sichtmeldung aller Flugzeuge, Posten → Plots, Alterung), `seed_start`, ReconBrain | Tests §3.8 |
+| R2 | Rollen echt | Rückgängig 30 s, Übergabezettel, Bericht nach der Landung, Aktionsprotokoll, ServiceRecord-Grundlage, Handler der R-Befehle | Tests §3.9 |
+| R3 | Rollen-KIs + Planer | Command/Supply/Field/Workshop-Brain (`think`), SquadronPlanner (Sorties, Sammeln, Reaktion nach Treffer) | Tests §3.10 (ohne Flugausführung: Sorties und Befehle prüfen) |
+| R4 | Planungstisch + Strategiekarte | PlanningTable öffnet Karte, Reiter je Rolle, Übernehmen-Knopf, nur Bekanntes, Zahlen nur mit Recht | Tests §3.11 |
+| R5 | Reiter-Inhalte | Einsatzleiter (Schwerpunkte, Befehlspunkte, Lagebesprechung, Kopfgeld), Nachschub (Fahrplan, Mindestbestände, Engpass), Platzleitung (Reparaturliste, Plot-Tisch, Alarmstart), Werkstatt (Ausrüstung je Maschine) | je Befehl ein `submit`-Test, `test_briefing_three_options` |
+| R6 | Funk & Partieende | Funk 1–8 im Gerät, Anfragen im Flug mit Kurzbefehl, RadioReports-Texte, HUD-Ring/Auftragsmarker, Dienstbilanz, Partieende-Bildschirm | Tests §3.12 |
+
+### Reihenfolge und Wartestellen
+```
+Phase 1 (3 Agenten):  W1 → W2 → W5      A1 → A2 → A3       R1 → R2 → R4
+Phase 2 (3 Agenten):  W3 → W4           A4 → A6            R3 → R5
+Phase 3 (2–3):        (W-Balance)       A5                 R6
+Phase 4 (1 Agent):    I  Integration (Szenario „Partie“, game.gd, SpawnManager ↔ AircraftPool, Hooks aus den Berichten)
+Phase 5 (1 Agent):    S  Selbsttest F–H, Partie-Soak 75 min, Leistung, Export
+```
+Weiche Abhängigkeiten (ersetzt durch Fakes, keine Wartezeit): W2 nutzt bis W5 einen Test-Straßengraphen; A6 nutzt Fake-Structures; R3 prüft Sorties ohne A5; A5 bekommt Sorties von Hand. Kritischer Pfad: W1 → W2 → W5 → I. Der Grafik-Agent (Modelle Prio 1–3) läuft parallel nach plan_m4 §2.4 und liefert nur Dateien unter seinem Eigentum; Markernamen (`fx_smoke_*`, `stack_*`, `seat_driver`, `cargo_*`, `table_use`, `pivot_yaw/pitch`, `muzzle`) sind hiermit festgelegt.
+
+**Abnahme jedes Pakets:** eigene Tests grün, `bash game/tests/run_tests.sh fast` grün (inkl. `test_contract_m4`), keine Änderung an fremden oder eingefrorenen Dateien, Bericht mit Hook-Wünschen an I.
+
+## 7. Was die Integration (Paket I) verdrahten muss (bewusst offen)
+- In `game.gd`: `SimClock`, `GroundTargetRegistry`, `OrdnanceSystem`, `Economy`, `ConvoyService`, `BuildService`, `MatchDirector`, `IntelService`, `RoleService`, `RequestBus`, `RadioReports` anlegen; `MatchRules.load_match_config()` beim Start; Teilnehmer im SimClock in der Phasenfolge aus §2.3 anmelden; `NationAI` und `SquadronPlanner` je Nation.
+- `SpawnManager` ↔ `AircraftPool` (claim/release/lose, Übernahme einer KI-Maschine), Startbestand je Nation.
+- `PlayerSession`: beim Einsteigen ins Cockpit `RoleService.set_away(peer, true)` + Übergabezettel, nach der Landung Bericht.
+- `InputBindings`: Kontext „Planungstisch“, Taste „Karte ansehen“ am Boden; F1-Hilfe.
+- Funk: `role_channels()` an `default_channels()` anhängen, Empfänger-Adapter Funk-Code → `RoleService.submit`.
+- Alarmstart-Takt aus M3 durch echte Angriffe ersetzen (F9 bleibt Debug), Szenario „Partie“ mit `--szenario=luftkampf` als Rückfall, Versionsanzeige „M4“.
+- Notizen aus den Paketen (z. B. Trägheit mit Außenlast, `DamageModel.apply_damage_event` erst mit dem neuen Schadensmodell).
+
+## 8. Abweichungen vom Plan (mit Grund)
+1. **`Structure` ist Sim-Daten (RefCounted), kein Node3D.** Die Wirtschaft muss headless, deterministisch und ohne Szene laufen (Abnahme 10); die Darstellung ist `StructureVisual` in `world/structures/` (wie Convoy/ConvoyVisual).
+2. **Außenlast-Widerstand über `FlightModel.external_drag_area`** statt über `FlightModifiers`, weil DamageModel `extra_drag_area` absolut schreibt und bei `reset()` löscht.
+3. **`BuildService`** heißt der Dienst (plan_m4: „BuildCrew“), weil er Warteschlange und mehrere Trupps verwaltet; die Methodennamen `queue`/`reorder`/`crews` sind wie geplant.
+4. **Rollen-Schlüssel `&"field"`** für die Platzleitung (funk_konzept §3 nannte `&"tower"`), einheitlich mit `RoleService.Role.FIELD`.
+5. **Kanäle 5–8** stehen als Daten bereit, sind aber noch nicht im Funkgerät (Verhalten unverändert bis R6/I).
+6. **Neue Dienste sind noch nicht in `game.gd`** (Plan 0b nannte `game.gd`): So bleibt das M3-Verhalten bis zur Integration sicher unverändert.
+7. Ergänzt gegenüber dem Plan: `DamageEvent` (gemeinsames Schadensformat), `EntityIds`, `NationView`, `MapAccess`, `AircraftPool`, `RadioReports`, `GroundTarget.blast_mul` (Unterstände §9), `TerrainData.sites[].known_at_start` (PO-Antwort 5).
+
+## 9. Offene Fragen an den Product Owner
+1. **Was kennt man zu Partiebeginn vom Gegner?** (PO-Antwort 5 „alles entdecken“ – der Plan schlägt „1–2 grenznahe Ziele“ vor.)
+   - **A (Empfehlung):** Den feindlichen Flugplatz und die beiden Flussbrücken (nur Standort, kein Zustand). Industrie, Depots, Straßen und Kolonnen muss man suchen. Die KI startet genauso.
+   - B: Gar nichts – auch der feindliche Flugplatz muss erst gefunden werden.
+   - C: Nur die Flussbrücken; Flugplatz und Industrie werden gesucht.
+2. **Sieht man die feindliche Kriegskraft am Planungstisch?** (Eigene Kriegskraft als Zahl ist klar.)
+   - **A (Empfehlung):** Nur als grobe Schätzung aus der Aufklärung („stark / mittel / schwach“, mit Alter), weil man den Gegner ja erst entdecken muss.
+   - B: Genau als Zahl wie die eigene.
+   - C: Gar nicht, erst am Partieende.
+3. **Was passiert, wenn für dich keine Maschine frei ist und auch kein KI-Pilot eine hat?** (Kontingent für alle gleich.)
+   - **A (Empfehlung):** Du wartest am Boden und spielst solange eine Rolle am Planungstisch oder hilfst beim Bodenpersonal; die nächste fertige Maschine bekommst du zuerst. Beide Nationen starten mit gleich vielen Maschinen (7, deine eingerechnet).
+   - B: Du bekommst nach einer Wartezeit (z. B. 3 min) trotzdem eine Maschine, die KI nicht.
+   - C: Wie A, aber Rot startet wie im Plan mit 7 und Blau mit 6 plus deiner.
