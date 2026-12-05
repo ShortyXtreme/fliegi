@@ -140,6 +140,8 @@ func _ready() -> void:
 		sm.shader = load("res://world/vegetation/tree.gdshader")
 		sm.set_shader_parameter("mode", m)
 		sm.set_shader_parameter("lod_r", LOD_R)
+		sm.set_shader_parameter("fade_lod", FADE_LOD)
+		sm.set_shader_parameter("fade_near", FADE_NEAR)
 		# M3.13: Rinde (bark_platanus) an den Stämmen, nur nah (LOD0/LOD1)
 		if m < 2:
 			GroundTextures.bind(sm, "bark")
@@ -198,6 +200,8 @@ func _apply_level() -> void:
 	_near_gen += 1
 	for m in near_mmis:
 		m.multimesh.instance_count = 0
+	for m in [mats[0], mats[1]]:
+		m.set_shader_parameter("near_r", 0.0)
 	var p: Array = PARAMS[level]
 	mats[2].set_shader_parameter("far_r", p[0])
 	tw.set_tree_radius(p[0] * 0.9)
@@ -631,8 +635,9 @@ func _near_select(src: Array, center: Vector3, g: int) -> void:
 ## Fertige Nah-Auswahl übernehmen (Hauptthread).
 func _apply_near() -> void:
 	if _near_task < 0 or not WorkerThreadPool.is_task_completed(_near_task):
-		if tw != null:
-			mats[1].set_shader_parameter("near_center", near_center + tw.origin())
+		if tw != null and near_center.x != INF:
+			for m in [mats[0], mats[1]]:
+				m.set_shader_parameter("near_center", near_center + tw.origin())
 		return
 	WorkerThreadPool.wait_for_task_completion(_near_task)
 	_near_task = -1
@@ -652,8 +657,10 @@ func _apply_near() -> void:
 			mm.buffer = a
 		if s == VegetationGen.BUSCH:
 			near_mmis[s].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mats[1].set_shader_parameter("near_r", NEAR_R)
-	mats[1].set_shader_parameter("near_center", near_center + tw.origin())
+	# LOD0 und LOD1 bekommen Bezugspunkt und Radius im selben Bild wie die neue Auswahl (Überblendung)
+	for m in [mats[0], mats[1]]:
+		m.set_shader_parameter("near_r", NEAR_R)
+		m.set_shader_parameter("near_center", near_center + tw.origin())
 
 
 # --- Gras --------------------------------------------------------------------------------------

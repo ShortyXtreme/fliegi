@@ -31,6 +31,10 @@ const TRIM_RATE := 0.35
 var throttle := 0.0
 ## M3.17: Höhenruder-Trimmung −1..1 (+ = Nase hoch), siehe FlightAssist.TRIM_RANGE.
 var trim := 0.0
+## M3.18 (G6): Seitenruder-Trimmung −1..1 (+ = Nase rechts), siehe FlightAssist.RUDDER_TRIM_RANGE.
+var rudder_trim := 0.0
+## Für Tests: Pad-Seitentrimm-Kombination simulieren (B gehalten; + = rechts) – null = echt.
+var pad_rudder_trim_override = null
 ## Für Tests: Pad-Trimm-Kombination simulieren (B gehalten; Wert = Stellrichtung, + = Nase hoch) – null = echt.
 var pad_trim_override = null
 var flap_index := 0
@@ -109,8 +113,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_lmb_fire = false
 	if event.is_action_pressed("flaps_cycle"):
 		flap_index = (flap_index + 1) % FLAP_STEPS.size()
-	if event.is_action_pressed("gear_toggle"):
-		toggle_gear()
+	if event.is_action_pressed("gear_toggle") and not (event is InputEventJoypadButton and _pad_trim_held()):
+		toggle_gear()   # M3.18: B + Kreuz → ist Seitentrimmung, kein Fahrwerk
 	if event.is_action_pressed("assist_toggle"):
 		assist_mode = FlightAssist.Mode.REALISTIC if assist_mode == FlightAssist.Mode.ARCADE \
 			else FlightAssist.Mode.ARCADE
@@ -216,6 +220,7 @@ func toggle_gear() -> bool:
 func reset_state(t: float = 0.0, gear: bool = true) -> void:
 	throttle = t
 	trim = 0.0
+	rudder_trim = 0.0
 	flap_index = 0
 	gear_down = gear
 	parking_brake = t < PARK_RELEASE_THROTTLE
@@ -281,6 +286,12 @@ func compute_intent(dt: float) -> PilotIntent:
 	if pad_trim != null:
 		trim_in += float(pad_trim)
 	trim = clampf(trim + clampf(trim_in, -1.0, 1.0) * TRIM_RATE * dt, -1.0, 1.0)
+	# M3.18: Seitentrimmung – Tastatur Entf/Ende, Pad in der Luft B halten + Kreuz ← / →
+	var pad_rt: Variant = pad_rudder_trim_input(airborne)
+	var rt_in := Input.get_action_strength("trim_rudder_right") - Input.get_action_strength("trim_rudder_left")
+	if pad_rt != null:
+		rt_in += float(pad_rt)
+	rudder_trim = clampf(rudder_trim + clampf(rt_in, -1.0, 1.0) * TRIM_RATE * dt, -1.0, 1.0)
 	if pad_trim == null:
 		throttle = clampf(throttle + (Input.get_action_strength("throttle_up")
 			- Input.get_action_strength("throttle_down")) * THROTTLE_RATE * dt, 0.0, 1.0)
@@ -290,6 +301,7 @@ func compute_intent(dt: float) -> PilotIntent:
 	i.throttle = throttle
 	i.flaps = FLAP_STEPS[flap_index]
 	i.trim = trim
+	i.rudder_trim = rudder_trim
 	var b_key := Input.get_action_strength("brakes")
 	if parking_brake and (throttle > PARK_RELEASE_THROTTLE or b_key > 0.5):
 		parking_brake = false
@@ -303,7 +315,8 @@ func compute_intent(dt: float) -> PilotIntent:
 	var lmb_ok := _lmb_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	i.fire_primary = Input.is_action_pressed("fire_primary") or lmb_ok
 	i.fire_secondary = Input.is_action_pressed("fire_secondary")
-	var held := Input.is_action_pressed("eject_hold")
+	# M3.18: B + Kreuz ← ist Seitentrimmung – solange B in der Luft gehalten wird, kein Notausstieg übers Kreuz
+	var held := Input.is_action_pressed("eject_hold") and not (airborne and _pad_trim_held())
 	if not held or _eject_t == 0.0:
 		exit_mode = exit_on_ground and v != null and SeatService.vehicle_on_ground(v) \
 			and SeatService.vehicle_speed(v) < Seat.MAX_SWITCH_SPEED
@@ -334,6 +347,37 @@ func pad_trim_input(airborne: bool) -> Variant:
 				d -= 1.0
 			return d
 	return null
+
+
+## M3.18: Pad-Seitentrimmung. null = nicht aktiv (B nicht gehalten oder am Boden), sonst −1..1
+## (+ = Nase rechts: Kreuz →).
+func pad_rudder_trim_input(airborne: bool) -> Variant:
+	if pad_rudder_trim_override != null:
+		return pad_rudder_trim_override if airborne else null
+	if not airborne:
+		return null
+	for dev in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_B):
+			var d := 0.0
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT):
+				d += 1.0
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT):
+				d -= 1.0
+			return d
+	return null
+
+
+## B auf einem Pad gehalten und in der Luft (Trimm-Kombinationen aktiv)?
+func _pad_trim_held() -> bool:
+	if pad_trim_override != null or pad_rudder_trim_override != null:
+		return true
+	var v := get_vehicle() as Aircraft
+	if v == null or v.telemetry().on_ground:
+		return false
+	for dev in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_B):
+			return true
+	return false
 
 
 func _update_eject_hold(held: bool, dt: float) -> void:

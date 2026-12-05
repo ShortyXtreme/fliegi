@@ -50,9 +50,19 @@ extends Resource
 ## Drall im Strahl am Seitenleitwerk: Wirkungsgrad (Ausrichtung durch Rumpf/Flügel, Flosse
 ## nur teilweise im Strahl).
 @export var swirl_efficiency: float = 0.35
-## Fest eingestellte Trimmkanten (Querruder/Seitenruder) gleichen die Propellerwirkungen
-## bei dieser Fahrt mit Vollgas im Horizontalflug aus (m/s). 0 = keine.
-@export var prop_rigging_speed: float = 380.0 / 3.6
+## M3.18 (G6): Anteil des Strahl-Dralls, den die Flügelwurzeln im Strahl wieder gerade richten. Der
+## Drall hebt die linke Wurzel an und drückt die rechte – ein Rollmoment nach rechts gegen das
+## Rückdrehmoment (Drehimpulsbilanz: gerichteter Anteil × Q). Tiefdecker mit 3 m Propeller ≈ 0,3–0,5;
+## vorher fehlte die Wirkung ganz (Rollen links im Steigflug zu stark).
+@export var wing_swirl_recovery: float = 0.4
+## Fest eingestellte Trimmkanten (Querruder/Seitenruder, am Boden gebogen wie bei Bf 109 und
+## Hurricane) gleichen die Propellerwirkungen bei dieser Fahrt im Horizontalflug aus (m/s). 0 = keine.
+## M3.18 (G6): Bezug ist der Reiseflug (prop_rigging_power, Meereshöhe ≈ 410 km/h bei 70 %), nicht
+## mehr Vollgas bei 380 km/h – vorher rollte der Falke im Reiseflug nach rechts und im Steigflug
+## stark nach links. Abweichungen davon (Steigflug, Gleitflug) trimmt der Pilot mit der Seitentrimmung.
+@export var prop_rigging_speed: float = 410.0 / 3.6
+## M3.18: Leistungsanteil des Reiseflugs für die festen Trimmkanten.
+@export var prop_rigging_power: float = 0.7
 ## M3.11 Kühlung (Flüssigkeitskühler, thermostatische Kühlerklappe).
 ## Wärmekapazität Motor + Kühlmittel (J/K), Anteil der Wellenleistung ins Kühlmittel.
 @export var coolant_heat_capacity: float = 600000.0

@@ -94,12 +94,13 @@ func _init(d: AircraftData) -> void:
 			_fin_cla = s.area * s.lift_slope
 			_fin_wash = s.def.prop_wash
 			break
-	# Feste Trimmung: Vollgas-Horizontalflug bei prop_rigging_speed (Meereshöhe, α ≈ 1,5°)
+	# Feste Trimmkanten: Reiseflug (prop_rigging_power) bei prop_rigging_speed, Meereshöhe, α ≈ 1°
 	if d.prop_rigging_speed > 1.0:
 		var vr := d.prop_rigging_speed
-		var tr := d.prop_efficiency * d.engine_power_w / vr
+		var pr := d.engine_power_w * clampf(d.prop_rigging_power, 0.0, 1.0)
+		var tr := d.prop_efficiency * pr / vr
 		_rig_q = 0.5 * SEA_LEVEL_RHO * vr * vr
-		_rig_moment = prop_moments(vr, tr, d.engine_power_w, deg_to_rad(1.5), SEA_LEVEL_RHO)
+		_rig_moment = prop_moments(vr, tr, pr, deg_to_rad(1.0), SEA_LEVEL_RHO)
 
 
 ## Temperatur (K) der Normatmosphäre.
@@ -136,7 +137,8 @@ static func wave_drag_coef(mach: float, mach_crit: float) -> float:
 ## M3.11: Propellerwirkungen als Moment im Körpersystem (N m; x Nicken, y Gieren, z Rollen;
 ## +y = Nase links, +z = links rollen), ohne Trimmung und Flughilfe. Für rechtsdrehende
 ## Propeller (prop_rotation +1, von hinten gesehen im Uhrzeigersinn):
-## - Rückdrehmoment Q = P/ω rollt nach links (Gegenmoment zur Propellerdrehung).
+## - Rückdrehmoment Q = P/ω rollt nach links (Gegenmoment zur Propellerdrehung); M3.18: davon
+##   richten die Flügelwurzeln im Strahl den Anteil wing_swirl_recovery wieder auf (Rollen rechts).
 ## - P-Faktor: bei Anstellwinkel α hat das abwärtslaufende (rechte) Blatt mehr Anstellung,
 ##   der Schubschwerpunkt wandert um p_factor_per_rad·α·R nach rechts -> Nase links.
 ## - Drall: der Strahl dreht mit dem Propeller; oben (am Seitenleitwerk) strömt er nach
@@ -151,7 +153,8 @@ func prop_moments(v_ax: float, thrust: float, shaft_power: float, alpha: float, 
 	var omega := maxf(d.prop_rpm, 100.0) * TAU / 60.0
 	var radius := d.prop_diameter * 0.5
 	var q_torque := maxf(shaft_power, 0.0) / omega
-	var m := Vector3(0.0, 0.0, q_torque)
+	# M3.18: Flügelwurzeln richten einen Teil des Dralls gerade -> Rollmoment gegen das Rückdrehmoment
+	var m := Vector3(0.0, 0.0, q_torque * (1.0 - clampf(d.wing_swirl_recovery, 0.0, 1.0)))
 	m.y += maxf(thrust, 0.0) * radius * d.p_factor_per_rad * clampf(alpha, -0.35, 0.35)
 	if _fin_cla > 0.0:
 		var va := maxf(v_ax, 0.0)
