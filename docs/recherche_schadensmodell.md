@@ -581,3 +581,8 @@ Nicht Teil dieses Konzepts: Bomber-Crewpositionen und Bordschützen-Schaden (sp�
 **Technik**
 - [G1] Godot-Dokumentation: Using decals (nur Clustered Forward/Mobile, nicht Compatibility; Decals sind Echtzeit-Projektionen). https://docs.godotengine.org/en/4.1/tutorials/3d/using_decals.html
 - [G2] Godot-Dokumentation: Decal (Klasse). https://docs.godotengine.org/en/latest/classes/class_decal.html
+
+## Antworten PO (05.12.2026)
+1. **Arcade gleich hart wie Realistisch** – gleiche Schadensphysik, Arcade nur mehr Rückmeldung.
+2. **Waffen Tier I:** Start mit Gewehrkaliber-MGs; **12,7 mm und 20-mm-Kanone (MG FF / FF-M) per Forschung/Upgrade** freischaltbar.
+3. **Darstellung realistisch-drastisch** erlaubt (inkl. Blut am Kabinenglas bei Pilotentreffer). Hinweis: als Einstellung „Drastische Darstellung“ An/Aus anbieten (Standard An), damit Altersfreigabe/Streaming später steuerbar bleibt.
