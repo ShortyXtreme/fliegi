@@ -4,7 +4,7 @@ extends RefCounted
 ## Seeds (docs/recherche_schadensmodell.md §4.12, §5.1). Genutzt von tests/suites/damage/test_ttk.gd
 ## (fast: wenige Läufe, slow: 200 Läufe) und tests/diag/ttk_diag.gd (Tabelle).
 ##
-## Ablauf je Lauf: Zielflugzeug heil (damage.reset()), Geschosse als gerade Segmente aus der
+## Ablauf je Lauf: Zielflugzeug heil (damage.reset(), Tanks 60 %), Geschosse als gerade Segmente aus der
 ## Anflugrichtung mit Gauß-Streukreis (σ je Achse, Standard 1 m ≈ Streuung + Zielfehler bei 250 m)
 ## gegen HitboxSet.intersect_segment(); Treffer -> DamageModel (neue Kette apply_projectile() mit
 ## Geschossart aus dem Gurt, sonst Zonen-Treffer apply_hit()). Nach jedem Treffer gilt:
@@ -19,6 +19,7 @@ const PROJECT_SECONDS := 120.0
 const PROJECT_DT := 1.0
 const PROJECT_SPEED := 100.0
 const MAX_HITS := 400
+const FUEL_FRACTION := 0.6
 
 ## Zieltabelle §4.12 (Jäger Tier I): Waffe -> Ziel -> [Median, P10, P90].
 const TARGETS := {
@@ -95,6 +96,9 @@ func _trial(w: WeaponDef, spec: Array, seed: int) -> int:
 	dm.reset()
 	# Modell-Zufall (Brand, klemmendes Ruder) je Lauf fest, unabhängig von der Zahl der resets
 	dm.rng.seed = hash([seed, &"dm"])
+	_last_sig = []
+	# Kampfzustand: Tanks 60 % (Anflug verbraucht, Dampfanteil wirkt auf die Brandchance §4.3)
+	dm.fuel.set_fraction(FUEL_FRACTION)
 	aircraft.flight.engine.coolant_temp = 85.0
 	aircraft.flight.engine.throttle_actual = 1.0
 	var hb := dm.hitboxes
@@ -138,6 +142,10 @@ func disabled_within(secs: float) -> bool:
 		return true
 	if not dm.has_pending_threat():
 		return false
+	# Gleiche Bedrohungslage wie bei der letzten (negativen) Prognose -> Ergebnis gilt weiter
+	var sig := dm.threat_signature()
+	if sig == _last_sig:
+		return false
 	var st := dm.get_state()
 	var eng := aircraft.flight.engine
 	var ct := eng.coolant_temp
@@ -152,12 +160,14 @@ func disabled_within(secs: float) -> bool:
 			break
 	_last_projection_cause = cause_text() if res else ""
 	dm.set_state(st)
+	_last_sig = [] if res else sig
 	eng.coolant_temp = ct
 	eng.throttle_actual = thr
 	return res
 
 
 var _last_projection_cause := ""
+var _last_sig: Array = []
 
 
 ## Ein Schritt Geradeausflug bei Vollgas (Telemetrie von Hand, Kühlung aus PropEngine).
@@ -231,5 +241,8 @@ func summary(key: String, target: String, v: PackedInt32Array) -> String:
 	keys.sort_custom(func(a, b): return causes[a] > causes[b])
 	for c in keys:
 		cs += "%s %d%% " % [c, roundi(100.0 * causes[c] / maxf(v.size(), 1))]
-	return "%-6s %-8s Median %5.1f (Ziel %4.1f, %+4.0f %%) P10 %3d P90 %3d (Ziel %d–%d) | %s" % [key, target,
-			med, goal[0], dev, percentile(v, 0.1), percentile(v, 0.9), goal[1], goal[2], cs]
+	var zs := ""
+	for z in DamageModel.Zone.COUNT:
+		zs += "%s %d " % [DamageModel.ZONE_NAMES[z].left(4), roundi(100.0 * zone_hits[z] / maxf(hits_total, 1))]
+	return "%-6s %-8s Median %5.1f (Ziel %4.1f, %+4.0f %%) P10 %3d P90 %3d (Ziel %d–%d) | %s| Zonen %% %s" % [key, target,
+			med, goal[0], dev, percentile(v, 0.1), percentile(v, 0.9), goal[1], goal[2], cs, zs]

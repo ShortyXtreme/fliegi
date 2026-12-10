@@ -301,7 +301,12 @@ func integrate(state: PhysicsDirectBodyState3D, cmd: ControlCommands, exclude: A
 	if dbg != null:
 		dbg.append([xf.origin + r_eng, thrust_vec, Color(1.0, 0.6, 0.1)])
 
+	# Schadensmodell P3: abgetrennte Teile -> ihr Gewicht fehlt an ihrer Stelle (Rollmoment)
+	if modifiers.missing_mass_kg > 0.0:
+		state.apply_force(Vector3.UP * (modifiers.missing_mass_kg * 9.81), b * modifiers.missing_mass_pos)
+
 	# --- Fahrwerk (inkl. Ein-/Ausfahren und Bauchkufen) ---
+	gear.failed = modifiers.gear_failed
 	var contacts := gear.integrate(state, cmd, exclude, dbg)
 
 	# --- Telemetrie ---

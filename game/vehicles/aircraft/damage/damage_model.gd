@@ -17,6 +17,14 @@ extends RefCounted
 ##   tail    Höhen-/Seitenruder schwächer, Chance auf klemmendes Ruder
 ##   cockpit < 60 % verwundet (Eingabe gedämpft + verrauscht), 0 = Pilot tot = Abschuss
 ## Brand: fire_dps auf die Zone, nach fire_spread_time Tank -> Flügel, Sturzflug löscht.
+##
+## Schadensmodell P2/P3 (docs/recherche_schadensmodell.md §4): unter der Fassade aus 7 Zonen
+## liegen Bauteile (DamageLayout.Part: Haut = Lochfläche, Holm = Bruchlast, Abtrennung mit
+## Kaskade) und Systeme (Kühler, Öl, Steuerseile je Achse, Fahrwerk, Waffen; Motor/Pilot/Tanks
+## sind die Zonen-HP). apply_projectile() rechnet die Durchdringungskette je Geschossart.
+## Zonen-HP von Flügel und Leitwerk werden aus den Bauteilen abgeleitet (_sync_facade); alte
+## Zonen-Treffer (apply_hit) verteilen sich auf die tragenden Bauteile. Die Summenregel
+## structure_hp entfällt; das 90-s-Festfressen ist durch Öl-/Kühlmittelverlust ersetzt.
 
 enum Zone { ENGINE, FUEL_L, FUEL_R, WING_L, WING_R, TAIL, COCKPIT, COUNT }
 const ZONE_NAMES := ["engine", "fuel_tank_L", "fuel_tank_R", "wing_L", "wing_R", "tail", "cockpit"]
@@ -25,6 +33,7 @@ const ZONE_NAMES := ["engine", "fuel_tank_L", "fuel_tank_R", "wing_L", "wing_R",
 const DEFAULT_HP := [120.0, 80.0, 80.0, 200.0, 200.0, 120.0, 100.0]
 
 enum PilotState { OK, WOUNDED, DEAD, EJECTED }
+const Sys := DamageLayout.Sys
 ## Wie der Flug geendet hat (für SpawnManager/XP).
 enum Outcome { FLYING, BELLY_LANDED, CRASHED }
 
@@ -38,6 +47,10 @@ signal grounded(outcome: int)
 signal was_reset()
 ## Schadensmodell: jeder Geschosstreffer als DamageEvent (M4-Vertrag §2.2), nur Server.
 signal damage_event(ev: DamageEvent)
+## Schadensmodell P3: Bauteil abgetrennt (Server und Client über set_state/from_array).
+signal part_detached(part_id: StringName)
+## Schadensmodell P2: System ausgefallen (DamageLayout.Sys).
+signal system_failed(sys: int)
 
 var aircraft: Node3D
 var modifiers: FlightModifiers
@@ -71,6 +84,25 @@ var parachute: Node = null
 var _wound_noise := Vector3.ZERO
 ## Zufall je Treffer (Seed aus Schütze/Schuss, Schadensmodell §4.9).
 var _hrng := RandomNumberGenerator.new()
+## Schadensmodell P2/P3: Aufbau (Bauteile/Systeme) und Zustand.
+var layout: DamageLayout
+var part_skin := PackedFloat32Array()     # Haut 0..1 (1 = heil)
+var part_spar := PackedFloat32Array()     # Holm-HP
+var part_holes := PackedFloat32Array()    # Lochfläche m²
+var part_off := PackedByteArray()      # 1 = abgetrennt
+var _part_overload := PackedFloat32Array()
+var sys_hp := PackedFloat32Array()        # HP je System (ENGINE/PILOT/FUEL: Zonen-HP)
+var coolant := 0.0
+var coolant_leak := 0.0
+var oil := 0.0
+var oil_leak := 0.0
+## Festfressen nach Ölverlust (s), −1 = inaktiv.
+var oil_seize := -1.0
+## Verzögert kritisch (War-Thunder-Muster [S6]): Schütze, der Kühler/Öl/Brand/Seil verursacht
+## hat, behält den Kredit, bis das Flugzeug fällt (auch nach kill_credit_window).
+var critical_attacker: Node = null
+var _cur_ev: DamageEvent = null
+var _cable_cache := {}
 ## Zeit über der Bruchlast je Flügel (s), Index 0 = links, 1 = rechts.
 var _overload := PackedFloat32Array([0.0, 0.0])
 var _fire_acc: PackedFloat32Array = []
@@ -93,6 +125,7 @@ func _init(a: Node3D, mods: FlightModifiers) -> void:
 	profile = DamageProfile.load_for(d)
 	hp_max = profile.hp.duplicate() if profile.hp.size() == Zone.COUNT else PackedFloat32Array(DEFAULT_HP)
 	hitboxes = HitboxSet.from_aircraft_data(d)
+	layout = DamageLayout.build(d, profile)
 	fuel.setup(profile.tank_capacity_l, profile.burn_full_lps, profile.burn_idle_lps)
 	fire_time.resize(Zone.COUNT)
 	_fire_acc.resize(Zone.COUNT)
@@ -146,6 +179,7 @@ func reset() -> void:
 	_dirty = false
 	_fuel_empty = false
 	_power_mix = 0.0
+	_reset_parts()
 	was_reset.emit()
 
 
@@ -159,7 +193,32 @@ func repair(zone: int, hp_amount: float) -> float:
 	if not can_repair(zone):
 		return 0.0
 	var before := hp[zone]
-	hp[zone] = minf(hp[zone] + hp_amount, hp_max[zone])
+	if zone == Zone.WING_L or zone == Zone.WING_R or zone == Zone.TAIL:
+		# Schadensmodell P3: Flicken (Haut) und Holm anteilig, abgetrennte Teile bleiben ab
+		var f := hp_amount / maxf(hp_max[zone], 1e-3)
+		for p in layout.parts.size():
+			if layout.parts[p].zone != zone or part_off[p] != 0:
+				continue
+			part_skin[p] = minf(part_skin[p] + f, 1.0)
+			part_holes[p] = maxf(part_holes[p] - f * layout.parts[p].hole_cap, 0.0)
+			part_spar[p] = minf(part_spar[p] + f * layout.parts[p].spar_hp, layout.parts[p].spar_hp)
+		if zone != Zone.TAIL:
+			var k := Sys.CABLE_ROLL_L if zone == Zone.WING_L else Sys.CABLE_ROLL_R
+			sys_hp[k] = layout.systems[k].hp
+		_sync_facade()
+		hp[zone] = minf(hp[zone], before + hp_amount)
+	else:
+		hp[zone] = minf(hp[zone] + hp_amount, hp_max[zone])
+		if zone == Zone.ENGINE:
+			# Werkstatt: Kühler/Öl mit dem Motor
+			for k in [Sys.RADIATOR, Sys.OIL]:
+				sys_hp[k] = minf(sys_hp[k] + hp_amount * 0.25, layout.systems[k].hp)
+			if sys_hp[Sys.RADIATOR] >= layout.systems[Sys.RADIATOR].hp:
+				coolant_leak = 0.0
+				coolant = profile.coolant_l
+			if sys_hp[Sys.OIL] >= layout.systems[Sys.OIL].hp and hp_fraction(Zone.ENGINE) >= profile.engine_light_below:
+				oil_leak = 0.0
+				oil = profile.oil_l
 	var done := hp[zone] - before
 	if done > 0.0:
 		zone_changed.emit(zone, hp_fraction(zone))
@@ -208,35 +267,199 @@ func apply_projectile(hit: Dictionary, ammo: AmmoDef, attacker: Node, seed := 0,
 	if ammo == null or not _accept_hit(zone, 1.0, attacker):
 		return null
 	_hrng.seed = hash([aircraft.get("entity_id"), seed]) if seed != 0 else rng.randi()
-	var ev := _event(attacker, DamageEvent.Kind.BLAST if ammo.is_explosive() else DamageEvent.Kind.BULLET,
+	var explosive := ammo.is_explosive()
+	var ev := _event(attacker, DamageEvent.Kind.BLAST if explosive else DamageEvent.Kind.BULLET,
 			ammo.impact_at(speed), ammo.id, hit.get("point", Vector3.ZERO))
-	ev.part = StringName(ZONE_NAMES[zone])
-	ev.part_index = zone
-	var dmg := ammo.impact_at(speed)
-	var mul := float(hit.get("damage_mul", 1.0))
-	if hit.get("armor", false):
-		# Rückenpanzer (Platte statt pauschal ×0,3): deckt PLATE_COVER ab, hält bis PLATE_MM
-		mul /= HitboxSet.REAR_ARMOR_MUL
-		if _hrng.randf() < profile.rear_plate_cover and ammo.pen_at(speed) < profile.rear_plate_mm:
-			dmg = 0.0
-	dmg *= mul
-	if ammo.is_explosive():
-		var blast := ammo.he_g * profile.blast_damage_per_g
-		if ammo.fuse == AmmoDef.Fuse.DELAY:
-			blast *= profile.blast_inside_mul
-		dmg += blast * (profile.blast_hollow_mul if mul < 1.0 else 1.0)
-	var fire_p := ammo.fire_mul * (0.5 + _vapor(zone))
-	var before := hp[zone]
-	var was_burning := is_burning(zone)
-	if dmg > 0.0:
-		_hit_zone(zone, dmg, attacker, fire_p)
-	ev.applied = before - hp[zone]
-	if is_burning(zone) and not was_burning:
+	_cur_ev = ev
+	var before := hp.duplicate()
+	var burning_before := is_burning()
+	var entry: Vector3 = hit.get("point", Vector3.ZERO)
+	var p0: Vector3 = hit.get("p0", entry + Vector3(0, 0, -1))
+	var p1: Vector3 = hit.get("p1", entry + Vector3(0, 0, 1))
+	var dir := (p1 - p0).normalized()
+	var part := layout.part_for_hit(zone, entry, float(hit.get("damage_mul", 1.0)) < 1.0)
+	ev.part = layout.parts[part].id if part >= 0 else StringName(ZONE_NAMES[zone])
+	ev.part_index = part
+	var fabric := part >= 0 and layout.parts[part].material == DamageLayout.Mat.FABRIC
+	if explosive and ammo.fuse == AmmoDef.Fuse.CONTACT and fabric and _hrng.randf() < profile.fabric_dud_chance:
+		explosive = false   # Stoff: Kontaktzünder spricht nicht an, Geschoss geht durch [S5]
+	if explosive:
+		_resolve_blast(ammo, speed, part, entry, dir, p0, p1, attacker)
+	else:
+		_resolve_kinetic(ammo, speed, part, entry, dir, p0, p1, attacker)
+	_sync_facade()
+	var applied := 0.0
+	for z in Zone.COUNT:
+		var dz: float = before[z] - hp[z]
+		if dz > 0.0:
+			applied += dz
+			CombatEvents.bus().aircraft_damaged.emit(aircraft, z, dz, attacker)
+	ev.applied = applied
+	if is_burning() and not burning_before:
 		ev.flags |= DamageEvent.FLAG_FIRE
+	_on_struct_hit(zone)
+	_apply_modifiers()
+	_check_destroyed()
 	if is_destroyed:
 		ev.flags |= DamageEvent.FLAG_KILL
+	_cur_ev = null
 	damage_event.emit(ev)
 	return ev
+
+
+## Wuchtgeschoss: Loch, Holm (falls die Bahn ihn kreuzt), dann Systeme entlang der Bahn mit
+## Durchschlag (Panzerplatte/Motorblock bremsen), höchstens 3 Objekte, Austrittsloch.
+func _resolve_kinetic(ammo: AmmoDef, speed: float, part: int, entry: Vector3, dir: Vector3,
+		p0: Vector3, p1: Vector3, attacker: Node) -> void:
+	var pen := ammo.pen_at(speed)
+	var e := ammo.impact_at(speed)
+	_hole(part, ammo.hole_area(true))
+	_spar_hit(part, p0, p1, e * profile.spar_k_kinetic)
+	var t_entry := _t_of(p0, p1, entry)
+	var objs := _path_objects(p0, p1, t_entry - 0.02)
+	var n := 0
+	var stopped := false
+	var seg_len := maxf(p0.distance_to(p1), 1e-3)
+	var pen0 := pen
+	var e0 := e
+	for o in objs:
+		if n >= 3:
+			break
+		var k: int = o[1]
+		# Weg im Inneren (Spanten, Stringer, Ausrüstung) bremst: Durchschlag −mm/m, Wucht exp(−s/λ)
+		var depth := maxf((float(o[0]) - t_entry) * seg_len, 0.0)
+		pen = minf(pen, pen0 - depth * profile.pen_loss_per_m)
+		e = minf(e, e0 * exp(-depth / profile.energy_decay_m))
+		if pen <= 0.0:
+			stopped = true
+			break
+		if k < 0:
+			# Panzerplatte: wirksame Dicke = d / cos θ
+			var cosv := maxf(absf(dir.dot(layout.plate_normal)), 0.2)
+			var cost := profile.rear_plate_mm / cosv
+			if pen < cost:
+				stopped = true
+				break
+			pen -= cost
+			e *= 0.4
+			continue
+		n += 1
+		var fire_p := ammo.fire_mul * (0.5 + _vapor(Zone.FUEL_L if k == Sys.FUEL_L else Zone.FUEL_R)) \
+				if k == Sys.FUEL_L or k == Sys.FUEL_R else ammo.fire_mul
+		_damage_system(k, e, attacker, fire_p)
+		var absorb := layout.systems[k].absorb_mm
+		if pen <= absorb:
+			stopped = true
+			break
+		pen -= absorb
+		e *= 0.75
+	if not stopped:
+		_hole(part, ammo.hole_area(false))
+
+
+## Spreng-/Minengeschoss: Zündung an der Haut (bzw. fuse_delay_m dahinter), großes Loch,
+## Holme im Umkreis 2 r, Systeme im Umkreis 3 r, Splitter entlang der Bahn.
+func _resolve_blast(ammo: AmmoDef, speed: float, part: int, entry: Vector3, dir: Vector3,
+		p0: Vector3, p1: Vector3, attacker: Node) -> void:
+	var b := entry + dir * (ammo.fuse_delay_m if ammo.fuse == AmmoDef.Fuse.DELAY else 0.0)
+	var r := ammo.blast_radius()
+	# Splitterkegel: Hauptwirkung bis 2 r vor dem Sprengpunkt in Schussrichtung
+	var bf := b + dir * (2.0 * r)
+	# Sprengwirkung auf die Umgebung ∝ √Ladung (Mine 18 g ≈ 1,7 × HE 6 g; Zieltabelle §4.12:
+	# Mine 2–3 statt HE 3–5 Treffer); der größere Radius der Mine kommt dazu.
+	var base := profile.blast_damage_per_g * sqrt(ammo.he_g)
+	if ammo.fuse == AmmoDef.Fuse.DELAY:
+		base *= profile.blast_inside_mul
+	var mat_mul := 1.0
+	if part >= 0 and layout.parts[part].material == DamageLayout.Mat.FABRIC:
+		mat_mul = 0.6
+	_hole(part, ammo.hole_area(true) * (1.0 if mat_mul == 1.0 else 1.5))
+	# Holme: Bauteile mit Holm-Box im Umkreis 2 r; ohne Box nur das getroffene Teil
+	for q in layout.parts.size():
+		if part_off[q] != 0:
+			continue
+		var lp := layout.parts[q]
+		if lp.spar_box.size != Vector3.ZERO:
+			var d := minf(_dist_box(b, lp.spar_box), _dist_box(bf, lp.spar_box))
+			var amt := 0.0
+			if d < 2.0 * r:
+				amt = base * profile.spar_k_blast * mat_mul * pow(1.0 - d / (2.0 * r), 2.0)
+			if q == part:
+				# Hilfsholm, Rippen, Hinterkante: auch fern vom Hauptholm schwächt die Explosion
+				amt = maxf(amt, base * profile.spar_k_blast * mat_mul * profile.blast_spar_rear)
+			_spar(q, amt)
+		elif q == part:
+			_spar(q, base * profile.spar_k_blast * mat_mul * profile.blast_spar_nobox)
+		elif part >= 0 and q == layout.parts[part].parent:
+			# Ruder -> Flosse/Höhenleitwerk, Leitwerk -> Heckrumpf: Nachbarteil am Beschlag
+			_spar(q, base * profile.spar_k_blast * profile.blast_spar_nobox * profile.blast_spar_parent)
+	# Systeme im Umkreis (Splitterkegel in Flugrichtung: auch um bf)
+	for k in Sys.COUNT:
+		var d := minf(_dist_box(b, layout.systems[k].box), _dist_box(bf, layout.systems[k].box) + r * 0.5)
+		if d < 3.0 * r:
+			var fire_p := ammo.fire_mul * (0.5 + _vapor(Zone.FUEL_L if k == Sys.FUEL_L else Zone.FUEL_R)) \
+					if k == Sys.FUEL_L or k == Sys.FUEL_R else ammo.fire_mul
+			# Splitter treffen Systeme; den Piloten trifft auch der Druck (Mine im Cockpit tödlich)
+			var fm := maxf(ammo.frag_mul, profile.pilot_pressure_mul) if k == Sys.PILOT else ammo.frag_mul
+			var amt := base * profile.sys_k_blast * fm * mat_mul * pow(1.0 - d / (3.0 * r), 1.5)
+			amt *= layout.systems[k].blast_vuln
+			if k == Sys.PILOT and b.z > layout.plate.position.z:
+				amt *= 0.5   # Rückenpanzer schirmt Sprengwirkung von hinten teilweise ab
+			_damage_system(k, amt, attacker, fire_p, true)
+	# Splitter/Geschossrest: erstes System hinter dem Sprengpunkt (bis 0,8 m)
+	var e := ammo.impact_at(speed)
+	var tb := _t_of(p0, p1, b)
+	var seg_len := maxf(p0.distance_to(p1), 1e-3)
+	for o in _path_objects(p0, p1, tb):
+		if (float(o[0]) - tb) * seg_len > 0.8:
+			break
+		if int(o[1]) >= 0:
+			_damage_system(int(o[1]), e, attacker, -1.0)
+			break
+
+
+## Holmtreffer eines Wuchtgeschosses: Bahn durch die Holm-Box bzw. Zufall (Teile ohne Box).
+func _spar_hit(part: int, p0: Vector3, p1: Vector3, amount: float) -> void:
+	if part < 0:
+		return
+	var lp := layout.parts[part]
+	if lp.spar_box.size != Vector3.ZERO:
+		if DamageLayout.seg_box(p0, p1, lp.spar_box) >= 0.0:
+			_spar(part, amount)
+	elif _hrng.randf() < lp.spar_hit_share:
+		_spar(part, amount)
+
+
+func _t_of(p0: Vector3, p1: Vector3, pt: Vector3) -> float:
+	var d := p1 - p0
+	return clampf((pt - p0).dot(d) / maxf(d.length_squared(), 1e-9), 0.0, 1.0)
+
+
+## Systeme (Index ≥ 0) und Panzerplatte (−1) entlang der Bahn ab t_min, sortiert: [[t, k], …].
+func _path_objects(p0: Vector3, p1: Vector3, t_min: float) -> Array:
+	var out := []
+	for k in Sys.COUNT:
+		var sd := layout.systems[k]
+		if sd.part >= 0 and part_off[sd.part] != 0:
+			continue
+		var t := DamageLayout.seg_box(p0, p1, sd.box)
+		if t >= t_min:
+			out.append([t, k])
+	var tp := DamageLayout.seg_box(p0, p1, layout.plate)
+	if tp >= t_min:
+		out.append([tp, -1])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out
+
+
+## Nach einem Strukturtreffer: Chance auf klemmendes Ruder (wie bisher am Leitwerk).
+func _on_struct_hit(zone: int) -> void:
+	if zone == Zone.TAIL:
+		var f := hp_fraction(zone)
+		if not _surf_tail.is_empty() and rng.randf() < profile.tail_stuck_chance * (1.0 - f) * 0.5:
+			var i: int = _surf_tail[rng.randi_range(0, _surf_tail.size() - 1)]
+			if modifiers.stuck.size() > i and modifiers.stuck[i] == 0:
+				modifiers.set_stuck(i, rng.randf_range(-0.4, 0.4))
 
 
 ## M4-Vertrag §2.2: Schadensereignis als Eingang (Bomben-Sprengwirkung, Splitter, Brand).
@@ -285,6 +508,10 @@ func _hit_zone(zone: int, damage: float, attacker: Node, fire_p: float) -> void:
 
 
 func _damage_zone(zone: int, damage: float) -> void:
+	if zone == Zone.WING_L or zone == Zone.WING_R or zone == Zone.TAIL:
+		_legacy_struct(zone, damage)
+		_sync_facade()
+		return
 	var before := hp[zone]
 	hp[zone] = maxf(hp[zone] - damage, 0.0)
 	if hp[zone] != before:
@@ -297,8 +524,9 @@ func _on_hit_effects(zone: int, fire_p := -1.0) -> void:
 	var f := hp_fraction(zone)
 	match zone:
 		Zone.ENGINE:
-			if f < profile.engine_light_below and seize_timer < 0.0 and not engine_dead:
-				seize_timer = profile.engine_seize_time
+			# Schadensmodell P2: statt festem 90-s-Festfressen leckt der Block Öl
+			if f < profile.engine_light_below and not engine_dead:
+				oil_leak = maxf(oil_leak, profile.engine_oil_leak_lps)
 			if f < profile.engine_heavy_below and f > 0.0 and rng.randf() < profile.engine_fire_chance:
 				start_fire(Zone.ENGINE)
 		Zone.FUEL_L, Zone.FUEL_R:
@@ -351,11 +579,14 @@ func extinguish(zone := -1) -> void:
 
 
 func oil_leaking() -> bool:
-	return hp_fraction(Zone.ENGINE) < profile.engine_light_below
+	return (oil_leak > 0.0 and oil > 0.0) or hp_fraction(Zone.ENGINE) < profile.engine_light_below
 
 
 func is_wing_broken(zone: int) -> bool:
-	return (zone == Zone.WING_L or zone == Zone.WING_R) and hp[zone] <= 0.0
+	if zone != Zone.WING_L and zone != Zone.WING_R:
+		return false
+	var sd := "L" if zone == Zone.WING_L else "R"
+	return hp[zone] <= 0.0 or part_off[layout.idx(StringName("wing_outer_" + sd))] != 0
 
 
 func is_engine_failed() -> bool:
@@ -383,6 +614,23 @@ func tick(dt: float) -> void:
 		var over: float = float(t.coolant_temp) - float(ad.coolant_damage)
 		if over > 0.0 and hp[Zone.ENGINE] > 0.0:
 			_damage_zone(Zone.ENGINE, over * float(ad.coolant_damage_rate) * dt)
+	# Schadensmodell P2: Kühlmittel- und Ölverlust
+	if coolant_leak > 0.0 and coolant > 0.0:
+		coolant = maxf(coolant - coolant_leak * dt, 0.0)
+		_dirty = true
+	if oil_leak > 0.0 and oil > 0.0:
+		oil = maxf(oil - oil_leak * dt, 0.0)
+		if oil <= 0.0 and oil_seize < 0.0 and not engine_dead:
+			oil_seize = rng.randf_range(profile.oil_seize_min, profile.oil_seize_max)
+	if oil_seize >= 0.0:
+		oil_seize -= dt
+		if oil_seize <= 0.0:
+			oil_seize = -1.0
+			engine_dead = true
+			_dirty = true
+	if profile.self_sealing_tanks:
+		for k in 2:
+			fuel.leak_lps[k] *= 1.0 - minf(dt / 20.0, 1.0) * 0.8
 	# Festfressen
 	if seize_timer >= 0.0:
 		seize_timer -= dt
@@ -451,26 +699,28 @@ func _tick_fire(dt: float, t) -> void:
 ## Bruchlast beschädigter Flügel (Prüfung Waffen, Werte im DamageProfile).
 func _tick_overload(dt: float, g: float) -> void:
 	var ge := g if g >= 0.0 else -2.0 * g
-	for k in 2:
-		var z := Zone.WING_L + k
-		var lim := wing_break_g(z)
+	for p in layout.parts.size():
+		if not layout.parts[p].load_bearing:
+			continue
+		var lim := part_break_g(p)
 		if lim > 0.0 and ge > lim:
-			_overload[k] += dt
-			if _overload[k] >= profile.wing_overload_time:
-				_damage_zone(z, hp[z])
+			_part_overload[p] += dt
+			if _part_overload[p] >= profile.wing_overload_time:
+				_part_overload[p] = 0.0
+				detach_part(p)
+				_sync_facade()
 				_apply_modifiers()
 				_check_destroyed()
 				return
 		else:
-			_overload[k] = 0.0
+			_part_overload[p] = 0.0
 
 
 ## g-Last, bei der der Flügel bricht (0 = kein Bruch, intakt oder schon ab).
 func wing_break_g(zone: int) -> float:
-	var f := hp_fraction(zone)
-	if hp[zone] <= 0.0 or f >= profile.wing_weak_below or profile.wing_weak_below <= 0.0:
+	if zone != Zone.WING_L and zone != Zone.WING_R:
 		return 0.0
-	return lerpf(profile.wing_break_g_min, profile.wing_break_g_max, f / profile.wing_weak_below)
+	return part_break_g(layout.idx(StringName("wing_root_" + ("L" if zone == Zone.WING_L else "R"))))
 
 
 ## Wirkung aller Zonen auf die FlightModifiers (vollständig neu berechnet, nur geklemmte
@@ -484,33 +734,49 @@ func _apply_modifiers() -> void:
 		modifiers.lift[i] = 1.0
 		modifiers.drag[i] = 0.0
 		modifiers.control[i] = 1.0
-	for z in [Zone.WING_L, Zone.WING_R]:
-		var f := hp_fraction(z)
-		if f >= 1.0:
-			continue
-		for e in _surf_wing[z]:
+	var holes := 0.0
+	var miss_m := 0.0
+	var miss_p := Vector3.ZERO
+	# Bauteile -> Auftrieb/Widerstand (Lochfläche, Riss, abgetrennt)
+	for p in layout.parts.size():
+		var lp := layout.parts[p]
+		holes += part_holes[p] if part_off[p] == 0 else 0.0
+		if part_off[p] != 0:
+			miss_m += lp.mass_kg
+			miss_p += lp.center * lp.mass_kg
+		for e in lp.surfaces:
 			var i: int = e[0]
 			if i >= n:
 				continue
-			if hp[z] <= 0.0:
-				# M3.5: Flügel abgerissen (AircraftBreakup) -> Fläche fehlt ganz
-				modifiers.lift[i] = 0.0
-				modifiers.drag[i] = 0.0
-			else:
-				modifiers.lift[i] = 1.0 - profile.wing_lift_loss * (1.0 - f)
-				modifiers.drag[i] = profile.wing_drag_max * (1.0 - f)
-			if e[2] and f < profile.aileron_off_below:
-				modifiers.control[i] = 0.0
-	var ft := hp_fraction(Zone.TAIL)
-	if ft < 1.0:
-		for i in _surf_tail:
-			if i < n:
-				# Leitwerk zerschossen (0 HP): Höhen-/Seitenruder ohne Wirkung.
-				modifiers.control[i] = lerpf(profile.tail_control_min, 1.0, ft) if ft > 0.0 else 0.0
-				# M3.5: Leitwerk abgerissen -> Höhenleitwerk ohne Auftrieb (Seitenflosse bleibt)
-				if ft <= 0.0 and i in _surf_htail:
-					modifiers.lift[i] = 0.0
-					modifiers.drag[i] = 0.0
+			var sh: float = e[1]
+			if lp.is_control:
+				if part_off[p] != 0:
+					modifiers.control[i] = 0.0
+				else:
+					var lo := profile.tail_control_min if lp.zone == Zone.TAIL else 0.5
+					modifiers.control[i] *= lerpf(lo, 1.0, part_integrity(p))
+					var k := sh * 0.2 * (1.0 - part_skin[p])
+					modifiers.lift[i] -= k * profile.wing_lift_loss
+					modifiers.drag[i] += k * profile.wing_drag_max
+				continue
+			if part_off[p] != 0:
+				modifiers.lift[i] -= sh
+				continue
+			var loss := 1.0 - part_skin[p]
+			modifiers.lift[i] -= sh * profile.wing_lift_loss * loss
+			modifiers.drag[i] += sh * profile.wing_drag_max * loss
+			if lp.load_bearing and spar_fraction(p) < profile.crack_below:
+				modifiers.lift[i] -= sh * 0.1
+	for i in n:
+		modifiers.lift[i] = maxf(modifiers.lift[i], 0.0)
+		if modifiers.lift[i] <= 0.0:
+			modifiers.drag[i] = 0.0
+	# Steuerseile
+	for k in [Sys.CABLE_PITCH, Sys.CABLE_YAW, Sys.CABLE_ROLL_L, Sys.CABLE_ROLL_R]:
+		if sys_hp[k] <= 0.0:
+			for i in _cable_surfaces(k):
+				if i < n:
+					modifiers.control[i] = 0.0
 	# Motor
 	var fe := hp_fraction(Zone.ENGINE)
 	var pm := 1.0
@@ -522,11 +788,21 @@ func _apply_modifiers() -> void:
 	_power_mix = fuel.grade_mix
 	modifiers.engine_failed = engine_dead or hp[Zone.ENGINE] <= 0.0 or fuel.is_empty() \
 		or outcome == Outcome.CRASHED
-	# Einschusslöcher
-	var holes := 0.0
+	# Kühlmittel (Schadensmodell P2)
+	var cf := coolant_fraction()
+	modifiers.cooling_mul = clampf((cf - profile.cooling_zero_frac)
+			/ maxf(profile.cooling_full_frac - profile.cooling_zero_frac, 1e-3), 0.0, 1.0)
+	modifiers.coolant_mass_mul = 0.3 + 0.7 * cf
+	modifiers.gear_failed[0] = 1 if gear_failed(true) else 0
+	modifiers.gear_failed[1] = 1 if gear_failed(false) else 0
+	modifiers.missing_mass_kg = miss_m
+	modifiers.missing_mass_pos = miss_p / miss_m if miss_m > 0.0 else Vector3.ZERO
+	# Einschusslöcher: echte Lochfläche + alter Zonen-Anteil (Zonen-Treffer ohne Geschossart)
+	var zones := 0.0
 	for z in Zone.COUNT:
-		holes += 1.0 - hp_fraction(z)
-	modifiers.extra_drag_area = profile.hole_drag_area * holes if holes > 0.0 else 0.0
+		zones += 1.0 - hp_fraction(z)
+	var extra := profile.hole_cd * holes + profile.hole_drag_area * zones
+	modifiers.extra_drag_area = extra if extra > 0.0 else 0.0
 	# Pilot
 	if pilot_state == PilotState.OK and hp_fraction(Zone.COCKPIT) < profile.wounded_below and hp[Zone.COCKPIT] > 0.0:
 		pilot_state = PilotState.WOUNDED
@@ -535,17 +811,20 @@ func _apply_modifiers() -> void:
 func _check_destroyed() -> void:
 	if is_destroyed:
 		return
-	if hp[Zone.WING_L] <= 0.0 or hp[Zone.WING_R] <= 0.0:
+	if hp[Zone.WING_L] <= 0.0 or hp[Zone.WING_R] <= 0.0 \
+			or is_part_detached(&"wing_outer_L") or is_part_detached(&"wing_outer_R"):
 		_destroy(CombatEvents.Cause.WING_BROKEN)
 	elif hp[Zone.COCKPIT] <= 0.0 and pilot_state != PilotState.EJECTED:
 		pilot_state = PilotState.DEAD
 		_set_pilot_alive(false)
 		_destroy(CombatEvents.Cause.PILOT_KILLED)
 	elif hp[Zone.TAIL] <= 0.0:
-		# Paket 14: Leitwerk zerschossen zählt als Abschuss (Flugzeug nicht mehr steuerbar).
+		# Paket 14: Leitwerk/Heck ab zählt als Abschuss (Flugzeug nicht mehr steuerbar).
 		_destroy(CombatEvents.Cause.UNKNOWN)
-	elif total_damage() >= profile.structure_hp:
-		# Paket 14: zu viele verteilte Treffer – Zelle bricht.
+	elif pitch_control_lost() or (is_part_detached(&"stab_L") and is_part_detached(&"stab_R")):
+		# Schadensmodell P2/P3: Höhensteuerung weg (Seil, beide Ruder/Höhenleitwerkshälften ab)
+		_destroy(CombatEvents.Cause.CONTROLS)
+	elif profile.structure_hp > 0.0 and total_damage() >= profile.structure_hp:
 		_destroy(CombatEvents.Cause.WING_BROKEN)
 
 
@@ -575,6 +854,9 @@ func credited_attacker() -> Node:
 	if last_attacker == null or not is_instance_valid(last_attacker) or last_hit_time < 0.0:
 		return null
 	if elapsed - last_hit_time > MatchRules.kill_credit_window:
+		# Schadensmodell P2: verzögert kritisch (Kühler/Öl/Brand/Seil) behält den Kredit
+		if critical_attacker != null and is_instance_valid(critical_attacker):
+			return critical_attacker
 		return null
 	return last_attacker
 
@@ -586,6 +868,340 @@ func assists() -> Array:
 		if is_instance_valid(a) and a != killer and elapsed - float(contributors[a]) <= MatchRules.kill_credit_window:
 			out.append(a)
 	return out
+
+
+# --- Schadensmodell P2/P3: Bauteile und Systeme ----------------------------------
+
+func _reset_parts() -> void:
+	var n := layout.parts.size()
+	part_skin.resize(n)
+	part_skin.fill(1.0)
+	part_spar.resize(n)
+	for i in n:
+		part_spar[i] = layout.parts[i].spar_hp
+	part_holes.resize(n)
+	part_holes.fill(0.0)
+	part_off.resize(n)
+	part_off.fill(0)
+	_part_overload.resize(n)
+	_part_overload.fill(0.0)
+	sys_hp.resize(Sys.COUNT)
+	for k in Sys.COUNT:
+		sys_hp[k] = layout.systems[k].hp
+	coolant = profile.coolant_l
+	coolant_leak = 0.0
+	oil = profile.oil_l
+	oil_leak = 0.0
+	oil_seize = -1.0
+	critical_attacker = null
+
+
+func part_id(i: int) -> StringName:
+	return layout.parts[i].id
+
+
+func is_part_detached(id: StringName) -> bool:
+	var i := layout.idx(id)
+	return i >= 0 and part_off[i] != 0
+
+
+func spar_fraction(i: int) -> float:
+	return part_spar[i] / maxf(layout.parts[i].spar_hp, 1e-3)
+
+
+## Bauteil-Unversehrtheit 0..1 (0 = ab).
+func part_integrity(i: int) -> float:
+	if part_off[i] != 0:
+		return 0.0
+	return minf(part_skin[i], spar_fraction(i))
+
+
+func system_ok(k: int) -> bool:
+	match k:
+		Sys.ENGINE:
+			return hp[Zone.ENGINE] > 0.0 and not engine_dead
+		Sys.PILOT:
+			return hp[Zone.COCKPIT] > 0.0
+		Sys.FUEL_L:
+			return hp[Zone.FUEL_L] > 0.0
+		Sys.FUEL_R:
+			return hp[Zone.FUEL_R] > 0.0
+	return sys_hp[k] > 0.0
+
+
+## Waffe an der Einbaulage x (lokal; links < 0) einsatzbereit? (WeaponSystem)
+func gun_ok(x: float) -> bool:
+	var k := Sys.GUN_L if x < 0.0 else Sys.GUN_R
+	var part := layout.systems[k].part
+	return sys_hp[k] > 0.0 and (part < 0 or part_off[part] == 0)
+
+
+func gear_failed(left: bool) -> bool:
+	var k := Sys.GEAR_L if left else Sys.GEAR_R
+	return sys_hp[k] <= 0.0 or part_off[layout.systems[k].part] != 0
+
+
+func coolant_leaking() -> bool:
+	return coolant_leak > 0.0 and coolant > 0.0
+
+
+func coolant_fraction() -> float:
+	return coolant / maxf(profile.coolant_l, 1e-3)
+
+
+func oil_fraction() -> float:
+	return oil / maxf(profile.oil_l, 1e-3)
+
+
+## Steuerachse lose (Seil gerissen): &"pitch", &"yaw", &"roll_L", &"roll_R".
+func cable_cut(axis: StringName) -> bool:
+	match axis:
+		&"pitch":
+			return sys_hp[Sys.CABLE_PITCH] <= 0.0
+		&"yaw":
+			return sys_hp[Sys.CABLE_YAW] <= 0.0
+		&"roll_L":
+			return sys_hp[Sys.CABLE_ROLL_L] <= 0.0
+		&"roll_R":
+			return sys_hp[Sys.CABLE_ROLL_R] <= 0.0
+	return false
+
+
+## Höhensteuerung verloren (Seil, beide Ruder oder beide Höhenleitwerkshälften ab).
+func pitch_control_lost() -> bool:
+	if cable_cut(&"pitch"):
+		return true
+	var el := part_off[layout.idx(&"elevator_L")] != 0 and part_off[layout.idx(&"elevator_R")] != 0
+	return el
+
+
+## Schaden an einem System (nur Server). amount in HP; Folgen (Leck, Ausfall) hier.
+func _damage_system(k: int, amount: float, attacker: Node, fire_p := -1.0, blast := false) -> void:
+	if amount <= 0.0:
+		return
+	match k:
+		Sys.ENGINE:
+			_damage_zone(Zone.ENGINE, amount * (1.0 if blast else profile.engine_dmg_mul))
+			_on_hit_effects(Zone.ENGINE, -1.0)
+			return
+		Sys.PILOT:
+			# Körpertreffer streuen stark (Geschoss), Splitter/Druck weniger
+			var lo := profile.pilot_blast_min if blast else profile.pilot_dmg_min
+			var hi := profile.pilot_blast_max if blast else profile.pilot_dmg_max
+			_damage_zone(Zone.COCKPIT, amount * _hrng.randf_range(lo, hi))
+			return
+		Sys.FUEL_L, Sys.FUEL_R:
+			var z := Zone.FUEL_L if k == Sys.FUEL_L else Zone.FUEL_R
+			_damage_zone(z, amount)
+			if fire_p >= 0.0 and _hrng.randf() < fire_p:
+				start_fire(z)
+				_mark_critical(attacker)
+			return
+	var before := sys_hp[k]
+	if before <= 0.0:
+		return
+	sys_hp[k] = maxf(before - amount, 0.0)
+	_dirty = true
+	var scale := clampf(sqrt(amount / 10.0), 0.7, 2.0)
+	match k:
+		Sys.RADIATOR:
+			coolant_leak += profile.coolant_leak_per_hit * scale + (0.1 if sys_hp[k] <= 0.0 and before > 0.0 else 0.0)
+			_mark_critical(attacker)
+		Sys.OIL:
+			oil_leak += profile.oil_leak_per_hit * scale + (0.15 if sys_hp[k] <= 0.0 else 0.0)
+			if fire_p > 0.0 and _hrng.randf() < fire_p * 0.5:
+				start_fire(Zone.ENGINE)
+			_mark_critical(attacker)
+	if sys_hp[k] <= 0.0:
+		_on_system_failed(k, attacker)
+
+
+func _on_system_failed(k: int, attacker: Node) -> void:
+	match k:
+		Sys.CABLE_PITCH, Sys.CABLE_YAW, Sys.CABLE_ROLL_L, Sys.CABLE_ROLL_R:
+			_mark_critical(attacker)
+			if _hrng.randf() < profile.cable_stuck_chance:
+				for i in _cable_surfaces(k):
+					if modifiers.stuck.size() > i and modifiers.stuck[i] == 0:
+						modifiers.set_stuck(i, _hrng.randf_range(-0.3, 0.3))
+	system_failed.emit(k)
+
+
+## Flächen, deren Ruder am Seil k hängen.
+func _cable_surfaces(k: int) -> Array:
+	if _cable_cache.has(k):
+		return _cable_cache[k]
+	var out := []
+	var d = aircraft.get("data")
+	var surfaces = d.get("surfaces") if d != null else null
+	if surfaces is Array:
+		for i in surfaces.size():
+			var s = surfaces[i]
+			var ax: int = s.control_axis
+			match k:
+				Sys.CABLE_PITCH:
+					if ax == AeroSurfaceDef.ControlAxis.PITCH:
+						out.append(i)
+				Sys.CABLE_YAW:
+					if ax == AeroSurfaceDef.ControlAxis.YAW:
+						out.append(i)
+				Sys.CABLE_ROLL_L, Sys.CABLE_ROLL_R:
+					if ax == AeroSurfaceDef.ControlAxis.ROLL and ((s.position.x < 0.0) == (k == Sys.CABLE_ROLL_L)):
+						out.append(i)
+	_cable_cache[k] = out
+	return out
+
+
+## Kennung der zeitabhängigen Bedrohungen (TtkSim: Prognose nur neu rechnen, wenn sie sich ändert).
+func threat_signature() -> Array:
+	return [coolant_leak, oil_leak, oil_seize, fire_time.duplicate(), fuel.leak_lps.duplicate(),
+		hp[Zone.ENGINE], engine_dead, seize_timer]
+
+
+func _mark_critical(attacker: Node) -> void:
+	if attacker != null and attacker != aircraft and not _is_friendly(attacker):
+		critical_attacker = attacker
+
+
+## Haut eines Bauteils: Loch der Fläche a (m²).
+func _hole(p: int, a: float) -> void:
+	if p < 0 or part_off[p] != 0 or a <= 0.0:
+		return
+	part_holes[p] += a
+	part_skin[p] = maxf(part_skin[p] - a / maxf(layout.parts[p].hole_cap, 1e-4), 0.0)
+	_dirty = true
+
+
+## Holm eines Bauteils (bei 0 abgetrennt, mit Kaskade).
+func _spar(p: int, amount: float) -> void:
+	if p < 0 or part_off[p] != 0 or amount <= 0.0:
+		return
+	part_spar[p] = maxf(part_spar[p] - amount, 0.0)
+	_dirty = true
+	if part_spar[p] <= 0.0:
+		detach_part(p)
+
+
+## Bauteil p mit allen Kindern abtrennen (nur Server). Rückgabe: Anzahl neu abgetrennter Teile.
+func detach_part(p: int) -> int:
+	if p < 0 or part_off[p] != 0:
+		return 0
+	var n := 0
+	for q in layout.subtree(p):
+		if part_off[q] == 0:
+			part_off[q] = 1
+			n += 1
+	part_spar[p] = 0.0
+	_dirty = true
+	if _cur_ev != null:
+		_cur_ev.flags |= DamageEvent.FLAG_DETACH
+		_cur_ev.part = layout.parts[p].id
+		_cur_ev.part_index = p
+	emit_signal(&"part_detached", layout.parts[p].id)
+	return n
+
+
+## Alte Zonen-Treffer (ohne Geschossart) und Brand auf Flügel/Leitwerk: auf die tragenden
+## Bauteile verteilen, so dass die Fassade genau um damage/hp_max fällt.
+func _legacy_struct(zone: int, damage: float) -> void:
+	var f := damage / maxf(hp_max[zone], 1e-3)
+	if zone == Zone.WING_L or zone == Zone.WING_R:
+		var sd := "L" if zone == Zone.WING_L else "R"
+		var root := layout.idx(StringName("wing_root_" + sd))
+		for id in ["wing_root_", "wing_outer_", "wingtip_"]:
+			var q := layout.idx(StringName(id + sd))
+			if part_off[q] == 0:
+				part_skin[q] = maxf(part_skin[q] - f, 0.0)
+		_spar(root, f * layout.parts[root].spar_hp)
+		# alte Regel: unter aileron_off_below fällt das Querruder aus (Gestänge)
+		_sync_facade()
+		if hp_fraction(zone) < profile.aileron_off_below:
+			sys_hp[Sys.CABLE_ROLL_L if zone == Zone.WING_L else Sys.CABLE_ROLL_R] = 0.0
+	else:
+		var rear := layout.idx(&"fus_rear")
+		for id in [&"stab_L", &"stab_R", &"elevator_L", &"elevator_R", &"fin", &"rudder"]:
+			var q := layout.idx(id)
+			if part_off[q] == 0:
+				part_skin[q] = maxf(part_skin[q] - f, 0.0)
+				part_spar[q] = maxf(part_spar[q] - f * layout.parts[q].spar_hp, 0.0)
+		_spar(rear, f * layout.parts[rear].spar_hp)
+	_dirty = true
+
+
+## Fassade: Zonen-HP von Flügeln und Leitwerk aus den Bauteilen.
+func _sync_facade() -> void:
+	for side in 2:
+		var z := Zone.WING_L + side
+		var sd := "L" if side == 0 else "R"
+		var root := layout.idx(StringName("wing_root_" + sd))
+		var outer := layout.idx(StringName("wing_outer_" + sd))
+		var tip := layout.idx(StringName("wingtip_" + sd))
+		var f := 0.0
+		if part_off[root] == 0:
+			var skin := (part_skin[root] * 2.0 + part_skin[outer] + part_skin[tip]) / 4.0
+			f = minf(spar_fraction(root), 0.25 + 0.75 * skin)
+			if part_off[outer] != 0:
+				f = minf(f, 0.35)
+			elif part_off[tip] != 0:
+				f = minf(f, 0.8)
+		_set_hp(z, f * hp_max[z])
+	var rear := layout.idx(&"fus_rear")
+	var ft := 0.0
+	if part_off[rear] == 0:
+		var sum := 0.0
+		var ids := [&"stab_L", &"stab_R", &"elevator_L", &"elevator_R", &"fin", &"rudder"]
+		for id in ids:
+			sum += part_integrity(layout.idx(id))
+		ft = minf(spar_fraction(rear), 0.3 + 0.7 * sum / ids.size())
+	_set_hp(Zone.TAIL, ft * hp_max[Zone.TAIL])
+
+
+func _set_hp(z: int, v: float) -> void:
+	if absf(hp[z] - v) > 1e-4:
+		hp[z] = v
+		zone_changed.emit(z, hp_fraction(z))
+
+
+## Bruchlast eines tragenden Bauteils (0 = bricht nicht: intakt oder schon ab).
+func part_break_g(p: int) -> float:
+	var f := spar_fraction(p)
+	if part_off[p] != 0 or not layout.parts[p].load_bearing or f >= profile.wing_weak_below \
+			or profile.wing_weak_below <= 0.0:
+		return 0.0
+	return lerpf(profile.wing_break_g_min, profile.wing_break_g_max, f / profile.wing_weak_below)
+
+
+## Kampfunfähig/abgeschossen: Grund in Worten (Statistik TtkSim).
+func disable_reason() -> String:
+	if pilot_state == PilotState.DEAD or hp[Zone.COCKPIT] <= 0.0:
+		return "Pilot"
+	if is_destroyed and destroy_cause == CombatEvents.Cause.CONTROLS:
+		return "Steuerung"
+	if is_destroyed and destroy_cause == CombatEvents.Cause.WING_BROKEN:
+		return "Brand" if is_burning(Zone.WING_L) or is_burning(Zone.WING_R) else "Flügel ab"
+	if is_destroyed and destroy_cause == CombatEvents.Cause.UNKNOWN:
+		return "Leitwerk ab"
+	if is_destroyed and destroy_cause == CombatEvents.Cause.FIRE:
+		return "Brand"
+	if modifiers.engine_failed:
+		if fuel.is_empty():
+			return "Treibstoff"
+		if coolant <= profile.coolant_l * profile.cooling_zero_frac + 0.01 and coolant_leak > 0.0:
+			return "Kühler"
+		if oil <= 0.0:
+			return "Öl"
+		if is_burning():
+			return "Brand"
+		return "Motor"
+	if is_destroyed:
+		return CombatEvents.Cause.keys()[destroy_cause]
+	return "-"
+
+
+## Punkt-Box-Abstand (m).
+static func _dist_box(pt: Vector3, b: AABB) -> float:
+	var c := pt.clamp(b.position, b.end)
+	return c.distance_to(pt)
 
 
 # --- Pilot --------------------------------------------------------------------
@@ -766,6 +1382,10 @@ func get_state() -> Dictionary:
 		"fuel": [fuel.liters.duplicate(), fuel.leak_lps.duplicate(), fuel.leaked_total, fuel.grade_mix],
 		"stuck": modifiers.stuck.duplicate(), "stuck_value": modifiers.stuck_value.duplicate(),
 		"fuel_empty": _fuel_empty,
+		"parts": [part_skin.duplicate(), part_spar.duplicate(), part_holes.duplicate(),
+				part_off.duplicate(), _part_overload.duplicate()],
+		"sys": sys_hp.duplicate(),
+		"fluids": [coolant, coolant_leak, oil, oil_leak, oil_seize],
 	}
 
 
@@ -792,6 +1412,22 @@ func set_state(s: Dictionary) -> void:
 	_fuel_empty = s.fuel_empty
 	modifiers.stuck = (s.stuck as PackedByteArray).duplicate()
 	modifiers.stuck_value = (s.stuck_value as PackedFloat32Array).duplicate()
+	if s.has("parts"):
+		var was_off := part_off.duplicate()
+		part_skin = (s.parts[0] as PackedFloat32Array).duplicate()
+		part_spar = (s.parts[1] as PackedFloat32Array).duplicate()
+		part_holes = (s.parts[2] as PackedFloat32Array).duplicate()
+		part_off = (s.parts[3] as PackedByteArray).duplicate()
+		_part_overload = (s.parts[4] as PackedFloat32Array).duplicate()
+		sys_hp = (s.sys as PackedFloat32Array).duplicate()
+		coolant = s.fluids[0]
+		coolant_leak = s.fluids[1]
+		oil = s.fluids[2]
+		oil_leak = s.fluids[3]
+		oil_seize = s.fluids[4]
+		for p in part_off.size():
+			if part_off[p] != 0 and (p >= was_off.size() or was_off[p] == 0):
+				emit_signal(&"part_detached", layout.parts[p].id)
 	_apply_modifiers()
 
 
@@ -799,7 +1435,8 @@ func set_state(s: Dictionary) -> void:
 ## noch kampfunfähig machen kann (Brand, Festfressen, Lecks)? Sonst ist die 120-s-Prognose
 ## überflüssig (TtkSim spart Rechenzeit).
 func has_pending_threat() -> bool:
-	return is_burning() or seize_timer >= 0.0 or fuel.is_leaking()
+	return is_burning() or seize_timer >= 0.0 or fuel.is_leaking() or coolant_leaking() \
+		or (oil_leak > 0.0 and oil > 0.0) or oil_seize >= 0.0
 
 
 ## Kampfunfähig: abgeschossen oder Motor steht (Abschuss-Definition der Zieltabelle §4.12).
@@ -809,7 +1446,12 @@ func is_disabled() -> bool:
 
 func from_array(a: PackedFloat32Array) -> void:
 	for i in mini(a.size(), Zone.COUNT):
-		hp[i] = a[i]
+		if i == Zone.WING_L or i == Zone.WING_R or i == Zone.TAIL:
+			# Fassade -> Bauteile (bis P7 das Bauteil-Delta überträgt): Zone neu aufbauen
+			if absf(hp[i] - a[i]) > 1e-3:
+				_rebuild_zone(i, a[i])
+		else:
+			hp[i] = a[i]
 	if a.size() > Zone.COUNT:
 		is_destroyed = a[Zone.COUNT] > 0.5
 	if a.size() >= Zone.COUNT + 7:
@@ -825,3 +1467,20 @@ func from_array(a: PackedFloat32Array) -> void:
 		fuel.from_array(a.slice(Zone.COUNT + 4, Zone.COUNT + 6))
 		engine_dead = a[Zone.COUNT + 6] > 0.5
 	_apply_modifiers()
+
+
+## Zone (Flügel/Leitwerk) aus einem Fassadenwert neu aufbauen (intakt + alter Zonen-Schaden).
+func _rebuild_zone(zone: int, value: float) -> void:
+	for p in layout.parts.size():
+		if layout.parts[p].zone == zone and part_off[p] == 0:
+			part_skin[p] = 1.0
+			part_spar[p] = layout.parts[p].spar_hp
+			part_holes[p] = 0.0
+	if zone != Zone.TAIL:
+		var k := Sys.CABLE_ROLL_L if zone == Zone.WING_L else Sys.CABLE_ROLL_R
+		sys_hp[k] = layout.systems[k].hp
+	_sync_facade()
+	var d := hp[zone] - value
+	if d > 0.0:
+		_legacy_struct(zone, d)
+	_sync_facade()

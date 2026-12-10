@@ -40,19 +40,22 @@ func test_zone_engine() -> Array:
 	d.apply_hit(Z.ENGINE, 40.0, e)          # 67 %
 	var p1 := d.modifiers.engine_power_mul
 	var oil := d.oil_leaking()
-	var seize := d.seize_timer
+	var leak := d.oil_leak
 	d.apply_hit(Z.ENGINE, 50.0, e)          # 25 %
 	var p2 := d.modifiers.engine_power_mul
 	var eject_ok := d.can_eject()
 	d.apply_hit(Z.ENGINE, 40.0, e)          # 0
-	var ok := is_equal_approx(p1, 0.85) and oil and is_equal_approx(seize, 90.0) \
+	var ok := is_equal_approx(p1, 0.85) and oil and leak > 0.0 \
 		and is_equal_approx(p2, 0.5) and eject_ok and d.modifiers.engine_failed and not d.is_destroyed
-	# Festfress-Timer allein
+	# Schadensmodell P2: statt festem 90-s-Festfressen leckt der beschädigte Block Öl; ohne Öl
+	# frisst der Motor nach 20–40 s fest (12 l bei 0,1 l/s -> 120 s + 20–40 s).
 	var b := _ac()
 	b.damage.apply_hit(Z.ENGINE, 40.0, e)
-	_tick(b, 91.0, 0.5)
-	ok = ok and b.damage.engine_dead and b.damage.modifiers.engine_failed
-	return [ok, "Leistung 67 %%: ×%.2f (Öl %s, Timer %.0f s), 25 %%: ×%.2f, 0: Stillstand; Festfressen nach 90 s: %s" % [p1, oil, seize, p2, b.damage.engine_dead]]
+	_tick(b, 100.0, 0.5)
+	var early := b.damage.engine_dead
+	_tick(b, 70.0, 0.5)
+	ok = ok and not early and b.damage.engine_dead and b.damage.modifiers.engine_failed and b.damage.oil <= 0.0
+	return [ok, "Leistung 67 %%: ×%.2f (Ölleck %.2f l/s), 25 %%: ×%.2f, 0: Stillstand; Festfressen nach Ölverlust ≤ 170 s: %s (nicht nach 100 s: %s)" % [p1, leak, p2, b.damage.engine_dead, not early]]
 
 
 func test_zone_fuel_tank_leak() -> Array:

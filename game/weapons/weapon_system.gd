@@ -120,12 +120,18 @@ func tick(intent: PilotIntent, dt: float) -> void:
 		var c := cooldown[gi] - dt if cooldown[gi] > 0.0 else 0.0
 		var h := heat[gi]
 		h.cool(dt)
-		if trigger[m.group] and server and m.weapon != null:
+		if trigger[m.group] and server and m.weapon != null and _gun_ok(m):
 			var interval := m.weapon.shot_interval()
 			while c <= 0.0 and not magazines[gi].is_empty() and h.can_fire():
 				_fire(gi, m, -c)
 				c += interval
 		cooldown[gi] = maxf(c, 0.0)
+
+
+## Schadensmodell P2: Waffe zerschossen (GUN_L/R im DamageModel, Seite aus der Einbaulage)?
+func _gun_ok(m: GunMountDef) -> bool:
+	var dm = aircraft.get("damage")
+	return dm == null or not dm.has_method("gun_ok") or dm.gun_ok(m.position.x)
 
 
 ## Ein Schuss. late = so viel s liegt der Schuss schon zurück (Kadenz > Tickrate).

@@ -6,7 +6,8 @@ extends RefCounted
 ## Parameter sind Nodes (meist Aircraft); für Logs/Netz zählt deren entity_id.
 ## Optionales Ereignis-Log (log_enabled) für deterministische Regression (Log-Hash).
 
-enum Cause { UNKNOWN, WING_BROKEN, PILOT_KILLED, EJECTED, CRASH, ENGINE, FIRE, FRIENDLY }
+## CONTROLS (Schadensmodell P2): Höhensteuerung verloren (Seil gerissen, Ruder ab).
+enum Cause { UNKNOWN, WING_BROKEN, PILOT_KILLED, EJECTED, CRASH, ENGINE, FIRE, FRIENDLY, CONTROLS }
 
 ## Ein Geschoss wurde erzeugt. gun_index = Index im Loadout, shot_id = eindeutig je Schütze.
 signal shot_fired(shooter: Node, gun_index: int, shot_id: int)

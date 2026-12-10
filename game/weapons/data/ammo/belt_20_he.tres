@@ -9,4 +9,4 @@
 [resource]
 script = ExtResource("1")
 display_name = "MG FF Spreng/Panzer"
-rounds = Array[ExtResource("2")]([ExtResource("a0"), ExtResource("a1"), ExtResource("a1"), ExtResource("a2")])
+rounds = Array[ExtResource("2")]([ExtResource("a0"), ExtResource("a1"), ExtResource("a1"), ExtResource("a1"), ExtResource("a2")])

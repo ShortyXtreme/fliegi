@@ -22,7 +22,7 @@ AMMO = {
 BELTS = {
     "belt_792_jaeger": ("Jäger-MG (SmK/PmK/B)", ["792_smk_l", "792_pmk", "792_smk", "792_pmk", "792_b"]),
     "belt_127_api": ("12,7 mm Brand-Panzer", ["127_api_t", "127_api", "127_ap", "127_api"]),
-    "belt_20_he": ("MG FF Spreng/Panzer", ["20_hei_t", "20_he", "20_he", "20_ap"]),
+    "belt_20_he": ("MG FF Spreng/Panzer", ["20_hei_t", "20_he", "20_he", "20_he", "20_ap"]),
     "belt_20_mine": ("MG FF/M Mine", ["20_hei_t", "20_mine", "20_mine"]),
 }
 # Waffen: Datei: (Name, Kaliber, rpm, v0, Masse, k, Streuung, damage(alt), Schuss-Masse, ammo_type, Gurt, Forschung)
@@ -59,6 +59,7 @@ tracer = {b(tr)}
 flash = {b(fl)}
 hole_in_cm = {float(hi)}
 hole_out_cm = {float(ho)}
+frag_mul = {0.3 if kind == "MINE" else 1.0}
 ''')
 for k, (nm, rounds) in BELTS.items():
     uniq = list(dict.fromkeys(rounds))

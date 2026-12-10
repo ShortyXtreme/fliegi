@@ -20,3 +20,4 @@ tracer = false
 flash = true
 hole_in_cm = 1.0
 hole_out_cm = 2.5
+frag_mul = 1.0

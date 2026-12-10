@@ -81,7 +81,7 @@ func test_event_and_determinism() -> Array:
 	var arr := ev.to_array()
 	var back := DamageEvent.from_array(arr)
 	var ok := ev != null and log.size() == 2 and ev.target_kind == DamageEvent.TargetKind.AIRCRAFT \
-		and ev.part == &"engine" and ev.weapon == &"792_pmk" and ev.applied > 0.0 and same \
+		and ev.part == &"fus_front" and ev.weapon == &"792_pmk" and ev.applied > 0.0 and same \
 		and back.part == ev.part and back.attacker_id == e.entity_id
 	return [ok, "Ereignis %s, gleicher Seed gleiches Ergebnis %s" % [ev.log_line() if ev != null else "-", same]]
 

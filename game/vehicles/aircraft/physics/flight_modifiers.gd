@@ -20,6 +20,16 @@ var engine_power_mul := 1.0
 var engine_failed := false
 ## Zusätzliche Widerstandsfläche Cd·A (m²), z. B. Einschusslöcher.
 var extra_drag_area := 0.0
+## Schadensmodell P2: Kühlerleistung (Kühlmittelverlust, 1 = intakt) und wirksame Wärmekapazität
+## des Kühlkreislaufs (weniger Kühlmittel -> schnelleres Aufheizen). Gelesen von PropEngine.
+var cooling_mul := 1.0
+var coolant_mass_mul := 1.0
+## Schadensmodell P2: Hauptfahrwerk links/rechts zerschossen (fährt nicht aus/knickt ein).
+var gear_failed := PackedByteArray([0, 0])
+## Schadensmodell P3: abgetrennte Masse (kg) und ihr Schwerpunkt (lokal). FlightModel hebt das
+## Gewicht dort auf (Rollmoment bei Flügelspitze ab), die Trägheit bleibt (Stil B).
+var missing_mass_kg := 0.0
+var missing_mass_pos := Vector3.ZERO
 
 
 func setup(surface_count: int) -> void:
@@ -40,6 +50,11 @@ func reset() -> void:
 	engine_power_mul = 1.0
 	engine_failed = false
 	extra_drag_area = 0.0
+	cooling_mul = 1.0
+	coolant_mass_mul = 1.0
+	gear_failed = PackedByteArray([0, 0])
+	missing_mass_kg = 0.0
+	missing_mass_pos = Vector3.ZERO
 
 
 func lift_mul(i: int) -> float:
@@ -68,6 +83,9 @@ func release_stuck(i: int) -> void:
 
 func is_neutral() -> bool:
 	if engine_power_mul != 1.0 or engine_failed or extra_drag_area != 0.0:
+		return false
+	if cooling_mul != 1.0 or coolant_mass_mul != 1.0 or gear_failed[0] != 0 or gear_failed[1] != 0 \
+			or missing_mass_kg != 0.0:
 		return false
 	for i in lift.size():
 		if lift[i] != 1.0 or drag[i] != 0.0 or control[i] != 1.0 or stuck[i] != 0:

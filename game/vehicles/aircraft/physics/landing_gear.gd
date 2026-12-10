@@ -28,6 +28,8 @@ var target_down: bool = true
 ## true, wenn Einfahren wegen Gewicht auf den Rädern verweigert wird.
 var blocked: bool = false
 var belly_contacts: int = 0
+## Schadensmodell P2: Hauptfahrwerk links (x < 0) / rechts zerschossen -> trägt nicht (Bauchlandung).
+var failed := PackedByteArray([0, 0])
 
 
 func _init(d: AircraftData) -> void:
@@ -80,7 +82,7 @@ func integrate(state: PhysicsDirectBodyState3D, cmd: ControlCommands, exclude: A
 	for i in wheels.size():
 		var w := wheels[i]
 		# Eingezogene oder sich bewegende Räder tragen nicht.
-		if w.retractable and extension < 0.999:
+		if w.retractable and (extension < 0.999 or failed[0 if w.position.x < 0.0 else 1] != 0):
 			compression[i] = 0.0
 			loads[i] = 0.0
 			contact[i] = false

@@ -14,6 +14,7 @@ const CAUSE_TEXT := {
 	CombatEvents.Cause.ENGINE: "Motor",
 	CombatEvents.Cause.FIRE: "Brand",
 	CombatEvents.Cause.FRIENDLY: "Eigenbeschuss",
+	CombatEvents.Cause.CONTROLS: "Steuerung",
 }
 
 ## Feedback-Taste: jeder neue Eintrag als Klartext (Ereignis-Log).

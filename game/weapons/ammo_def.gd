@@ -23,6 +23,9 @@ enum Fuse { NONE, CONTACT, DELAY }
 @export var he_g := 0.0
 ## Brandwahrscheinlichkeit je Tanktreffer (vor Füllstandsfaktor), z. B. Brand 0,10 [H6].
 @export var fire_mul := 0.01
+## Splitterwirkung auf Systeme (Sprenggranate 1; Minengeschoss dünnwandig, wirkt über Druck
+## auf Haut/Struktur statt über Splitter [H1]).
+@export var frag_mul := 1.0
 @export var fuse: Fuse = Fuse.NONE
 @export var fuse_delay_m := 0.0
 ## Leuchtspur (sichtbare Bahn) und Lichtblitz beim Treffer (B-Patrone/De Wilde [H3]).

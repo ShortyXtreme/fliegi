@@ -8,8 +8,8 @@ const SUITE := "fast"
 const TEST_SUITES := {"test_ttk_full_statistics": "slow"}
 ## Toleranz des Medians gegen den Zielwert (Abnahme ±15 %).
 const TOL := 0.15
-## Ab P1/P3 prüfen die Tests die Bänder streng; P0 misst nur (altes Zonenmodell).
-const STRICT := false
+## Seit P3 (Bauteil-/Systemmodell) streng; P0 hat nur gemessen.
+const STRICT := true
 
 var _sim: TtkSim
 
