@@ -6,6 +6,7 @@ extends SceneTree
 ## Stufe: niedrig/mittel/hoch (GraphicsQuality, falls vorhanden; Standard mittel).
 ## Hinweis: xvfb/OpenGL = Compatibility-Renderer. SSAO, TAA/FSR2 und Bildskalierung wirken dort nicht,
 ## Tonemapping (AgX), Sonne, Umgebungslicht, Belichtung, Farbkorrektur und Glow schon.
+## Präfix „vorher…“ schaltet GraphicsQuality.legacy ein (Stand M3.18).
 ## SHOT_VEG=0..3 setzt die Vegetationsstufe (Standard 1, schneller im Software-Renderer).
 
 const ALL := ["zu_fuss", "hoehe_300", "hoehe_1500", "luftkampf", "luftkampf_fern"]
@@ -47,6 +48,9 @@ func _run() -> void:
 	var gq: GDScript = load(gq_path) if ResourceLoader.exists(gq_path) else null
 	if gq != null:
 		gq.set("override_level", level)
+		# Präfix „vorher…“: Licht/Farbe wie bis M3.18 (GraphicsQuality.legacy: Filmic, Sonne 0,75,
+		# Umgebung 0,55, kein Glow/SSAO, MSAA 2×) – für Vorher-Bilder nach dem Einbau
+		gq.set("legacy", prefix.begins_with("vorher"))
 	var game: Game = load("res://world/main.tscn").instantiate()
 	root.add_child(game)
 	for i in 60:
@@ -110,8 +114,10 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			var ep := Vector3(p3.x, tw.height_at(p3.x, p3.z) + 1000.0, p3.z)
 			e.place(Transform3D(Basis.looking_at(hdg, Vector3.UP), ep), 110.0, 0.8, false)
 			follow = e
+			e.freeze = true   # Gegner steht still in Fluglage (KI würde sonst sofort abdrehen/rollen)
 			var dist := 180.0 if m == "luftkampf" else 900.0
-			off = Vector3(6.0, dist * 0.18, dist)   # in Gegner-Achsen (z = hinter ihm)
+			# Welt-Achsen: hinter dem Gegner (gegen Kurs), etwas seitlich und darüber → Gegner vor dem Boden
+			off = -hdg * dist + Vector3.UP * dist * 0.18 + hdg.cross(Vector3.UP) * 6.0
 			look = Vector3.ZERO
 			if pa != e:
 				pa.place(Transform3D(Basis.looking_at(hdg, Vector3.UP), ep + hdg * -2000.0 + Vector3.UP * 300.0),
@@ -120,9 +126,8 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 	var n_frames := 0
 	while true:
 		if follow != null:
-			var b := follow.global_basis
-			c.global_position = follow.global_position + b * off
-			c.look_at(follow.global_position + b * look, Vector3.UP)
+			c.global_position = follow.global_position + off
+			c.look_at(follow.global_position + look, Vector3.UP)
 		else:
 			c.global_position = from
 			c.look_at(at, Vector3.UP)
@@ -134,8 +139,7 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			break
 	for i in 20:
 		if follow != null:
-			var b := follow.global_basis
-			c.global_position = follow.global_position + b * off
-			c.look_at(follow.global_position + b * look, Vector3.UP)
+			c.global_position = follow.global_position + off
+			c.look_at(follow.global_position + look, Vector3.UP)
 		await process_frame
 	await _shot(m)
