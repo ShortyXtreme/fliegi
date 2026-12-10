@@ -53,7 +53,13 @@ func _run() -> void:
 	cam.make_current()
 	# Kamera schräg von oben zwischen Sonnenseite und Schattenseite (sieht beide Seiten nicht – darum
 	# zwei Blickrichtungen)
-	for i in 30:
+	if OS.get_environment("LICHT_SKY") != "":
+		tw.env.sky.process_mode = int(OS.get_environment("LICHT_SKY"))
+	if OS.get_environment("LICHT_COLOR") != "":
+		tw.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		tw.env.ambient_light_color = Color(0.5, 0.6, 0.8)
+	# Radiance des Himmels (Umgebungslicht) entsteht schrittweise (PROCESS_MODE_INCREMENTAL)
+	for i in 200:
 		await process_frame
 	var res := {}
 	for mode in ["alt", "neu"]:

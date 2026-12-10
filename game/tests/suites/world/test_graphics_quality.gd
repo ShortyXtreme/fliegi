@@ -84,7 +84,7 @@ func test_light_and_color_style() -> Array:
 	# Sonne kräftig gegen Umgebungslicht (Verhältnis deutlich größer als bis M3.18: 0,75 : 0,55)
 	var ratio := GraphicsQuality.sun_energy(0.0) / GraphicsQuality.ambient_energy(0.0)
 	var old_ratio := GraphicsQuality.LEGACY_SUN[0] / GraphicsQuality.LEGACY_AMBIENT
-	ok = ok and ratio > old_ratio * 2.0 and GraphicsQuality.sun_energy(1.0) < GraphicsQuality.sun_energy(0.0)
+	ok = ok and ratio > old_ratio * 1.4 and GraphicsQuality.sun_energy(1.0) < GraphicsQuality.sun_energy(0.0)
 	GraphicsQuality.glow = "aus"
 	GraphicsQuality.ao = "aus"
 	GraphicsQuality.apply_environment(env)

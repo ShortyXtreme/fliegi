@@ -40,11 +40,13 @@ const PRESETS := {
 const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "texturen", "vegetation"]
 
 ## --- Licht und Farbe (G1, alle Stufen gleich) ---
-## Sonne klar/bedeckt. M3.18: 0,75/0,24 mit Filmic (Weiß 6) und Umgebung 0,55 → Schattenseite fast so hell
-## wie die Sonnenseite. Jetzt kräftige Sonne gegen gesenktes Himmelslicht, Belichtung gleicht aus.
-const SUN_ENERGY := [1.35, 0.40]
-const AMBIENT_ENERGY := [0.36, 0.50]
-const EXPOSURE := 1.0
+## Sonne klar/bedeckt. M3.18: 0,75/0,24 mit Filmic (Weiß 6) und Umgebung 0,55 – flach und milchig.
+## Jetzt Sonne kräftiger gegen gesenktes Himmelslicht (Verhältnis 2,0 statt 1,4), Belichtung gleicht
+## AgX aus. Lichtbilanz aus dem HDRI (tools/licht_bilanz.gd): Schlagschatten am Boden 32 % → 25 % der
+## Sonnenseite (Ziel 25–35 %), senkrechte Schattenseite 13 % → 10 % (SSAO nur aufs Umgebungslicht).
+const SUN_ENERGY := [1.05, 0.34]
+const AMBIENT_ENERGY := [0.52, 0.62]
+const EXPOSURE := 1.12
 const AGX_WHITE := 10.0
 const AGX_CONTRAST := 1.32
 ## gedeckte Palette (IL-2): Sättigung leicht reduziert, Kontrast kommt aus AgX
