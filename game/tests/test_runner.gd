@@ -3,7 +3,8 @@ extends SceneTree
 ## Findet alle Testdateien unter tests/suites/ (rekursiv, *.gd mit extends TestSuite)
 ## automatisch – neue Tests brauchen KEINE Änderung an dieser Datei.
 ## Jeder Test bekommt eine frische Welt und frische globale Zustände (CombatEvents,
-## Nations, MatchRules, Spotting, WorldGround; M3: GroundEvents, Authority.simulate_client). Physik mit --fixed-fps 60 deterministisch.
+## Nations, MatchRules, Spotting, WorldGround; M3: GroundEvents, Authority.simulate_client;
+## M4: EconomyEvents, EntityIds). Physik mit --fixed-fps 60 deterministisch.
 ##
 ## Optionen (nach "--"):
 ##   --suite=fast|slow|all   Standard fast
@@ -125,6 +126,8 @@ func _reset_globals() -> void:
 	Weather.reset()          # M3.8: ohne Wind (Tests schalten ihn selbst ein)
 	Game.wind_override = "aus"
 	Authority.reset()        # M3: simulate_client aus
+	EconomyEvents.reset()    # M4 (Paket 0a)
+	EntityIds.reset()        # M4: Boden-Ids ab GROUND_BASE
 
 
 func _run_one(s: TestSuite, m: String) -> void:

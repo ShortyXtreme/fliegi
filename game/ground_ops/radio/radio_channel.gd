@@ -73,6 +73,33 @@ static func default_channels() -> Array:
 	]
 
 
+## M4 (Paket 0a, docs/m4_vertrag.md §3.12): Rollen-Kanäle 5–8 als Daten. Noch NICHT in
+## default_channels() (das Funkgerät zeigt bis zur Integration, Paket 18, nur 1–4). Befehle tragen
+## RoleCommand-Funk-Codes (RoleCommand.radio_code, ≥ 100); der Empfänger (RoleService-Adapter)
+## übersetzt sie in RoleService.submit(). Rollen: &"workshop", &"supply", &"field", &"command"
+## (= RoleService.ROLE_KEYS; funk_konzept §3 nannte Platzleitung noch &"tower").
+static func role_channels() -> Array:
+	var R := func(k: StringName, l: String, h: String) -> RadioCommand: return RadioCommand.make(k, l, RoleCommand.radio_code(k), h)
+	return [
+		make(&"workshop", 5, "Werkstatt-Leitung", &"workshop", "Werkstatt", "4,100", [
+			R.call(RoleCommand.PREORDER, "Vorbestellung", "Ausrüstung/Treibstoff für die Landung bestellen"),
+			R.call(RoleCommand.SET_LOADOUT, "Ausrüstung", "Jäger / Jabo leicht / Jabo schwer"),
+			R.call(RoleCommand.STATUS, "Status?", "grobe Lage der Werkstatt")]),
+		make(&"supply", 6, "Nachschub", &"supply", "Nachschub", "4,225", [
+			R.call(RoleCommand.REQUEST_ESCORT, "Begleitschutz?", "Kolonne mit Schutz fahren lassen"),
+			R.call(RoleCommand.ORDER_SPECIAL_CONVOY, "Lager auffüllen", "Sonderkolonne anfordern (Einsatzleiter)"),
+			R.call(RoleCommand.STATUS, "Status?", "Kolonnen und Lager grob")]),
+		make(&"field", 7, "Platzleitung", &"field", "Platzleitung", "4,350", [
+			R.call(RoleCommand.ALARM_START, "Alarmstart", "Maschinen sofort starten"),
+			R.call(RoleCommand.VECTOR, "Vektor?", "Kurs zum nächsten Feindverband"),
+			R.call(RoleCommand.STATUS, "Status?", "Schäden und Reparaturen grob")]),
+		make(&"command", 8, "Einsatzleiter", &"command", "Einsatzleiter", "4,475", [
+			R.call(RoleCommand.SET_FOCUS, "Schwerpunkt melden", "Ziel als Schwerpunkt vorschlagen"),
+			R.call(RoleCommand.ACCEPT_BRIEFING, "Lagebericht", "Lagebesprechung abrufen"),
+			R.call(RoleCommand.STATUS, "Status?", "Lage der Partie grob (ohne Zahlen)")]),
+	]
+
+
 ## Befehl senden. Rückgabe: Anzahl Empfänger (Anfrage an einen Spieler = 1).
 func send(cmd: RadioCommand, target: Node) -> int:
 	if cmd == null or cmd.is_menu():

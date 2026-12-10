@@ -19,6 +19,18 @@ static func release_statics() -> void:
 	released += 1
 	CombatEvents._bus = null
 	GroundEvents._bus = null
+	EconomyEvents._bus = null          # M4 (Paket 0a)
+	SimClock.current = null
+	GroundTargetRegistry.current = null
+	OrdnanceSystem.current = null
+	Economy.current = null
+	ConvoyService.current = null
+	BuildService.current = null
+	MatchDirector.current = null
+	IntelService.current = null
+	RoleService.current = null
+	RequestBus.current = null
+	RadioReports.current = null
 	GroundCrewBrain.player_probe = Callable()
 	GroundCrewBrain.all.clear()
 	GroundCrewDispatch._live.clear()

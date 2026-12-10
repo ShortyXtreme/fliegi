@@ -32,6 +32,10 @@ var gear: LandingGear
 var telemetry := FlightTelemetry.new()
 ## Schadens-Hooks (geschrieben vom DamageModel, gelesen nur hier). Neutral = M1.1-Verhalten.
 var modifiers := FlightModifiers.new()
+## M4 (Paket 0b): Zusatzwiderstand Cd·A (m²) der Außenlasten (Aircraft setzt ihn aus
+## StoresState.stores_drag_area()). Getrennt von modifiers.extra_drag_area, weil DamageModel jenen
+## Wert absolut schreibt und bei reset() zurücksetzt. 0 = bitgenau wie M3.
+var external_drag_area := 0.0
 ## Wenn true, werden Kraftpfeile für das Debug-Overlay gesammelt: [ort, kraft, farbe].
 var collect_debug: bool = false
 var debug_vectors: Array = []
@@ -266,7 +270,7 @@ func integrate(state: PhysicsDirectBodyState3D, cmd: ControlCommands, exclude: A
 	# --- Rumpf- und Fahrwerkswiderstand ---
 	var q := 0.5 * rho
 	var drag_area := data.fuselage_drag_area + data.gear_drag_area * gear.extension \
-		+ modifiers.extra_drag_area + data.radiator_drag_area * (engine.radiator - 0.5)
+		+ modifiers.extra_drag_area + external_drag_area + data.radiator_drag_area * (engine.radiator - 0.5)
 	var fus_local := Vector3(
 		-v_local.x * absf(v_local.x) * q * data.fuselage_side_area * 0.5,
 		-v_local.y * absf(v_local.y) * q * data.fuselage_side_area * 0.5,
