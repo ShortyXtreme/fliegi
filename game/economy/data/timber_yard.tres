@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"timber_yard"
+display_name = "Bauhof"
+category = 1
+hp = 400.0
+armor = 0
+store_caps = {&"timber": 12.0}
+store_start = {&"timber": 6.0}
+repair_min = 2.0
+rebuild_min = 8.0
+repair_timber_t = 1.0
+rebuild_timber_t = 2.0
+war_power_weight = 0.25
+footprint = Vector3(24.0, 4.0, 16.0)

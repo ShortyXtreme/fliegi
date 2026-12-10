@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"hangar"
+display_name = "Hangar"
+category = 4
+hp = 1200.0
+armor = 1
+repair_min = 4.0
+rebuild_min = 12.0
+repair_timber_t = 2.0
+rebuild_timber_t = 4.0
+war_power_weight = 1.0
+footprint = Vector3(40.0, 12.0, 30.0)

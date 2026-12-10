@@ -61,6 +61,24 @@ func put(good: StringName, amount: float) -> float:
 	return acc
 
 
+## Ohne Autoritätsprüfung – nur innerhalb eines Server-Schritts (NationEconomy.tick prüft
+## Authority.is_server() einmal je Schritt; die Prüfung je Aufruf kostet im Heißpfad zu viel).
+func take_raw(good: StringName, amount: float) -> float:
+	var got := minf(amount, available(good))
+	if got > 0.0:
+		amounts[good] = available(good) - got
+		changed.emit(good)
+	return got
+
+
+func put_raw(good: StringName, amount: float) -> float:
+	var acc := minf(amount, space(good))
+	if acc > 0.0:
+		amounts[good] = available(good) + acc
+		changed.emit(good)
+	return acc
+
+
 ## Folgeschaden (zerstörtes Lager): Anteil frac jeder Ware verbrennt. Rückgabe: {ware: verloren}.
 func burn(frac: float) -> Dictionary:
 	var lost := {}

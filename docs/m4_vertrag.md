@@ -270,3 +270,15 @@ Weiche Abhängigkeiten (ersetzt durch Fakes, keine Wartezeit): W2 nutzt bis W5 e
 1. **Startwissen: nur grobe Richtung** des Gegners (ungefähres Gebiet, keine genauen Standorte) – auch der feindliche Flugplatz muss entdeckt werden. Gilt symmetrisch für die KI.
 2. **Feindliche Kriegskraft am Planungstisch: grobe Schätzung** („stark / mittel / schwach“), abgeleitet nur aus dem Wissen der eigenen Aufklärung.
 3. **Keine Maschine frei:** Der Spieler kann **einem KI-Piloten seine Maschine abnehmen** (wie Plan §8 (3)); ist auch keine KI-Maschine verfügbar, wartet er am Boden und spielt eine Rolle.
+
+## 10. Abweichungen und Notizen Strang W (Wirtschaft & Karte)
+
+### W1 Wirtschaftskern
+1. **Balance-Werte ohne Gebäudebezug** liegen in `economy/data/rules.tres` (neue Klasse `EconomyRules`: Werksverkehr-Zuordnung, Sonderschicht, Startbestand Flugzeuge 7 je Nation, Kolonnen-, Brand- und Bautrupp-Werte). Gebäudezahlen bleiben in den 20 StructureDef-.tres (8 Kettengebäude, Platz-Lager `fuel_store`, `ammo_bunker`, `flak_store`, `timber_yard`, `hangar`, Brücken `creek_bridge`, `river_bridge`, `makeshift_bridge`, Neubauten `flak_position`, `reserve_store`, `decoy`, `revetment`).
+2. **Werksverkehr ist rein abstrakt** (Ausgangspuffer → Abnehmer im selben Schritt, auch über mehr als 1,5 km, z. B. Sägewerk am alten Erzminen-Platz → Depot). Unterbrochen wird er nur durch Zerstörung von Absender oder Abnehmer.
+3. **`stock_changed`** wird alle 5 SimClock-Schritte geprüft und nur beim Wechsel einer 5-%-Füllstandsstufe gesendet (Rechenzeit; deterministisch).
+4. **Heißpfad ohne Autoritätsprüfung je Aufruf:** `GoodsStore.take_raw/put_raw` und `Research.add_points_raw` (neu) prüfen `Authority.is_server()` nicht selbst; `NationEconomy.tick` prüft einmal je Schritt. Grund: `is_server()` kostet unter Last bis zu 25 µs je Aufruf, 75 min Partie lagen sonst bei 2–3 s statt < 1 s.
+5. **`AmmoBunker`** hat jetzt Kapazitäten je Typ (`caps`, `capacity()`, ohne Eintrag unbegrenzt wie in M3); `to_array()` hängt 2 cm, 50 kg, 250 kg an das M3-Format an (alte Arrays bleiben lesbar).
+6. **Fertige Flugzeuge** liegen als Ware `aircraft` im Ausgangspuffer des Flugzeugwerks (Kapazität 4, danach „Ausgang voll“) und zählen ab Fertigstellung als `AircraftPool.in_transit`; erst der Tieflader macht sie startbereit.
+7. **Forschung** (`Research.add_points`, Technologiefluss über `set_peers`) ist schon in W1 echt, weil das Institut ab W1 Punkte liefert; Knoten-Daten kommen mit W4.
+8. **Hooks für die Integration (I):** `Economy.setup(terrain, clock)` + `Economy.register_handlers(RoleService)`; vorhandene M3-Lager eines Platzes mit `Economy.bind_store(structure_id, store)` an das Gebäude hängen (gleiches Objekt für Bodenbetrieb und Wirtschaft). Bodenbetrieb-Verbrauch braucht keinen Hook (er entnimmt direkt aus diesen Lagern).
