@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="OrdnanceDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ordnance/ordnance_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bomb50"
+display_name = "SC 50"
+mass_kg = 50.0
+rack_mass_kg = 5.0
+drag_area = 0.01
+damage = 400.0
+blast_inner_m = 5.0
+blast_outer_m = 20.0
+aircraft_radius_m = 25.0
