@@ -241,7 +241,10 @@ func test_read_interface() -> Array:
 ## Geschosse in der Höhe werden mit der dortigen Luftdichte gebremst.
 func test_damage_mul_and_density() -> Array:
 	projectiles.set_physics_process(false)
-	var w := _mg()
+	# Schadensmodell P1: der Faktor der Füllbox gilt für den alten Zonen-Pfad (Waffe ohne Gurt);
+	# mit Gurt rechnet DamageModel.apply_projectile (eigene Tests in damage/test_damage_model).
+	var w := _mg().duplicate() as WeaponDef
+	w.belt = null
 	var tgt := _spawn(false, 1500.0, 0.0, 0.0)
 	tgt.freeze = true
 	tgt.set_physics_process(false)

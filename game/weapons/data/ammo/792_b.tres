@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AmmoDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"792_b"
+display_name = "B-Patrone (Beobachtung)"
+kind = 4
+caliber_mm = 7.92
+mass_kg = 0.0106
+impact_damage = 10.0
+ref_speed = 700.0
+pen_mm = 1.0
+he_g = 0.0
+fire_mul = 0.2
+fuse = 1
+fuse_delay_m = 0.0
+tracer = false
+flash = true
+hole_in_cm = 1.0
+hole_out_cm = 2.5

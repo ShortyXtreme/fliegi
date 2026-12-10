@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AmmoDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"792_smk_l"
+display_name = "SmK L'spur"
+kind = 1
+caliber_mm = 7.92
+mass_kg = 0.0115
+impact_damage = 10.0
+ref_speed = 700.0
+pen_mm = 6.0
+he_g = 0.0
+fire_mul = 0.03
+fuse = 0
+fuse_delay_m = 0.0
+tracer = true
+flash = false
+hole_in_cm = 0.9
+hole_out_cm = 1.5

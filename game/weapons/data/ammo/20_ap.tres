@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="AmmoDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"20_ap"
+display_name = "20 mm Panzergranate"
+kind = 1
+caliber_mm = 20.0
+mass_kg = 0.148
+impact_damage = 45.0
+ref_speed = 560.0
+pen_mm = 20.0
+he_g = 0.0
+fire_mul = 0.02
+fuse = 0
+fuse_delay_m = 0.0
+tracer = false
+flash = false
+hole_in_cm = 2.2
+hole_out_cm = 4.0

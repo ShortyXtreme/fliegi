@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://weapons/weapon_def.gd" id="1"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/belt_20_he.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+display_name = "MG FF 20 mm"
+caliber_mm = 20.0
+rpm = 530.0
+muzzle_velocity = 600.0
+projectile_mass = 0.134
+round_mass = 0.21
+ballistic_k = 0.0005
+dispersion_mrad = 2.2
+damage = 60.0
+tracer_every = 4
+max_range = 1500.0
+ammo_type = &"20mm"
+belt = ExtResource("2")
+research_key = &"waffe_20"

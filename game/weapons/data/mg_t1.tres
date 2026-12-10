@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="WeaponDef" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://weapons/weapon_def.gd" id="1"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/belt_792_jaeger.tres" id="2"]
 
 [resource]
 script = ExtResource("1")
@@ -15,3 +16,4 @@ damage = 10.0
 tracer_every = 5
 max_range = 1500.0
 ammo_type = &"7.92mm"
+belt = ExtResource("2")

@@ -217,7 +217,7 @@ func spawn(shooter: Node3D, gun_index: int, shot_id: int, pos: Vector3,
 	else:
 		_active += 1
 	if tracer < 0:
-		tracer = 1 if w.tracer_every > 0 and shot_id % w.tracer_every == 0 else 0
+		tracer = 1 if w.is_tracer_shot(shot_id) else 0   # P1: Gurt bestimmt die Leuchtspur
 	_pos[i] = pos
 	_prev[i] = pos
 	_vel[i] = vel
@@ -478,7 +478,15 @@ func _hit_target(i: int, t: Target, hit: Dictionary, world_point: Vector3, serve
 	if server and dmg > 0.0:
 		var lp: Vector3 = hit.get("point", Vector3.ZERO)
 		var dm = t.node.get("damage")
-		if dm != null and dm.has_method("apply_hit"):
+		if dm is DamageModel and w.belt != null:
+			# Schadensmodell P1: Geschossart aus dem Gurt, Zufall je Schuss, Auftreffgeschwindigkeit
+			# relativ zum Ziel. dmg (Anzeige/Ereignis) = tatsächlich abgezogene Zonen-HP.
+			var tv: Vector3 = t.node.linear_velocity if t.node is RigidBody3D else Vector3.ZERO
+			var ev: DamageEvent = dm.apply_projectile(hit, w.ammo_for(_shot[i]), shooter,
+					hash([_owner_id[i], _shot[i]]), (_vel[i] - tv).length())
+			if ev != null:
+				dmg = ev.applied
+		elif dm != null and dm.has_method("apply_hit"):
 			dm.apply_hit(zone, dmg, shooter, lp)
 		elif t.node.has_method("apply_hit"):
 			t.node.apply_hit(zone, dmg, shooter, lp)

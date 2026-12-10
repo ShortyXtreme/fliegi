@@ -36,6 +36,8 @@ signal ejected(parachute: Node)
 signal grounded(outcome: int)
 ## reset() wurde aufgerufen (Neustart, auch über Debugtaste R).
 signal was_reset()
+## Schadensmodell: jeder Geschosstreffer als DamageEvent (M4-Vertrag §2.2), nur Server.
+signal damage_event(ev: DamageEvent)
 
 var aircraft: Node3D
 var modifiers: FlightModifiers
@@ -67,6 +69,8 @@ var rng := RandomNumberGenerator.new()
 var parachute: Node = null
 
 var _wound_noise := Vector3.ZERO
+## Zufall je Treffer (Seed aus Schütze/Schuss, Schadensmodell §4.9).
+var _hrng := RandomNumberGenerator.new()
 ## Zeit über der Bruchlast je Flügel (s), Index 0 = links, 1 = rechts.
 var _overload := PackedFloat32Array([0.0, 0.0])
 var _fire_acc: PackedFloat32Array = []
@@ -172,21 +176,110 @@ func can_repair(zone: int) -> bool:
 # --- Treffer ------------------------------------------------------------------
 
 ## Treffer anwenden (nur Server). local_point im Flugzeug-Koordinatensystem.
+## Zonen-Treffer ohne Geschossart (alte Schnittstelle: Bomben, Zusammenstoß, Tests, Vorschau).
 func apply_hit(zone: int, damage: float, attacker: Node, _local_point := Vector3.ZERO) -> void:
+	if not _accept_hit(zone, damage, attacker):
+		return
+	_hit_zone(zone, damage, attacker, -1.0)
+
+
+func _accept_hit(zone: int, damage: float, attacker: Node) -> bool:
 	if not Authority.is_server() or zone < 0 or zone >= Zone.COUNT or damage <= 0.0:
-		return
+		return false
 	if outcome != Outcome.FLYING and is_destroyed:
-		return
+		return false
 	if _is_friendly(attacker) and not MatchRules.friendly_fire_damage:
-		return
+		return false
 	if attacker != null and attacker != aircraft:
 		last_attacker = attacker
 		last_hit_time = elapsed
 		contributors[attacker] = elapsed
+	return true
+
+
+## Schadensmodell: Treffer eines Geschosses mit Geschossart (ProjectileSystem, TtkSim; nur Server).
+## hit = Ergebnis von HitboxSet.intersect_segment (zone, point, p0, p1, damage_mul, armor).
+## seed = hash(Schütze, Schuss) -> Zufall unabhängig von der Reihenfolge der Treffer (Netz).
+## speed = Auftreffgeschwindigkeit relativ zum Ziel (m/s, ≤ 0 = Bezugswert der Geschossart).
+## Rückgabe: DamageEvent (M4-Vertrag §2.2, target_kind AIRCRAFT) oder null (abgewiesen).
+func apply_projectile(hit: Dictionary, ammo: AmmoDef, attacker: Node, seed := 0,
+		speed := -1.0) -> DamageEvent:
+	var zone := int(hit.get("zone", -1))
+	if ammo == null or not _accept_hit(zone, 1.0, attacker):
+		return null
+	_hrng.seed = hash([aircraft.get("entity_id"), seed]) if seed != 0 else rng.randi()
+	var ev := _event(attacker, DamageEvent.Kind.BLAST if ammo.is_explosive() else DamageEvent.Kind.BULLET,
+			ammo.impact_at(speed), ammo.id, hit.get("point", Vector3.ZERO))
+	ev.part = StringName(ZONE_NAMES[zone])
+	ev.part_index = zone
+	var dmg := ammo.impact_at(speed)
+	var mul := float(hit.get("damage_mul", 1.0))
+	if hit.get("armor", false):
+		# Rückenpanzer (Platte statt pauschal ×0,3): deckt PLATE_COVER ab, hält bis PLATE_MM
+		mul /= HitboxSet.REAR_ARMOR_MUL
+		if _hrng.randf() < profile.rear_plate_cover and ammo.pen_at(speed) < profile.rear_plate_mm:
+			dmg = 0.0
+	dmg *= mul
+	if ammo.is_explosive():
+		var blast := ammo.he_g * profile.blast_damage_per_g
+		if ammo.fuse == AmmoDef.Fuse.DELAY:
+			blast *= profile.blast_inside_mul
+		dmg += blast * (profile.blast_hollow_mul if mul < 1.0 else 1.0)
+	var fire_p := ammo.fire_mul * (0.5 + _vapor(zone))
+	var before := hp[zone]
+	var was_burning := is_burning(zone)
+	if dmg > 0.0:
+		_hit_zone(zone, dmg, attacker, fire_p)
+	ev.applied = before - hp[zone]
+	if is_burning(zone) and not was_burning:
+		ev.flags |= DamageEvent.FLAG_FIRE
+	if is_destroyed:
+		ev.flags |= DamageEvent.FLAG_KILL
+	damage_event.emit(ev)
+	return ev
+
+
+## M4-Vertrag §2.2: Schadensereignis als Eingang (Bomben-Sprengwirkung, Splitter, Brand).
+## part = Zonenname (leer = Rumpf/Cockpit-Füllung), amount = Nennschaden. Nur Server.
+func apply_damage_event(ev: DamageEvent, attacker: Node = null) -> void:
+	if ev == null:
+		return
+	var zone := ZONE_NAMES.find(String(ev.part))
+	if zone < 0:
+		zone = Zone.COCKPIT if ev.part_index < 0 or ev.part_index >= Zone.COUNT else ev.part_index
+	var before := hp[zone]
+	apply_hit(zone, ev.amount, attacker)
+	ev.applied = before - hp[zone]
+	ev.target_kind = DamageEvent.TargetKind.AIRCRAFT
+	ev.target_id = int(aircraft.get("entity_id")) if aircraft.get("entity_id") is int else 0
+	if is_destroyed:
+		ev.flags |= DamageEvent.FLAG_KILL
+
+
+func _event(attacker: Node, kind: int, amount: float, weapon: StringName, local_point: Vector3) -> DamageEvent:
+	var an = attacker.get("nation_id") if attacker != null else null
+	var ev := DamageEvent.make(int(aircraft.get("entity_id")) if aircraft.get("entity_id") is int else 0,
+			kind, amount, weapon, ProjectileSystem.id_of(attacker) if attacker != null else 0,
+			an if an is int else Nations.NONE)
+	ev.target_kind = DamageEvent.TargetKind.AIRCRAFT
+	ev.world_point = aircraft.global_transform * local_point if aircraft.is_inside_tree() else local_point
+	return ev
+
+
+## Dampfanteil eines Tanks (1 − Füllstand): leere Tanks mit Dampf brennen leichter (§4.3).
+func _vapor(zone: int) -> float:
+	if zone == Zone.FUEL_L or zone == Zone.FUEL_R:
+		var k := zone - Zone.FUEL_L
+		return 1.0 - fuel.liters[k] / maxf(fuel.capacity[k], 1e-3)
+	return 0.5
+
+
+## fire_p < 0: Brandchance aus dem Profil (alte Regel), sonst diese Wahrscheinlichkeit.
+func _hit_zone(zone: int, damage: float, attacker: Node, fire_p: float) -> void:
 	var before := hp[zone]
 	_damage_zone(zone, damage)
 	CombatEvents.bus().aircraft_damaged.emit(aircraft, zone, before - hp[zone], attacker)
-	_on_hit_effects(zone)
+	_on_hit_effects(zone, fire_p)
 	_apply_modifiers()
 	_check_destroyed()
 
@@ -200,7 +293,7 @@ func _damage_zone(zone: int, damage: float) -> void:
 
 
 ## Zufallswirkungen eines Treffers (Brand, klemmendes Ruder, Festfress-Timer).
-func _on_hit_effects(zone: int) -> void:
+func _on_hit_effects(zone: int, fire_p := -1.0) -> void:
 	var f := hp_fraction(zone)
 	match zone:
 		Zone.ENGINE:
@@ -209,7 +302,7 @@ func _on_hit_effects(zone: int) -> void:
 			if f < profile.engine_heavy_below and f > 0.0 and rng.randf() < profile.engine_fire_chance:
 				start_fire(Zone.ENGINE)
 		Zone.FUEL_L, Zone.FUEL_R:
-			if rng.randf() < profile.tank_fire_chance:
+			if rng.randf() < (profile.tank_fire_chance if fire_p < 0.0 else fire_p):
 				start_fire(zone)
 		Zone.TAIL:
 			if not _surf_tail.is_empty() and rng.randf() < profile.tail_stuck_chance * (1.0 - f):

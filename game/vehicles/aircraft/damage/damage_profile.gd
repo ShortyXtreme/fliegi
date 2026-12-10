@@ -67,6 +67,17 @@ extends Resource
 @export var fire_extinguish_speed_kmh := 450.0
 @export var fire_extinguish_rate := 0.15
 
+@export_group("Geschossarten (Schadensmodell P1)")
+## Rückenpanzer hinter dem Piloten: Dicke (mm) und abgedeckter Anteil der Cockpit-Trefferfläche
+## von hinten (Rest geht vorbei/über die Platte). Bf 109 E: 8 mm + 10 mm Kopfplatte.
+@export var rear_plate_mm := 8.0
+@export var rear_plate_cover := 0.7
+## Sprengwirkung: Schaden je g Sprengstoff, Faktor für Zündung im Inneren (Verzögerung)
+## und in leeren Rumpfteilen (Füllboxen).
+@export var blast_damage_per_g := 6.0
+@export var blast_inside_mul := 1.5
+@export var blast_hollow_mul := 0.8
+
 @export_group("Sonstiges")
 ## Zusätzliche Widerstandsfläche Cd·A (m²) je voll zerstörter Zone (Einschusslöcher).
 @export var hole_drag_area := 0.015
