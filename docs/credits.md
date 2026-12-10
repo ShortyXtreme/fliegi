@@ -11,6 +11,13 @@ Entwicklung: Claude-Agenten-Team, Product Owner: ShortyXtreme.
   Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Verwendet als Fahrtwind-Schicht
   (Ausschnitt 22 s, mono, geloopt, Pegel angepasst).
 
+## Software mit Lizenzhinweis (MIT)
+
+- **Sunshine Clouds 2** (volumetrische Wolken, Godot-Addon) von **David House („Bonkahe“)** –
+  https://github.com/Bonkahe/SunshineClouds2 – MIT-Lizenz, Copyright (c) 2025 David House.
+  Lizenztext: `game/addons/SunshineClouds2/LICENSE` und `docs/asset_lizenzen.md`. Derzeit nur als
+  Test-Einstellung „Wolken: Volumetrisch (Test)“.
+
 ## Weitere Quellen (CC0, ohne Pflicht – Dank)
 
 - Klänge: craigsmith (Freesound) / USC Cinema Sound Effects Archive (Red, Gold und SSE Library), Irolan (Metallklappe).

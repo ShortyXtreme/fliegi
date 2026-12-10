@@ -142,4 +142,4 @@ SOFTWARE.
 ```
 
 MIT verlangt, dass Copyright-Hinweis und Lizenztext jeder Kopie beiliegen: im Export über die Datei im
-Addon-Ordner; für die Auslieferung zusätzlich in `docs/credits.md` aufnehmen, sobald das Addon fest übernommen wird.
+Addon-Ordner; zusätzlich in `docs/credits.md` (eingetragen). Im Export liegt die LICENSE-Datei im optionalen Paket `Flugkern_wolken.pck`.

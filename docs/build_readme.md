@@ -191,3 +191,6 @@ Bekannt: Die KI-Mechaniker laufen ohne Wegsuche und dürfen durch Wagen und Flug
 Klänge mit Namensnennung (CC BY 4.0): „meadow-land summer ambience NL 140603_0262.wav“ von klankbeeld
 (freesound.org/s/240108) und „Storm wind.wav“ von juskiddink (freesound.org/s/136287).
 Alle übrigen fremden Klänge und Texturen sind CC0 (craigsmith/USC Sound Effects Archive, Irolan, Poly Haven).
+Volumetrische Wolken (Test-Einstellung): „Sunshine Clouds 2“ von David House (Bonkahe),
+github.com/Bonkahe/SunshineClouds2, MIT-Lizenz, Copyright (c) 2025 David House – Lizenztext in
+`docs/asset_lizenzen.md` und im Paket `Flugkern_wolken.pck` (addons/SunshineClouds2/LICENSE).
