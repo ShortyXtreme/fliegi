@@ -54,7 +54,7 @@ func test_export_selftest_hits_both_ways() -> Array:
 			and text.contains("Streams geladen %d/%d" % [GameAudio.SOUNDS.size(), GameAudio.SOUNDS.size()]) and text.contains("Motor-Layer %d/%d" % [GameAudio.expected_engine_layers(), GameAudio.expected_engine_layers()])
 	var sizes := []
 	for f in ["Flugkern.pck", "Flugkern_modelle.pck", "Flugkern_karte.pck", "Flugkern_audio.pck",
-			"Flugkern_texturen.pck"]:
+			"Flugkern_texturen.pck", "Flugkern_wolken.pck"]:
 		var fa := FileAccess.open(pck.get_base_dir().path_join(f), FileAccess.READ)
 		var n := fa.get_length() if fa != null else -1
 		sizes.append("%s %d" % [f, n])
@@ -77,7 +77,7 @@ func test_export_selftest_missing_packs() -> Array:
 		var tmp := OS.get_cache_dir().path_join("flugkern_ohne_" + drop.get_basename())
 		DirAccess.make_dir_recursive_absolute(tmp)
 		for f in ["Flugkern.pck", "Flugkern_modelle.pck", "Flugkern_karte.pck", "Flugkern_audio.pck",
-			"Flugkern_texturen.pck"]:
+			"Flugkern_texturen.pck", "Flugkern_wolken.pck"]:
 			DirAccess.remove_absolute(tmp.path_join(f))
 			if f != drop:
 				OS.execute("ln", ["-sf", pck.get_base_dir().path_join(f), tmp.path_join(f)])

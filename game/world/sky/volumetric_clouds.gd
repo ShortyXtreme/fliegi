@@ -14,6 +14,8 @@ extends Node
 ## einfache Himmel bleibt (supported() = false).
 
 const ADDON_EFFECT := "res://addons/SunshineClouds2/SunshineClouds.gd"
+## Im Export im optionalen Paket Flugkern_wolken.pck (Skripte liegen im Hauptpaket)
+const ADDON_CURL := "res://addons/SunshineClouds2/NoiseTextures/curl_noise_varied.tga"
 ## Wolkenuntergrenze/-obergrenze (m über NN; Gelände 0–600 m). Wie der Himmels-Shader: Basis 1.900 m.
 const FLOOR := 1900.0
 const CEILING := 4200.0
@@ -33,7 +35,8 @@ var _level := ""
 
 static func supported() -> bool:
 	return GraphicsQuality.is_rd_renderer() and DisplayServer.get_name() != "headless" \
-		and RenderingServer.get_rendering_device() != null and ResourceLoader.exists(ADDON_EFFECT)
+		and RenderingServer.get_rendering_device() != null and ResourceLoader.exists(ADDON_EFFECT) \
+		and ResourceLoader.exists(ADDON_CURL)
 
 
 static func create(p_tw: TerrainWorld, p_env: WorldEnvironment, p_sun: DirectionalLight3D) -> VolumetricClouds:

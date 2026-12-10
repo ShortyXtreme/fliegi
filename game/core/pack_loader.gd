@@ -8,8 +8,11 @@ extends RefCounted
 
 ## [Datei, Kennung, Pflicht]
 ## M3.13: texturen optional – fehlt es, zeigt das Spiel die prozeduralen Boden-Kacheln (GroundTextures).
+## Grafik G6 (Prototyp): wolken optional – Sunshine Clouds 2 (Rauschtexturen, Compute-Shader); fehlt es,
+## bleibt „Wolken: Einfach“ (VolumetricClouds.supported() = false).
 const PACKS := [["Flugkern_modelle.pck", "modelle", true], ["Flugkern_karte.pck", "karte", true],
-	["Flugkern_audio.pck", "audio", false], ["Flugkern_texturen.pck", "texturen", false]]
+	["Flugkern_audio.pck", "audio", false], ["Flugkern_texturen.pck", "texturen", false],
+	["Flugkern_wolken.pck", "wolken", false]]
 const INFO := "res://pack_info/%s.txt"
 
 ## Ergebnis des letzten load_all(): Kennung -> {file, size, version, loaded}

@@ -24,23 +24,23 @@ func _restore_cfg() -> void:
 func test_presets_saved_and_derived() -> Array:
 	_save_cfg()
 	GameSettings.set_value("grafik", "hoch")
-	var hi := GameSettings.get_value("grafik") == "hoch" and GameSettings.get_value("kantenglaettung") == "fsr2" \
+	var hi: bool = GameSettings.get_value("grafik") == "hoch" and GameSettings.get_value("kantenglaettung") == "fsr2" \
 		and GameSettings.get_value("texturen") == "hoch" and GameSettings.get_value("vegetation") == "hoch" \
 		and GameSettings.get_value("ssao") == "hoch"
 	# Einzelwert ändern → Benutzerdefiniert; ▶ auf der Voreinstellung → wieder eine feste Stufe
 	GameSettings.set_value("glow", "aus")
-	var custom := GameSettings.get_value("grafik") == "benutzer" and GameSettings.label_of("grafik") == "Benutzerdefiniert"
+	var custom: bool = GameSettings.get_value("grafik") == "benutzer" and GameSettings.label_of("grafik") == "Benutzerdefiniert"
 	GameSettings.cycle("grafik", 1)
-	var back_mid := GameSettings.get_value("grafik") == "mittel" and GameSettings.get_value("glow") == "an"
+	var back_mid: bool = GameSettings.get_value("grafik") == "mittel" and GameSettings.get_value("glow") == "an"
 	GameSettings.cycle("grafik", -1)
-	var low := GameSettings.get_value("grafik") == "niedrig" and GameSettings.get_value("kantenglaettung") == "smaa" \
+	var low: bool = GameSettings.get_value("grafik") == "niedrig" and GameSettings.get_value("kantenglaettung") == "smaa" \
 		and GameSettings.get_value("ssao") == "aus" and GameSettings.get_value("glow") == "aus"
 	# gespeichert: Datei neu lesen
 	var c := ConfigFile.new()
 	c.load(GameSettings.PATH)
 	var saved: bool = c.get_value("grafik", "kantenglaettung", "") == "smaa" and c.get_value("m3_13", "texturen", "") == "niedrig"
 	GameSettings.apply_runtime()
-	var applied := GraphicsQuality.aa == "smaa" and GraphicsQuality.ao == "aus" and GraphicsQuality.glow == "aus" \
+	var applied: bool = GraphicsQuality.aa == "smaa" and GraphicsQuality.ao == "aus" and GraphicsQuality.glow == "aus" \
 		and GroundTextures.level == GroundTextures.Level.NIEDRIG
 	_restore_cfg()
 	return [hi and custom and back_mid and low and saved and applied,
@@ -50,7 +50,7 @@ func test_presets_saved_and_derived() -> Array:
 func test_defaults_are_medium() -> Array:
 	_save_cfg()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.PATH))
-	var mid := GameSettings.get_value("grafik") == "mittel" and GameSettings.get_value("kantenglaettung") == "fsr2_77" \
+	var mid: bool = GameSettings.get_value("grafik") == "mittel" and GameSettings.get_value("kantenglaettung") == "fsr2_77" \
 		and GameSettings.get_value("wolken") == "einfach"
 	_restore_cfg()
 	return [mid, "Standard Mittel/FSR2 77 %%/Wolken einfach: %s" % mid]
@@ -92,7 +92,7 @@ func test_light_and_color_style() -> Array:
 	# Vergleichsfassung (Vorher-Bilder) wie bis M3.18
 	GraphicsQuality.legacy = true
 	GraphicsQuality.apply_environment(env, 0.0)
-	var legacy_ok := env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and is_equal_approx(env.ambient_light_energy, 0.55) \
+	var legacy_ok: bool = env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and is_equal_approx(env.ambient_light_energy, 0.55) \
 		and is_equal_approx(GraphicsQuality.sun_energy(0.0), 0.75)
 	GraphicsQuality.legacy = false
 	GraphicsQuality.glow = "an"
@@ -107,13 +107,13 @@ func test_world_uses_style_and_cloud_fallback() -> Array:
 	tw.build_visuals = true
 	get_tree().root.add_child(tw)
 	await _step(2)
-	var styled := tw.env != null and tw.env.tonemap_mode == Environment.TONE_MAPPER_AGX \
+	var styled: bool = tw.env != null and tw.env.tonemap_mode == Environment.TONE_MAPPER_AGX \
 		and is_equal_approx(tw.sun.light_energy, GraphicsQuality.sun_energy(tw.overcast))
 	var old := GraphicsQuality.clouds
 	GraphicsQuality.configure(GraphicsQuality.aa, GraphicsQuality.ao, GraphicsQuality.glow, "volumetrisch")
 	await _step(1)
 	var steps: int = (tw.sky_mat as ShaderMaterial).get_shader_parameter("cloud_steps")
-	var fallback := not VolumetricClouds.supported() and tw.vol_clouds == null and steps > 0
+	var fallback: bool = not VolumetricClouds.supported() and tw.vol_clouds == null and steps > 0
 	GraphicsQuality.configure(GraphicsQuality.aa, GraphicsQuality.ao, GraphicsQuality.glow, old)
 	tw.queue_free()
 	await _step(2)
