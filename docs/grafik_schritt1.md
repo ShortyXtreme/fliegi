@@ -113,10 +113,17 @@ Die Zeile „Grafik wirksam“ im Bericht zeigt, was tatsächlich aktiv war.
 `luftkampf_fern` (Gegner 800 m). Erzeugt mit `game/tools/screenshot_grafik.gd` (Compatibility-Renderer, also ohne SSAO/FSR2 und
 ohne Himmels-Umgebungslicht, siehe oben). `vorher_hoehe_300/1500` und `vorher_zu_fuss` stammen vom unveränderten Stand M3.18.
 
-Beobachtung in den Bildern: Himmel tiefer blau, Wolken und Lichter weniger ausgebrannt (AgX), Wiese und Lack etwas gedeckter,
-Sonnenseiten kräftiger, Schlagschatten klarer. Feldflächen aus 300–1.500 m: gleiche Lesbarkeit, Kontrast zwischen Wald und Feld etwas höher.
-Gegner vor dem Boden: dunkle Silhouette vor mittelhellem Feldmuster, nicht schlechter als vorher. Eine Kontrasthilfe ist erst mit der
-stärkeren Luftperspektive (G5) zu prüfen.
+Beobachtung in den Bildern (Compatibility, also nur Tonemapping/Sonne/Farbe/Glow sichtbar):
+- Palette **gedeckter** (Wiesen und Felder weniger knallgrün/-gelb, Himmel weniger violettstichig), Bild etwas heller
+  (Grauwert-Mittel zu Fuß 93 → 99, 1.500 m 121 → 128). Der Gesamtkontrast bleibt fast gleich (Standardabweichung 30,9 → 31,7 zu Fuß).
+  Unter Compatibility fehlt das Himmels-Umgebungslicht in beiden Fassungen; der stärkere Kontrast Sonne/Schatten und SSAO zeigen
+  sich erst auf Vulkan.
+- Feldmuster aus 300–1.500 m gleich gut lesbar. Wolken und Lichter nicht ausgebrannt.
+- Luftkampf 120 m: Gegner (hellgraue Unterseite) vor dem Feldmuster in beiden Fassungen gleich gut erkennbar. Im Nachher-Bild läuft
+  sein Motor (Propellerscheibe) und das Fahrwerk ist eingefahren; das ist ein anderer KI-Zustand, kein Grafikunterschied.
+  800 m: Gegner als kleiner Punkt in beiden Fassungen. Eine Kontrasthilfe ist mit der stärkeren Luftperspektive (G5) zu prüfen.
+- Ehrliche Einordnung: Ohne Vulkan sind die Nachher-Bilder nur ein **Teilbeleg**. Die Wirkung von AgX-Kontrast, Schattenverhältnis,
+  SSAO und FSR2 muss die Tester-Runde mit F8-Screenshots auf beiden Karten zeigen.
 
 ## Neue und geänderte Dateien
 
