@@ -20,6 +20,11 @@ func _ready() -> void:
 	if system != null:
 		system.detonated.connect(_on_detonated)
 		system.impacted.connect(_on_impacted)
+	var cl := CanvasLayer.new()
+	cl.name = "BombSightLayer"
+	cl.layer = 5
+	add_child(cl)
+	cl.add_child(BombSight.new())
 
 
 ## Einfaches Bombenmodell (Länge nach Masse): Körper, Spitze, Leitwerkskreuz; Spitze nach -Z.

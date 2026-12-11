@@ -196,7 +196,8 @@ func _detonate(i: int) -> void:
 	_free(i)
 	detonations += 1
 	var hits := blast(p, d, aid, an)
-	hits += blast_aircraft(p, d, shooter if shooter is Node and is_instance_valid(shooter) else null, aid, an)
+	var sh: Node = shooter as Node if shooter != null and is_instance_valid(shooter) else null
+	hits += blast_aircraft(p, d, sh, aid, an)
 	detonated.emit(id, p, d, hits)
 
 

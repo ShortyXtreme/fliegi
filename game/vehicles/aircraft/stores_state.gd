@@ -120,6 +120,23 @@ func stores_mass_kg() -> float:
 	return m
 
 
+## Paket A3 (Hook für I, Aircraft._current_inertia): Trägheitszuwachs der Außenlasten und Träger
+## je Achse (kg·m², Punktmassen an den Aufhängungen, Schwerpunkt = Ursprung). Leer = 0.
+func stores_inertia() -> Vector3:
+	var di := Vector3.ZERO
+	for i in slots.size():
+		var m := 0.0
+		if slots[i] != null:
+			m += (slots[i] as OrdnanceDef).mass_kg
+		if racks[i] != null:
+			m += (racks[i] as OrdnanceDef).rack_mass_kg
+		if m <= 0.0:
+			continue
+		var p := hardpoint_positions[i]
+		di += m * Vector3(p.y * p.y + p.z * p.z, p.x * p.x + p.z * p.z, p.x * p.x + p.y * p.y)
+	return di
+
+
 ## Zusatzwiderstand Cd·A (m²) aller hängenden Lasten.
 func stores_drag_area() -> float:
 	var a := 0.0
@@ -163,12 +180,14 @@ func release_next() -> Array:
 	return out
 
 
-## Sekundärabzug (WeaponSystem.trigger_changed). TODO Paket 9b: release_next() an
-## OrdnanceSystem.current.release(aircraft, def, welt_pos, geschw.) übergeben.
+## Sekundärabzug (WeaponSystem.trigger_changed): release_next() an OrdnanceSystem.release_from().
+## Paket A3: am Boden (Rollen, Abstellen) kein Abwurf – Sicherung gegen versehentliches Auslösen.
 func on_trigger(group: int, pressed: bool) -> void:
 	if group != WeaponSystem.Group.SECONDARY or not pressed or is_empty() or not Authority.is_server():
 		return
 	if OrdnanceSystem.current == null:
+		return
+	if aircraft != null and aircraft.has_method("seat_on_ground") and aircraft.seat_on_ground():
 		return
 	for r in release_next():
 		OrdnanceSystem.current.release_from(aircraft, r.def, r.local_pos, r.armed)
