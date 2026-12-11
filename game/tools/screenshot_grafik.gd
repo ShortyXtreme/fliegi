@@ -81,6 +81,7 @@ func _run() -> void:
 
 func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> void:
 	var pa := game.player_aircraft
+	c.fov = 60.0
 	var follow: Aircraft = null
 	var off := Vector3.ZERO
 	var look := Vector3.ZERO
@@ -115,7 +116,9 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			e.place(Transform3D(Basis.looking_at(hdg, Vector3.UP), ep), 110.0, 0.8, false)
 			follow = e
 			e.freeze = true   # Gegner steht still in Fluglage (KI würde sonst sofort abdrehen/rollen)
-			var dist := 180.0 if m == "luftkampf" else 900.0
+			# nah: Schussentfernung 120 m mit engem Blickwinkel (Zoom wie beim Zielen); fern: 800 m Normalblick
+			var dist := 120.0 if m == "luftkampf" else 800.0
+			c.fov = 40.0 if m == "luftkampf" else 60.0
 			# Welt-Achsen: hinter dem Gegner (gegen Kurs), etwas seitlich und darüber → Gegner vor dem Boden
 			off = -hdg * dist + Vector3.UP * dist * 0.18 + hdg.cross(Vector3.UP) * 6.0
 			look = Vector3.ZERO
@@ -142,4 +145,8 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			c.global_position = follow.global_position + off
 			c.look_at(follow.global_position + look, Vector3.UP)
 		await process_frame
+	if follow != null:
+		print("  %s: Abstand Kamera–Gegner %.0f m, Gegner %s, Höhe über Grund %.0f m" % [m,
+			c.global_position.distance_to(follow.global_position), follow.name,
+			follow.global_position.y - tw.height_at(follow.global_position.x, follow.global_position.z)])
 	await _shot(m)
