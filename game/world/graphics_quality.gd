@@ -244,11 +244,11 @@ static func apply_environment(env: Environment, oc: float = -1.0) -> void:
 			not hi, 0.5, 2, 60.0, 350.0)
 
 
-## Geschätzte GPU-Mehrkosten je Stufe gegenüber M3.18 (ms, 1080p) – Doku/F8-Bericht.
+## Geschätzte GPU-Mehrkosten je Stufe gegenüber M3.18 (ms, 1080p), Herleitung docs/grafik_schritt1.md.
 const COST_ESTIMATE := {
-	"niedrig": "GTX 1660 ≈ −2,5 … −1,5 ms (77 % + SMAA statt MSAA 2×)",
-	"mittel": "GTX 1660 ≈ −1,5 … 0 ms (FSR2 77 % spart mehr als SSAO/Glow kosten)",
-	"hoch": "RTX 3070 ≈ +1,0 … +1,8 ms (FSR2 nativ, SSAO voll, Glow)",
+	"niedrig": "GTX 1660 ≈ −3,5 … −2,5 ms (SMAA + 77 % statt MSAA 2×, kein Glow/SSAO)",
+	"mittel": "GTX 1660 ≈ −2,5 … −0,5 ms (FSR2 77 % spart mehr als SSAO niedrig + Glow kosten)",
+	"hoch": "RTX 3070 ≈ +0,8 … +1,8 ms (FSR2 nativ, SSAO voll, Glow)",
 }
 
 
