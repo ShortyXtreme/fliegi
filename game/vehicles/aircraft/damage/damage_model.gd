@@ -1078,7 +1078,7 @@ func _spar(p: int, amount: float) -> void:
 		return
 	part_spar[p] = maxf(part_spar[p] - amount, 0.0)
 	_dirty = true
-	if part_spar[p] <= 0.0:
+	if part_spar[p] <= 0.0 and layout.parts[p].detachable:
 		detach_part(p)
 
 

@@ -742,7 +742,7 @@
       "material": "metal"
     },
     "wingtip_L": {
-      "node": "wingtip_L",
+      "node": "wing_tip_L",
       "parent_node": "wing_outer_L",
       "caps": [
         "cap_wingtip_L_stump",
@@ -778,7 +778,7 @@
       "material": "metal"
     },
     "wingtip_R": {
-      "node": "wingtip_R",
+      "node": "wing_tip_R",
       "parent_node": "wing_outer_R",
       "caps": [
         "cap_wingtip_R_stump",

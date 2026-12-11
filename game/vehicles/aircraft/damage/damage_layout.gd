@@ -40,6 +40,8 @@ class Part:
 	var load_bearing := false
 	## Rig-Knoten im Modell (P4/P6).
 	var rig_nodes: PackedStringArray = []
+	## false: Holm 0 trennt nicht ab (Rumpf vorn/Mitte – nur Wrack).
+	var detachable := true
 
 
 ## Ein System (kleine Box im Inneren).
@@ -104,6 +106,8 @@ static func build(d: Resource, prof: DamageProfile) -> DamageLayout:
 	L._add(&"fus_rear", Z.TAIL, -1, prof.fuselage_rear_material, 8.0, prof.spar_hp_fus_rear, 60.0, Vector3(0, 0.1, 4.2), [], [])
 	L._add(&"canopy", Z.COCKPIT, L.idx(&"fus_mid"), Mat.GLASS, 2.0, 30.0, 15.0, Vector3(0, 0.95, 0.9), [], [&"canopy"])
 	L.parts[L.idx(&"fus_mid")].spar_hit_share = 0.1
+	L.parts[L.idx(&"fus_mid")].detachable = false
+	L.parts[L.idx(&"fus_front")].detachable = false
 	L.parts[L.idx(&"fus_front")].spar_hit_share = 0.05
 	L.parts[L.idx(&"fus_rear")].spar_hit_share = 0.25
 	# Flügel je Seite (links = −X, Spiel)
@@ -117,7 +121,7 @@ static func build(d: Resource, prof: DamageProfile) -> DamageLayout:
 				Vector3(sg * 3.75, -0.03, 0.05), [[s.call("wing_%s_mid" % side), 0.5], [s.call("wing_%s_tip" % side), 0.59]],
 				[StringName("wing_outer_" + side)])
 		var tip := L._add(StringName("wingtip_" + side), wz, outer, Mat.METAL, 1.6, prof.spar_hp_wingtip, 12.0,
-				Vector3(sg * 5.0, 0.15, 0.05), [[s.call("wing_%s_tip" % side), 0.41]], [StringName("wingtip_" + side)])
+				Vector3(sg * 5.0, 0.15, 0.05), [[s.call("wing_%s_tip" % side), 0.41]], [StringName("wing_tip_" + side)])
 		var ail := L._add(StringName("aileron_" + side), wz, outer, prof.control_surface_material, 1.6, prof.spar_hp_control, 8.0,
 				Vector3(sg * 3.9, 0.0, 0.85), [[s.call("wing_%s_tip" % side), 1.0]], [StringName("aileron_" + side)])
 		var flap := L._add(StringName("flap_" + side), wz, root, Mat.METAL, 1.8, prof.spar_hp_control, 8.0,

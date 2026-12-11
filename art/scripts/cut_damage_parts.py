@@ -10,7 +10,8 @@ Aufruf (aus dem Repo-Wurzelordner):
   python3 art/scripts/cut_damage_parts.py --check    # nur pruefen/ausgeben, nichts schreiben
 
 Schnitte (Modellsystem: Y oben, Nase +Z, Pilot-links = +X):
-  - Fluegel je Seite: wing_L (Wurzel, |x| < 2,9) -> Kind wing_outer_L (2,9 .. 4,65) -> Kind wingtip_L.
+  - Fluegel je Seite: wing_L (Wurzel, |x| < 2,9) -> Kind wing_outer_L (2,9 .. 4,65) -> Kind wing_tip_L
+    (Bauteil-Id wingtip_L; der Knotenname wingtip_L ist schon der Marker der Fluegelspitze).
     Querruder und Abzeichen haengen am Aussenfluegel, Klappe/Fahrwerk/MG-Klappe an der Wurzel.
   - Hoehenleitwerk: stabilizer (ohne Netz) -> stab_L / stab_R.
   - Hoehenruder: elevator (Drehpunkt, ohne Netz) -> elevator_L / elevator_R (drehen gemeinsam).
@@ -285,7 +286,8 @@ def cut(path):
         def cls(C):
             ax = np.abs(C[:, 0])
             return np.where(ax < ROOT_END, 0, np.where(ax < OUTER_END, 1, 2))
-        names = ["wing_" + side, "wing_outer_" + side, "wingtip_" + side]
+        # Spitze heisst im Modell wing_tip_* (wingtip_* ist schon ein Marker-Knoten)
+        names = ["wing_" + side, "wing_outer_" + side, "wing_tip_" + side]
         res, tris = split_mesh(j, binb, mesh, cls, names)
         # Punkte fuer die Kappen (M_Wings-Primitiv)
         for p in j["meshes"][mesh]["primitives"]:
@@ -293,22 +295,23 @@ def cut(path):
                 P0 = acc(j, binb, p["attributes"]["POSITION"]).astype(float)
         j["nodes"][wn]["mesh"] = res[names[0]]
         add_node(j, "wing_" + side, "wing_outer_" + side, res[names[1]])
-        add_node(j, "wing_outer_" + side, "wingtip_" + side, res[names[2]])
+        add_node(j, "wing_outer_" + side, "wing_tip_" + side, res[names[2]])
         for ch in ("aileron_" + side, "decal_wing_%s_top" % side, "decal_wing_%s_bottom" % side):
             reparent(j, ch, "wing_outer_" + side)
         stats.update({k: v for k, v in tris.items()})
         # Kappen an |x| = ROOT_END und OUTER_END
         for cut_x, part, parent in ((ROOT_END, "wing_outer_" + side, "wing_" + side),
                                     (OUTER_END, "wingtip_" + side, "wing_outer_" + side)):
+            owner_node = {"wingtip_" + side: "wing_tip_" + side}.get(part, part)
             near = near_plane(P0, 0, sg * cut_x)
             spar_y = float(np.mean(near[:, 1])) if len(near) else 0.0
             spar = ((0.0, spar_y, 0.2), (0.06, 0.05, 0.05))
-            for kind, outward, owner in (("stump", sg, parent), ("break", -sg, part)):
+            for kind, outward, owner in (("stump", sg, parent), ("break", -sg, owner_node)):
                 mb = cap_mesh(near, 0, sg * cut_x, outward, rng, spar)
                 if mb is not None:
                     nm = "cap_%s_%s" % (part, kind)
                     add_node(j, owner, nm, mb.mesh(j, binb, nm, m_break))
-            parts[part] = {"node": part, "parent_node": parent,
+            parts[part] = {"node": owner_node, "parent_node": parent,
                            "caps": ["cap_%s_stump" % part, "cap_%s_break" % part], "material": "metal"}
         parts["wing_root_" + side] = {"node": "wing_" + side, "parent_node": "fuselage", "caps": [], "material": "metal"}
         parts["aileron_" + side] = {"node": "aileron_" + side, "parent_node": "wing_outer_" + side, "caps": [], "material": "fabric"}

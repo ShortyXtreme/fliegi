@@ -6,7 +6,8 @@ extends RigidBody3D
 ## gleichzeitig – das älteste verschwindet zuerst. Kollidiert nur mit dem Boden (Layers.WORLD).
 ## Headless ohne Darstellung (nur Physik, für Tests).
 
-const MAX_ACTIVE := 16
+## Schadensmodell P6: mehr Teile (Spitzen, Ruder, Leitwerkshälften) -> 24.
+const MAX_ACTIVE := 24
 const LIFETIME := 75.0
 const FADE_TIME := 3.0
 
