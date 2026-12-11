@@ -153,7 +153,7 @@ static func build(d: Resource, prof: DamageProfile) -> DamageLayout:
 	# Systeme
 	var S := Sys
 	L._sys(S.ENGINE, AABB(Vector3(-0.28, -0.27, -2.5), Vector3(0.56, 0.64, 1.3)), 0.0, prof.absorb_engine_mm, L.idx(&"fus_front"))
-	L._sys(S.RADIATOR, AABB(Vector3(-0.3, -0.44, -1.6), Vector3(0.6, 0.26, 0.7)), prof.radiator_hp, 2.0, L.idx(&"fus_front"))
+	L._sys(S.RADIATOR, AABB(Vector3(-0.3, -0.42, -1.6), Vector3(0.6, 0.22, 0.7)), prof.radiator_hp, 2.0, L.idx(&"fus_front"))
 	L._sys(S.OIL, AABB(Vector3(-0.2, 0.2, -1.2), Vector3(0.4, 0.24, 0.26)), prof.oil_hp, 2.0, L.idx(&"fus_front"))
 	L._sys(S.PILOT, AABB(Vector3(-0.27, 0.05, 0.9), Vector3(0.54, 0.95, 0.7)), 0.0, 3.0, L.idx(&"fus_mid"))
 	L._sys(S.FUEL_L, AABB(Vector3(-1.65, -0.34, -0.4), Vector3(1.0, 0.24, 0.9)), 0.0, 6.0, L.idx(&"wing_root_L"))

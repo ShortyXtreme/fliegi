@@ -22,6 +22,8 @@ const OPTIONS := [
 		["Einfach", "Standard", "Authentisch"], "standard"],
 	["ki_stufe", "m2", "KI-Stufe", ["rekrut", "erfahren", "veteran"], ["Rekrut", "Erfahren", "Veteran"], "erfahren"],
 	["radar", "m3_2", "Radar (Kreiskarte)", ["immer", "kampf"], ["Immer", "Nur im Kampf"], "immer"],
+	# Schadensmodell (PO-Antwort 3): Blut am Kabinenglas bei Pilotentreffer, abschaltbar
+	["drastisch", "schaden", "Drastische Darstellung", ["an", "aus"], ["An", "Aus"], "an"],
 	["maus", "m3_2", "Maus-Empfindlichkeit", [0.5, 0.75, 1.0, 1.25, 1.5, 2.0],
 		["50 %", "75 %", "100 %", "125 %", "150 %", "200 %"], 1.0],
 	# M3.3: Lautstärken je Audio-Bus (0 … 100 %, Regler ohne Umlauf)
@@ -150,6 +152,7 @@ static func apply_runtime(game: Node = null) -> void:
 	GroundCrewDispatch.set_player_auto(get_value("abfertigung") == "automatik")   # M3.16 S7: sofort
 	InteractionHint.arcade = get_value("flug") != "realistisch"
 	RadioPanel.beep_on = get_value("funk_piep") != "aus"
+	WoundOverlay.drastic = get_value("drastisch") != "aus"
 	GEffectOverlay.enabled = get_value("g_effekte") != "aus"
 	Vegetation.set_level(maxi(Vegetation.LEVELS.find(String(get_value("vegetation"))), 0))
 	GroundTextures.set_level_name(String(get_value("texturen")))

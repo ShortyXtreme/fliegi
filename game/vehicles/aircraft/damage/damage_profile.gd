@@ -103,7 +103,7 @@ extends Resource
 ## Sprengtreffer im Ruder/Leitwerk: Anteil auf das tragende Nachbarteil (Elternteil).
 @export var blast_spar_parent := 0.6
 ## Pilot im Druck einer Mine (Mindestfaktor statt frag_mul).
-@export var pilot_pressure_mul := 1.0
+@export var pilot_pressure_mul := 1.25
 ## Systemschaden je Spreng-Punkt (Abstand ≤ 3 r) und Splitter-Wucht hinter dem Sprengpunkt.
 @export var sys_k_blast := 0.8
 ## Bruchlast-Vorwarnung: unter diesem Holm-Anteil Riss (Auftrieb −10 % der Fläche).
@@ -139,7 +139,7 @@ extends Resource
 @export var oil_seize_max := 40.0
 ## Pilot: Wucht × Zufall [min, max] (Körpertreffer streuen stark).
 @export var pilot_dmg_min := 1.0
-@export var pilot_dmg_max := 3.0
+@export var pilot_dmg_max := 3.4
 ## Pilot in der Sprengwirkung (Splitter/Druck): Faktor [min, max].
 @export var pilot_blast_min := 0.9
 @export var pilot_blast_max := 2.0

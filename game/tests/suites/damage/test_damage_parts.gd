@@ -254,3 +254,40 @@ func test_delayed_critical_credit() -> Array:
 		d.tick(0.5)
 	var ok: bool = d.credited_attacker() == e and d.elapsed > MatchRules.kill_credit_window
 	return [ok, "Kühlertreffer vor %.0f s, Kredit weiter beim Schützen: %s" % [d.elapsed, d.credited_attacker() == e]]
+
+
+## P2 Darstellung: Glykolfahne weiß am Kühler, Öl bräunlich; Verwundung/Blut (drastisch)/Sternbruch.
+func test_smoke_colors_and_wound_overlay() -> Array:
+	var a := Aircraft.create(load(FIGHTER), true)
+	a.nation_id = Nations.BLUE
+	world.add_child(a)
+	a.place_on_ground(world.runway_spawn(), TestWorld.RUNWAY_DIR)
+	a.set_physics_process(false)
+	var fx := a.visual.fx
+	var d := a.damage
+	await _step(1)
+	d._damage_system(S.RADIATOR, 30.0, null)
+	d._damage_system(S.OIL, 10.0, null)
+	await _step(2)
+	var gly: bool = fx.glycol.emitting and not fx.fire[Z.ENGINE].smoke.emitting
+	var oil_c: Color = (fx.oil.process_material as ParticleProcessMaterial).color_ramp.gradient.get_color(0)
+	var gly_c: Color = (fx.glycol.process_material as ParticleProcessMaterial).color_ramp.gradient.get_color(0)
+	var colors := gly_c.r > 0.9 and gly_c.b > 0.9 and oil_c.r > oil_c.b + 0.05
+	# Bildeffekte
+	var ov := WoundOverlay.new()
+	WoundOverlay.drastic = true
+	ov.update_from(d, 0.016)
+	var idle := ov.visible
+	d.apply_hit(Z.COCKPIT, 45.0, null)
+	d._hole(d.layout.idx(&"canopy"), 0.001)
+	ov.update_from(d, 0.016)
+	var vis := ov.visible and ov.splats.size() == 1 and ov.cracks.size() == 1 and d.pilot_wounded()
+	WoundOverlay.drastic = false
+	ov.update_from(d, 0.016)
+	var mat := ov.material as ShaderMaterial
+	var off: bool = int(mat.get_shader_parameter("splat_count")) == 0
+	WoundOverlay.drastic = true
+	ov.free()
+	var ok := gly and colors and vis and off
+	return [ok, "Glykolfahne %s (weiß %s, Öl bräunlich), Overlay vorher sichtbar %s, Treffer: Blut %d, Sternbruch %d, drastisch aus -> kein Blut %s" % [
+		gly, colors, idle, 1 if vis else 0, 1 if vis else 0, off]]

@@ -44,9 +44,10 @@ func test_grouped_median() -> Array:
 	return [ok, "Mediane %.2f / %.2f / %.2f" % [m1, m2, m3]]
 
 
-## Abnahme: alle vorhandenen Waffen gegen die Zieltabelle (200 Läufe je Ziel).
+## Abnahme: alle vorhandenen Waffen gegen die Zieltabelle (400 Läufe je Ziel; die Verteilung ist
+## breit – P10/P90 ≈ 0,3/2,4 × Median –, mit 200 Läufen schwankt der Median um ±10 %).
 func test_ttk_against_targets() -> Array:
-	return _check(200, ["verteilt", "6uhr", "motor", "cockpit"])
+	return _check(400, ["verteilt", "6uhr", "motor", "cockpit"])
 
 
 ## Wie oben mit 600 Läufen und Einzelanflügen (slow).

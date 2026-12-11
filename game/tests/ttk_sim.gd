@@ -61,6 +61,9 @@ var hits_total := 0
 func setup(parent: Node) -> void:
 	aircraft = Aircraft.create(load(FIGHTER), false)
 	parent.add_child(aircraft)
+	# Feste Kennung: der Trefferzufall hängt an hash(entity_id, Schuss) -> unabhängig davon,
+	# wie viele Flugzeuge vorher im Lauf erzeugt wurden
+	aircraft.entity_id = 9001
 	aircraft.set_physics_process(false)
 	aircraft.place(Transform3D(Basis(), Vector3(0, 3000, 0)), PROJECT_SPEED, 1.0)
 	aircraft.freeze = true
