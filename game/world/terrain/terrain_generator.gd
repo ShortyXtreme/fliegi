@@ -32,7 +32,10 @@ const STREAM_BANK_SLOPE := 0.28
 const STREAM_STEP := 20.0
 ## Quellen der Bäche (Gelände-Koordinaten), je an einem Bergzug: Nord, West, Süd.
 const STREAM_SOURCES := [["Nordbach", Vector2(-3600.0, -13800.0)], ["Westbach", Vector2(-14200.0, -6800.0)],
-	["Südbach", Vector2(4600.0, 14000.0)]]
+	["Südbach", Vector2(4600.0, 14000.0)], ["Wiesenbach", Vector2(-6000.0, 5000.0)], ["Mühlbach", Vector2(7000.0, -2500.0)]]
+## M4 (Paket W5): Die beiden neuen Bäche kreuzen die Hauptroute Industrie → Flugplatz jeder Nation
+## (Bachbrücke + Furt als Engstelle, plan_m4 §2.3 Punkt 3; die alten Bäche liegen auf keinem
+## eigenen Nachschubweg). Gefunden per Suche über Quellpunkte (Schnitt mit der Luftlinie).
 ## Freihaltung der Bäche um Flugplätze (Platz, Rollwege, An-/Abflugschneisen; halbe Maße x, z)
 const STREAM_AF_KEEP := Vector2(1400.0, 6200.0)
 const SHORE_ENC := 2.0       # Uferabstand in der Textur: 0,5 m je Stufe
