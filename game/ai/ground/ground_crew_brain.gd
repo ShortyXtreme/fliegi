@@ -300,6 +300,9 @@ func status() -> Dictionary:
 		if j.current_step() == &"hatch_close":
 			return {text = "schließt Klappe", progress = am}
 		return {text = "munitioniert auf", progress = am}
+	if j is LoadOrdnanceJob:
+		return {text = "nimmt Bombe ab" if j.unload else ("setzt Zünder" if j.current_step() == &"fuse" else "lädt Bomben"),
+			progress = -1.0}
 	if j is RepairJob:
 		var hl := 1.0
 		if a != null:
@@ -793,7 +796,7 @@ func active_channel() -> StringName:
 		return channel if ordered or command_kind == Command.STANDBY else &""
 	if j is RefuelJob:
 		return &"fuel" if j.dest_source == null else &""
-	if j is RearmJob:
+	if j is RearmJob or j is LoadOrdnanceJob:
 		return &"ammo"
 	if j is RepairJob:
 		return &"repair"
@@ -1393,6 +1396,19 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 						wait = 0.0, teleport = false})
 			else:
 				legs.append({pos = _cart_pos(a, hatch, r), wait = 0.0, teleport = false})
+		elif j.point(s, r) != "":
+			legs.append({pos = a.service_point(j.point(s, r)), wait = 0.0, teleport = false})
+	elif j is LoadOrdnanceJob:
+		# M4 Paket A4: Bombe am Wagen (bzw. Bunker-Seite) holen, an der Aufhängung arbeiten.
+		var hpt := j.point(&"hoist", r)
+		var at_hp := a.service_point(hpt if hpt != "" else ServiceMarkers.SVC_ENTRY)
+		if s == &"fetch":
+			var bcart := dispatch.ammo_cart if dispatch != null else null
+			if bcart != null and is_instance_valid(bcart) and j.store == bcart.store:
+				legs.append({pos = bcart.global_position + (at_hp - bcart.global_position).normalized() * 2.0,
+					wait = 0.0, teleport = false})
+			else:
+				legs.append({pos = _cart_pos(a, at_hp, r), wait = 0.0, teleport = false})
 		elif j.point(s, r) != "":
 			legs.append({pos = a.service_point(j.point(s, r)), wait = 0.0, teleport = false})
 	elif j is RepairJob:
