@@ -141,6 +141,19 @@ static func space_of(st: Object, good: StringName) -> float:
 	return maxf(c - Goods.available(st, good), 0.0) if c < INF else INF
 
 
+## Lager-Anteil für die Kriegskraft je Schritt: höchstens alle STOCK_EVENT_EVERY Schritte neu
+## gerechnet (Lager ändern sich langsam; der Industrie-Anteil bleibt sofort, siehe WarPower).
+var _fill_cache := -1.0
+var _fill_cache_s := -1.0e9
+
+
+func stock_fill_cached() -> float:
+	if _fill_cache < 0.0 or now_s - _fill_cache_s >= STOCK_EVENT_EVERY or now_s < _fill_cache_s:
+		_fill_cache = stock_fill_fraction()
+		_fill_cache_s = now_s
+	return _fill_cache
+
+
 ## Mittlerer Füllstand der Schlüsselwaren (0..1) über alle Lager mit endlicher Kapazität.
 func stock_fill_fraction() -> float:
 	var n := 0

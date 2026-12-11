@@ -37,7 +37,7 @@ static func parts_of(ne: NationEconomy) -> Dictionary:
 		wout += s.def.war_power_weight * s.output_mul()
 	return {
 		industry = wout / wsum if wsum > 0.0 else 0.0,
-		stocks = ne.stock_fill_fraction(),
+		stocks = ne.stock_fill_cached(),
 		aircraft = ne.aircraft.operational() / AIRCRAFT_REF if ne.aircraft != null else 0.0,
 		research = minf(ne.research.spent / RESEARCH_REF, 1.0) if ne.research != null else 0.0,
 		bonus = TIER2_BONUS if ne.research != null and ne.research.tier >= 2 else 0.0,
