@@ -239,10 +239,12 @@ func shelter_mul(nation_id: int, pos: Vector3) -> float:
 
 ## Ein Schritt für alle Nationen (Tests ohne SimClock-Anmeldung).
 func tick(step_index: int) -> void:
+	if not Authority.is_server():
+		return
 	for ne in nations:
-		ne.tick(step_index)
+		ne.step_raw(step_index)
 	for ne in nations:
-		WarPower.update(ne)
+		WarPower.update_raw(ne)
 
 
 # --- Rollenbefehle (Nachschub) -------------------------------------------------------------------

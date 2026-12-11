@@ -53,6 +53,11 @@ static func value_of(ne: NationEconomy) -> float:
 static func update(ne: NationEconomy) -> float:
 	if not Authority.is_server():
 		return ne.war_power
+	return update_raw(ne)
+
+
+## Ohne Autoritätsprüfung (Economy.tick prüft einmal je Schritt).
+static func update_raw(ne: NationEconomy) -> float:
 	var v := value_of(ne)
 	var changed := roundi(v) != roundi(ne.war_power)
 	ne.war_power = v

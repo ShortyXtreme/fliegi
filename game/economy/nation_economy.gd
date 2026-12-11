@@ -278,6 +278,11 @@ func burn_contents(s: Structure) -> void:
 func tick(step_index: int) -> void:
 	if not Authority.is_server():
 		return
+	step_raw(step_index)
+
+
+## Schritt ohne Autoritätsprüfung (Economy.tick prüft einmal für alle Nationen).
+func step_raw(step_index: int) -> void:
 	now_s = float(step_index)
 	var tm := MatchRules.tempo_mul()
 	_factory_traffic()
