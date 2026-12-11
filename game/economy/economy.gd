@@ -185,10 +185,15 @@ func setup(terrain: TerrainData, clock: SimClock) -> void:
 		register(clock)
 
 
-## Je Nation tick() im SimClock anmelden (Phase PRODUCTION).
+## Je Nation tick() im SimClock anmelden (Phase PRODUCTION) und die Kriegskraft (Phase WAR_POWER).
 func register(clock: SimClock) -> void:
 	for ne in nations:
 		clock.register(SimClock.Phase.PRODUCTION, ne.nation_id, 0, ne.tick)
+		clock.register(SimClock.Phase.WAR_POWER, ne.nation_id, 0, _war_power_step.bind(ne.nation_id))
+
+
+func _war_power_step(_step_index: int, n: int) -> void:
+	WarPower.update(nation(n))
 
 
 func site(site_id: StringName) -> Dictionary:
@@ -236,6 +241,8 @@ func shelter_mul(nation_id: int, pos: Vector3) -> float:
 func tick(step_index: int) -> void:
 	for ne in nations:
 		ne.tick(step_index)
+	for ne in nations:
+		WarPower.update(ne)
 
 
 # --- Rollenbefehle (Nachschub) -------------------------------------------------------------------
@@ -248,6 +255,12 @@ func register_handlers(rs: RoleService) -> void:
 	rs.register_handler(RoleCommand.SET_FACTORY_MODE, _cmd_factory_mode)
 	rs.register_handler(RoleCommand.SET_MIN_STOCK, _cmd_min_stock)
 	rs.register_handler(RoleCommand.SET_STORE_PRIORITY, _cmd_store_priority)
+	rs.register_handler(RoleCommand.CHOOSE_RESEARCH, _cmd_research)
+
+
+func _cmd_research(nation_id: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
+	var ne := nation(nation_id)
+	return ne != null and ne.research.choose(StringName(cmd.get("node_id", &"")))
 
 
 func _own(nation_id: int, structure_id: int) -> bool:

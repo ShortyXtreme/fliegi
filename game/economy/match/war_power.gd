@@ -25,7 +25,8 @@ static func combine(parts: Dictionary) -> float:
 	return 100.0 * v + float(parts.get("bonus", 0.0))
 
 
-## Anteile einer Nation aus ihrer Wirtschaft. TODO Paket 4: Lager-Schlüsselwaren, Gewichtung.
+## Anteile einer Nation aus ihrer Wirtschaft (Lager: mittlerer Füllstand der Schlüsselwaren über alle
+## nicht zerstörten Lager mit Kapazität; Flugzeuge: einsatzbereit / 7; Forschung: verbraucht / 360).
 static func parts_of(ne: NationEconomy) -> Dictionary:
 	var wsum := 0.0
 	var wout := 0.0
@@ -38,10 +39,35 @@ static func parts_of(ne: NationEconomy) -> Dictionary:
 		industry = wout / wsum if wsum > 0.0 else 0.0,
 		stocks = ne.stock_fill_fraction(),
 		aircraft = ne.aircraft.operational() / AIRCRAFT_REF if ne.aircraft != null else 0.0,
-		research = ne.research.spent / RESEARCH_REF if ne.research != null else 0.0,
+		research = minf(ne.research.spent / RESEARCH_REF, 1.0) if ne.research != null else 0.0,
 		bonus = TIER2_BONUS if ne.research != null and ne.research.tier >= 2 else 0.0,
 	}
 
 
 static func value_of(ne: NationEconomy) -> float:
 	return combine(parts_of(ne))
+
+
+## Schritt (SimClock Phase WAR_POWER): Wert und Höchstwert der Nation setzen; Ereignis war_power nur,
+## wenn sich der gerundete Wert ändert (Log/Netz schonen).
+static func update(ne: NationEconomy) -> float:
+	if not Authority.is_server():
+		return ne.war_power
+	var v := value_of(ne)
+	var changed := roundi(v) != roundi(ne.war_power)
+	ne.war_power = v
+	ne.war_power_peak = maxf(ne.war_power_peak, v)
+	if changed:
+		EconomyEvents.bus().war_power.emit(ne.nation_id, snappedf(v, 0.1))
+	return v
+
+
+## Grobe Schätzung der feindlichen Kriegskraft aus dem eigenen Wissen (PO 05.12.: „stark / mittel /
+## schwach“ am Planungstisch). known_frac = Anteil (0..1) der bekannten, nicht zerstörten Industrie
+## am bekannten Bestand; ohne Wissen &"unknown".
+static func coarse_estimate(known_frac: float, known_count: int) -> StringName:
+	if known_count <= 0:
+		return &"unknown"
+	if known_frac >= 0.7:
+		return &"strong"
+	return &"medium" if known_frac >= 0.4 else &"weak"

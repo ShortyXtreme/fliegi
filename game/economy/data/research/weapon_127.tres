@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ResearchNodeDef" format=3]
+
+[ext_resource type="Script" path="res://economy/research/research_node_def.gd" id="1_node"]
+
+[resource]
+script = ExtResource("1_node")
+id = &"weapon_127"
+display_name = "Überschweres MG 12,7 mm"
+cost = 90.0
+requires_count = 0
+effects = Array[Dictionary]([{"target": &"aircraft_weapons", "field": &"unlock", "weapon": &"12.7mm", "mul": 1.0, "add": 0.0}])
+grants_tier = 0

@@ -151,6 +151,10 @@ func _advance() -> void:
 			tier = n.grants_tier
 			tier2_at_s = SimClock.now_s()
 			EconomyEvents.bus().tier_reached.emit(nation_id, tier)
+			# PO-Antwort 8: Meldung an alle (Kanal 0), auch an den Gegner
+			if RadioReports.current != null:
+				for rcv in Nations.COUNT:
+					RadioReports.current.post(rcv, RadioReports.CHANNEL_ALL, &"tier_reached", {nation = nation_id}, 1)
 
 
 ## Produkt aller mul-Wirkungen erforschter Knoten auf (target, field) (1 = keine).

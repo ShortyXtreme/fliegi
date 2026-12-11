@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ResearchNodeDef" format=3]
+
+[ext_resource type="Script" path="res://economy/research/research_node_def.gd" id="1_node"]
+
+[resource]
+script = ExtResource("1_node")
+id = &"flak_director"
+display_name = "Flak-Zielgerät"
+cost = 60.0
+requires_count = 0
+effects = Array[Dictionary]([{"target": &"flak", "field": &"dispersion", "mul": 0.7, "add": 0.0}])
+grants_tier = 0

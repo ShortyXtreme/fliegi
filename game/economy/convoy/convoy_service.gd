@@ -465,12 +465,14 @@ func _unload_into(c: Convoy, store_id: int) -> void:
 	var s := economy.structure(store_id)
 	if s == null or s.state == Structure.State.DESTROYED:
 		return
-	var st := s.output_store
 	for t in c.alive_trucks():
 		var keep: Array = []
 		for x in t.cargo:
 			var amt := float(x.amount)
 			var acc := 0.0
+			# Werk (z. B. Flugzeugwerk): Lieferung in den Eingangspuffer, sonst ins Lager
+			var st: Object = s.input_store if s.input_store != null and s.input_store.capacity(x.good) > 0.0 \
+				else s.output_store
 			if x.good == Goods.AIRCRAFT and s.def != null and s.def.id == &"hangar":
 				acc = float(economy.nation(c.nation_id).aircraft.deliver(int(amt)))
 			elif st != null:
@@ -833,7 +835,7 @@ func _cmd_special(nation: int, role: int, peer: int, cmd: Dictionary) -> bool:
 		return false
 	var depot := ne.first_of(&"depot")
 	var to := int(cmd.get("to_store", 0))
-	var dst := ne.store(to)
+	var dst := receiver_of(nation, to)
 	if depot == null or dst == null:
 		return false
 	var cargo := special_cargo(nation, to)
@@ -846,7 +848,9 @@ func _cmd_special(nation: int, role: int, peer: int, cmd: Dictionary) -> bool:
 ## Kolonne, in fester Warenreihenfolge.
 func special_cargo(nation: int, to_store: int) -> Dictionary:
 	var ne := economy.nation(nation)
-	var dst := ne.store(to_store)
+	var dst := receiver_of(nation, to_store)
+	if dst == null:
+		return {}
 	var pallets := Goods.TRUCK_PALLETS * (rules.trucks_per_convoy + int(ne.research.add_of(&"convoy", &"trucks")))
 	var out := {}
 	for g in Goods.CARGO:
@@ -866,6 +870,17 @@ func special_cargo(nation: int, to_store: int) -> Dictionary:
 		out[g] = minf(need, np * ps)
 		pallets -= np
 	return out
+
+
+## Annehmendes Lager eines Ziels: Lager-Gebäude bzw. Eingangspuffer eines Werks (Flugzeugwerk).
+func receiver_of(nation: int, structure_id: int) -> Object:
+	var ne := economy.nation(nation) if economy != null else null
+	if ne == null:
+		return null
+	if ne.store(structure_id) != null:
+		return ne.store(structure_id)
+	var s := ne.structure(structure_id)
+	return s.input_store if s != null else null
 
 
 func _credit(id: int, role: int, peer: int) -> void:
