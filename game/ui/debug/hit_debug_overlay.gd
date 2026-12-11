@@ -157,8 +157,8 @@ func _draw_header(vs: Vector2) -> void:
 
 func _draw_markers(cam: Camera3D) -> void:
 	for m in data.markers():
-		var tn: Node3D = m.target
-		var wp: Vector3 = tn.get_global_transform_interpolated() * (m.local_point as Vector3)
+		var wp: Vector3 = m.world_point if m.has("world_point") \
+				else (m.target as Node3D).get_global_transform_interpolated() * (m.local_point as Vector3)
 		if cam.is_position_behind(wp):
 			continue
 		var sp := cam.unproject_position(wp)
