@@ -10,6 +10,9 @@ Aufruf (headless, Cycles CPU):
                                                              #     einfuegen (verlustfrei, ohne Neu-Bake)
   blender -b -P build_game_aircraft.py -- --add-service-parts # M3.5: Munitionsklappen/Tankstutzen
                                                              #     (nach --build automatisch)
+  Schadensmodell P4: nach --build schneidet cut_damage_parts.py (numpy, ohne Blender) die Bauteile
+  (Fluegel 3-teilig, Leitwerk L/R, Flosse, Bruchkappen) - automatisch; einzeln:
+  python3 art/scripts/cut_damage_parts.py
 
 Ergebnisse:
   models/fighter_t1_game.glb, models/fighter_t1_game_enemy.glb, models/fighter_t1_rig.json
@@ -2402,3 +2405,8 @@ if OPT["svc_parts"] or (OPT["build"] and not OPT["add_svc"]):
     add_service_parts()
 if OPT["render"]:
     render_check(OPT["glb"] or os.path.join(MODELS, "fighter_t1_game.glb"), OPT["tag"])
+if OPT["build"]:
+    # Schadensmodell P4: Bauteil-Schnitt auf die fertigen GLBs (verlustfrei, eigener Prozess ohne bpy)
+    import subprocess
+    subprocess.run([sys.executable if "python" in os.path.basename(sys.executable) else "python3",
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "cut_damage_parts.py")], check=False)
