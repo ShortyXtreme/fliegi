@@ -45,8 +45,11 @@ func test_zone_engine() -> Array:
 	var p2 := d.modifiers.engine_power_mul
 	var eject_ok := d.can_eject()
 	d.apply_hit(Z.ENGINE, 40.0, e)          # 0
+	# Schadensmodell P2: Motor durch Feindbeschuss zerstört = Abschuss (Ursache Motor, §4.12
+	# „kampfunfähig“); vorher blieb das Flugzeug „nicht abgeschossen“.
 	var ok := is_equal_approx(p1, 0.85) and oil and leak > 0.0 \
-		and is_equal_approx(p2, 0.5) and eject_ok and d.modifiers.engine_failed and not d.is_destroyed
+		and is_equal_approx(p2, 0.5) and eject_ok and d.modifiers.engine_failed and d.is_destroyed \
+		and d.destroy_cause == CombatEvents.Cause.ENGINE
 	# Schadensmodell P2: statt festem 90-s-Festfressen leckt der beschädigte Block Öl; ohne Öl
 	# frisst der Motor nach 20–40 s fest (12 l bei 0,1 l/s -> 120 s + 20–40 s).
 	var b := _ac()

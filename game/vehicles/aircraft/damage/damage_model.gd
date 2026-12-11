@@ -824,6 +824,10 @@ func _check_destroyed() -> void:
 	elif pitch_control_lost() or (is_part_detached(&"stab_L") and is_part_detached(&"stab_R")):
 		# Schadensmodell P2/P3: Höhensteuerung weg (Seil, beide Ruder/Höhenleitwerkshälften ab)
 		_destroy(CombatEvents.Cause.CONTROLS)
+	elif outcome == Outcome.FLYING and (engine_dead or hp[Zone.ENGINE] <= 0.0) and credited_attacker() != null:
+		# Schadensmodell P2 (§4.12 „kampfunfähig“): Motor durch Feindeinwirkung fest/zerstört ->
+		# Abschuss (Ursache Motor). Gleitflug und Bauchlandung bleiben möglich.
+		_destroy(CombatEvents.Cause.ENGINE)
 	elif profile.structure_hp > 0.0 and total_damage() >= profile.structure_hp:
 		_destroy(CombatEvents.Cause.WING_BROKEN)
 
