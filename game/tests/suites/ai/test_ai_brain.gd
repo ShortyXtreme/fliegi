@@ -58,6 +58,13 @@ func test_reaction_delay_buffer() -> Array:
 	return [lag > 35.0 and lag < 65.0, "Wahrgenommene Lage hinkt %.1f m hinterher (≈ 0,5 s × 100 m/s)" % lag]
 
 
+## Schadensmodell P2: Abschuss auch „verzögert kritisch“ (Brand, Kühlmittelverlust) – solche
+## Treffer machen das Ziel erst nach 1–2 min kampfunfähig (Zieltabelle §4.12, 120-s-Regel).
+func _mortal(a: Aircraft) -> bool:
+	var d := a.damage
+	return d.is_destroyed or d.is_disabled() or d.is_burning() or d.coolant_leaking()
+
+
 func test_pursuit_fires_and_hits() -> Array:
 	var tgt := U.spawn(world, Vector3(0, 1500, -300), Vector3.FORWARD, Nations.RED, 2, 110.0)
 	_seat(tgt, func(_a, i: PilotIntent, _dt): i.throttle = 0.7; i.gear_down = false)
@@ -69,10 +76,10 @@ func test_pursuit_fires_and_hits() -> Array:
 	for k in 600:
 		await _step(1)
 		fired_states[brain.state] = true
-		if tgt.damage.is_destroyed:
+		if _mortal(tgt):
 			break
 	var shots := me.weapons.ammo_max() - me.weapons.ammo()
-	return [tgt.damage.is_destroyed and hits[0] > 0 and fired_states.has(AIPilotBrain.State.FIRE),
+	return [_mortal(tgt) and hits[0] > 0 and fired_states.has(AIPilotBrain.State.FIRE),
 			"%d Schuss, %d Treffer, Ziel abgeschossen=%s %s nach %.1f s (ps %d/%d abgelehnt, d %.0f)" % [shots, hits[0], tgt.damage.is_destroyed, tgt.damage.hp, tgt.damage.elapsed, projectiles.hits_total, projectiles.hits_rejected, me.global_position.distance_to(tgt.global_position)]]
 
 

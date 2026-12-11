@@ -61,6 +61,27 @@ func set_loadout(lo: Resource) -> void:
 	set_convergence(convergence)
 
 
+## Schadensmodell P1 (Upgrade-Hook, WeaponCatalog.equip): Waffe einer Aufhängung tauschen. Das
+## Loadout wird kopiert (die geteilte .tres bleibt unverändert), Magazin/Hitze neu angelegt.
+func set_mount_weapon(i: int, w: WeaponDef, capacity: int, fill := true) -> void:
+	var lw := loadout as WeaponLoadout
+	if lw == null or i < 0 or i >= lw.mounts.size():
+		return
+	if not lw.resource_local_to_scene and lw.resource_path != "":
+		lw = lw.duplicate(true) as WeaponLoadout
+		lw.resource_local_to_scene = true
+		loadout = lw
+	var m: GunMountDef = lw.mounts[i]
+	m.weapon = w
+	m.ammo = capacity
+	magazines[i] = AmmoMagazine.new(w.ammo_type, capacity)
+	if not fill:
+		magazines[i].take(capacity)
+	heat[i] = Heat.new(w)
+	cooldown[i] = 0.0
+	set_convergence(convergence)
+
+
 func set_convergence(dist: float) -> void:
 	convergence = dist
 	var lw := loadout as WeaponLoadout
@@ -99,12 +120,18 @@ func tick(intent: PilotIntent, dt: float) -> void:
 		var c := cooldown[gi] - dt if cooldown[gi] > 0.0 else 0.0
 		var h := heat[gi]
 		h.cool(dt)
-		if trigger[m.group] and server and m.weapon != null:
+		if trigger[m.group] and server and m.weapon != null and _gun_ok(m):
 			var interval := m.weapon.shot_interval()
 			while c <= 0.0 and not magazines[gi].is_empty() and h.can_fire():
 				_fire(gi, m, -c)
 				c += interval
 		cooldown[gi] = maxf(c, 0.0)
+
+
+## Schadensmodell P2: Waffe zerschossen (GUN_L/R im DamageModel, Seite aus der Einbaulage)?
+func _gun_ok(m: GunMountDef) -> bool:
+	var dm = aircraft.get("damage")
+	return dm == null or not dm.has_method("gun_ok") or dm.gun_ok(m.position.x)
 
 
 ## Ein Schuss. late = so viel s liegt der Schuss schon zurück (Kadenz > Tickrate).

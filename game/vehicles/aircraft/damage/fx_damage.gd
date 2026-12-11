@@ -1,7 +1,10 @@
 class_name DamageFx
 extends Node3D
-## Schadenseffekte am Flugzeug (Paket 11): Ölrauch (grau) am Motor, Brand (schwarzer Rauch
-## + Flammen) je brennender Zone, Treibstoffleck (heller Nebel) am Tank. Liest jeden Frame
+## Schadenseffekte am Flugzeug (Paket 11): Ölrauch am Motor, Brand (schwarzer Rauch
+## + Flammen) je brennender Zone, Treibstoffleck (heller Nebel) am Tank.
+## Schadensmodell P2: Fahnen nach Farbe (§4.6, DCS [S4]) – Glykol hellweißer Dampf am Kühler,
+## Öl grau-bräunlicher Dunst, Kraftstoff feine helle Fahne, Brand dunkel. Stärke folgt der
+## Leckrate (amount_ratio). Liest jeden Frame
 ## nur den DamageModel-Zustand (läuft auch auf Clients aus from_array()). Partikel in
 ## Weltkoordinaten, damit sie als Spur hinter dem Flugzeug stehen bleiben.
 
@@ -12,13 +15,18 @@ var damage: DamageModel
 var fire := {}
 var oil: GPUParticles3D
 var leak := {}
+## Schadensmodell P2: Glykolfahne (Kühlmittelleck).
+var glycol: GPUParticles3D
 
 
 ## anchor_of(zone) liefert die lokale Position (Flugzeug-Koordinaten) einer Zone.
 func setup(d: DamageModel) -> void:
 	damage = d
 	name = "DamageFx"
-	oil = _add(make_smoke(false), _anchor(Z.ENGINE) + Vector3(0, 0.3, 0.6))
+	oil = _add(make_oil(), _anchor(Z.ENGINE) + Vector3(0, 0.3, 0.6))
+	var rad := d.layout.systems[DamageLayout.Sys.RADIATOR].box.get_center() if d != null and d.layout != null \
+			else _anchor(Z.ENGINE) + Vector3(0, -0.35, 0.5)
+	glycol = _add(make_glycol(), rad + Vector3(0, -0.1, 0.3))
 	for z in [Z.ENGINE, Z.FUEL_L, Z.FUEL_R, Z.WING_L, Z.WING_R, Z.TAIL, Z.COCKPIT]:
 		fire[z] = {"smoke": _add(make_smoke(true), _anchor(z)), "flame": _add(make_flame(), _anchor(z))}
 	for z in [Z.FUEL_L, Z.FUEL_R]:
@@ -44,13 +52,22 @@ func _add(p: GPUParticles3D, pos: Vector3) -> GPUParticles3D:
 func _process(_dt: float) -> void:
 	if damage == null:
 		return
-	oil.emitting = damage.oil_leaking() and damage.outcome != DamageModel.Outcome.CRASHED
+	var flying := damage.outcome != DamageModel.Outcome.CRASHED
+	oil.emitting = damage.oil_leaking() and flying
+	if oil.emitting:
+		oil.amount_ratio = clampf(0.35 + damage.oil_leak * 3.0, 0.35, 1.0)
+	glycol.emitting = damage.coolant_leaking() and flying
+	if glycol.emitting:
+		glycol.amount_ratio = clampf(0.3 + damage.coolant_leak * 1.4, 0.3, 1.0)
 	for z in fire:
 		var on := damage.is_burning(z)
 		fire[z].smoke.emitting = on
 		fire[z].flame.emitting = on
-	leak[Z.FUEL_L].emitting = damage.fuel.leak_lps[0] > 0.0 and damage.fuel.liters[0] > 0.0
-	leak[Z.FUEL_R].emitting = damage.fuel.leak_lps[1] > 0.0 and damage.fuel.liters[1] > 0.0
+	for k in 2:
+		var e: GPUParticles3D = leak[Z.FUEL_L + k]
+		e.emitting = damage.fuel.leak_lps[k] > 0.0 and damage.fuel.liters[k] > 0.0
+		if e.emitting:
+			e.amount_ratio = clampf(0.3 + damage.fuel.leak_lps[k] / maxf(damage.profile.leak_max_lps, 0.1), 0.3, 1.0)
 
 
 ## Anzahl aktiver Emitter (Tests, Debug).
@@ -137,6 +154,22 @@ static func make_smoke(dark: bool) -> GPUParticles3D:
 	var p := _particles(96 if dark else 64, 4.0 if dark else 3.0, c, 1.6, Vector2(0.5, 2.0),
 		Vector3(0, 0.8, 0), 4.0 if dark else 3.0)
 	WindDrift.attach(p, 0.35)   # M3.8: Rauch treibt mit dem Wind
+	return p
+
+
+## Öl: feiner grau-bräunlicher Dunst [S4].
+static func make_oil() -> GPUParticles3D:
+	var p := _particles(64, 3.0, Color(0.36, 0.30, 0.22, 0.55), 1.5, Vector2(0.5, 2.0),
+		Vector3(0, 0.5, 0), 3.0)
+	WindDrift.attach(p, 0.35)
+	return p
+
+
+## Glykol/Kühlmittel: hellweißer Dampf, dünn, löst sich schnell auf [S4].
+static func make_glycol() -> GPUParticles3D:
+	var p := _particles(72, 1.4, Color(0.97, 0.98, 1.0, 0.5), 1.1, Vector2(0.3, 1.2),
+		Vector3(0, 0.3, 0), 3.5)
+	WindDrift.attach(p, 0.35)
 	return p
 
 

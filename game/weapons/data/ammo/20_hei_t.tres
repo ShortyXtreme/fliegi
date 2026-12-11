@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="AmmoDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"20_hei_t"
+display_name = "20 mm Brandsprenggranate L'spur"
+kind = 8
+caliber_mm = 20.0
+mass_kg = 0.134
+impact_damage = 20.0
+ref_speed = 560.0
+pen_mm = 0.0
+he_g = 4.5
+fire_mul = 0.25
+fuse = 1
+fuse_delay_m = 0.0
+tracer = true
+flash = false
+hole_in_cm = 12.0
+hole_out_cm = 2.0
+frag_mul = 1.0

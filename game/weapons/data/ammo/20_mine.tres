@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="AmmoDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"20_mine"
+display_name = "20 mm Minengeschoss"
+kind = 6
+caliber_mm = 20.0
+mass_kg = 0.092
+impact_damage = 15.0
+ref_speed = 650.0
+pen_mm = 0.0
+he_g = 18.0
+fire_mul = 0.12
+fuse = 2
+fuse_delay_m = 0.15
+tracer = false
+flash = false
+hole_in_cm = 32.0
+hole_out_cm = 0.0
+frag_mul = 0.3

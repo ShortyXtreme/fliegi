@@ -100,6 +100,9 @@ func _build_now() -> void:
 		_setup_rig()
 		for n in model_root.find_children("*", "MeshInstance3D", true, false):
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Schadensmodell P4: Bruchkappen (cap_*_stump/_break) erst beim Abtrennen zeigen
+		for n in model_root.find_children("cap_*", "", true, false):
+			(n as Node3D).visible = false
 		_setup_fx()
 		return
 	model_root = _load_model(d.model_path)

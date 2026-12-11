@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Belt" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://weapons/belt.gd" id="1"]
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="2"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/792_smk_l.tres" id="a0"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/792_pmk.tres" id="a1"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/792_smk.tres" id="a2"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/792_b.tres" id="a3"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Jäger-MG (SmK/PmK/B)"
+rounds = Array[ExtResource("2")]([ExtResource("a0"), ExtResource("a1"), ExtResource("a2"), ExtResource("a1"), ExtResource("a3")])

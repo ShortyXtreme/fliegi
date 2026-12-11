@@ -20,6 +20,8 @@ var power_fraction: float = 0.0
 var coolant_temp: float = 80.0
 var radiator: float = 0.5
 var _d: AircraftData
+## Schadensmodell P2: zuletzt übergebene Modifier (Kühlmittelverlust), null = intakt.
+var _mods: FlightModifiers
 
 
 func _init(d: AircraftData) -> void:
@@ -36,6 +38,7 @@ func _init(d: AircraftData) -> void:
 func update(dt: float, throttle_cmd: float, axial_speed: float, power_factor: float,
 		mods: FlightModifiers = null) -> float:
 	var on := running
+	_mods = mods
 	if mods != null:
 		power_factor *= mods.engine_power_mul
 		on = on and not mods.engine_failed
@@ -75,5 +78,10 @@ func update_cooling(dt: float, airspeed: float, wash_dv: float, t_air_c: float) 
 	var flow := maxf(pow(v_cool / d.radiator_ref_speed, 0.8), 0.3)
 	var h := d.radiator_conductance * radiator * flow
 	var q_in := d.coolant_heat_fraction * shaft_power
-	coolant_temp += (q_in - h * (coolant_temp - t_air_c)) / d.coolant_heat_capacity * dt
+	var cap := d.coolant_heat_capacity
+	if _mods != null:
+		# Schadensmodell P2: Kühlerleck -> weniger Abfuhr, kleinere Wärmekapazität
+		h *= _mods.cooling_mul
+		cap *= _mods.coolant_mass_mul
+	coolant_temp += (q_in - h * (coolant_temp - t_air_c)) / cap * dt
 	return radiator

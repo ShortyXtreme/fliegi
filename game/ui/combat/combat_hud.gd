@@ -36,6 +36,7 @@ var alerts: AlertStack
 var switch_panel: SwitchPanel
 ## M3.11: Grauschleier/Blackout/Redout über allem
 var g_effect: GEffectOverlay
+var wound: WoundOverlay
 var engine_msg := ""
 var _engine_msg_t := 0.0
 var _ec: EngineControl
@@ -81,6 +82,8 @@ func _ready() -> void:
 	add_child(alerts)
 	switch_panel = SwitchPanel.new()
 	add_child(switch_panel)
+	wound = WoundOverlay.new()   # Schadensmodell P2: Verwundung, Blut (drastisch), Sternbruch, Ölfilm
+	add_child(wound)
 	g_effect = GEffectOverlay.new()
 	add_child(g_effect)
 	theme = HudStyle.theme()
@@ -146,6 +149,7 @@ func _process(dt: float) -> void:
 	overlay.tick(dt)
 	kill_feed.tick(dt)
 	g_effect.update_from(a.pilot_g)
+	wound.update_from(a.damage, dt)
 
 
 func _update_switches(a: Aircraft, dt: float) -> void:

@@ -191,8 +191,9 @@ func intersect_segment(p0: Vector3, p1: Vector3) -> Dictionary:
 	if zones[best] == DamageModel.Zone.COCKPIT and -d.z / seg_len > REAR_ARMOR_COS:
 		mul *= REAR_ARMOR_MUL
 		armor = true
+	# Schadensmodell: p0/p1 (lokal) für die Durchdringungskette (Systeme, Holm, Panzer)
 	return {"zone": zones[best], "t": bt, "point": p0 + d * bt,
-		"damage_mul": mul, "box": best, "armor": armor}
+		"damage_mul": mul, "box": best, "armor": armor, "p0": p0, "p1": p1, "entry_t": first_t}
 
 
 ## Eintritts-Parameter t (0..1) des Segments in die achsparallele Box, -1 = kein Treffer.

@@ -723,11 +723,138 @@
       "wheel_tail": 292,
       "wing_L": 1340,
       "wing_R": 1320
-    }
+    },
+    "break_caps": 1818
   },
   "lod": "Nur LOD0 geliefert; Godot erzeugt LODs beim Import (mesh/generate_lods = an).",
   "file_sizes_mb": {
     "fighter_t1_game.glb": 12.47,
     "fighter_t1_game_enemy.glb": 12.77
-  }
+  },
+  "damage_parts": {
+    "wing_outer_L": {
+      "node": "wing_outer_L",
+      "parent_node": "wing_L",
+      "caps": [
+        "cap_wing_outer_L_stump",
+        "cap_wing_outer_L_break"
+      ],
+      "material": "metal"
+    },
+    "wingtip_L": {
+      "node": "wing_tip_L",
+      "parent_node": "wing_outer_L",
+      "caps": [
+        "cap_wingtip_L_stump",
+        "cap_wingtip_L_break"
+      ],
+      "material": "metal"
+    },
+    "wing_root_L": {
+      "node": "wing_L",
+      "parent_node": "fuselage",
+      "caps": [],
+      "material": "metal"
+    },
+    "aileron_L": {
+      "node": "aileron_L",
+      "parent_node": "wing_outer_L",
+      "caps": [],
+      "material": "fabric"
+    },
+    "flap_L": {
+      "node": "flap_L",
+      "parent_node": "wing_L",
+      "caps": [],
+      "material": "metal"
+    },
+    "wing_outer_R": {
+      "node": "wing_outer_R",
+      "parent_node": "wing_R",
+      "caps": [
+        "cap_wing_outer_R_stump",
+        "cap_wing_outer_R_break"
+      ],
+      "material": "metal"
+    },
+    "wingtip_R": {
+      "node": "wing_tip_R",
+      "parent_node": "wing_outer_R",
+      "caps": [
+        "cap_wingtip_R_stump",
+        "cap_wingtip_R_break"
+      ],
+      "material": "metal"
+    },
+    "wing_root_R": {
+      "node": "wing_R",
+      "parent_node": "fuselage",
+      "caps": [],
+      "material": "metal"
+    },
+    "aileron_R": {
+      "node": "aileron_R",
+      "parent_node": "wing_outer_R",
+      "caps": [],
+      "material": "fabric"
+    },
+    "flap_R": {
+      "node": "flap_R",
+      "parent_node": "wing_R",
+      "caps": [],
+      "material": "metal"
+    },
+    "stab_L": {
+      "node": "stab_L",
+      "parent_node": "stabilizer",
+      "caps": [
+        "cap_stab_L_stump",
+        "cap_stab_L_break"
+      ],
+      "material": "metal"
+    },
+    "stab_R": {
+      "node": "stab_R",
+      "parent_node": "stabilizer",
+      "caps": [
+        "cap_stab_R_stump",
+        "cap_stab_R_break"
+      ],
+      "material": "metal"
+    },
+    "elevator_L": {
+      "node": "elevator_L",
+      "parent_node": "elevator",
+      "caps": [],
+      "material": "fabric"
+    },
+    "elevator_R": {
+      "node": "elevator_R",
+      "parent_node": "elevator",
+      "caps": [],
+      "material": "fabric"
+    },
+    "fin": {
+      "node": "fin",
+      "parent_node": "fuselage",
+      "caps": [
+        "cap_fin_stump",
+        "cap_fin_break"
+      ],
+      "material": "metal"
+    },
+    "rudder": {
+      "node": "rudder",
+      "parent_node": "fin",
+      "caps": [],
+      "material": "fabric"
+    },
+    "canopy": {
+      "node": "canopy",
+      "parent_node": "fuselage",
+      "caps": [],
+      "material": "glass"
+    }
+  },
+  "damage_parts_note": "Schadensmodell P4 (art/scripts/cut_damage_parts.py): Knoten je abtrennbarem Bauteil (DamageLayout-Id), Elternknoten, Bruchkappen cap_*_stump/_break (im Spiel versteckt, beim Abtrennen sichtbar), Material metal/fabric/glass."
 }

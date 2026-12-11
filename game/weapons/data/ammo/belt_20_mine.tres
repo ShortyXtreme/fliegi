@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="Belt" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://weapons/belt.gd" id="1"]
+[ext_resource type="Script" path="res://weapons/ammo_def.gd" id="2"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/20_hei_t.tres" id="a0"]
+[ext_resource type="Resource" path="res://weapons/data/ammo/20_mine.tres" id="a1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "MG FF/M Mine"
+rounds = Array[ExtResource("2")]([ExtResource("a0"), ExtResource("a1"), ExtResource("a1")])
