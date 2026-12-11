@@ -300,12 +300,51 @@ func _set_visibility(c: Convoy, v: float) -> void:
 			gt.visibility = v
 
 
+## Bautrupp-Fahrzeug anlegen (BuildService, W3): eine Kolonne der Art BUILD_CREW mit einem Lkw.
+func create_crew(nation: int, home_store: int, number: int) -> Convoy:
+	return _create(nation, Convoy.Kind.BUILD_CREW, number, home_store, 1)
+
+
+## Bautrupp zu einem Straßenknoten schicken (nur Server). Rückgabe: Weg gefunden.
+func send_crew(id: int, node: int, home := false) -> bool:
+	var c := get_convoy(id)
+	if not Authority.is_server() or c == null or c.kind != Convoy.Kind.BUILD_CREW or net == null:
+		return false
+	if c.state == Convoy.State.LOST or c.alive_trucks().is_empty():
+		return false
+	if c.at_node != node and net.route(c.at_node, node).is_empty():
+		return false
+	c.leg = Convoy.Leg.BACK if home else Convoy.Leg.OUT
+	c.at_store = 0
+	_set_route(c, c.at_node, node)
+	c.state = Convoy.State.RETURNING if home else Convoy.State.DRIVING
+	if c.route.is_empty():
+		_arrive(c)
+	return true
+
+
+## Behelfsbrücke an einer Furt fertig (true) bzw. zerstört (false): Furtkanten fahren dann mit
+## Brückentempo statt Schritttempo. Kolonnen planen um.
+func set_ford_bridge(ford_site: StringName, on: bool) -> void:
+	if net == null:
+		return
+	for e in net.edges:
+		if e.get("ford_site", &"") == ford_site:
+			e.speed_kmh = RoadNet.SPEED_KMH[RoadNet.EdgeKind.BRIDGE] if on else RoadNet.SPEED_KMH[RoadNet.EdgeKind.FORD]
+	for c in _convoys:
+		if c.is_moving():
+			_replan(c)
+
+
 ## Brücke zerstört/repariert (Economy hört auf structure_state). Alle fahrenden Kolonnen planen im
 ## selben Aufruf um (Abnahme ≤ 5 s): weiter, umdrehen oder heim; ohne Weg halten sie an.
 func on_bridge_state(bridge_site: StringName, passable: bool) -> void:
 	if net == null:
 		return
 	net.block_bridge(bridge_site, not passable)
+	for e in net.edges:
+		if e.get("ford_site", &"") == bridge_site:
+			e.speed_kmh = RoadNet.SPEED_KMH[RoadNet.EdgeKind.BRIDGE if passable else RoadNet.EdgeKind.FORD]
 	for c in _convoys:
 		if c.is_moving() or c.state == Convoy.State.HALT:
 			_replan(c)
@@ -400,6 +439,13 @@ func _arrive(c: Convoy) -> void:
 	match c.leg:
 		Convoy.Leg.APPROACH:
 			_start_loading(c)
+		Convoy.Leg.OUT when c.kind == Convoy.Kind.BUILD_CREW:
+			# Bautrupp: am Ziel stehen bleiben, BuildService übernimmt (Arbeit nur am Ort).
+			c.state = Convoy.State.IDLE
+			c.leg = Convoy.Leg.NONE
+			c.at_store = 0
+			c.route = null
+			c.progress_m = 0.0
 		Convoy.Leg.OUT:
 			c.state = Convoy.State.UNLOADING
 			c.at_store = c.to_store
@@ -470,7 +516,7 @@ func tick(step_index: int) -> void:
 					_unload(c)
 			Convoy.State.LOST:
 				c.lost_s += 1.0
-				if c.lost_s >= rules.convoy_replace_s:
+				if c.lost_s >= (rules.crew_replace_s if c.kind == Convoy.Kind.BUILD_CREW else rules.convoy_replace_s):
 					_replace(c)
 		_burn_tick(c)
 		if c.state != Convoy.State.IDLE or c.route != null:

@@ -212,6 +212,26 @@ func structure_at(site_id: StringName) -> Structure:
 	return structure(int(site_structure.get(site_id, 0))) if site_structure.has(site_id) else null
 
 
+## Unterstände (plan_m4 §9): Splitterschutz-Faktor für ein Fahrzeug der Nation an pos. Steht es
+## in einem intakten bzw. beschädigten Splitterschutzwall (`revetment`, Grundfläche + 2 m), gilt
+## SHELTER_BLAST_MUL, sonst 1. Fahrzeuge (Strang A/I) setzen damit GroundTarget.blast_mul.
+const SHELTER_BLAST_MUL := 0.2
+
+
+func shelter_mul(nation_id: int, pos: Vector3) -> float:
+	var ne := nation(nation_id)
+	if ne == null:
+		return 1.0
+	for s in ne.structures_of(&"revetment"):
+		if s.state == Structure.State.DESTROYED:
+			continue
+		var local := Basis(Vector3.UP, -s.yaw) * (pos - s.position)
+		var h := s.def.footprint * 0.5 + Vector3(2, 0, 2)
+		if absf(local.x) <= h.x and absf(local.z) <= h.z:
+			return SHELTER_BLAST_MUL
+	return 1.0
+
+
 ## Ein Schritt für alle Nationen (Tests ohne SimClock-Anmeldung).
 func tick(step_index: int) -> void:
 	for ne in nations:
