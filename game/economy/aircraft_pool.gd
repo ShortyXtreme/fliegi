@@ -87,6 +87,15 @@ func deliver(n: int) -> int:
 	return acc
 
 
+## M4 W2: Tieflader mit Maschinen verloren (sie waren fertig, aber noch nicht im Hangar).
+func lose_in_transit(n: int) -> void:
+	if not Authority.is_server() or n <= 0:
+		return
+	in_transit = maxi(in_transit - n, 0)
+	lost += n
+	_changed()
+
+
 func _changed() -> void:
 	EconomyEvents.bus().aircraft_pool_changed.emit(nation_id, ready, in_transit)
 

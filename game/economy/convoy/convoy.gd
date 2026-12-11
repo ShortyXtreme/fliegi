@@ -29,6 +29,12 @@ class Truck:
 	## Sim-Position (Welt) und Gierwinkel – vom ConvoyService gesetzt.
 	var position := Vector3.ZERO
 	var yaw := 0.0
+	## Brand (Paket A1-Haken): brennt seit burn_s Sekunden (−1 = kein Brand), Trefferzähler.
+	var burn_s := -1.0
+	var hits := 0
+
+	func is_burning() -> bool:
+		return burn_s >= 0.0
 
 	func pallets() -> int:
 		var n := 0
@@ -61,6 +67,28 @@ var escort_request := 0         ## RequestBus-Id oder 0
 var ordered_by_role := 0
 var ordered_by_peer := 0
 
+## M4 W2: Fahrtabschnitt. APPROACH = leer zum Ladelager, OUT = beladen zum Ziel, BACK = zurück
+## zum Heimatlager (Depot bzw. Flugzeugwerk).
+enum Leg { NONE, APPROACH, OUT, BACK }
+var leg: int = Leg.NONE
+var home_store := 0
+## Straßenknoten, an dem die Kolonne steht (IDLE) bzw. zuletzt stand.
+var at_node := -1
+## Lager, an dem die Kolonne steht (IDLE), 0 = unterwegs.
+var at_store := 0
+## Bestellte Ladung {ware: menge} (wird beim Laden aus from_store genommen).
+var order := {}
+## Restzeit Laden/Entladen (s).
+var wait_s := 0.0
+## Wald-Halt (Erkennung ×0,3) bzw. Anhalten ohne Wald.
+var forest := false
+## Zustand vor dem Halt (zum Weiterfahren).
+var state_before_halt: int = State.IDLE
+## Kolonne verloren: Ersatz nach EconomyRules.convoy_replace_s.
+var lost_s := 0.0
+## Letzter Schritt mit Ereignis „attacked“ (höchstens eines je Schritt).
+var attacked_step := -1
+
 
 func alive_trucks() -> Array[Truck]:
 	var out: Array[Truck] = []
@@ -79,12 +107,27 @@ func cargo_amount(good: StringName) -> float:
 	return s
 
 
+## Alle Waren auf allen Lkw (auch verlorenen, solange die Ladung nicht abgebucht ist).
+func cargo_dict() -> Dictionary:
+	var d := {}
+	for t in trucks:
+		if t.lost:
+			continue
+		for c in t.cargo:
+			d[c.good] = float(d.get(c.good, 0.0)) + float(c.amount)
+	return d
+
+
+func is_moving() -> bool:
+	return state == State.DRIVING or state == State.RETURNING
+
+
 func to_array() -> Array:
 	var ts := []
 	for t in trucks:
 		var c := []
 		for x in t.cargo:
 			c.append([String(x.good), x.amount])
-		ts.append([t.id, t.hp, 1 if t.lost else 0, c])
+		ts.append([t.id, t.hp, 1 if t.lost else 0, c, t.burn_s])
 	return [id, nation_id, kind, number, state, from_store, to_store, progress_m, halt_left_s,
-		route.to_array() if route != null else PackedInt32Array(), ts]
+		route.to_array() if route != null else PackedInt32Array(), ts, leg, home_store, at_node, wait_s]

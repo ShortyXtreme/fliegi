@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"depot"
+display_name = "Depot"
+category = 1
+hp = 1800.0
+armor = 1
+store_caps = {&"aviation": 16000.0, &"ersatz": 4000.0, &"7.92mm": 100000.0, &"20mm": 6000.0, &"bomb50": 40.0, &"bomb250": 10.0, &"timber": 30.0}
+store_start = {&"aviation": 3000.0, &"ersatz": 1000.0, &"7.92mm": 30000.0, &"20mm": 2000.0, &"bomb50": 12.0, &"bomb250": 3.0, &"timber": 10.0}
+repair_min = 4.0
+rebuild_min = 12.0
+repair_timber_t = 2.0
+rebuild_timber_t = 4.0
+war_power_weight = 2.0
+footprint = Vector3(50.0, 10.0, 30.0)

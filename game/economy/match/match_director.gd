@@ -49,9 +49,67 @@ func time_left_s(sim_time_s: float) -> float:
 	return maxf(MatchRules.time_limit_min * 60.0 - sim_time_s, 0.0)
 
 
-## Ein Schritt (SimClock Phase MATCH). TODO Paket 4: Schutzphase, Kapitulationsuhr, Zeitlimit.
-func tick(_step_index: int) -> void:
-	pass
+## Wirtschaft (Kriegskraft je Nation); ohne Economy kein Kapitulations-/Zeitlimit-Sieger.
+var economy: Economy = null
+## Partie-s des letzten Schritts.
+var now_s := 0.0
+
+
+## An Wirtschaft und SimClock hängen (Phase MATCH); hört auf Bodentreffer (Schutzphase endet für den
+## Angreifer, sobald er ein feindliches Bodenziel trifft).
+func setup(eco: Economy, clock: SimClock = null) -> void:
+	economy = eco
+	if clock != null:
+		clock.register(SimClock.Phase.MATCH, Nations.NONE, 0, tick)
+	var bus := EconomyEvents.bus()
+	if not bus.damage_applied.is_connected(_on_damage):
+		bus.damage_applied.connect(_on_damage)
+
+
+func _on_damage(ev: DamageEvent) -> void:
+	if ev == null or ev.attacker_nation < 0 or ev.has_flag(DamageEvent.FLAG_FRIENDLY):
+		return
+	notify_attack(ev.attacker_nation)
+
+
+## Ein Schritt (SimClock Phase MATCH): Schutzphase, Kapitulationsuhr, Zeitlimit.
+func tick(step_index: int) -> void:
+	if not Authority.is_server() or phase == Phase.ENDED:
+		return
+	now_s = float(step_index)
+	if phase == Phase.PROTECTION and now_s >= MatchRules.protection_min * 60.0:
+		phase = Phase.RUNNING
+	if economy == null:
+		return
+	# Kapitulation: so lange unter capitulation_frac des eigenen Höchstwerts
+	for ne in economy.nations:
+		var n := ne.nation_id
+		if ne.war_power_peak > 0.0 and ne.war_power < MatchRules.capitulation_frac * ne.war_power_peak:
+			below_s[n] = float(below_s.get(n, 0.0)) + 1.0
+		else:
+			below_s[n] = 0.0
+		if float(below_s[n]) >= MatchRules.capitulation_min * 60.0:
+			end_match(_strongest(n), &"capitulation")
+			return
+	if MatchRules.time_limit_min > 0.0 and now_s >= MatchRules.time_limit_min * 60.0:
+		end_match(_strongest(Nations.NONE), &"time_limit")
+
+
+## Nation mit der höchsten Kriegskraft (ohne except); Gleichstand = NONE.
+func _strongest(except: int) -> int:
+	var best := Nations.NONE
+	var bv := -INF
+	var tie := false
+	for ne in economy.nations:
+		if ne.nation_id == except:
+			continue
+		if ne.war_power > bv + 1e-6:
+			bv = ne.war_power
+			best = ne.nation_id
+			tie = false
+		elif absf(ne.war_power - bv) <= 1e-6:
+			tie = true
+	return Nations.NONE if tie else best
 
 
 ## Partie beenden (Server). reason aus EconomyEvents.END_REASONS.

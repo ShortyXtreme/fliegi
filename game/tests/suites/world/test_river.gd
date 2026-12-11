@@ -73,7 +73,7 @@ func test_streams_flow_downhill_into_river() -> Array:
 		info.append("%s %.1f km, %.0f → %.0f m" % [c.name, l / 1000.0, lv[0], lv[lv.size() - 1]])
 		if rises > 0 or not mouth_ok or l < 3000.0 or lv[0] - lv[lv.size() - 1] < 50.0 or dry > pts.size() / 50:
 			bad.append("%s: steigt %d×, Mündung %s, trocken %d" % [c.name, rises, mouth_ok, dry])
-	var ok := streams >= 1 and streams <= 3 and bad.is_empty()
+	var ok := streams >= 1 and streams <= 5 and bad.is_empty()   # M4 W5: +Wiesenbach, Mühlbach
 	return [ok, "%d Bäche: %s %s" % [streams, "; ".join(info), " | ".join(bad)]]
 
 

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"ammo_factory"
+display_name = "Munitionsfabrik"
+category = 0
+hp = 2000.0
+armor = 1
+modes = Array[Dictionary]([{"id": &"belts", "outputs": {&"7.92mm": 350.0, &"20mm": 15.0}, "inputs": {}}, {"id": &"mixed", "outputs": {&"7.92mm": 200.0, &"bomb50": 0.25, &"20mm": 15.0}, "inputs": {}}, {"id": &"bombs", "outputs": {&"7.92mm": 60.0, &"bomb50": 0.5, &"20mm": 15.0}, "inputs": {}}, {"id": &"heavy", "outputs": {&"7.92mm": 60.0, &"bomb250": 0.125, &"20mm": 15.0}, "inputs": {}}])
+output_buffer = {&"7.92mm": 20000.0, &"20mm": 1000.0, &"bomb50": 8.0, &"bomb250": 2.0}
+repair_min = 5.0
+rebuild_min = 14.0
+repair_timber_t = 2.0
+rebuild_timber_t = 4.0
+war_power_weight = 2.0
+footprint = Vector3(60.0, 10.0, 40.0)

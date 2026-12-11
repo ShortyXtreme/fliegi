@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"sawmill"
+display_name = "Sägewerk"
+category = 0
+hp = 2000.0
+armor = 1
+inputs = {&"roundwood": 0.5}
+outputs = {&"timber": 0.4}
+input_buffer = {&"roundwood": 10.0}
+output_buffer = {&"timber": 10.0}
+store_start = {&"roundwood": 2.0}
+repair_min = 3.0
+rebuild_min = 10.0
+repair_timber_t = 1.0
+rebuild_timber_t = 3.0
+war_power_weight = 1.0
+footprint = Vector3(40.0, 10.0, 24.0)

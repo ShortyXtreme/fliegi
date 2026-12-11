@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="StructureDef" format=3]
+
+[ext_resource type="Script" path="res://economy/structure_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"flak_position"
+display_name = "Flak-Stellung"
+category = 3
+hp = 150.0
+armor = 0
+store_caps = {&"20mm": 600.0}
+store_start = {&"20mm": 600.0}
+repair_min = 2.0
+rebuild_min = 8.0
+repair_timber_t = 1.0
+rebuild_timber_t = 2.0
+build_min = 4.0
+build_timber_t = 1.0
+war_power_weight = 0.25
+footprint = Vector3(8.0, 2.5, 8.0)
