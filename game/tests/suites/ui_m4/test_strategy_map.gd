@@ -220,3 +220,21 @@ func test_each_tab_command_submits() -> Array:
 		report.append("%s %s" % [RoleService.ROLE_NAMES[t], res])
 		all_ok = all_ok and not res.is_empty()
 	return [all_ok, "; ".join(report)]
+
+
+func test_ai_suggestion_in_tab() -> Array:
+	_setup()
+	rs.request_take(1, B, RoleService.Role.SUPPLY)
+	var m := _map()
+	m.set_tab(RoleService.Role.SUPPLY)
+	m.nation_ai = NationAI.create(B)
+	var fs := eco.nation(B).first_of(&"fuel_store")
+	m.nation_ai.brains[RoleService.Role.SUPPLY].suggestion = {cmd = RoleCommand.make(RoleCommand.SET_MIN_STOCK,
+		{store_id = fs.id, good = Goods.AVGAS, amount = 3000.0, _reason = "x"}), reason = "Lager knapp"}
+	var acts := RoleTabs.actions(m)
+	var first: Dictionary = acts[0] if not acts.is_empty() else {}
+	var r := m.request(m.tab, first.cmd)
+	clock.advance_steps(1)
+	var ok: bool = first.group == "Vorschlag" and not first.cmd.has("_reason") and r == RoleService.Result.OK \
+		and is_equal_approx(eco.nation(B).min_stock_of(fs.id, Goods.AVGAS), 3000.0)
+	return [ok, "„%s“ übernommen: %s" % [first.get("label", ""), RoleService.result_text(r)]]

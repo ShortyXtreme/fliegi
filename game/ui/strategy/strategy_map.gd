@@ -39,6 +39,8 @@ var zoom := 60.0
 var selected_id := 0
 var selected_plot := 0
 var selected_pos := Vector3.INF
+## Nations-KI der eigenen Nation (Vorschlagsleiste je Reiter; setzt die Integration).
+var nation_ai: NationAI = null
 var tab_panel: VBoxContainer
 var _tab_bar: HBoxContainer
 var _header: Label

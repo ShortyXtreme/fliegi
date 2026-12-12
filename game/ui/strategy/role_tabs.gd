@@ -37,6 +37,10 @@ static func actions(map: StrategyMap) -> Array:
 			out += _field(map, n, ne)
 		RoleService.Role.WORKSHOP:
 			out += _workshop(map, n, ne)
+	var sug := suggestion(map)
+	if not sug.is_empty() and RoleCommand.is_allowed(map.tab, StringName(sug.cmd.get("kind", &""))):
+		out.push_front(_a("KI-Vorschlag: %s – %s" % [CommandText.verb(sug.cmd.kind), sug.reason], sug.cmd.kind,
+			sug.cmd, "Vorschlag"))
 	if RoleDesk.current != null:
 		for u in RoleDesk.current.undoable_for(n, map.peer):
 			out.append(_a("Rückgängig: %s (%d s)" % [CommandText.verb(u.kind), ceili(float(u.left_s))],
@@ -201,6 +205,21 @@ static func _workshop(_map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 	if ne != null:
 		out += _research(ne)
 	return out
+
+
+## Letzter Vorschlag der Rollen-KI dieses Reiters ({cmd, reason} oder {}): Die KI denkt weiter mit,
+## auch wenn ein Mensch die Rolle hält (Vorschlagsleiste, plan_m4 Paket 14).
+static func suggestion(map: StrategyMap) -> Dictionary:
+	if map.nation_ai == null or not map.nation_ai.brains.has(map.tab):
+		return {}
+	var b: RoleBrain = map.nation_ai.brains[map.tab]
+	if b.suggestion.is_empty():
+		return {}
+	var c: Dictionary = (b.suggestion.cmd as Dictionary).duplicate()
+	for k in c.keys():
+		if String(k).begins_with("_"):
+			c.erase(k)
+	return {cmd = c, reason = String(b.suggestion.reason)}
 
 
 ## Reiter füllen: Kurzinfo, Lagerzahlen (nur mit Recht), KI-Vorschlag, Knöpfe nach Gruppen.
