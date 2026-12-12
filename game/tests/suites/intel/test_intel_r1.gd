@@ -49,7 +49,7 @@ func test_flyover_discovers_only_in_range() -> Array:
 	obs = [_plane(1, Nations.BLUE, p + Vector3(0, 2000, 3500))]     # zu hoch
 	clock.advance_steps(3)
 	var a := svc.intel(Nations.BLUE).knows(ref.id)
-	obs = [_plane(1, Nations.BLUE, p + Vector3(0, 1200, 3500))]     # 3,5 km: zu weit
+	obs = [_plane(1, Nations.BLUE, p + Vector3(0, 1200, 5000))]     # 5 km: zu weit (große Anlage sieht man weiter)
 	clock.advance_steps(3)
 	var b := svc.intel(Nations.BLUE).knows(ref.id)
 	obs = [_plane(1, Nations.BLUE, p + Vector3(0, 1200, 2500))]
@@ -58,7 +58,7 @@ func test_flyover_discovers_only_in_range() -> Array:
 	var red_knows := svc.intel(Nations.RED).known_ids().size()
 	var ok: bool = not a and not b and r != null and r.state == Structure.State.INTACT and r.type == &"refinery" \
 		and r.source == IntelService.Source.PILOT_SIGHT and r.stock == IntelRecord.Stock.UNKNOWN and red_knows == 0
-	return [ok, "2.000 m hoch %s, 3,5 km %s, 2,5 km entdeckt %s (Quelle %d), Rot kennt %d" % [a, b, r != null,
+	return [ok, "2.000 m hoch %s, 5 km %s, 2,5 km entdeckt %s (Quelle %d), Rot kennt %d" % [a, b, r != null,
 		r.source if r != null else -1, red_knows]]
 
 

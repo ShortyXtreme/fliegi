@@ -556,7 +556,7 @@ func unexplored_points(nation: int, hint: Dictionary, from: Vector3, now_s: floa
 			var cc := cell_center(Vector2i(x, y))
 			if Vector2(cc.x - c.x, cc.z - c.z).length() > r:
 				continue
-			if cover_age(nation, cc, now_s) <= max_age_s:
+			if cover_age(nation, cc, now_s) < max_age_s:
 				continue
 			out.append([Vector2(cc.x - from.x, cc.z - from.z).length(), x, y, cc])
 	out.sort()
