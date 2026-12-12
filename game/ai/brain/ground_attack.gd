@@ -23,7 +23,7 @@ enum Phase { TRANSIT, DIVE, PULL_OUT, STRAFE_RUN, EXTEND, RETURN }
 const PHASE_NAMES := ["Anflug", "Sturz", "Abfangen", "Tiefangriff", "Ablaufen", "Rückflug"]
 
 const ATTACK_ALT := 1600.0
-const DIVE_DEG := 55.0
+const DIVE_DEG := 45.0
 const RELEASE_AGL := 700.0
 const RELEASE_MIN := 600.0
 const RELEASE_MAX := 800.0
@@ -49,6 +49,9 @@ var release_dive_deg := -1.0
 var aim_offset := Vector3.ZERO
 var last_target_pos := Vector3.ZERO
 var _phase_t := 0.0
+## Restfehler-Integrator im Sturz (Lenkverzug).
+var _trim := Vector3.ZERO
+var _verr := Vector3.ZERO
 
 
 func _init(b: AIPilotBrain, s: Sortie) -> void:
@@ -165,6 +168,7 @@ func _strike(a: Aircraft, i: PilotIntent, dt: float) -> bool:
 				var depression := rad_to_deg(atan2(p.y - tp.y, maxf(hd, 1.0)))
 				if depression >= DIVE_DEG and agl > RELEASE_MAX + 300.0:
 					aim_offset = Vector3.ZERO
+					_trim = Vector3.ZERO
 					_set_phase(Phase.DIVE)
 					sortie.state = Sortie.State.ATTACK
 				else:
@@ -213,13 +217,29 @@ func _dive(a: Aircraft, i: PilotIntent, tp: Vector3, agl: float) -> bool:
 		return true
 	i.throttle = 0.35      # Fahrt im Sturz begrenzen (keine Sturzflugbremse)
 	var pred := BombSight.predict(a)
+	var v := a.linear_velocity
 	if not pred.is_empty():
 		var err: Vector3 = tp - (pred.point as Vector3)
 		err.y = 0.0
-		aim_offset += err * 0.04
-		aim_offset = aim_offset.limit_length(400.0)
 		var miss := err.length()
-		var dive := rad_to_deg(asin(clampf(-a.linear_velocity.normalized().y, -1.0, 1.0)))
+		# Vorhalt: Bombe fällt kürzer als die Bahnlinie -> Bahnlinie um diesen Fehlbetrag hinter
+		# das Ziel legen (direkt, tiefpassgefiltert, kein Integrator).
+		if v.y < -0.5 * v.length():      # erst ab 30° Sturz (flacher: Bahnlinie trifft weit weg)
+			# Fehlbetrag am geplanten Abwurfpunkt (auf der Bahnlinie in RELEASE_AGL), nicht hier:
+			# so ändert er sich im Sturz kaum.
+			var g := p + v * ((p.y - tp.y) / -v.y)
+			var rel := p + v * maxf((p.y - (tp.y + RELEASE_AGL)) / -v.y, 0.0)
+			var pr := OrdnanceSystem.predict_impact(def, rel, v * 1.04)
+			if not pr.is_empty():
+				var short: Vector3 = g - (pr.point as Vector3)
+				short.y = 0.0
+				aim_offset = aim_offset.lerp(short.limit_length(500.0), 0.1)
+				if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
+					print("   T %s G %s Prel %s Pnow %s rel %s p %s" % [tp, g, pr.point, pred.point, rel, p])
+			pass
+		var dive := rad_to_deg(asin(clampf(-v.normalized().y, -1.0, 1.0)))
+		if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
+			print("DIVE agl %.0f miss %.0f off %s v %.0f dive %.0f" % [agl, miss, aim_offset, v.length(), dive])
 		if agl <= RELEASE_MAX and (miss < RELEASE_TOL_M or agl <= RELEASE_AGL) or agl <= RELEASE_MIN:
 			release_agl = agl
 			release_dive_deg = dive
@@ -228,8 +248,28 @@ func _dive(a: Aircraft, i: PilotIntent, tp: Vector3, agl: float) -> bool:
 			released = true
 			_set_phase(Phase.PULL_OUT)
 			return true
-	var aim := tp + aim_offset
-	_steer(a, i, (aim - p).normalized(), true)
+	var aim := tp + aim_offset + _trim
+	# Bahn (Geschwindigkeitsvektor) aufs Ziel, nicht die Nase: Anstellwinkel ausgleichen.
+	var d := (aim - p).normalized()
+	var fwd := -a.global_transform.basis.z
+	var vd := v.normalized() if v.length() > 10.0 else fwd
+	_verr = _verr.lerp(d - vd, 0.0) + (d - vd) * 0.05
+	_verr = _verr.limit_length(0.3)
+	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
+		print("  track %.2f°" % rad_to_deg(d.angle_to(vd)))
+	# Bahnregler (Arcade: Knüppel = Nick-/Rollrate): Fehler Bahn -> Soll im Flugzeug-System,
+	# Nicken mit Schwerkraft-Vorsteuerung, seitlich über Seitenruder, Flügel waagerecht.
+	var b := a.global_transform.basis
+	var el := b.inverse() * (d - vd)
+	var vs := maxf(v.length(), 30.0)
+	var gam := asin(clampf(-vd.y, -1.0, 1.0))
+	var q := el.y * 3.0 + 9.81 * cos(gam) / vs
+	i.pitch = clampf(q / a.data.arcade_max_pitch_rate, -1.0, 1.0)
+	i.yaw = clampf(el.x * 6.0, -1.0, 1.0)
+	var bank := atan2(-b.x.y, b.y.y)
+	i.roll = clampf((-bank * 2.0 + el.x * 4.0) / a.data.arcade_max_roll_rate, -1.0, 1.0)
+	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
+		print("  track %.2f°" % rad_to_deg(d.angle_to(vd)))
 	return true
 
 
