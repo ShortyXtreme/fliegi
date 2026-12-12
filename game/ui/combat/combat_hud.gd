@@ -116,7 +116,7 @@ func _process(dt: float) -> void:
 	# M3.5: Warnungen als Lampen am Flug-Panel – keine großen Texte mehr in der Bildmitte
 	alerts.set_warnings([], dt)
 	_update_switches(a, dt)
-	var wd := WeaponPanel.gather(a)
+	var wd := WeaponPanel.gather(a, hud.player != null and hud.player.assist_mode == FlightAssist.Mode.REALISTIC)
 	weapon_panel.set_data(wd, dt)
 	contacts = HudContacts.collect(a)
 	_update_weapon_visibility(a, wd, dt)

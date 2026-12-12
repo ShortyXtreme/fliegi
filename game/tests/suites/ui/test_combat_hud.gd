@@ -171,6 +171,27 @@ func test_weapon_panel_data() -> Array:
 		g.get("max"), d.zones[DamageModel.Zone.WING_L]]]
 
 
+## Schadensmodell P8: Arcade-Skizze mit Bauteilen (abgetrennt = -1) und Systemlampen;
+## Realistisch ohne Bauteile, nur Instrumenten-Lampen.
+func test_weapon_panel_parts_and_lamps() -> Array:
+	var a := _spawn(false, 900.0, 80.0, 0.7)
+	var dm := a.damage
+	dm.detach_part(dm.layout.idx(&"wingtip_L"))
+	dm.coolant_leak = 0.3
+	dm.sys_hp[DamageLayout.Sys.CABLE_YAW] = 0.0
+	var d := WeaponPanel.gather(a)
+	var r := WeaponPanel.gather(a, true)
+	var parts: Dictionary = d.get("parts", {})
+	var l: Dictionary = d.get("lamps", {})
+	var ok: bool = parts.size() == dm.layout.parts.size() and parts.get(&"wingtip_L", 0.0) < 0.0 \
+		and parts.get(&"fin", 0.0) > 0.99 and l.get("coolant", 0) == 1 and l.get("cable", 0) == 2 \
+		and l.get("engine", 9) == 0 and not r.has("parts") and r.has("lamps")
+	for id in WeaponPanel.PART_SHAPES:
+		ok = ok and parts.has(id)
+	return [ok, "Teile %d, Spitze L %.1f, Lampen %s, realistisch ohne Teile %s" % [parts.size(),
+		parts.get(&"wingtip_L", 0.0), l, not r.has("parts")]]
+
+
 ## M3.5: Warnlampen – feste Reihe, Stufen (gelb/rot), Abriss blinkt, Kraftstoff/Motor/Bremse;
 ## keine Warnungen mehr in der Bildmitte (AlertStack leer).
 func test_warning_lamps() -> Array:

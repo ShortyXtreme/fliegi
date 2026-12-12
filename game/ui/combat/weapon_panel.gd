@@ -2,6 +2,10 @@ class_name WeaponPanel
 extends Control
 ## Rechts unten: Schadensskizze (Draufsicht, Zonen nach DamageModel.Zone eingefärbt)
 ## und Munitionszähler je Waffengruppe, mit Überhitzung/Ladehemmung, wenn aktiv.
+## Schadensmodell P8 (§4.8, PO: Arcade mehr Rückmeldung): im Arcade-Modus Skizze mit den
+## Bauteilen (Flügel Wurzel/außen/Spitze, Ruder, Leitwerkshälften; abgetrennte Teile nur als
+## roter Umriss) und Systemlampen (Motor, Kühler, Öl, Tank, Brand, Seil, Fahrwerk, Waffe).
+## Realistisch: Zonen-Skizze wie bisher, Lampen nur Motor/Kühler/Öl/Fahrwerk (Instrumente).
 
 const W := 330.0
 const H := 150.0
@@ -11,6 +15,36 @@ const FLASH_TIME := 0.9
 var data := {}
 var _prev := PackedFloat32Array()
 var _flash := PackedFloat32Array()
+var _part_prev := {}
+var _part_flash := {}
+
+## Bauteil-Skizze (Draufsicht 110 × 120, Nase oben): Teil-ID -> Polygon.
+const PART_SHAPES := {
+	&"fus_front": [[50, 0], [60, 0], [60, 24], [50, 24]],
+	&"fus_mid": [[50, 24], [60, 24], [60, 58], [50, 58]],
+	&"fus_rear": [[51, 58], [59, 58], [58, 104], [52, 104]],
+	&"wing_root_L": [[24, 41], [50, 39], [50, 52], [24, 52]],
+	&"flap_L": [[28, 52], [48, 52], [48, 57], [28, 57]],
+	&"wing_outer_L": [[9, 45], [24, 41], [24, 52], [9, 52]],
+	&"aileron_L": [[9, 52], [24, 52], [24, 56], [10, 56]],
+	&"wingtip_L": [[2, 48], [9, 45], [9, 54], [4, 54]],
+	&"wing_root_R": [[60, 39], [86, 41], [86, 52], [60, 52]],
+	&"flap_R": [[62, 52], [82, 52], [82, 57], [62, 57]],
+	&"wing_outer_R": [[86, 41], [101, 45], [101, 52], [86, 52]],
+	&"aileron_R": [[86, 52], [101, 52], [100, 56], [86, 56]],
+	&"wingtip_R": [[101, 45], [108, 48], [106, 54], [101, 54]],
+	&"stab_L": [[34, 100], [52, 98], [52, 105], [34, 105]],
+	&"elevator_L": [[34, 105], [52, 105], [52, 111], [36, 111]],
+	&"stab_R": [[58, 98], [76, 100], [76, 105], [58, 105]],
+	&"elevator_R": [[58, 105], [76, 105], [74, 111], [58, 111]],
+	&"fin": [[53, 94], [57, 94], [57, 104], [53, 104]],
+	&"rudder": [[53, 104], [57, 104], [56, 113], [54, 113]],
+	&"canopy": [[52, 28], [58, 28], [58, 40], [52, 40]],
+}
+## Lampen: [Schlüssel, Text, nur Arcade]
+const LAMPS := [["engine", "MOT", false], ["coolant", "KÜHL", false], ["oil", "ÖL", false],
+	["gear", "FW", false], ["fuel", "TANK", true], ["fire", "BRAND", true], ["cable", "SEIL", true],
+	["gun", "MG", true]]
 
 
 func _init() -> void:
@@ -18,9 +52,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Reine Datensammlung: {groups: [{name, ammo, max, heat, heat_active, jammed}], zones: [hp 0..1]}.
-static func gather(aircraft: Node) -> Dictionary:
-	var d := {"groups": [], "zones": PackedFloat32Array()}
+## Reine Datensammlung: {groups: [{name, ammo, max, heat, heat_active, jammed}], zones: [hp 0..1],
+## parts: {id: 0..1, -1 = abgetrennt} (nur Arcade), lamps: {schlüssel: 0 aus / 1 gelb / 2 rot}}.
+static func gather(aircraft: Node, realistic := false) -> Dictionary:
+	var d := {"groups": [], "zones": PackedFloat32Array(), "realistic": realistic}
 	var w = aircraft.get("weapons")
 	if w != null:
 		for g in [WeaponSystem.Group.PRIMARY, WeaponSystem.Group.SECONDARY]:
@@ -36,7 +71,39 @@ static func gather(aircraft: Node) -> Dictionary:
 		for z in DamageModel.Zone.COUNT:
 			d.zones.append(dm.hp_fraction(z))
 		d["health"] = dm.health_fraction()
+		if dm is DamageModel:
+			d["lamps"] = lamps_of(dm)
+			if not realistic:
+				var parts := {}
+				for i in dm.layout.parts.size():
+					parts[dm.layout.parts[i].id] = -1.0 if dm.part_off[i] != 0 else dm.part_integrity(i)
+				d["parts"] = parts
 	return d
+
+
+## Systemlampen aus dem eigenen Zustand (der Pilot kennt seine Instrumente).
+static func lamps_of(dm: DamageModel) -> Dictionary:
+	var S := DamageLayout.Sys
+	var Z := DamageModel.Zone
+	var l := {}
+	l.engine = 2 if dm.is_engine_failed() else (1 if dm.hp_fraction(Z.ENGINE) < 0.7 else 0)
+	l.coolant = (2 if dm.coolant_fraction() < 0.35 else 1) if dm.coolant_leaking() else 0
+	l.oil = 2 if dm.oil_leak > 0.0 and dm.oil <= 0.0 else (1 if dm.oil_leak > 0.0 else 0)
+	l.gear = 1 if dm.gear_failed(true) or dm.gear_failed(false) else 0
+	l.fuel = (2 if minf(dm.hp_fraction(Z.FUEL_L), dm.hp_fraction(Z.FUEL_R)) <= 0.0 else 1) \
+			if dm.fuel.is_leaking() else 0
+	l.fire = 2 if dm.is_burning() else 0
+	var cable := 0
+	for k in [S.CABLE_PITCH, S.CABLE_YAW, S.CABLE_ROLL_L, S.CABLE_ROLL_R]:
+		if dm.sys_hp[k] <= 0.0:
+			cable = 2
+	if cable == 0:
+		for st in dm.modifiers.stuck:
+			if st != 0:
+				cable = 1
+	l.cable = cable
+	l.gun = 1 if dm.sys_hp[S.GUN_L] <= 0.0 or dm.sys_hp[S.GUN_R] <= 0.0 else 0
+	return l
 
 
 func set_data(d: Dictionary, dt: float) -> void:
@@ -50,6 +117,15 @@ func set_data(d: Dictionary, dt: float) -> void:
 		if z[i] < _prev[i] - 0.001:
 			_flash[i] = FLASH_TIME
 	_prev = z.duplicate()
+	var parts: Dictionary = d.get("parts", {})
+	for id in parts:
+		var f: float = parts[id]
+		var was: float = _part_prev.get(id, f)
+		var fl: float = maxf(float(_part_flash.get(id, 0.0)) - dt, 0.0)
+		if f < was - 0.001:
+			fl = FLASH_TIME
+		_part_flash[id] = fl
+		_part_prev[id] = f
 	data = d
 	queue_redraw()
 
@@ -109,13 +185,60 @@ func _draw_sketch(o: Vector2) -> void:
 		draw_polyline(pts, Color(0, 0, 0, 0.45), 1.0, true)
 
 
+## P8: Bauteil-Skizze (Arcade). Abgetrennt = nur roter Umriss.
+func _draw_parts(parts: Dictionary) -> void:
+	for id in PART_SHAPES:
+		if not parts.has(id):
+			continue
+		var pts := PackedVector2Array()
+		for p in PART_SHAPES[id]:
+			pts.append(Vector2(p[0], p[1]))
+		var f: float = parts[id]
+		var outline := pts.duplicate()
+		outline.append(pts[0])
+		if f < 0.0:
+			draw_polyline(outline, Color(HudStyle.WARNING, 0.9), 1.0, true)
+			continue
+		var c := zone_color(f)
+		c.a = 0.85 if id != &"canopy" else 0.55
+		var fl: float = _part_flash.get(id, 0.0)
+		if fl > 0.0:
+			c = c.lerp(Color.WHITE, fl / FLASH_TIME)
+		draw_colored_polygon(pts, c)
+		draw_polyline(outline, Color(0, 0, 0, 0.45), 1.0, true)
+
+
+## P8: Systemlampen (Kürzel, gelb/rot) in zwei Spalten neben dem Heckrumpf der Skizze.
+func _draw_lamps(lamps: Dictionary, realistic: bool) -> void:
+	var n := 0
+	for lp in LAMPS:
+		if realistic and lp[2]:
+			continue
+		var st: int = lamps.get(lp[0], 0)
+		var col := Color(HudStyle.DIM, 0.35)
+		if st == 1:
+			col = HudStyle.CAUTION
+		elif st >= 2:
+			col = HudStyle.WARNING
+		var x := 16.0 + (n % 2) * 86.0
+		var y := 96.0 + (n / 2) * 13.0
+		HudStyle.text(self, Vector2(x, y), lp[1], 10, col, st > 0)
+		n += 1
+
+
 func _draw() -> void:
 	if data.is_empty():
 		return
 	HudStyle.draw_panel(self, Rect2(0, 0, W, H), 12)
 	draw_set_transform(Vector2(PAD - 2, 26), 0.0, Vector2(1.1, 1.0))
-	_draw_sketch(Vector2.ZERO)
+	var parts: Dictionary = data.get("parts", {})
+	if parts.is_empty():
+		_draw_sketch(Vector2.ZERO)
+	else:
+		_draw_parts(parts)
 	draw_set_transform(Vector2.ZERO)
+	if data.has("lamps"):
+		_draw_lamps(data.lamps, data.get("realistic", false))
 	var lw := HudStyle.heading(self, Vector2(PAD, 18), "SCHADEN", 10)
 	var hl: float = data.get("health", 1.0)
 	if hl < 0.999:
