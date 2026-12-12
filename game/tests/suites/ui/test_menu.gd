@@ -36,10 +36,13 @@ func test_menu_navigation() -> Array:
 	var started := []
 	m.start_requested.connect(func(t): started.append(t))
 	var ids: Array = m.list.items.map(func(i): return i.id)
-	# Pfeil runter (ui_down) -> „Freies Spiel“, Enter (ui_accept) -> Start
+	# Pfeil runter (ui_down) -> „Partie gegen Rot“ (M4), noch einmal -> „Freies Spiel“, Enter (ui_accept) -> Start
+	await _press(&"ui_down")
+	var on_match := m.list.current_id() == "match"
 	await _press(&"ui_down")
 	var on_free := m.list.current_id() == "free"
 	await _press(&"ui_accept")
+	var chosen := m.chosen_scenario
 	# Einstellungen öffnen, KI-Stufe weiterschalten, mit Esc zurück
 	m.list.nav("down")
 	m.list.nav("accept")
@@ -51,14 +54,14 @@ func test_menu_navigation() -> Array:
 	await _press(&"ui_cancel")
 	var back := m.page == "start"
 	# Steuerung zeigt die F1-Tafel
-	m.list.focus = 3
+	m.list.focus = 4
 	m.list.nav("accept")
 	var help_on := m.help.visible and m.page == "controls"
 	m.queue_free()
 	await _step(2)
 	_restore_cfg()
-	var ok: bool = ids == ["tutorial", "free", "settings", "controls", "quit"] and on_free \
-		and started == [false] and in_settings and before != after and back and help_on
+	var ok: bool = ids == ["tutorial", "match", "free", "settings", "controls", "quit"] and on_free and on_match \
+		and started == [false] and chosen == Game.SCENARIO_COMBAT and in_settings and before != after and back and help_on
 	return [ok, "Einträge %s, Freies Spiel %s, Start %s, KI %s -> %s, zurück %s, Steuerung %s" % [
 		str(ids), on_free, str(started), before, after, back, help_on]]
 
@@ -182,6 +185,7 @@ func test_pad_accept_cancel() -> Array:
 	m.start_requested.connect(func(t): started.append(t))
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)   # M4: Eintrag „Partie gegen Rot“
 	var on_settings := m.list.current_id() == "settings"
 	await _pad(JOY_BUTTON_A)
 	var in_settings := m.page == "settings"

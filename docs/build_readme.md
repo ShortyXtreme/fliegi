@@ -17,6 +17,17 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu in M4 (Entwurf) – Partie gegen Rot
+
+- **Start:** Hauptmenü › **Partie gegen Rot**. Die ersten 10 min sind Schutzphase (Uhr oben in der Mitte). Beide Seiten haben eine Wirtschaft mit 8 Gebäuden, Lkw-Kolonnen fahren sichtbar über die Straßen. „Freies Spiel“ ist der bisherige Luftkampf.
+- **Planungstisch:** in der ersten Halle neben deinem Abstellplatz. Hingehen, **E halten** (Controller A). Maus: Rad zoomt, rechte Taste verschiebt, linke wählt. Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Reiter, A wählen, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Oben links wählst du den Übergabezettel (was die KI tut, während du fliegst).
+- **Rollen:** Reiter Einsatzleiter, Nachschub, Platzleitung, Werkstatt – „Übernehmen“ und dann Befehle; ohne dich führt die KI die Rolle. Zahlen siehst du nur am Tisch in deiner Rolle.
+- **Karte ansehen** (ohne Planen) zu Fuß oder im Wagen: **M** (Controller X).
+- **Bomben laden:** am Tisch Reiter **Werkstatt** › Ausrüstung deiner Maschine (Jabo leicht 2×50 kg / Jabo schwer 1×250 kg) oder per Funk Kanal 5. Das Bodenpersonal hängt die Bomben ein (oder du selbst mit E an der Aufhängung). Abwurf mit der Sekundärwaffe (V / mittlere Maustaste / LT), nur in der Luft.
+- **Funkkanäle 5–8:** Funkgerät mit **Tab** (Controller LB) öffnen, mit **←/→** (LB/RB) auf die zweite Seite blättern, dann Ziffer **1–4** = Kanal 5 Werkstatt, 6 Nachschub, 7 Platzleitung, 8 Einsatzleiter, dann Befehl 1–4.
+- **Anfragen** anderer Rollen erscheinen oben: **Y** annehmen, **N** ablehnen, **U** KI entscheiden lassen.
+- Rot greift nach der Schutzphase etwa alle 8–12 min an (Flak schießt, Platzleitung löst Alarmstart aus). Partieende nach 75 min oder bei Kapitulation, mit Bilanz.
+
 ## Neu in M3.18 (dein Feedback zu M3.17)
 
 - **Kompletter Ablauf repariert:** „Voll abfertigen erledigt“ kommt erst, wenn getankt, abgekoppelt, eingerollt und beide Wagen samt Personal wieder am Stellplatz sind. Ist etwas schon voll, sagt der Mechaniker das per Funk und hilft beim anderen Teil.

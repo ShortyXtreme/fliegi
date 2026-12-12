@@ -1,0 +1,242 @@
+extends TestSuite
+## M4 Integration (docs/m4_vertrag.md §6/§7): Partie in der echten Hauptszene (main.tscn, Szenario
+## „Partie“). fast: Smoke (alle Dienste angelegt und verdrahtet, Planungstisch, Funk 1–8, Kontingent,
+## Sortie startet eine echte KI-Maschine, Zeitraffer bis zum Partieende). slow: komplette Partie
+## zweimal (Log-Hash gleich), Leistung der M4-Systeme je Bild.
+
+const TEST_SUITES := {"test_match_full_twice_deterministic": "slow", "test_match_frame_cost": "slow",
+	"test_match_live_strike": "slow"}
+
+var _counter: MatchSelftest.ErrorCounter = null
+
+
+func before_each() -> void:
+	Game.scenario_kind = Game.SCENARIO_MATCH
+	MatchSetup.zeitraffer = false
+	_counter = MatchSelftest.ErrorCounter.new()
+	OS.add_logger(_counter)
+
+
+func after_each() -> void:
+	Game.scenario_kind = &""
+	MatchSetup.zeitraffer = false
+	MatchSetup.config_override = {}
+	CrewPlayerController.input_blocked = false
+	if _counter != null:
+		OS.remove_logger(_counter)
+	_counter = null
+
+
+func _game(frames := 30) -> Game:
+	var g: Game = (load("res://world/main.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(g)
+	await _step(frames)
+	return g
+
+
+func _free(g: Game) -> void:
+	g.queue_free()
+	await _step(3)
+
+
+func _errors() -> String:
+	return "" if _counter == null or _counter.errors.is_empty() else "; ".join(_counter.errors)
+
+
+## Alle Dienste angelegt, Hooks verdrahtet, Spieler und KI im Kontingent, Darstellung da.
+func test_match_smoke_services() -> Array:
+	var g := await _game()
+	var m := g.m4
+	var miss := []
+	if m == null:
+		await _free(g)
+		return [false, "keine Partie (MatchSetup fehlt)"]
+	for pair in [["SimClock", SimClock.current], ["Registry", GroundTargetRegistry.current], ["Ordnance", OrdnanceSystem.current],
+			["Economy", Economy.current], ["Convoys", ConvoyService.current], ["Build", BuildService.current],
+			["Match", MatchDirector.current], ["Fires", GroundFires.current], ["Intel", IntelService.current],
+			["Roles", RoleService.current], ["Requests", RequestBus.current], ["Radio", RadioReports.current],
+			["RoleDesk", RoleDesk.current], ["OrdnancePlanner", OrdnancePlanner.current], ["StructureVisuals", StructureVisuals.current]]:
+		if pair[1] == null:
+			miss.append(pair[0])
+	if not g.scenario is MatchScenario:
+		miss.append("MatchScenario")
+	var n_struct := m.structure_count()
+	if n_struct < 16 or m.structure_visuals.visuals.size() != n_struct:
+		miss.append("Gebäude %d / Darstellung %d" % [n_struct, m.structure_visuals.visuals.size()])
+	if m.roads_visual == null or m.roads_visual.quads <= 0:
+		miss.append("Straßen")
+	if m.flak.guns.size() < 4:
+		miss.append("Flak %d" % m.flak.guns.size())
+	# Handler: W, A, R angemeldet; RoleDesk hüllt die W-Handler ein
+	for k in [RoleCommand.DISPATCH_CONVOY, RoleCommand.QUEUE_BUILD, RoleCommand.CHOOSE_RESEARCH, RoleCommand.SET_LOADOUT,
+			RoleCommand.SET_FOCUS, RoleCommand.ORDER_SPECIAL_CONVOY, RoleCommand.UNDO]:
+		if not m.roles.handler_of(k).is_valid():
+			miss.append("Handler " + String(k))
+	# Platz-Lager = Lager der Wirtschaft, Platzwagen sind Bodenziele
+	var ne := m.eco.nation(Nations.BLUE)
+	if g.blue_ops.depot != ne.store(ne.first_of(&"fuel_store").id) or g.blue_ops.bunker != ne.store(ne.first_of(&"ammo_bunker").id):
+		miss.append("Platz-Lager nicht gebunden")
+	for v in [g.blue_ops.truck, g.blue_ops.cart]:
+		if not v.get_children().any(func(c): return c is VehicleTarget):
+			miss.append("VehicleTarget " + v.name)
+	# Kontingent: jede Maschine in der Welt hält eine; KI wartet abgestellt
+	var bp := ne.aircraft
+	var rp := m.eco.nation(Nations.RED).aircraft
+	var sc := g.scenario as MatchScenario
+	if not bp.in_use.has(g.player_aircraft.entity_id) or bp.in_use.size() != 1 + sc.wingmen.size() \
+			or rp.in_use.size() != sc.enemies.size() or bp.operational() != 7 or rp.operational() != 7:
+		miss.append("Kontingent Blau %s / Rot %s" % [str(bp.to_array()), str(rp.to_array())])
+	for br in sc.brains + sc.wing_brains:
+		if br.airfield == null or not br.airfield.launch_hold:
+			miss.append("Startsperre " + br.name)
+	# Funk 1–8 und Planungstisch
+	if g.hud.ground_hud.channels.size() != 8:
+		miss.append("Funkkanäle %d" % g.hud.ground_hud.channels.size())
+	if m.table == null or m.table.point == null or m.table.point.get_action(PlanningTable.ACTION_ID).is_empty():
+		miss.append("Planungstisch")
+	elif m.table.global_position.distance_to(g.blue_ops.layout.to_scene(g.blue_ops.layout.hangar)) > 15.0:
+		miss.append("Tisch nicht in der Halle")
+	if m.hud == null or m.hud.prompt == null or m.hud.end_screen == null:
+		miss.append("MatchHud")
+	var err := _errors()
+	if err != "":
+		miss.append("Fehler: " + err)
+	await _free(g)
+	return [miss.is_empty(), "fehlt: %s" % str(miss) if not miss.is_empty() else "Gebäude %d, Flak %d, Kanäle 8" % [n_struct, 4]]
+
+
+## Planungstisch: öffnen (Kontext PLAN, Figur steht, Karte mit KI-Vorschlag), Rolle Nachschub
+## übernehmen, Befehl über die Karte, schließen (zurück zum Sitz-Kontext).
+func test_match_planning_table() -> Array:
+	var g := await _game()
+	var m := g.m4
+	var t := m.table
+	t.open_for(1, null)
+	await _step(2)
+	var ctx_plan: bool = g.session.context == InputBindings.Context.PLAN and CrewPlayerController.input_blocked
+	var map := t.map
+	var has_ai := map != null and map.nation_ai != null
+	map.set_tab(RoleService.Role.SUPPLY)
+	var took := map.toggle_take()
+	var occ := m.roles.occupant(Nations.BLUE, RoleService.Role.SUPPLY)
+	# Befehl über die Karte (Nachschub: Mindestbestand Tanklager)
+	var fs := m.eco.nation(Nations.BLUE).first_of(&"fuel_store")
+	var r := map.request(RoleService.Role.SUPPLY, RoleCommand.make(RoleCommand.SET_MIN_STOCK,
+		{store_id = fs.id, good = Goods.AVGAS, amount = 3000.0}))
+	m.clock.advance_steps(1)
+	var applied := m.roles.action_log.any(func(e): return e.kind == RoleCommand.SET_MIN_STOCK and e.ok and e.peer == 1)
+	t.close()
+	await _step(2)
+	var back: bool = g.session.context == InputBindings.Context.FLIGHT and not CrewPlayerController.input_blocked
+	var ok := ctx_plan and has_ai and took == RoleService.Result.OK and occ == 1 and r == RoleService.Result.OK \
+		and applied and back and _errors() == ""
+	await _free(g)
+	return [ok, "PLAN %s, KI-Vorschlag %s, übernommen %s (Inhaber %d), Befehl %s/%s, zurück %s %s" % [
+		ctx_plan, has_ai, took, occ, r, applied, back, _errors()]]
+
+
+## Sortie -> echte KI-Maschine: Einteilung, Startsperre fällt, Maschine rollt los; Verlust bucht ab.
+func test_match_sortie_launches_ai() -> Array:
+	var g := await _game()
+	var m := g.m4
+	var sp := SquadronPlanner.of(Nations.RED)
+	var s := Sortie.new()
+	s.kind = Sortie.Kind.PATROL
+	s.target_pos = (g.scenario as MatchScenario).field_center(g.scenario.red_field) + Vector3(0, 1200, 0)
+	s.window_start_s = 0.0
+	s.window_end_s = 600.0
+	var id := sp.add(s)
+	s.state = Sortie.State.EN_ROUTE
+	sp.want[id] = 1
+	m.dispatcher.update()
+	var e: Dictionary = {}
+	for x in m.dispatcher.entries(Nations.RED):
+		if x.sortie == s:
+			e = x
+	var assigned := not e.is_empty() and s.aircraft_ids.size() == 1 and not (e.brain as AIPilotBrain).airfield.launch_hold
+	# losrollen (Motor an, Rollen) – nach dem Tanken bzw. spätestens nach der Notstart-Zeit
+	var moved := false
+	for i in 150:
+		await _step(30)
+		if not e.is_empty() and (e.brain as AIPilotBrain).airfield.phase != AirfieldPhases.Phase.PARKED:
+			moved = true
+			break
+	var phase_txt: String = (e.brain as AIPilotBrain).airfield.phase_name() if not e.is_empty() else "-"
+	# Verlust: Kontingent bucht ab, Sortie wird frei
+	var pool := m.eco.nation(Nations.RED).aircraft
+	var a: Aircraft = e.aircraft if not e.is_empty() else null
+	var lost_before := pool.lost
+	if a != null:
+		g.spawn_manager._schedule(a)
+	var lost_ok := pool.lost == lost_before + 1 and a != null and not pool.in_use.has(a.entity_id)
+	# Neustart nur mit freier Maschine: Hangar hat 3 -> Freigabe, Kontingent wieder belegt
+	var gate: bool = bool(g.spawn_manager.spawn_gate.call(a)) if a != null else false
+	var ok: bool = assigned and moved and lost_ok and gate and pool.in_use.has(a.entity_id) and _errors() == ""
+	await _free(g)
+	return [ok, "eingeteilt %s, losgerollt %s (%s), Verlust %s, Neustart %s %s" % [assigned, moved, phase_txt, lost_ok, gate, _errors()]]
+
+
+## Kurze Partie im Zeitraffer (35 min Tempo schnell) in der echten Szene: endet regulär, beide greifen an.
+func test_match_short_timelapse() -> Array:
+	var r: Dictionary = await MatchSelftest.run(get_tree(), {seed = 2, tempo = "schnell", limit_min = 35.0})
+	var c := MatchSelftest.check(r)
+	return c
+
+
+## Komplette Partie (75 min) zweimal mit gleichem Seed: regulär beendet, gleiche Log-Hashes.
+func test_match_full_twice_deterministic() -> Array:
+	var r1: Dictionary = await MatchSelftest.run(get_tree(), {seed = 1, tempo = "schnell", limit_min = 75.0})
+	var r2: Dictionary = await MatchSelftest.run(get_tree(), {seed = 1, tempo = "schnell", limit_min = 75.0})
+	var c1 := MatchSelftest.check(r1)
+	var c2 := MatchSelftest.check(r2)
+	var same: bool = r1.hash == r2.hash and r1.hash != 0
+	return [c1[0] and c2[0] and same, "Hash %d/%d; %s" % [r1.hash, r2.hash, c1[1]]]
+
+
+## Leistung: Zusatzkosten der M4-Systeme je Physikbild (Hauptthread). Ziel Mittel < 1,5 ms,
+## Spitze < 4 ms. Gemessen in laufender Partie nach 20 min Zeitraffer (Kolonnen unterwegs).
+func test_match_frame_cost() -> Array:
+	var g := await _game()
+	var m := g.m4
+	m.clock.advance_steps(1200)
+	await _step(10)
+	var r := await MatchPerf.measure(self, m, 1200)
+	await _free(g)
+	var ok: bool = r.mean_ms < 1.5 and r.max_ms < 4.0 and _errors() == ""
+	return [ok, MatchPerf.text(r) + (" " + _errors() if _errors() != "" else "")]
+
+
+## Echter Jabo-Angriff der KI: Rot kennt die blaue Raffinerie, Sortie STRIKE mit 250 kg, Bodenpersonal
+## lädt, Maschine startet, fliegt hin und trifft (Raffinerie beschädigt oder Bombe abgeworfen).
+func test_match_live_strike() -> Array:
+	var g := await _game(10)
+	var m := g.m4
+	var ref := m.eco.nation(Nations.BLUE).first_of(&"refinery")
+	m.intel.observe_ex(Nations.RED, ref.position + Vector3(0, 800, 0), 800.0, IntelService.Source.RECON_FLIGHT, 1.0, true)
+	var sp := SquadronPlanner.of(Nations.RED)
+	var s := Sortie.new()
+	s.kind = Sortie.Kind.STRIKE
+	s.target_id = ref.id
+	s.target_pos = ref.position
+	s.loadout = StoresState.Loadout.JABO_HEAVY
+	s.window_start_s = 0.0
+	s.window_end_s = 3600.0
+	var id := sp.add(s)
+	s.state = Sortie.State.EN_ROUTE
+	sp.want[id] = 1
+	var released := [false]
+	m.ordnance.released.connect(func(_b, _d, _sh): released[0] = true)
+	var t := 0.0
+	var loaded := false
+	while t < 600.0:
+		await _step(60)
+		t += 1.0
+		for e in m.dispatcher.entries(Nations.RED):
+			if e.sortie == s and (e.aircraft as Aircraft).stores != null and not (e.aircraft as Aircraft).stores.is_empty():
+				loaded = true
+		if ref.state != Structure.State.INTACT:
+			break
+	var ok: bool = loaded and released[0] and _errors() == ""
+	var st: String = ["intakt", "beschädigt", "zerstört"][ref.state]
+	await _free(g)
+	return [ok, "geladen %s, abgeworfen %s, Raffinerie %s nach %.0f s %s" % [loaded, released[0], st, t, _errors()]]
