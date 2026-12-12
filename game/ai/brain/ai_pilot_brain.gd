@@ -134,8 +134,10 @@ func compute_intent(dt: float) -> PilotIntent:
 	var i := _intent
 	i.fire_primary = false
 	i.fire_secondary = false
+	i.eject = false
 	if a == null:
 		return i
+	_fire_t = _fire_t + dt if a.damage != null and a.damage.is_burning() else 0.0
 	if not _started:
 		_start(a)
 	_ticks += 1
@@ -179,6 +181,7 @@ func compute_intent(dt: float) -> PilotIntent:
 		_:
 			dir = _patrol_dir(a)
 	dir = _avoid_collision(a, dir)
+	i.eject = _fire_t > FIRE_BAIL_TIME
 	var s := _steer(b, dir.normalized(), state == State.PURSUIT or state == State.FIRE)
 	# G-Nutzung: Ziehen auf g_use × MAX_G begrenzen (Arcade: Knüppel = Nickrate).
 	var v := maxf(a.telemetry().airspeed, 30.0)
@@ -853,6 +856,13 @@ func _overwatch_dir(a: Aircraft) -> Vector3:
 	goal.y = maxf(goal.y, WorldGround.height_at(pos.x, pos.z) + OVERWATCH_MIN_AGL)
 	var to := goal - pos
 	return _flat(to) + Vector3.UP * clampf(to.y / 400.0, -0.25, 0.4)
+
+
+## P8: Brand: nach FIRE_BAIL_TIME s aussteigen (wie ein Pilot im brennenden Jäger). Löschen im
+## Sturzflug (DamageProfile.fire_extinguish_speed_kmh) bleibt dem Spieler vorbehalten – die KI
+## steigt aus, statt mit brennender Maschine weiterzukämpfen.
+const FIRE_BAIL_TIME := 12.0
+var _fire_t := 0.0
 
 
 ## P8: Mit Kühlmittel- oder Ölverlust Gas so weit zurücknehmen, dass die Temperatur unter
