@@ -54,6 +54,9 @@ var parking_index := 0
 var scramble_timeout := 90.0
 ## false = nach Landung nicht wieder starten (Tests / Abfertigung durch Paket 14).
 var auto_restart := true
+## M4 (Integration): true = abgestellt warten, bis der Staffelplaner die Maschine für eine Sortie
+## einteilt (SortieDispatcher). Ohne Partie (Luftkampf/Tutorial) immer false = M3-Verhalten.
+var launch_hold := false
 var phase_time := 0.0
 ## Diagnose: Zähler und Protokoll.
 var go_arounds := 0
@@ -167,7 +170,7 @@ static func ammo_fraction(a: Aircraft) -> float:
 
 func _parked(a: Aircraft, i: PilotIntent, _dt: float) -> bool:
 	_hold_still(a, i)
-	if _sub == 1:   # nach Landung ohne auto_restart: stehen bleiben
+	if _sub == 1 or launch_hold:   # nach Landung ohne auto_restart / M4 ohne Auftrag: stehen bleiben
 		return true
 	var fuel := a.telemetry().fuel_fraction
 	var ready := fuel >= MIN_FUEL and ammo_fraction(a) >= MIN_AMMO

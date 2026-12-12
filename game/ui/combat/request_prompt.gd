@@ -2,8 +2,8 @@ class_name RequestPrompt
 extends Control
 ## M4 (Strang R, Paket R6): Anfragen im Flug mit Kurzbefehl (Recherche 3.0 C): zeigt die älteste offene
 ## Anfrage an den Piloten bzw. an eine Rolle, die er hält, mit Frist („Begleitschutz für Kolonne 2? –
-## J annehmen · N ablehnen · K KI entscheidet“). Keine Zahlen außer Kolonnennummern, kein Balken.
-## Tasten belegt die Integration (InputBindings eingefroren): answer(&"accept"|&"decline"|&"ai").
+## Y annehmen · N ablehnen · U KI entscheidet“, Tasten aus der Belegung). Keine Zahlen außer Kolonnennummern, kein Balken.
+## Tasten (Integration): request_accept / request_decline / request_ai (Standard Y / N / U) -> answer().
 
 var nation_id: int = Nations.BLUE
 var peer := 1
@@ -52,7 +52,14 @@ static func describe(r: RequestBus.Request) -> String:
 			what = String(r.payload.get("label", "Funkspruch"))
 	var left := r.deadline_s - SimClock.now_s()
 	var urg := "gleich entscheidet die KI" if left < 20.0 else "Zeit zum Antworten"
-	return "%s: %s? – J annehmen · N ablehnen · K KI entscheidet (%s)" % [RoleService.ROLE_NAMES[r.from_role], what, urg]
+	return "%s: %s? – %s annehmen · %s ablehnen · %s KI entscheidet (%s)" % [RoleService.ROLE_NAMES[r.from_role], what,
+		_key(&"request_accept", "Y"), _key(&"request_decline", "N"), _key(&"request_ai", "U"), urg]
+
+
+## Taste aus der aktuellen Belegung (Integration: request_accept/decline/ai, InputBindings).
+static func _key(action: StringName, fallback: String) -> String:
+	var t := KeyGlyphs.token(action, false) if InputMap.has_action(action) else ""
+	return t if t != "" else fallback
 
 
 func _process(_dt: float) -> void:

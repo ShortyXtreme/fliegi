@@ -30,6 +30,9 @@ var enemy_respawn_max := 60.0
 var ground_start := true
 ## M3: Notstart-Zeit der ersten Maschinen (s), danach gilt die Abfertigung.
 var first_scramble_s := 30.0
+## M4: Bodenleitung und Patrouillenpunkte (Gegner ohne Ziel zum Spieler lenken). Die Partie
+## (MatchScenario) schaltet beides ab – dort lenkt der SortieDispatcher die KI-Maschinen.
+var gci_enabled := true
 
 var game: Node
 var world: Node3D
@@ -224,7 +227,7 @@ func _physics_process(_dt: float) -> void:
 	var alive := not pl.damage.is_destroyed
 	# Bodenleitung
 	var gci := alive and not t.on_ground and t.height_agl > 150.0 and away > GCI_MIN_DIST
-	for k in brains.size():
+	for k in (brains.size() if gci_enabled else 0):
 		var br := brains[k]
 		if gci and br.target == null:
 			var p := pl.global_position

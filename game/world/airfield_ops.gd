@@ -29,6 +29,10 @@ var brains: Array[GroundCrewBrain] = []
 var model_meshes := {}
 ## M3.3: nur Kulisse (Hauptmenü): Modelle ohne Wegsuche/Kollision/Personal/Logik.
 var decor_only := false
+## M4 (Integration): Lager der Wirtschaft (Economy, Gebäude fuel_store/ammo_bunker der Nation) statt
+## eigener M3-Lager – gleiches Objekt für Bodenbetrieb und Wirtschaft. Vor setup() setzen.
+var preset_depot: FuelDepot = null
+var preset_bunker: AmmoBunker = null
 
 
 static func load_model(n: String) -> Node3D:
@@ -49,8 +53,8 @@ func setup(l: AirfieldLayout, b: JobBoard, host: Node, player_aircraft: Array = 
 	layout = l
 	board = b
 	name = "AirfieldOps%d" % l.airfield_index
-	depot = FuelDepot.new()
-	bunker = AmmoBunker.new()
+	depot = preset_depot if preset_depot != null else FuelDepot.new()
+	bunker = preset_bunker if preset_bunker != null else AmmoBunker.new()
 	_buildings()
 	dispatch = GroundCrewDispatch.new()
 	dispatch.name = "Dispatch%d" % l.airfield_index

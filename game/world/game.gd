@@ -15,6 +15,14 @@ const TERRAIN_SCENE := "res://world/terrain/terrain_world.tscn"
 static var use_terrain := true
 ## M3.2: Tutorial-Szene (ruhig: keine roten Angreifer, kein Alarm, Übungsziel). Auch per --tutorial.
 static var tutorial_mode := false
+## M4: Szenario &"partie" (Kriegswirtschaft gegen Rot, MatchSetup) oder &"luftkampf" (M3). Leer =
+## Luftkampf (Tests laden main.tscn direkt); das Hauptmenü und der Direktstart setzen &"partie".
+## Startoption `--szenario=partie|luftkampf` gewinnt.
+static var scenario_kind: StringName = &""
+const SCENARIO_MATCH := &"partie"
+const SCENARIO_COMBAT := &"luftkampf"
+## M4: Dienste der Partie (null im Luftkampf, Tutorial und in der Testwelt).
+var m4: MatchSetup
 var tutorial: Tutorial
 ## M3.3: Geräusche
 var sound: SoundDirector
@@ -94,6 +102,8 @@ func _ready() -> void:
 	job_board = JobBoard.new()
 	job_board.name = "JobBoard"
 	add_child(job_board)
+	if terrain and is_match():
+		m4 = MatchSetup.create(self, (world as TerrainWorld).data)
 	var data: AircraftData = load(FIGHTER)
 
 	player_aircraft = Aircraft.create(data)
@@ -124,7 +134,7 @@ func _ready() -> void:
 	turnaround.realism = MatchRules.ground_realism
 
 	if terrain:
-		scenario = CombatScenario.new()
+		scenario = MatchScenario.new() if m4 != null else CombatScenario.new()
 		scenario.name = "Scenario"
 		add_child(scenario)
 		scenario.setup(self, world)
@@ -181,6 +191,9 @@ func _ready() -> void:
 	session.apply_view(player_aircraft.pilot_seat)
 	GroundCrewBrain.player_probe = _player_positions
 	_alarm_next = _rng.randf_range(alarm_interval.x, alarm_interval.y)
+	if m4 != null:
+		m4.start()
+		_alarm_next = -1.0   # M4: Alarm nur bei echten Angriffen (Platzleitung), F9 bleibt Debug
 
 	# Floating Origin (Paket 13): Schalter, Standard aus (FLOATING_ORIGIN=1 schaltet ein)
 	origin_shifter = OriginShifter.new()
@@ -213,7 +226,10 @@ func _ready() -> void:
 		get_tree().create_timer(4.0).timeout.connect(func():
 			if hud != null and is_instance_valid(hud) and hud.combat != null:
 				hud.combat.kill_feed.add_text(null, "Bodenpersonal: %s." % Weather.report(), player_aircraft))
-	if scenario != null:
+	if m4 != null:
+		print("Flugkern %s: Partie gegen Rot (%d KI-Maschinen Rot, %d Blau), KI-Stufe %s" % [Hud.VERSION,
+				scenario.enemy_count, (scenario as MatchScenario).wing_count, scenario.difficulty_name()])
+	elif scenario != null:
 		print("Flugkern %s: Luftkampf 1 gegen %d, KI-Stufe %s" % [Hud.VERSION,
 				scenario.enemy_count, scenario.difficulty_name()])
 
@@ -251,6 +267,17 @@ func _setup_weather() -> void:
 
 func is_tutorial() -> bool:
 	return tutorial_mode or "--tutorial" in OS.get_cmdline_user_args()
+
+
+## M4: Partie (Kriegswirtschaft) statt Luftkampf? Nie im Tutorial.
+func is_match() -> bool:
+	if is_tutorial():
+		return false
+	var kind := scenario_kind
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--szenario="):
+			kind = StringName(a.substr(11).to_lower())
+	return kind == SCENARIO_MATCH
 
 
 func start_tutorial() -> Tutorial:
@@ -318,12 +345,20 @@ func _setup_airfields() -> void:
 			continue
 		var ops := AirfieldOps.new()
 		add_child(ops)
+		if m4 != null and not _m4_bound.has(lay.nation_id):
+			_m4_bound[lay.nation_id] = true
+			m4.prepare_ops(ops, lay.nation_id)   # M4: Platz-Lager = Lager der Wirtschaft
 		ops.setup(lay, job_board, self, [player_aircraft] if lay.nation_id == Nations.BLUE else [])
+		if m4 != null:
+			m4.attach_ops(ops)   # M4: Tank-/Munitionswagen als Bodenziele
 		airfields[i] = ops
 		if i == (scenario.blue_field if scenario != null else 0):
 			blue_ops = ops
 	if scenario != null:
 		scenario.spawn_enemies_on_ground(spawn_manager, tw.airfield_layout(scenario.red_field))
+
+
+var _m4_bound := {}
 
 
 func _player_layout() -> AirfieldLayout:
@@ -381,6 +416,10 @@ func _setup_ground_hud() -> void:
 
 
 func _on_context_changed(ctx: int) -> void:
+	if m4 != null:
+		m4.on_context(ctx)   # M4: Übergabezettel beim Einsteigen, Bericht nach der Landung
+	if ctx == InputBindings.Context.PLAN:
+		return               # M4: Planungstisch – Maus bleibt frei, Figur steht
 	if ctx != InputBindings.Context.FLIGHT and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	origin_shifter.focus = crew if ctx == InputBindings.Context.CREW else \

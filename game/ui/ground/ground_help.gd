@@ -52,7 +52,8 @@ static func groups(ctx: int) -> Array:
 	var general := ["Allgemein", 1, [["Hilfe ein / aus", k(&"help_toggle"), p(&"help_toggle")],
 		["Pausenmenü / Maus frei", k(&"release_mouse"), p(&"release_mouse")],
 		["Feedback speichern", k(Feedback.ACTION), Feedback.PAD_SPEC],
-		["Tutorial: Schritt weiter / beenden", k([&"tutorial_skip", &"tutorial_quit"], " / "), ""]]]
+		["Tutorial: Schritt weiter / beenden", k([&"tutorial_skip", &"tutorial_quit"], " / "), ""],
+		["Anfrage annehmen / ablehnen / KI", k([&"request_accept", &"request_decline", &"request_ai"], " / "), ""]]]
 	var radio := ["Funkgerät", 1, [["Funkgerät öffnen / schließen", k(&"crew_wheel"), p(&"crew_wheel")],
 		["Kanal 1–4 wählen", k([&"radio_channel_1", &"radio_channel_4"], " – "), "Kreuz ↑↓ + A"],
 		["Befehl 1–4", k([&"radio_cmd_1", &"radio_cmd_4"], " – "), p(&"radio_select")],
@@ -65,7 +66,9 @@ static func groups(ctx: int) -> Array:
 					["Umsehen", "Maus", "rechter Stick"],
 					["Sprinten", k(&"crew_sprint"), p(&"crew_sprint")], ["Ego / Third-Person", k(&"crew_view_toggle"), p(&"crew_view_toggle")]]],
 				["Arbeiten", 0, [["Interagieren (halten)", k(&"crew_interact"), p(&"crew_interact")], ["Ablegen", k(&"crew_drop"), p(&"crew_drop")],
-					["Einsteigen", k(&"crew_enter"), p(&"crew_enter")]]],
+					["Einsteigen", k(&"crew_enter"), p(&"crew_enter")],
+					["Planungstisch (in der Halle, halten)", k(&"crew_interact"), p(&"crew_interact")],
+					["Karte ansehen", k(&"map_view"), p(&"map_view")]]],
 				radio, general]
 		InputBindings.Context.DRIVE:
 			return [
@@ -73,7 +76,8 @@ static func groups(ctx: int) -> Array:
 					["Lenken", k([&"drive_steer_left", &"drive_steer_right"]), "linker Stick"],
 					["Handbremse", k(&"drive_handbrake"), p(&"drive_handbrake")], ["Kamera", k(&"camera_next"), p(&"camera_next")]]],
 				["Arbeiten", 0, [["Interagieren", k(&"crew_interact"), p(&"crew_interact")],
-					["Aussteigen (1 s halten)", k(&"eject_hold"), p(&"eject_hold")]]],
+					["Aussteigen (1 s halten)", k(&"eject_hold"), p(&"eject_hold")],
+					["Karte ansehen", k(&"map_view"), p(&"map_view")]]],
 				radio, general]
 		_:
 			general[2].append_array([["Arcade / Realistisch", k(&"assist_toggle"), p(&"assist_toggle")],
@@ -106,7 +110,8 @@ static func tips(ctx: int) -> Array:
 		InputBindings.Context.CREW:
 			return ["Am Flugzeug: Interagieren halten = tanken, munitionieren, reparieren.",
 				"Funkgerät: erst Kanal (Tankwart, Munition, Reparatur, Bodenpersonal), dann Befehl 1–4.",
-				"Personal kommt nur auf Funk: Funkgerät › Kanal 4 › „Kompletter Ablauf“ (Einstellung „Bodenpersonal“)."]
+				"Personal kommt nur auf Funk: Funkgerät › Kanal 4 › „Kompletter Ablauf“ (Einstellung „Bodenpersonal“).",
+				"Partie: Planungstisch in der Halle – Rollen übernehmen, Schwerpunkte, Kolonnen, Bau. Funk 5–8 über ←/→."]
 		InputBindings.Context.DRIVE:
 			return ["Tankwagen neben die Maschine fahren, aussteigen, Schlauch mit Interagieren nehmen."]
 		_:

@@ -29,6 +29,14 @@ var wrecks: Array[Wreck] = []
 const IMPACT_WAIT_MAX := 45.0
 const IMPACT_HOLD := 4.0
 var _bus_connected := false
+## M4 (Integration, Kontingent §3.3): vor jedem Neustart gefragt: func(aircraft) -> bool. false =
+## keine Maschine frei (AircraftPool), neuer Versuch nach GATE_RETRY_S. Leer = immer (M3).
+var spawn_gate: Callable = Callable()
+## M4: Verlust gemeldet (Abschuss, Absturz, Bauchlandung, Ausstieg): func(aircraft). Einmal je Verlust.
+var lost_hook: Callable = Callable()
+const GATE_RETRY_S := 15.0
+## Signal: Neustart verschoben (keine Maschine frei).
+signal respawn_blocked(aircraft: Node3D)
 
 
 func _ready() -> void:
@@ -220,6 +228,10 @@ func _physics_process(dt: float) -> void:
 				continue
 			e.timer -= dt
 			if e.timer <= 0.0:
+				if spawn_gate.is_valid() and not bool(spawn_gate.call(a)):
+					e.timer = GATE_RETRY_S
+					respawn_blocked.emit(a)
+					continue
 				respawn_now(a)
 	for i in range(wrecks.size() - 1, -1, -1):
 		if not is_instance_valid(wrecks[i]):
@@ -259,6 +271,8 @@ func _schedule(aircraft: Node) -> void:
 	var d = aircraft.get("damage")
 	if d is DamageModel:
 		e.burning = d.is_burning()
+	if lost_hook.is_valid():
+		lost_hook.call(aircraft)
 	respawn_scheduled.emit(aircraft, e.timer)
 
 

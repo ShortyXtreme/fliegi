@@ -298,7 +298,8 @@ func _escort(a: Aircraft, i: PilotIntent) -> bool:
 		var n = t.node
 		if n is Aircraft and is_instance_valid(n) and n != a:
 			var c = (n as Aircraft).pilot_seat.controller
-			if c is AIPilotBrain and (c as AIPilotBrain).sortie != null and (c as AIPilotBrain).sortie.id == sortie.escort_of:
+			if c is AIPilotBrain and (c as AIPilotBrain).sortie != null and (c as AIPilotBrain).sortie.id == sortie.escort_of \
+					and (c as AIPilotBrain).sortie.nation_id == sortie.nation_id:   # Sortie-Ids gelten je Nation
 				lead = n
 				break
 	if lead == null:

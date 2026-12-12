@@ -1,0 +1,520 @@
+class_name MatchSetup
+extends Node
+## M4 (Integration, Paket I – docs/m4_vertrag.md §7, §10): legt alle M4-Dienste einer Partie in fester
+## Reihenfolge unter Game an und verdrahtet die Hooks aus §10 (W, A, R). game.gd ruft:
+##   1. create(game, terrain_data)       – Dienste (vor Szenario und Bodenbetrieb)
+##   2. prepare_ops(ops, nation)         – Platz-Lager der Wirtschaft an den Bodenbetrieb (vor ops.setup)
+##   3. attach_ops(ops)                  – Platzfahrzeuge als Bodenziele (VehicleTarget)
+##   4. start()                          – Kontingent, Sorties, Funk 5–8, HUD, Planungstisch, Darstellung
+##
+## Reihenfolge der Dienste (Ids und SimClock-Phasen):
+##   SimClock → GroundTargetRegistry → OrdnanceSystem → Economy.setup (Gebäude-Ids in Datei-
+##   reihenfolge) → ConvoyService.setup (Kolonnen-Ids) → BuildService.setup (Bautrupps) →
+##   MatchDirector.setup → GroundFires.setup (CONVOY 900) → IntelService.setup + seed_start (INTEL 0) →
+##   RoleService + RequestBus (COMMANDS 0/1) → RadioReports.attach (REPORTS) → W-Handler (Economy,
+##   ConvoyService, BuildService) → OrdnancePlanner (A-Handler) → RoleDesk.create (R-Handler, hüllt
+##   W-Handler ein, COMMANDS 10) → je Nation NationAI (BRAINS 0) + SquadronPlanner (BRAINS 1).
+##
+## Nur der Server legt Zustand an; Darstellung (StructureVisuals, ConvoyVisual, RoadsVisual, Flak)
+## hängt unter der Welt.
+
+static var current: MatchSetup = null
+## Selbsttest/Partie-Lauf: nächste Partie im Zeitraffer (Sorties ohne Flug, siehe SortieDispatcher).
+static var zeitraffer := false
+## Selbsttest: Partie-Einstellungen nach der Konfiguration überschreiben {seed, tempo, limit_min}.
+static var config_override := {}
+
+const BLUE := Nations.BLUE
+const RED := Nations.RED
+## Planungstisch: Lage in der ersten Halle von Platz Blau (Halle öffnet nach +X).
+const TABLE_OFFSET := Vector3(-7.0, 0.0, 3.0)
+
+var game: Node
+var td: TerrainData
+
+var clock: SimClock
+var reg: GroundTargetRegistry
+var ordnance: OrdnanceSystem
+var eco: Economy
+var convoys: ConvoyService
+var build: BuildService
+var director: MatchDirector
+var fires: GroundFires
+var intel: IntelService
+var roles: RoleService
+var requests: RequestBus
+var radio: RadioReports
+var desk: RoleDesk
+var ordnance_planner: OrdnancePlanner
+var dispatcher: SortieDispatcher
+var ais: Array[NationAI] = []
+var planners: Array[SquadronPlanner] = []
+
+var structure_visuals: StructureVisuals
+var convoy_visual: ConvoyVisual
+var roads_visual: RoadsVisual
+var flak: FlakBatteries
+var table: PlanningTable
+var hud: MatchHud
+var adapter: RadioRoleAdapter
+## Lokaler Spieler (offline Peer 1).
+var peer := 1
+## Übergabezettel beim Einsteigen ins Cockpit (RoleService.Policy).
+var handover_policy: int = RoleService.Policy.AS_BEFORE
+## Zeitraffer ohne echte Flüge (Selbsttest): Sorties wirken abstrakt (SortieDispatcher).
+var abstract_flights := false
+## Kontingent: entity_id -> schon als Verlust gebucht (je Verlust einmal).
+var _lost := {}
+var _no_aircraft_msg_t := -1.0
+## Diagnose/Leistung: M4-Knoten, deren Bildkosten der Leistungstest misst.
+var frame_nodes: Array[Node] = []
+
+
+func _enter_tree() -> void:
+	current = self
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
+	CrewPlayerController.input_blocked = false
+
+
+## Dienste anlegen und verdrahten (Server). parent = Game.
+static func create(parent: Node, terrain: TerrainData) -> MatchSetup:
+	var m := MatchSetup.new()
+	m.name = "Match"
+	m.game = parent
+	m.td = terrain
+	m.abstract_flights = zeitraffer
+	parent.add_child(m)
+	m._services()
+	return m
+
+
+func _add(n: Node, nm: String) -> Node:
+	n.name = nm
+	game.add_child(n)
+	return n
+
+
+func _services() -> void:
+	MatchRules.load_match_config()
+	if config_override.has("seed"):
+		MatchRules.match_seed = int(config_override.seed)
+	if config_override.has("tempo"):
+		MatchRules.tempo = int(config_override.tempo)
+	if config_override.has("limit_min"):
+		MatchRules.time_limit_min = float(config_override.limit_min)
+	clock = _add(SimClock.new(), "SimClock")
+	reg = _add(GroundTargetRegistry.new(), "GroundTargets")
+	ordnance = _add(OrdnanceSystem.new(), "Ordnance")
+	eco = _add(Economy.new(), "Economy")
+	convoys = _add(ConvoyService.new(), "Convoys")
+	build = _add(BuildService.new(), "Build")
+	director = _add(MatchDirector.new(), "MatchDirector")
+	fires = _add(GroundFires.new(), "GroundFires")
+	intel = _add(IntelService.new(), "Intel")
+	roles = _add(RoleService.new(), "Roles")
+	requests = _add(RequestBus.new(), "Requests")
+	radio = _add(RadioReports.new(), "RadioReports")
+	ordnance_planner = _add(OrdnancePlanner.new(), "OrdnancePlanner")
+	dispatcher = _add(SortieDispatcher.new(), "SortieDispatcher")
+	eco.setup(td, clock)
+	convoys.setup(eco, RoadNet.from_terrain(td), clock)
+	build.setup(eco, convoys, clock)
+	director.setup(eco, clock)
+	fires.setup(clock)
+	intel.setup(eco, clock)
+	intel.seed_start(td)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 0, roles.drain)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 1, requests.tick)
+	radio.attach()
+	# Handler: erst W, dann A, dann RoleDesk (hüllt W-Handler für Befehlspunkte/Rückgängig ein)
+	eco.register_handlers(roles)
+	convoys.register_handlers(roles)
+	build.register_handlers(roles)
+	ordnance_planner.register_handlers(roles)
+	desk = RoleDesk.create(game, clock, roles)
+	for n in Nations.COUNT:
+		var ai := NationAI.create(n)
+		ai.register(clock)
+		ais.append(ai)
+		var sp := SquadronPlanner.new().setup(n)
+		sp.register(clock)
+		planners.append(sp)
+	dispatcher.register(clock)
+	WeaponUpgrades.sync(eco)
+	EconomyEvents.bus().match_ended.connect(_on_match_ended)
+	EconomyEvents.bus().radio_report.connect(_on_radio_report)
+	desk.alarm_ordered.connect(_on_alarm_ordered)
+	print("Partie M4: Tempo %s, Zeitlimit %d min, Seed %d, Gebäude %d, Straßenknoten %d, Kolonnen %d" % [
+		MatchRules.tempo_name(), int(MatchRules.time_limit_min), MatchRules.match_seed, structure_count(),
+		(td.roads.get("nodes", PackedVector3Array()) as PackedVector3Array).size() if td != null else 0,
+		convoys.convoys(BLUE).size() + convoys.convoys(RED).size()])
+
+
+func structure_count() -> int:
+	var n := 0
+	for ne in eco.nations:
+		n += ne.structures.size()
+	return n
+
+
+# --- Bodenbetrieb --------------------------------------------------------------------------------
+
+## Vor AirfieldOps.setup: Tanklager/Bunker der Wirtschaft als Platz-Lager (gleiches Objekt).
+func prepare_ops(ops: AirfieldOps, nation: int) -> void:
+	var ne := eco.nation(nation)
+	if ne == null:
+		return
+	var fs := ne.first_of(&"fuel_store")
+	var ab := ne.first_of(&"ammo_bunker")
+	var fobj := ne.store(fs.id) if fs != null else null
+	var aobj := ne.store(ab.id) if ab != null else null
+	if fobj is FuelDepot:
+		ops.preset_depot = fobj
+	if aobj is AmmoBunker:
+		ops.preset_bunker = aobj
+
+
+## Nach AirfieldOps.setup: Tank- und Munitionswagen als Bodenziele (Splitterschutz im Wall).
+func attach_ops(ops: AirfieldOps) -> void:
+	for v in [ops.truck, ops.cart]:
+		if v != null and is_instance_valid(v):
+			VehicleTarget.attach(v)
+
+
+# --- Start ---------------------------------------------------------------------------------------
+
+## Nach Szenario und Bodenbetrieb: Kontingent, Sorties, Funk, HUD, Planungstisch, Darstellung.
+func start() -> void:
+	var g := game
+	var sm: SpawnManager = g.get("spawn_manager")
+	var sc = g.get("scenario")
+	var pl: Aircraft = g.get("player_aircraft")
+	# Kontingent: jede Maschine in der Welt hält eine Maschine aus dem Hangar
+	if pl != null:
+		_claim(pl, peer)
+		WeaponUpgrades.equip_best(pl, eco)
+	if sc is MatchScenario:
+		for n in [BLUE, RED]:
+			var home: Vector3 = sc.field_center(sc.blue_field if n == BLUE else sc.red_field)
+			for pair in sc.fleet(n):
+				var a: Aircraft = pair[0]
+				_claim(a, 0)
+				WeaponUpgrades.equip_best(a, eco)
+				dispatcher.add(n, a, pair[1], home)
+	dispatcher.abstract_flights = abstract_flights
+	if sm != null:
+		sm.spawn_gate = _spawn_gate
+		sm.lost_hook = _on_lost
+		sm.respawned.connect(_on_respawned)
+		sm.respawn_blocked.connect(_on_respawn_blocked)
+	_setup_world()
+	_setup_radio()
+	_setup_hud()
+	_setup_table()
+	frame_nodes = [clock, dispatcher, ordnance_planner, fires, structure_visuals, convoy_visual, flak]
+	print("Partie M4 gestartet: Kontingent Blau %d, Rot %d" % [eco.nation(BLUE).aircraft.operational(),
+		eco.nation(RED).aircraft.operational()])
+
+
+func _claim(a: Aircraft, p: int) -> bool:
+	var pool := eco.nation(a.nation_id).aircraft if eco.nation(a.nation_id) != null else null
+	if pool == null:
+		return false
+	if pool.in_use.has(a.entity_id):
+		return true
+	_lost.erase(a.entity_id)
+	return pool.claim(a.entity_id, p)
+
+
+## Verlust (SpawnManager.lost_hook): Maschine aus dem Kontingent abbuchen.
+func _on_lost(a: Node3D) -> void:
+	var ac := a as Aircraft
+	if ac == null or _lost.has(ac.entity_id):
+		return
+	var ne := eco.nation(ac.nation_id)
+	if ne == null:
+		return
+	_lost[ac.entity_id] = true
+	ne.aircraft.lose(ac.entity_id)
+
+
+## Neustart nur mit freier Maschine (PO 05.12. Antwort 3: Spieler löst sonst einen KI-Piloten ab).
+func _spawn_gate(a: Node3D) -> bool:
+	var ac := a as Aircraft
+	if ac == null:
+		return true
+	var ne := eco.nation(ac.nation_id)
+	if ne == null:
+		return true
+	if ac == game.get("player_aircraft"):
+		var on_ground := PackedInt64Array()
+		for e in dispatcher.entries(ac.nation_id):
+			if e.sortie == null and SortieDispatcher.parked(e):
+				on_ground.append((e.aircraft as Aircraft).entity_id)
+		var d := PilotAssignment.decide(ac.nation_id, peer, on_ground)
+		match d.action:
+			PilotAssignment.NEW:
+				return _claim(ac, peer)
+			PilotAssignment.TAKE_OVER:
+				if bool(d.get("on_ground", false)) and _take_over(ac, int(d.aircraft_id)):
+					return true
+		return false
+	return _claim(ac, 0)
+
+
+## Spieler übernimmt die Maschine eines abgestellten KI-Piloten: der KI-Körper verschwindet, der
+## Spieler startet in seiner eigenen (gleichen) Maschine; das Kontingent wechselt den Halter.
+func _take_over(player: Aircraft, ai_id: int) -> bool:
+	var pool := eco.nation(player.nation_id).aircraft
+	if not PilotAssignment.apply(player.nation_id, peer, {action = PilotAssignment.TAKE_OVER, aircraft_id = ai_id}):
+		return false
+	for e in dispatcher.entries(player.nation_id):
+		var a: Aircraft = e.aircraft
+		if a != null and is_instance_valid(a) and a.entity_id == ai_id:
+			dispatcher.remove(a)
+			var sm: SpawnManager = game.get("spawn_manager")
+			if sm != null:
+				sm.unregister(a)
+			if e.brain != null and is_instance_valid(e.brain):
+				e.brain.queue_free()
+			a.queue_free()
+			break
+	pool.in_use.erase(ai_id)
+	pool.in_use[player.entity_id] = peer
+	_lost.erase(player.entity_id)
+	_feed("Bodenpersonal: Maschine eines KI-Piloten übernommen.")
+	return true
+
+
+func _on_respawned(a: Node3D) -> void:
+	if a is Aircraft:
+		WeaponUpgrades.equip_best(a, eco)
+		var br = (a as Aircraft).pilot_seat.controller
+		if br is AIPilotBrain:
+			MatchScenario.hold(br)
+
+
+func _on_respawn_blocked(a: Node3D) -> void:
+	if a != game.get("player_aircraft"):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if _no_aircraft_msg_t < 0.0 or now - _no_aircraft_msg_t > 60.0:
+		_no_aircraft_msg_t = now
+		_feed("Bodenpersonal: Keine Maschine frei – warte auf Nachschub oder plane am Tisch.")
+
+
+# --- Welt ----------------------------------------------------------------------------------------
+
+func _setup_world() -> void:
+	var w: Node3D = game.get("world")
+	var host: Node = w if w != null else game
+	structure_visuals = StructureVisuals.new()
+	structure_visuals.name = "StructureVisuals"
+	host.add_child(structure_visuals)
+	structure_visuals.setup(eco)
+	convoy_visual = ConvoyVisual.new()
+	host.add_child(convoy_visual)
+	convoy_visual.setup(convoys)
+	if td != null and not td.roads.is_empty():
+		roads_visual = RoadsVisual.create(td.roads)
+		host.add_child(roads_visual)
+	flak = FlakBatteries.new()
+	flak.name = "FlakBatteries"
+	host.add_child(flak)
+	flak.setup(eco)
+
+
+# --- Funk ----------------------------------------------------------------------------------------
+
+func _setup_radio() -> void:
+	var h = game.get("hud")
+	var gh: GroundHud = h.ground_hud if h != null else null
+	if gh == null:
+		return
+	var extra := RadioChannel.role_channels()
+	gh.channels.append_array(extra)
+	gh.radio.channels = gh.channels
+	for ch in extra:
+		ch.answered.connect(func(_t):
+			if gh.on_ground_context():
+				gh.radio.beep())
+	adapter = RadioRoleAdapter.new()
+	adapter.attach(gh.channels, BLUE, peer)
+
+
+func _process(_dt: float) -> void:
+	if adapter != null:
+		adapter.refresh()
+
+
+## Meldungen an Blau in den Funk-Feed (grob, ohne Zahlen; Routine-Plots nur im Kanal-Log).
+func _on_radio_report(nation: int, id: int) -> void:
+	if (nation != BLUE and nation >= 0) or radio == null:
+		return
+	var r := radio.get_report(id)
+	if r == null or (r.key == &"plot" and r.priority < 1):
+		return
+	var who := {0: "Funk", 5: "Werkstatt", 6: "Nachschub", 7: "Platzleitung", 8: "Einsatzleiter"}
+	_feed("%s: %s" % [who.get(r.channel, "Funk"), RadioReports.text(r)])
+
+
+func _feed(text: String) -> void:
+	var h = game.get("hud")
+	if h != null and is_instance_valid(h) and h.combat != null:
+		h.combat.kill_feed.add_text(null, text, game.get("player_aircraft"))
+	print("Partie: " + text)
+
+
+## Alarmstart der Platzleitung (Mensch oder KI) ersetzt den M3-Zufallsalarm (F9 bleibt Debug).
+func _on_alarm_ordered(nation: int, _count: int) -> void:
+	if nation == BLUE and game.has_method("trigger_alarm"):
+		game.trigger_alarm()
+
+
+func _on_match_ended(winner: int, reason: StringName) -> void:
+	print("Partie beendet: Sieger %s, Grund %s, Kriegskraft Blau %.0f / Rot %.0f" % [
+		Nations.display_name(winner) if winner >= 0 else "keiner", reason,
+		eco.nation(BLUE).war_power, eco.nation(RED).war_power])
+	if clock != null:
+		clock.paused = true   # Partie vorbei: Wirtschaft steht (Endstand bleibt sichtbar)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+# --- HUD und Planungstisch -----------------------------------------------------------------------
+
+func _setup_hud() -> void:
+	var h = game.get("hud")
+	if h == null:
+		return
+	hud = MatchHud.new()
+	hud.name = "MatchHud"
+	hud.setup = self
+	h.add_child(hud)
+
+
+func _setup_table() -> void:
+	var ops = game.get("blue_ops")
+	var lay: AirfieldLayout = ops.layout if ops != null else null
+	if lay == null:
+		return
+	table = PlanningTable.new()
+	table.name = "PlanningTable"
+	table.nation_id = BLUE
+	var p := lay.to_scene(lay.hangar) + Vector3(TABLE_OFFSET.x, 0.0, TABLE_OFFSET.z)
+	p.y = WorldGround.height_at(p.x, p.z)
+	game.add_child(table)
+	table.global_position = p + Vector3(0, 1.0, 0)
+	table.add_child(_table_model())
+	table.opened.connect(_on_table_opened)
+	table.closed.connect(_on_table_closed)
+
+
+## Einfaches Tischmodell (Platte, Karte, Beine) – bis der Grafik-Agent ein Modell liefert.
+static func _table_model() -> Node3D:
+	var root := Node3D.new()
+	root.name = "TableModel"
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.36, 0.25, 0.15)
+	wood.roughness = 0.8
+	var paper := StandardMaterial3D.new()
+	paper.albedo_color = Color(0.78, 0.74, 0.6)
+	paper.roughness = 0.95
+	var top := MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(2.4, 0.08, 1.5)
+	top.mesh = tb
+	top.material_override = wood
+	top.position = Vector3(0, -0.12, 0)
+	root.add_child(top)
+	var map := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(2.1, 0.01, 1.25)
+	map.mesh = pm
+	map.material_override = paper
+	map.position = Vector3(0, -0.075, 0)
+	root.add_child(map)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var leg := MeshInstance3D.new()
+			var lb := BoxMesh.new()
+			lb.size = Vector3(0.08, 0.9, 0.08)
+			leg.mesh = lb
+			leg.material_override = wood
+			leg.position = Vector3(sx * 1.1, -0.6, sz * 0.65)
+			root.add_child(leg)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.4, 1.0, 1.5)
+	cs.shape = shape
+	cs.position = Vector3(0, -0.55, 0)
+	body.add_child(cs)
+	root.add_child(body)
+	return root
+
+
+func _on_table_opened(_p: int, _character: Node) -> void:
+	if table.map != null:
+		table.map.nation_ai = ais[BLUE] if BLUE < ais.size() else null
+		_add_handover_selector(table.map)
+	CrewPlayerController.input_blocked = true
+	var s = game.get("session")
+	if s != null:
+		s.context = InputBindings.Context.PLAN
+		s.context_changed.emit(InputBindings.Context.PLAN)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_table_closed(_p: int) -> void:
+	CrewPlayerController.input_blocked = false
+	var s = game.get("session")
+	if s != null and s.seat != null:
+		s.apply_view(s.seat)
+
+
+## Übergabezettel: Was soll die KI in meinen Rollen tun, während ich fliege?
+func _add_handover_selector(map: StrategyMap) -> void:
+	var ob := OptionButton.new()
+	ob.name = "Handover"
+	for t in ["Übergabe: wie bisher", "Übergabe: sparsam", "Übergabe: aggressiv"]:
+		ob.add_item(t)
+	ob.select(handover_policy)
+	ob.position = Vector2(16, 72)
+	ob.item_selected.connect(func(i: int): handover_policy = i)
+	map.add_child(ob)
+
+
+## Kontext der Session (game._on_context_changed): Cockpit = Übergabezettel, Boden = Bericht.
+func on_context(ctx: int) -> void:
+	if desk == null:
+		return
+	if ctx == InputBindings.Context.FLIGHT:
+		if not desk.is_flying(peer):
+			desk.begin_flight(peer, handover_policy)
+			if _held_roles() != "":
+				_feed("Übergabezettel: KI führt %s (%s)." % [_held_roles(), ["wie bisher", "sparsam", "aggressiv"][handover_policy]])
+	elif ctx == InputBindings.Context.CREW or ctx == InputBindings.Context.DRIVE:
+		if desk.is_flying(peer):
+			var lines := desk.end_flight(peer)
+			if _held_roles() != "":
+				for l in lines:
+					_feed("Bericht: " + l)
+
+
+func _held_roles() -> String:
+	var out := PackedStringArray()
+	for r in RoleService.HUMAN_ROLES:
+		if roles.occupant(BLUE, r) == peer:
+			out.append(RoleService.ROLE_NAMES[r])
+	return ", ".join(out)
+
+
+func to_array() -> Array:
+	return [clock.to_array(), eco.to_array(), convoys.to_array(), build.to_array(), intel.to_array(),
+		roles.to_array(), requests.to_array(), desk.to_array(), planners.map(func(p): return p.to_array())]

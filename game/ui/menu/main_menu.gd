@@ -32,6 +32,9 @@ func _ready() -> void:
 	Feedback.ensure(get_tree())   # Feedback-Taste auch im Hauptmenü
 	if skip_requested():
 		Game.tutorial_mode = "--tutorial" in OS.get_cmdline_user_args()
+		# M4: Direktstart = Partie (Selbsttest M3 bleibt Luftkampf; --szenario= gewinnt in Game)
+		Game.scenario_kind = Game.SCENARIO_COMBAT if "--selbsttest" in OS.get_cmdline_user_args() \
+				or "--selbsttest" in OS.get_cmdline_args() else Game.SCENARIO_MATCH
 		get_tree().change_scene_to_file.call_deferred(GameMenu.GAME_SCENE)
 		return
 	if DisplayServer.get_name() != "headless":
@@ -93,6 +96,8 @@ func _process(dt: float) -> void:
 
 func start_game(tutorial: bool) -> void:
 	Game.tutorial_mode = tutorial
+	if menu != null and menu.chosen_scenario != &"":
+		Game.scenario_kind = menu.chosen_scenario
 	get_tree().change_scene_to_file(GameMenu.GAME_SCENE)
 
 

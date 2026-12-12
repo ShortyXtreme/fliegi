@@ -116,7 +116,7 @@ func test_request_shortcut_in_flight() -> Array:
 	var cur := p.current_request()
 	var a2 := p.answer(&"ai")
 	var ok: bool = n0 == 2 and a1 and cur != null and cur.id == id2 and a2 and p.open_requests().is_empty() \
-		and txt.contains("J annehmen") and bus.get_request(id1) == null
+		and txt.contains(" annehmen · ") and bus.get_request(id1) == null
 	return [ok, "offen %d, „%s“" % [n0, txt]]
 
 

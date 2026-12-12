@@ -19,10 +19,11 @@ const GROUPS := [
 		&"eject_hold", &"assist_toggle", &"mouse_aim_toggle"]],
 	["Boden", [&"crew_move_forward", &"crew_move_back", &"crew_move_left", &"crew_move_right", &"crew_sprint",
 		&"crew_interact", &"crew_drop", &"crew_enter", &"crew_view_toggle", &"drive_throttle", &"drive_brake",
-		&"drive_steer_left", &"drive_steer_right", &"drive_handbrake"]],
+		&"drive_steer_left", &"drive_steer_right", &"drive_handbrake", &"map_view"]],
 	["Funk", [&"crew_wheel", &"radio_channel_1", &"radio_channel_2", &"radio_channel_3", &"radio_channel_4",
 		&"radio_cmd_1", &"radio_cmd_2", &"radio_cmd_3", &"radio_cmd_4", &"radio_back", &"radio_prev", &"radio_next"]],
-	["Allgemein", [&"help_toggle", &"release_mouse", &"feedback_save", &"tutorial_skip", &"tutorial_quit"]],
+	["Allgemein", [&"help_toggle", &"release_mouse", &"feedback_save", &"tutorial_skip", &"tutorial_quit",
+		&"request_accept", &"request_decline", &"request_ai"]],
 ]
 
 const LABELS := {
@@ -49,6 +50,8 @@ const LABELS := {
 	&"tutorial_quit": "Tutorial beenden", &"alarm_debug": "Alarmstart (Debug)", &"debug_toggle": "Debug",
 	&"reset_runway": "Neustart Piste", &"reset_air": "Neustart Luft",
 	&"feedback_save": "Feedback speichern (für Tester)",
+	&"request_accept": "Anfrage annehmen", &"request_decline": "Anfrage ablehnen",
+	&"request_ai": "Anfrage: KI entscheidet", &"map_view": "Karte ansehen",
 }
 
 ## Standard-Haupttasten (beim ersten setup() gemerkt): aktion -> InputEvent

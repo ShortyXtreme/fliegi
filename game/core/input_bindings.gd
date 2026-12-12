@@ -45,12 +45,14 @@ const EJECT_HOLD_TIME := 1.0
 
 ## M3.5: RADIO = Funkgerät offen, Kanalliste; RADIO_CMD = Befehle eines Kanals (zusätzlich zu CREW/DRIVE
 ## aktiv; die Ziffern sind dort sonst frei, A/B nimmt das offene Funkgerät, RadioPanel.pad_capture).
-enum Context { FLIGHT, CREW, DRIVE, RADIO, RADIO_CMD }
+## M4 (Integration): PLAN = Planungstisch offen (Strategiekarte nimmt Maus/Pad selbst, die Figur steht).
+enum Context { FLIGHT, CREW, DRIVE, RADIO, RADIO_CMD, PLAN }
 
 ## In allen Kontexten aktiv.
 const GLOBAL_ACTIONS: Array[StringName] = [&"help_toggle", &"release_mouse", &"alarm_debug",
 	&"tutorial_skip", &"tutorial_quit",   # M3.2: Tutorial F6 Schritt überspringen (war F8), F7 beenden
-	&"feedback_save"]                      # Feedback-Taste F8
+	&"feedback_save",                      # Feedback-Taste F8
+	&"request_accept", &"request_decline", &"request_ai"]   # M4: Anfragen (Y/N/U)
 ## Aktionen je Kontext (ohne GLOBAL). Neue Aktionen MÜSSEN hier eingetragen werden
 ## (test_every_action_in_context).
 const CONTEXT_ACTIONS := {
@@ -67,18 +69,19 @@ const CONTEXT_ACTIONS := {
 		&"crew_move_right", &"joy_crew_move_forward", &"joy_crew_move_back",
 		&"joy_crew_move_left", &"joy_crew_move_right", &"crew_sprint", &"crew_interact",
 		&"crew_drop", &"crew_enter", &"crew_wheel", &"crew_view_toggle", &"look_left",
-		&"look_right", &"look_up", &"look_down"],
+		&"look_right", &"look_up", &"look_down", &"map_view"],
 	Context.DRIVE: [&"drive_throttle", &"drive_brake", &"drive_steer_left",
 		&"drive_steer_right", &"joy_drive_steer_left", &"joy_drive_steer_right",
 		&"drive_handbrake", &"eject_hold", &"crew_interact", &"crew_wheel", &"camera_next",
-		&"look_left", &"look_right", &"look_up", &"look_down"],
+		&"look_left", &"look_right", &"look_up", &"look_down", &"map_view"],
 	Context.RADIO: [&"radio_channel_1", &"radio_channel_2", &"radio_channel_3", &"radio_channel_4",
 		&"radio_back", &"radio_prev", &"radio_next", &"radio_up", &"radio_down", &"radio_select"],
 	Context.RADIO_CMD: [&"radio_cmd_1", &"radio_cmd_2", &"radio_cmd_3", &"radio_cmd_4",
-		&"radio_back", &"radio_prev", &"radio_next", &"radio_up", &"radio_down", &"radio_select"]
+		&"radio_back", &"radio_prev", &"radio_next", &"radio_up", &"radio_down", &"radio_select"],
+	Context.PLAN: []
 }
 const CONTEXT_NAMES := {Context.FLIGHT: "Flug", Context.CREW: "Zu Fuß", Context.DRIVE: "Fahren",
-	Context.RADIO: "Funk – Kanäle", Context.RADIO_CMD: "Funk – Befehle"}
+	Context.RADIO: "Funk – Kanäle", Context.RADIO_CMD: "Funk – Befehle", Context.PLAN: "Planungstisch"}
 ## M3.5 Funkgerät: gemeinsame Aktionen beider Stufen.
 const RADIO_COMMON: Array[StringName] = [&"radio_back", &"radio_prev", &"radio_next", &"radio_up",
 	&"radio_down", &"radio_select"]
@@ -140,6 +143,12 @@ static func setup() -> void:
 	_keys("fire_primary", [KEY_SPACE])
 	_keys("fire_secondary", [KEY_V])
 	_keys("eject_hold", [KEY_J])
+	# --- M4: Anfragen anderer Rollen beantworten (überall), Karte ansehen am Boden ---
+	_keys("request_accept", [KEY_Y])
+	_keys("request_decline", [KEY_N])
+	_keys("request_ai", [KEY_U])
+	_keys("map_view", [KEY_M])
+	_button("map_view", JOY_BUTTON_X)
 	# --- M2.1: Ziel-Zoom (halten) und Umsehen ---
 	_keys("zoom_hold", [KEY_Z])
 	_keys("mouse_look", [KEY_ALT])                       # Umsehen mit der Maus (war RMT)

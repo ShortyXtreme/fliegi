@@ -15,6 +15,8 @@ var _intent := CrewIntent.new()
 var _view_prev := false
 var _enter_prev := false
 var _drop_prev := false
+## M4 (Integration): Planungstisch bzw. Karte offen – die Figur steht still (Eingaben gehen an die Karte).
+static var input_blocked := false
 
 
 func _init() -> void:
@@ -41,6 +43,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func compute_crew_intent(dt: float) -> CrewIntent:
 	var i := _intent
+	if input_blocked:
+		i.move = Vector2.ZERO
+		i.sprint = false
+		i.interact = false
+		i.wheel_open = false
+		i.enter = false
+		i.drop = false
+		i.view_toggle = false
+		return i.clamp_values()
 	var mv := Vector2(
 		Input.get_axis("crew_move_left", "crew_move_right") + Input.get_axis("joy_crew_move_left", "joy_crew_move_right"),
 		Input.get_axis("crew_move_back", "crew_move_forward") + Input.get_axis("joy_crew_move_back", "joy_crew_move_forward"))

@@ -26,6 +26,8 @@ var help: GroundHelp
 var root: Control
 ## Spiel (für sofort wirksame Einstellungen im Pausenmenü).
 var game: Node = null
+## M4: im Hauptmenü gewähltes Szenario (Game.SCENARIO_MATCH / SCENARIO_COMBAT), leer = Tutorial.
+var chosen_scenario: StringName = &""
 ## M3.5 Tastenbelegung: Aktion, die auf eine Taste wartet ("" = keine), offener Konflikt.
 var capture: StringName = &""
 var pending := {}
@@ -74,6 +76,7 @@ func show_page(p: String) -> void:
 			if mode == Mode.MAIN:
 				list.set_items("Hauptmenü", [
 					{"id": "tutorial", "label": "Tutorial", "note": tutorial_note()},
+					{"id": "match", "label": "Partie gegen Rot", "note": "Wirtschaft, Kolonnen, Planungstisch (M4)"},
 					{"id": "free", "label": "Freies Spiel", "note": "Luftkampf + Bodenbetrieb"},
 					{"id": "settings", "label": "Einstellungen"},
 					{"id": "controls", "label": "Steuerung"},
@@ -189,7 +192,12 @@ func _on_activated(id: String) -> void:
 		return
 	match id:
 		"tutorial": start_requested.emit(true)
-		"free": start_requested.emit(false)
+		"match":
+			chosen_scenario = Game.SCENARIO_MATCH
+			start_requested.emit(false)
+		"free":
+			chosen_scenario = Game.SCENARIO_COMBAT
+			start_requested.emit(false)
 		"resume": resume_requested.emit()
 		"settings": show_page("settings")
 		"keys": show_page("keys")
