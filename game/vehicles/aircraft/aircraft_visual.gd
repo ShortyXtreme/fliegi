@@ -158,12 +158,21 @@ static func _apply_enemy_skin(root: Node) -> void:
 			mi.set_surface_override_material(si, _enemy_mats[cache_key])
 
 
+## Schadensmodell P5: Ein-/Austrittslöcher (nur Rig-Modell).
+var holes: HoleSkin = null
+
+
 func _setup_fx() -> void:
 	var dm = _aircraft.get("damage") if _aircraft != null else null
 	if dm is DamageModel:
 		fx = DamageFx.new()
 		add_child(fx)
 		fx.setup(dm)
+		# Schadensmodell P5: Löcher am Rig-Modell (Bauteil-Netze aus dem Modellschnitt)
+		if using_rig and model_root != null:
+			holes = HoleSkin.new()
+			add_child(holes)
+			holes.setup(dm, model_root, _aircraft)
 
 
 ## Spielmodell einmal je Pfad laden (importiert; sonst Laufzeit-Import), danach duplizieren.

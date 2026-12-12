@@ -51,6 +51,8 @@ signal damage_event(ev: DamageEvent)
 signal part_detached(part_id: StringName)
 ## Schadensmodell P2: System ausgefallen (DamageLayout.Sys).
 signal system_failed(sys: int)
+## Schadensmodell P5/P7: sichtbare Treffer-Spur (Ein-/Austrittsloch) für HoleSkin und das Netz.
+signal hit_mark(mark: HitMark)
 
 var aircraft: Node3D
 var modifiers: FlightModifiers
@@ -102,6 +104,8 @@ var oil_seize := -1.0
 ## hat, behält den Kredit, bis das Flugzeug fällt (auch nach kill_credit_window).
 var critical_attacker: Node = null
 var _cur_ev: DamageEvent = null
+## Lochflächen des laufenden Treffers [Bauteil, Fläche] (Eintritt zuerst, dann Austritt).
+var _mark_holes: Array = []
 var _cable_cache := {}
 ## Zeit über der Bruchlast je Flügel (s), Index 0 = links, 1 = rechts.
 var _overload := PackedFloat32Array([0.0, 0.0])
@@ -283,10 +287,16 @@ func apply_projectile(hit: Dictionary, ammo: AmmoDef, attacker: Node, seed := 0,
 	var fabric := part >= 0 and layout.parts[part].material == DamageLayout.Mat.FABRIC
 	if explosive and ammo.fuse == AmmoDef.Fuse.CONTACT and fabric and _hrng.randf() < profile.fabric_dud_chance:
 		explosive = false   # Stoff: Kontaktzünder spricht nicht an, Geschoss geht durch [S5]
+	_mark_holes.clear()
 	if explosive:
 		_resolve_blast(ammo, speed, part, entry, dir, p0, p1, attacker)
 	else:
 		_resolve_kinetic(ammo, speed, part, entry, dir, p0, p1, attacker)
+	if not _mark_holes.is_empty() and part >= 0:
+		var mk := HitMark.Kind.BLAST if explosive else (HitMark.Kind.INCENDIARY \
+				if ammo.fire_mul >= 0.1 else HitMark.Kind.KINETIC)
+		hit_mark.emit(HitMark.make(part, entry, dir, HitMark.radius_of(_mark_holes[0][1]),
+				HitMark.radius_of(_mark_holes[1][1]) if _mark_holes.size() > 1 else 0.0, mk, _hrng.randi()))
 	_sync_facade()
 	var applied := 0.0
 	for z in Zone.COUNT:
@@ -1087,6 +1097,8 @@ func _hole(p: int, a: float) -> void:
 	if p < 0 or part_off[p] != 0 or a <= 0.0:
 		return
 	part_holes[p] += a
+	if _cur_ev != null:
+		_mark_holes.append([p, a])
 	part_skin[p] = maxf(part_skin[p] - a / maxf(layout.parts[p].hole_cap, 1e-4), 0.0)
 	_dirty = true
 
