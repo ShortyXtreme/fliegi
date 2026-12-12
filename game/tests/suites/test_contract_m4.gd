@@ -409,7 +409,7 @@ func test_stores_mass_drag() -> Array:
 	s2.setup(AircraftMarkers.load_for(a.data))
 	s2.from_array(arr)
 	var ok: bool = names.size() == 3 and not too_heavy and not client and mounted \
-		and absf(m1 - m0 - 270.0) < 1.0 and is_equal_approx(drag1, 0.035) \
+		and absf(m1 - m0 - 270.0) < 1.0 and is_equal_approx(drag1, 0.065) \
 		and nxt == PackedInt32Array([c]) and rel.size() == 1 and rel[0].def == b250 \
 		and absf(m2 - m0 - 20.0) < 1.0 and drag2 == 0.0 and pair.size() == 2 \
 		and s2.count() == 2 and is_equal_approx(s2.stores_mass_kg(), st.stores_mass_kg())

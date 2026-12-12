@@ -68,6 +68,7 @@ func _connect() -> void:
 	if ps != _ps and ps != null:
 		_ps = ps
 		ps.hit_resolved.connect(on_hit_resolved)
+		ps.ground_hit.connect(on_ground_hit)
 	var b := CombatEvents.bus()
 	if b != _bus:
 		_bus = b
@@ -109,6 +110,29 @@ func on_hit_resolved(shooter: Node, target: Node, zone: int, nominal: float, wor
 	_log(e)
 
 
+## M4 Paket A1: Bordwaffen-Treffer auf ein Bodenziel (ProjectileSystem.ground_hit). Ziel ist
+## kein Node: target = null, Name aus der Zielart, Markierung am Weltpunkt.
+const GROUND_KIND_NAMES := ["Flugzeug", "Gebäude", "Lkw", "Flak", "Brücke", "abgestellt", "Wagen", "Person"]
+
+
+func on_ground_hit(shooter: Node, target_id: int, ev: DamageEvent, world_point: Vector3) -> void:
+	var sp := (shooter as Node3D).global_position if shooter is Node3D and is_instance_valid(shooter) \
+			else world_point
+	var kn: int = ev.target_kind if ev != null else 1
+	var e := {
+		"t": time, "shooter": shooter, "shooter_name": name_of(shooter), "target": null,
+		"target_name": "%s #%d" % [GROUND_KIND_NAMES[clampi(kn, 0, GROUND_KIND_NAMES.size() - 1)], target_id],
+		"zone": -1, "zone_name": "Brand" if ev != null and ev.has_flag(DamageEvent.FLAG_FIRE) else "Boden",
+		"damage": ev.applied if ev != null else 0.0, "nominal": ev.amount if ev != null else 0.0,
+		"distance": sp.distance_to(world_point), "world_point": world_point, "local_point": Vector3.ZERO,
+		"result": HitValidator.Result.OK, "reason": result_name(0), "dir": (sp - world_point), "ground": true,
+	}
+	entries.append(e)
+	if entries.size() > MAX_ENTRIES:
+		entries.remove_at(0)
+	_log(e)
+
+
 func _is_own(n) -> bool:
 	return own != null and is_instance_valid(own) and n == own
 
@@ -138,7 +162,10 @@ func markers() -> Array:
 	var out := []
 	for e in mine(20):
 		var age: float = time - e.t
-		if age < MARKER_TIME and is_instance_valid(e.target):
+		if age < MARKER_TIME and e.get("ground", false):
+			out.append({"target": null, "world_point": e.world_point, "local_point": Vector3.ZERO, "age": age,
+				"text": "%s −%d" % [e.target_name, int(round(e.damage))]})
+		elif age < MARKER_TIME and is_instance_valid(e.target):
 			out.append({"target": e.target, "local_point": e.local_point, "age": age,
 				"text": "%s −%d" % [e.zone_name, int(round(e.damage))]})
 	return out

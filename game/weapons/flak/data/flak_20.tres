@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://weapons/weapon_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Flak 2 cm"
+caliber_mm = 20.0
+rpm = 280.0
+muzzle_velocity = 900.0
+projectile_mass = 0.12
+round_mass = 0.3
+ballistic_k = 0.00025
+dispersion_mrad = 8.0
+damage = 90.0
+tracer_every = 2
+max_range = 2200.0
+ammo_type = &"20mm"

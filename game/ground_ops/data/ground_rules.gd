@@ -30,6 +30,16 @@ extends Resource
 @export var charge_s := 0.0
 @export var crate_kg := 18.0              # Prüfung Boden: 500 Schuss 7,92 mm ≈ 13 kg + Gurt + Kasten
 @export var crate_speed_mul := 0.8
+@export_group("Bomben")
+## M4 Paket A4 (LoadOrdnanceJob): Träger (ETC/Schloss) anbauen, Bombe vom Wagen/Bunker holen,
+## einhängen, Zünder einsetzen (Authentisch; übersprungen = Blindgänger). 250 kg ×bomb_heavy_mul.
+@export var bomb_rack_s := 15.0
+@export var bomb_fetch_s := 6.0
+@export var bomb_hoist_s := 10.0
+@export var bomb_fuse_s := 0.0
+@export var bomb_heavy_mul := 1.5
+## Wagen am Bunker beladen: s je Bombe (BombLoading.load_cart).
+@export var bomb_cart_load_s := 8.0
 @export_group("Reparatur")
 @export var repair_hps := 6.0
 @export var repair_needs_toolbox := false
@@ -77,6 +87,10 @@ static func defaults_for(r: int) -> GroundRules:
 			g.hatch_s = 0.0
 			g.belt_s = 0.0
 			g.repair_hps = 25.0
+			g.bomb_rack_s = 0.0
+			g.bomb_fetch_s = 2.0
+			g.bomb_hoist_s = 4.0
+			g.bomb_cart_load_s = 2.0
 			g.crate_walk_m = 4.0
 			g.hose_walk_m = 4.0
 		MatchRules.GroundRealism.AUTHENTISCH:
@@ -93,4 +107,9 @@ static func defaults_for(r: int) -> GroundRules:
 			g.crate_speed_mul = 0.65
 			g.repair_hps = 3.0
 			g.repair_needs_toolbox = true
+			g.bomb_rack_s = 30.0
+			g.bomb_fetch_s = 10.0
+			g.bomb_hoist_s = 16.0
+			g.bomb_fuse_s = 8.0
+			g.bomb_cart_load_s = 12.0
 	return g
