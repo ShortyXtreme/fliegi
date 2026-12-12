@@ -114,7 +114,7 @@ func add_mark(m: HitMark) -> void:
 		var hout: Dictionary = tm.intersect_segment(p + d * reach, pin + d * 0.005)
 		if not hout.is_empty() and (hout.position as Vector3).distance_to(pin) > 0.02:
 			_add(mi, hout.position, m.r_out, HoleKind.FABRIC if fabric else HoleKind.EXIT,
-					fract(seed01 + 0.37), 0.0)
+					fposmod(seed01 + 0.37, 1.0), 0.0)
 
 
 func _entry(mi: MeshInstance3D) -> Dictionary:
@@ -224,7 +224,7 @@ func _add_flap(mi: MeshInstance3D, pos: Vector3, normal: Vector3, r: float, seed
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := ShaderMaterial.new()
 		mat.shader = FLAP_SHADER
-		mat.set_shader_parameter(&"seed", fract(seed01 + k * 0.41))
+		mat.set_shader_parameter(&"seed", fposmod(seed01 + k * 0.41, 1.0))
 		f.material_override = mat
 		var len := r * 2.2
 		var side := z * (r * 0.6 * (1.0 if k == 0 else -1.0))
