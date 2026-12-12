@@ -46,6 +46,7 @@ Ein Tier-I-Jäger („Falke“, 2.500 kg, 700 kW) startet vom **Platz Blau** im 
   zoom_realistisch="flugzeug" ; Zoom im Realistisch-Modus: "flugzeug" (nur mit Visier-Upgrade) | "immer" | "nie"
   ```
   oder Startoption `Flugkern.exe -- --ki=veteran --gegner=2`. Die alte Testwelt aus M1: `-- --testwelt`.
+- **Partie (M4):** Hauptmenü „Partie gegen Rot“ bzw. Direktstart; Rückfall auf den M3-Luftkampf mit `-- --szenario=luftkampf`. Einstellungen Abschnitt `[m4]`: `tempo="normal"` (schnell/normal/lang), `zeitlimit=75` (min, 0 = aus), `seed=1`, `rot_ki=4` (1..6), `blau_ki=2` (0..4) bzw. `-- --tempo=schnell --zeitlimit=30 --seed=3 --rot-ki=4 --blau-ki=2`. Aufbau: `world/match/match_setup.gd` (Reihenfolge der Dienste), `world/match_scenario.gd`, `world/match/sortie_dispatcher.gd`. Selbsttest im Zeitraffer: `godot --headless --path . --script res://tools/match_selftest.gd -- --zweimal`.
 
 ## Starten
 
