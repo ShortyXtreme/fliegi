@@ -181,7 +181,7 @@ func compute_intent(dt: float) -> PilotIntent:
 		_:
 			dir = _patrol_dir(a)
 	dir = _avoid_collision(a, dir)
-	i.eject = _fire_t > FIRE_BAIL_TIME
+	i.eject = _fire_t > FIRE_BAIL_TIME or _hopeless(a)
 	var s := _steer(b, dir.normalized(), state == State.PURSUIT or state == State.FIRE)
 	# G-Nutzung: Ziehen auf g_use × MAX_G begrenzen (Arcade: Knüppel = Nickrate).
 	var v := maxf(a.telemetry().airspeed, 30.0)
@@ -863,6 +863,24 @@ func _overwatch_dir(a: Aircraft, i: PilotIntent, dt: float) -> Vector3:
 ## Sturzflug (DamageProfile.fire_extinguish_speed_kmh) bleibt dem Spieler vorbehalten – die KI
 ## steigt aus, statt mit brennender Maschine weiterzukämpfen.
 const FIRE_BAIL_TIME := 12.0
+## P8: Aussichtslos (mindestens HOPELESS_SCORE schwere Schäden, dabei unter Beschuss in den
+## letzten HOPELESS_FIRE_S s): die KI steigt aus, statt das Wrack weiter beschießen zu lassen.
+const HOPELESS_SCORE := 2
+const HOPELESS_FIRE_S := 3.0
+func _hopeless(a: Aircraft) -> bool:
+	var dm := a.damage
+	if dm == null or not dm.pilot_aboard() or dm.last_hit_time < 0.0 \
+			or dm.elapsed - dm.last_hit_time > HOPELESS_FIRE_S or not dm.can_eject():
+		return false
+	var Z := DamageModel.Zone
+	var n := 0
+	n += int(dm.pilot_wounded())
+	n += int(dm.hp_fraction(Z.ENGINE) < 0.4 or dm.is_engine_failed())
+	n += int(minf(dm.hp_fraction(Z.WING_L), dm.hp_fraction(Z.WING_R)) < 0.3)
+	n += int(dm.hp_fraction(Z.TAIL) < 0.3)
+	n += int(dm.hp[Z.FUEL_L] <= 0.0 or dm.hp[Z.FUEL_R] <= 0.0)
+	n += int(dm.coolant_leaking() and dm.coolant_fraction() < 0.35)
+	return n >= HOPELESS_SCORE
 var _fire_t := 0.0
 
 
