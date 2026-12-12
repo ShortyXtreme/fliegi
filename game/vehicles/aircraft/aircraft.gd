@@ -219,7 +219,9 @@ func _current_inertia() -> Vector3:
 			var dm: float = maxf(mg.capacity - mg.count, 0) * ms[i].weapon.round_mass
 			var r: Vector3 = ms[i].position
 			di += dm * Vector3(r.y * r.y + r.z * r.z, r.x * r.x + r.z * r.z, r.x * r.x + r.y * r.y)
-	return (data.inertia - di).max(data.inertia * 0.5)
+	# M4 (Integration, §10 A3 Nr. 2): Außenlasten (Bomben + Träger) erhöhen die Trägheit
+	var add := stores.stores_inertia() if stores != null else Vector3.ZERO
+	return (data.inertia - di).max(data.inertia * 0.5) + add
 
 
 ## Wrack nach Absturz einfrieren (rutscht/rollt nicht weiter); place() hebt das auf.

@@ -128,14 +128,12 @@ func install(rs: RoleService) -> void:
 	rs.register_handler(RoleCommand.VECTOR, _cmd_vector)
 	rs.register_handler(RoleCommand.UNDO, _cmd_undo)
 	rs.register_handler(RoleCommand.STATUS, _cmd_status)
-	# Befehlspunkte vor den W-Handlern
+	# Befehlspunkte vor den W-Handlern (RoleService.wrap_handler, Integration §10 R2)
 	for kind in [RoleCommand.ORDER_EMERGENCY_REPAIR, RoleCommand.ORDER_SPECIAL_CONVOY]:
-		var inner: Callable = _handler_of(kind)
-		rs.register_handler(kind, _cp_wrapper.bind(kind, inner))
+		rs.wrap_handler(kind, _cp_wrapper.bind(kind))
 	# Rückgängig: Zustand vor dem Befehl merken
 	for kind in RoleCommand.UNDOABLE:
-		var inner2: Callable = _handler_of(kind)
-		rs.register_handler(kind, _undo_wrapper.bind(kind, inner2))
+		rs.wrap_handler(kind, _undo_wrapper.bind(kind))
 	if not rs.command_applied.is_connected(_on_applied):
 		rs.command_applied.connect(_on_applied)
 	_connect_bus()
@@ -180,19 +178,16 @@ func _on_discovered(nation: int, _id: int, _source: int) -> void:
 		desk(nation).record.add(RoleService.Role.RECON, &"discoveries")
 
 
-## Bereits angemeldeter Handler einer Befehlsart (RoleService hält sie privat, eingefroren).
+## Angemeldeter Handler einer Befehlsart (RoleService.handler_of).
 func _handler_of(kind: StringName) -> Callable:
-	if _rs == null:
-		return Callable()
-	var hs: Dictionary = _rs.get("_handlers")
-	return hs.get(kind, Callable()) if hs != null else Callable()
+	return _rs.handler_of(kind) if _rs != null else Callable()
 
 
 static func _call(inner: Callable, nation: int, role: int, peer: int, cmd: Dictionary) -> bool:
 	return inner.is_valid() and bool(inner.call(nation, role, peer, cmd))
 
 
-func _cp_wrapper(nation: int, role: int, peer: int, cmd: Dictionary, kind: StringName, inner: Callable) -> bool:
+func _cp_wrapper(nation: int, role: int, peer: int, cmd: Dictionary, inner: Callable, kind: StringName) -> bool:
 	var d := desk(nation)
 	var cost := int(CP_COST.get(kind, 0))
 	if d == null or d.command_points < cost:
@@ -407,7 +402,7 @@ func _cmd_status(nation: int, role: int, _peer: int, _cmd: Dictionary) -> bool:
 
 # --- Rückgängig --------------------------------------------------------------------------------
 
-func _undo_wrapper(nation: int, role: int, peer: int, cmd: Dictionary, kind: StringName, inner: Callable) -> bool:
+func _undo_wrapper(nation: int, role: int, peer: int, cmd: Dictionary, inner: Callable, kind: StringName) -> bool:
 	var restore := _snapshot(nation, kind, cmd)
 	var ok := _call(inner, nation, role, peer, cmd)
 	if ok:

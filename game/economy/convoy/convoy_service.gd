@@ -290,6 +290,31 @@ func resume(id: int) -> bool:
 	return true
 
 
+## M4 (Integration, Wunsch §10 R2): Auftrag zurücknehmen (Rückgängig von DISPATCH_CONVOY). Eine
+## Kolonne, die noch am Ladelager lädt, lädt zurück ins Lager (Mengen-Erhalt) und bleibt stehen;
+## eine, die leer zum Ladelager fährt, kehrt heim. Abgefahren = nicht mehr möglich (false).
+func cancel(id: int) -> bool:
+	if not Authority.is_server():
+		return false
+	var c := get_convoy(id)
+	if c == null:
+		return false
+	if c.state == Convoy.State.LOADING and c.at_store == c.from_store:
+		_unload_into(c, c.from_store)
+		c.state = Convoy.State.IDLE
+		c.leg = Convoy.Leg.NONE
+		c.order = {}
+		c.route = null
+		c.progress_m = 0.0
+		c.wait_s = 0.0
+		return c.cargo_dict().is_empty()
+	if c.leg == Convoy.Leg.APPROACH and c.cargo_dict().is_empty():
+		c.order = {}
+		_go_home(c)
+		return true
+	return false
+
+
 func _set_visibility(c: Convoy, v: float) -> void:
 	var reg := GroundTargetRegistry.current
 	if reg == null:

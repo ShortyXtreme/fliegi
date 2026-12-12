@@ -205,6 +205,19 @@ func register_handler(kind: StringName, handler: Callable) -> void:
 	_handlers[kind] = handler
 
 
+## M4 (Integration, Wunsch §10 R2): angemeldeter Handler einer Befehlsart (leer = keiner).
+func handler_of(kind: StringName) -> Callable:
+	return _handlers.get(kind, Callable())
+
+
+## M4 (Integration, Wunsch §10 R2): vorhandenen Handler einhüllen. wrapper wird aufgerufen als
+## wrapper(nation, role, peer, cmd, inner) -> bool; inner ist der bisherige Handler (ggf. leer).
+func wrap_handler(kind: StringName, wrapper: Callable) -> void:
+	var inner: Callable = handler_of(kind)
+	_handlers[kind] = func(nation: int, role: int, peer: int, cmd: Dictionary) -> bool:
+		return bool(wrapper.call(nation, role, peer, cmd, inner))
+
+
 ## Warteschlange abarbeiten (SimClock Phase COMMANDS), in Eingangsreihenfolge.
 func drain(_step_index := 0) -> void:
 	if not Authority.is_server():
