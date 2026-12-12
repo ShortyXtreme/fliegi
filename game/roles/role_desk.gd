@@ -388,7 +388,7 @@ func _cmd_vector(nation: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
 func _cmd_status(nation: int, role: int, _peer: int, _cmd: Dictionary) -> bool:
 	if RadioReports.current == null:
 		return true
-	var ch := {RoleService.Role.WORKSHOP: 5, RoleService.Role.SUPPLY: 6, RoleService.Role.FIELD: 7,
+	var ch: int = {RoleService.Role.WORKSHOP: 5, RoleService.Role.SUPPLY: 6, RoleService.Role.FIELD: 7,
 		RoleService.Role.COMMAND: 8}.get(role, 0)
 	RadioReports.current.post(nation, ch, &"status", StatusReport.args_for(nation, role))
 	return true
@@ -484,7 +484,8 @@ func _post_snapshot(nation: int, kind: StringName, _cmd: Dictionary, pre: Callab
 			var oid: int = q.back().id
 			return func() -> bool:
 				var o := bs.get_order(nation, oid)
-				return o != null and o.state == BuildOrder.State.QUEUED and bs.cancel(nation, oid)
+				return o != null and o.state != BuildOrder.State.WORKING and o.state != BuildOrder.State.DONE \
+					and bs.cancel(nation, oid)
 		RoleCommand.DISPATCH_CONVOY:
 			var cs := ConvoyService.current
 			if cs == null:
