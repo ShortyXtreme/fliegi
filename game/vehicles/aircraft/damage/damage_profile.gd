@@ -140,6 +140,9 @@ extends Resource
 ## Pilot: Wucht × Zufall [min, max] (Körpertreffer streuen stark).
 @export var pilot_dmg_min := 1.0
 @export var pilot_dmg_max := 3.4
+## P8: fester Zuschlag je Körpertreffer (HP): auch ein kleines Geschoss verletzt schwer; wirkt
+## relativ stärker beim Gewehrkaliber (Ursachenverteilung MG: Pilot 20–30 %, §4.12).
+@export var pilot_dmg_add := 5.0
 ## Pilot in der Sprengwirkung (Splitter/Druck): Faktor [min, max].
 @export var pilot_blast_min := 0.9
 @export var pilot_blast_max := 2.0

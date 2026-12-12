@@ -1003,7 +1003,7 @@ func _damage_system(k: int, amount: float, attacker: Node, fire_p := -1.0, blast
 			# Körpertreffer streuen stark (Geschoss), Splitter/Druck weniger
 			var lo := profile.pilot_blast_min if blast else profile.pilot_dmg_min
 			var hi := profile.pilot_blast_max if blast else profile.pilot_dmg_max
-			_damage_zone(Zone.COCKPIT, amount * _hrng.randf_range(lo, hi))
+			_damage_zone(Zone.COCKPIT, amount * _hrng.randf_range(lo, hi) + (0.0 if blast else profile.pilot_dmg_add))
 			return
 		Sys.FUEL_L, Sys.FUEL_R:
 			var z := Zone.FUEL_L if k == Sys.FUEL_L else Zone.FUEL_R

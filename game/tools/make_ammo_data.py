@@ -10,7 +10,7 @@ AMMO = {
     "792_smk_l": ("SmK L'spur", "AP", 7.92, 0.0115, 10, 700, 6.0, 0, 0.03, "NONE", 0, True, False, 0.9, 1.5),
     "792_smk":   ("SmK (Stahlkern)", "AP", 7.92, 0.0115, 10, 700, 6.0, 0, 0.01, "NONE", 0, False, False, 0.9, 1.5),
     "792_pmk":   ("PmK (Phosphor-Brand)", "INCENDIARY", 7.92, 0.0101, 10, 700, 2.5, 0, 0.10, "NONE", 0, False, False, 0.9, 2.0),
-    "792_b":     ("B-Patrone (Beobachtung)", "OBSERVATION", 7.92, 0.0106, 10, 700, 1.0, 0, 0.20, "CONTACT", 0, False, True, 1.0, 2.5),
+    "792_b":     ("B-Patrone (Beobachtung)", "OBSERVATION", 7.92, 0.0106, 10, 700, 1.0, 0, 0.18, "CONTACT", 0, False, True, 1.0, 2.5),
     "127_api_t": ("12,7 mm Brand-Panzer L'spur", "API", 12.7, 0.046, 30, 780, 16.0, 0, 0.10, "NONE", 0, True, False, 1.3, 3.0),
     "127_api":   ("12,7 mm Brand-Panzer", "API", 12.7, 0.046, 30, 780, 18.0, 0, 0.12, "NONE", 0, False, False, 1.3, 3.0),
     "127_ap":    ("12,7 mm Panzer", "AP", 12.7, 0.046, 30, 780, 20.0, 0, 0.01, "NONE", 0, False, False, 1.3, 3.0),
