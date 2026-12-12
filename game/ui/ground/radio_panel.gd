@@ -136,9 +136,22 @@ func channel() -> RadioChannel:
 	return channels[clampi(current, 0, channels.size() - 1)] if not channels.is_empty() else null
 
 
+## M4 R6: Kanäle seitenweise (Ziffern 1–4 je Seite, ←/→ blättert), damit nur die Zahlentasten 1–4
+## belegt bleiben. Mit bis zu 4 Kanälen wie M3.5.
+const PAGE := 4
+
+
+func page_start() -> int:
+	return (clampi(cursor, 0, maxi(channels.size() - 1, 0)) / PAGE) * PAGE if channels.size() > PAGE else 0
+
+
+func page_count() -> int:
+	return maxi(ceili(channels.size() / float(PAGE)), 1)
+
+
 func entries() -> Array:
 	if stage == Stage.CHANNELS:
-		return channels
+		return channels.slice(page_start(), page_start() + PAGE) if channels.size() > PAGE else channels
 	var c := channel()
 	return c.commands if c != null else []
 
@@ -193,7 +206,8 @@ func choose(n: int) -> RadioCommand:
 	if not is_open:
 		return null
 	if stage == Stage.CHANNELS:
-		select_channel(n - 1)
+		if n >= 1 and n <= entries().size():
+			select_channel(page_start() + n - 1)
 		return null
 	var e := entries()
 	if n < 1 or n > e.size():
@@ -220,6 +234,13 @@ func back() -> void:
 func cycle_channel(d: int) -> void:
 	if channels.is_empty():
 		return
+	if stage == Stage.CHANNELS and channels.size() > PAGE:
+		# Seite blättern
+		cursor = posmod(page_start() + d * PAGE, page_count() * PAGE)
+		cursor = mini(cursor, channels.size() - 1)
+		current = cursor
+		queue_redraw()
+		return
 	current = posmod(current + d, channels.size())
 	if stage == Stage.COMMANDS:
 		cursor = 0
@@ -230,6 +251,10 @@ func cycle_channel(d: int) -> void:
 
 
 func move(d: int) -> void:
+	if stage == Stage.CHANNELS and channels.size() > PAGE:
+		cursor = posmod(cursor + d, channels.size())
+		queue_redraw()
+		return
 	var n := entries().size()
 	if n > 0:
 		cursor = posmod(cursor + d, n)
@@ -237,6 +262,8 @@ func move(d: int) -> void:
 
 
 func confirm() -> RadioCommand:
+	if stage == Stage.CHANNELS:
+		return choose(cursor - page_start() + 1)
 	return choose(cursor + 1)
 
 
@@ -305,6 +332,8 @@ func _draw() -> void:
 	draw_circle(Vector2(PAD + 4, 20), 4.5, HudStyle.OK if is_open else Color(HudStyle.OK, 0.35))
 	draw_arc(Vector2(PAD + 4, 20), 5.5, 0, TAU, 16, Color(BRASS, 0.8), 1.0, true)
 	var head := "Funk – Kanalwahl" if (is_open and stage == Stage.CHANNELS) else c.title()
+	if is_open and stage == Stage.CHANNELS and page_count() > 1:
+		head += " (Seite %d/%d)" % [page_start() / PAGE + 1, page_count()]
 	HudStyle.heading(self, Vector2(PAD + 16, 25), head, 12, BRASS)
 	var dial := Rect2(W - PAD - 104, 10, 104, 22)
 	draw_rect(dial, Color(0.05, 0.04, 0.02, 0.95))
@@ -319,7 +348,7 @@ func _draw() -> void:
 		y += 6.0
 		var e := entries()
 		for i in e.size():
-			var mark := i == cursor if (pad or stage == Stage.CHANNELS) else false
+			var mark := i == cursor - (page_start() if stage == Stage.CHANNELS else 0) if (pad or stage == Stage.CHANNELS) else false
 			if mark:
 				draw_rect(Rect2(8, y, W - 16, ROW_H - 3), Color(BRASS, 0.26))
 			var k := Rect2(PAD, y + 3, 20, 18)

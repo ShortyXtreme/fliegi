@@ -37,16 +37,51 @@ func _on_performed(action_id: StringName, character: Node) -> void:
 	open_for(peer, character)
 
 
-## Tisch öffnen. TODO Paket 16: StrategyMap anzeigen, Kontext/Eingabe umschalten.
+## R4: Strategiekarte (Vollbild, Zugang PLAN) und die Figur, die am Tisch steht.
+var map: StrategyMap = null
+var _layer: CanvasLayer = null
+var _character: Node3D = null
+## false = keine Karte anlegen (Tests der reinen Tisch-Logik).
+var show_map := true
+
+
+## Tisch öffnen: Strategiekarte mit Planungszugang. Die Integration schaltet den Eingabe-Kontext
+## (InputBindings „Planungstisch“, eingefroren) über die Signale opened/closed um.
 func open_for(peer: int, character: Node = null) -> void:
+	if user_peer != 0 and user_peer != peer:
+		return
 	user_peer = peer
+	_character = character as Node3D
+	if show_map and map == null:
+		_layer = CanvasLayer.new()
+		_layer.name = "PlanningTableUI"
+		_layer.layer = 20
+		add_child(_layer)
+		map = StrategyMap.new()
+		map.name = "StrategyMap"
+		map.setup(NationView.new(nation_id), MapAccess.Access.PLAN, peer)
+		map.close_requested.connect(close)
+		_layer.add_child(map)
+		map.grab_focus()
 	opened.emit(peer, character)
 
 
 func close() -> void:
 	var p := user_peer
 	user_peer = 0
+	_character = null
+	if _layer != null:
+		_layer.queue_free()
+	_layer = null
+	map = null
 	closed.emit(p)
+
+
+## Weggehen schließt den Tisch.
+func _process(_dt: float) -> void:
+	if user_peer != 0 and _character != null and is_instance_valid(_character) \
+			and _character.global_position.distance_to(global_position) > CLOSE_RANGE + 2.0:
+		close()
 
 
 func is_open() -> bool:
