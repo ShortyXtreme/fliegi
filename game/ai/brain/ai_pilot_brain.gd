@@ -175,7 +175,7 @@ func compute_intent(dt: float) -> PilotIntent:
 		State.APPROACH:
 			dir = _approach_dir(a)
 		State.OVERWATCH:
-			dir = _overwatch_dir(a)
+			dir = _overwatch_dir(a, i, dt)
 		State.PURSUIT, State.FIRE:
 			dir = _pursuit_dir(a, i, dt)
 		_:
@@ -315,9 +315,8 @@ func _offensive(a: Aircraft, v: float) -> bool:
 
 ## P8: So lange (s) bleibt ein todgeweihtes Ziel unbeschossen; danach wird nachgesetzt.
 const DOOMED_GIVEUP := 15.0
-## Beobachten: Platz über und hinter dem Ziel (m), nie unter OVERWATCH_MIN_AGL über Grund.
-const OVERWATCH_UP := 300.0
-const OVERWATCH_BACK := 500.0
+## Beobachten: höchstens so steil hinterher (Anteil nach unten), nie unter OVERWATCH_MIN_AGL.
+const OVERWATCH_MAX_DIVE := 0.3
 const OVERWATCH_MIN_AGL := 500.0
 func target_doomed() -> bool:
 	return target != null and target.condition == AIPerception.Cond.DOOMED \
@@ -848,14 +847,16 @@ func _evade_dir(a: Aircraft, dt: float) -> Vector3:
 	return _flat(b.x * side + _flat(-b.z) * 0.2) + Vector3.UP * down
 
 
-## P8: Beim todgeweihten Ziel bleiben (es könnte gelöscht werden), aber oben und hinten.
-func _overwatch_dir(a: Aircraft) -> Vector3:
-	var back := _flat(target.vel) if target.vel.length() > 1.0 else Vector3.ZERO
-	var goal := target.pos + Vector3.UP * OVERWATCH_UP - back * OVERWATCH_BACK
-	var pos := a.global_position
-	goal.y = maxf(goal.y, WorldGround.height_at(pos.x, pos.z) + OVERWATCH_MIN_AGL)
-	var to := goal - pos
-	return _flat(to) + Vector3.UP * clampf(to.y / 400.0, -0.25, 0.4)
+## P8: Beim todgeweihten Ziel bleiben (der Brand kann ausgehen), in Verfolgerlage, aber ohne
+## Feuer (_fire_window), nicht steil hinterher und nie unter OVERWATCH_MIN_AGL über Grund.
+## Vorher (Platz über/hinter dem Ziel) riss der Kontakt ab: Duell-Seed 1009 lag nach dem
+## gelöschten Brand 1 km zurück und brauchte 35 s Heckjagd.
+func _overwatch_dir(a: Aircraft, i: PilotIntent, dt: float) -> Vector3:
+	var dir := _pursuit_dir(a, i, dt)
+	dir.y = maxf(dir.y, -OVERWATCH_MAX_DIVE)
+	if a.telemetry().height_agl < OVERWATCH_MIN_AGL:
+		dir.y = maxf(dir.y, 0.15)
+	return dir.normalized()
 
 
 ## P8: Brand: nach FIRE_BAIL_TIME s aussteigen (wie ein Pilot im brennenden Jäger). Löschen im
