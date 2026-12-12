@@ -12,7 +12,9 @@ extends RoleBrain
 
 const TARGETS: Array[StringName] = [&"fuel_store", &"ammo_bunker", &"flak_store", &"timber_yard", &"aircraft_factory"]
 const CONVOY_MIN_GAP_S := 360.0
-const THRESHOLD := [0.5, 0.4, 0.6]
+const THRESHOLD := [0.6, 0.5, 0.7]
+## Mindestbestand (Füllziel) der Platz-Lager als Anteil der Kapazität: nicht bis zum Rand füllen (Prüfwert d).
+const FILL_GOAL := 0.8
 const ESCORT_M := 5000.0
 const HIDE_M := 3000.0
 const MAX_DISPATCH := 2
@@ -32,11 +34,29 @@ func think(now_s: float) -> Array[Dictionary]:
 	if ne == null or cs == null:
 		return out
 	policy = RoleService.current.policy(nation_id, role) if RoleService.current != null else policy
+	out.append_array(_min_stocks(ne))
 	out.append_array(_threats(cs))
 	out.append_array(_schedule(ne, cs, now_s))
 	var m := _factory_mode(ne)
 	if not m.is_empty():
 		out.append(m)
+	return out
+
+
+## Einmalig: Mindestbestände der Platz-Lager auf FILL_GOAL der Kapazität (Kolonnen füllen bis dorthin).
+func _min_stocks(ne: NationEconomy) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for sid in TARGETS:
+		var s := ne.first_of(sid)
+		var st: Object = ne.store(s.id) if s != null else null
+		if st == null:
+			continue
+		for g in Goods.CARGO:
+			if g == Goods.ERSATZ or g == Goods.BOMB250:
+				continue
+			var cap := NationEconomy.capacity_of(st, g)
+			if cap > 0.0 and cap < INF and not (ne.min_stock.get(s.id, {}) as Dictionary).has(g):
+				out.append(RoleCommand.make(RoleCommand.SET_MIN_STOCK, {store_id = s.id, good = g, amount = roundf(cap * FILL_GOAL)}))
 	return out
 
 

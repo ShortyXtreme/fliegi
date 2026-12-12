@@ -5,7 +5,7 @@ extends TestSuite
 ## ≥ 2 min, Ziele nur aus dem Wissen, ganze Partie (Kartendaten) läuft.
 
 const SUITE := "fast"
-const TEST_SUITES := {"test_ai_nation_full_match": "slow", "test_raid_interval_10_seeds": "slow"}
+const TEST_SUITES := {"test_ai_nation_full_match": "slow", "test_raid_interval_10_seeds": "slow", "test_balance_supply_ai": "slow"}
 
 var sim: RoleSim
 var host: Node
@@ -195,3 +195,24 @@ func test_raid_interval_10_seeds() -> Array:
 		avg += m
 	avg /= means.size()
 	return [avg >= 8.0 and avg <= 12.0, "mittlerer Abstand Rot %.1f min (Seeds %s)" % [avg, means.map(func(x): return snappedf(x, 0.1))]]
+
+
+## Balance-Prüfwerte plan_m4 §6 mit der Nachschub-KI (ohne Flüge, ungestört): keine Fehlmengen am Platz,
+## Bunker-Munition und Flak-Lager im Band, kein Platz-Lager über 90 % (Prüfwert d). Bekannte Abweichungen
+## (Depot, Flugbenzin-Tiefpunkt, Bomben) stehen in docs/m4_vertrag.md §10 R3.
+func test_balance_supply_ai() -> Array:
+	_sim(1, false)
+	var res := sim.run(75.0)
+	var ok := sim.shortfall.is_empty()
+	var info := []
+	for n in Nations.COUNT:
+		var rng: Dictionary = sim.fill_range.get(n, {})
+		for k in ["ammo_bunker.7.92mm", "flak_store.20mm"]:
+			var r: Array = rng.get(k, [0.0, 1.0])
+			ok = ok and r[0] >= 0.25 and r[1] <= 0.9
+		for k in rng:
+			if String(k).begins_with("depot."):
+				continue
+			ok = ok and float(rng[k][1]) <= 0.9
+		info.append("%s außerhalb: %s" % [Nations.display_name(n), res[n].outside])
+	return [ok, "Fehlmengen %s; %s" % [sim.shortfall, "; ".join(info)]]
