@@ -47,6 +47,10 @@ var home := Vector3.INF
 ## M3 (Strang C): Flugplatz-Phasen (Rollen, Start, RTB, Landung). null = M2-Verhalten
 ## (Start in der Luft, Kampf). Hat Vorrang vor der Kampf-Logik, solange tick() true liefert.
 var airfield: AirfieldPhases = null
+## M4 Paket A5: Auftrag (Strang R/SquadronPlanner setzt nur dieses Feld). Ausführung in
+## GroundAttack (Bodenangriff, Begleitschutz, Abfangen); Vorrang behalten Bodenschutz/Heck/Rückzug.
+var sortie: Sortie = null
+var ground_attack: GroundAttack = null
 
 var state: int = State.PATROL
 var pursuit_mode: int = Pursuit.PURE
@@ -147,6 +151,11 @@ func compute_intent(dt: float) -> PilotIntent:
 		perception.update(dt)
 	target = perception.best_target()
 	_update_noise(dt)
+	if sortie != null:
+		if ground_attack == null or ground_attack.sortie != sortie:
+			ground_attack = GroundAttack.new(self, sortie)
+		if ground_attack.tick(a, i, dt):
+			return i.clamp_values()
 	_set_state(_decide(a, dt), dt)
 
 	var b := a.global_transform.basis
