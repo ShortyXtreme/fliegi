@@ -1,0 +1,216 @@
+class_name StructureVisual
+extends Node3D
+## M4 Paket A6 (docs/m4_vertrag.md §3.1/§6 A6): Darstellung eines Gebäudes der Wirtschaft.
+## Liest nur den Sim-Zustand (Structure, GroundFires, BuildService); Treffer hängen nie hieran.
+## - Modell: def.model_path (Grafik-Agent) oder Platzhalter aus der Grundfläche (Farbe je Art,
+##   Brücke als Deck mit Geländer).
+## - Zustand INTACT: sauber. DAMAGED: grauer Rauch, Brand 60 s, dunkle Flecken. DESTROYED:
+##   eingestürzt (Rumpf flach, Trümmer), schwarzer Rauch, Brand 120 s; Brücke mit Lücke im Deck.
+## - Brand zusätzlich, solange GroundFires das Gebäude brennen lässt (Fässer).
+## - Gerüst, solange ein Bautrupp daran arbeitet (BuildService, Auftrag WORKING).
+## Rechnet die Zustände auch headless (Tests: visual_state, smoke, fire, scaffold); Partikel und
+## Meshes nur mit Bildschirm.
+
+const FIRE_DAMAGED_S := 60.0
+const FIRE_DESTROYED_S := 120.0
+const CATEGORY_COLORS := [Color(0.55, 0.5, 0.44), Color(0.45, 0.47, 0.4), Color(0.42, 0.33, 0.24),
+	Color(0.4, 0.43, 0.36), Color(0.5, 0.46, 0.36), Color(0.5, 0.48, 0.42)]
+
+var structure: Structure
+var visual_state := -1
+var smoke := false
+var smoke_black := false
+var fire := false
+var scaffold := false
+var fire_left := 0.0
+## Zeitpunkt des letzten Zustandswechsels (Sekunden seit Erzeugung) – Abnahme „≤ 3 s“.
+var changed_at := -1.0
+var age := 0.0
+
+var _model: Node3D
+var _rubble: Node3D
+var _smoke_p: GPUParticles3D
+var _fire_p: GPUParticles3D
+var _scaffold: Node3D
+var _gap: Node3D
+var _headless := true
+
+
+static func create(s: Structure) -> StructureVisual:
+	var v := StructureVisual.new()
+	v.structure = s
+	v.name = "Structure_%d" % s.id
+	return v
+
+
+func _ready() -> void:
+	_headless = DisplayServer.get_name() == "headless"
+	if structure == null:
+		return
+	position = Vector3(structure.position.x, WorldGround.height_at(structure.position.x, structure.position.z),
+		structure.position.z)
+	rotation.y = structure.yaw
+	if not _headless:
+		_build_model()
+	refresh()
+
+
+func is_bridge() -> bool:
+	return structure != null and structure.def != null and structure.def.category == StructureDef.Category.BRIDGE
+
+
+func _process(dt: float) -> void:
+	age += dt
+	if fire_left > 0.0:
+		fire_left = maxf(fire_left - dt, 0.0)
+	refresh()
+
+
+## Zustand aus der Sim übernehmen (auch direkt aus StructureVisuals beim Ereignis).
+func refresh() -> void:
+	if structure == null:
+		return
+	var st := structure.state
+	if st != visual_state:
+		var old := visual_state
+		visual_state = st
+		changed_at = age
+		if st == Structure.State.DAMAGED and old != Structure.State.DESTROYED:
+			fire_left = FIRE_DAMAGED_S
+		elif st == Structure.State.DESTROYED:
+			fire_left = FIRE_DESTROYED_S
+		else:
+			fire_left = 0.0
+		_apply_model()
+	var gf := GroundFires.current
+	fire = fire_left > 0.0 or (gf != null and gf.is_burning(structure.id))
+	smoke = visual_state != Structure.State.INTACT or fire
+	smoke_black = visual_state == Structure.State.DESTROYED or (gf != null and gf.is_burning(structure.id))
+	scaffold = _under_repair()
+	if not _headless:
+		_update_fx()
+
+
+func _under_repair() -> bool:
+	var bs := BuildService.current
+	if bs == null:
+		return false
+	for o in bs.queue_of(structure.nation_id):
+		if o.target_id == structure.id and o.state == BuildOrder.State.WORKING:
+			return true
+	return false
+
+
+# --- Darstellung (nur mit Bildschirm) ---------------------------------------------------------
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	return m
+
+
+func _box(size: Vector3, pos: Vector3, c: Color, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = _mat(c)
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _build_model() -> void:
+	var d := structure.def
+	var fp: Vector3 = d.footprint if d != null else Vector3(10, 5, 10)
+	_model = Node3D.new()
+	_model.name = "Model"
+	add_child(_model)
+	if d != null and d.model_path != "" and ResourceLoader.exists(d.model_path):
+		var ps := load(d.model_path) as PackedScene
+		if ps != null:
+			_model.add_child(ps.instantiate())
+			return
+	var col: Color = CATEGORY_COLORS[clampi(int(d.category) if d != null else 0, 0, CATEGORY_COLORS.size() - 1)]
+	if is_bridge():
+		# Deck längs Z, Geländer, zwei Pfeiler
+		var deck_y := fp.y
+		_box(Vector3(fp.x, 0.5, fp.z), Vector3(0, deck_y, 0), col, _model)
+		for sx in [-1.0, 1.0]:
+			_box(Vector3(0.15, 1.0, fp.z), Vector3(sx * fp.x * 0.5, deck_y + 0.75, 0), col.darkened(0.3), _model)
+		for sz in [-0.3, 0.3]:
+			_box(Vector3(fp.x * 0.6, deck_y, 1.2), Vector3(0, deck_y * 0.5, sz * fp.z), col.darkened(0.2), _model)
+		_gap = _box(Vector3(fp.x * 1.02, 0.55, fp.z * 0.3), Vector3(0, deck_y, 0), Color(0.1, 0.09, 0.08), _model)
+		_gap.visible = false
+		return
+	# Gebäude: Halle + Dach, bei Produktion ein Schornstein
+	_box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
+	_box(Vector3(fp.x * 1.04, fp.y * 0.2, fp.z * 1.04), Vector3(0, fp.y * 0.9, 0), col.darkened(0.35), _model)
+	if d != null and d.category == StructureDef.Category.PRODUCTION:
+		_box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25), col.darkened(0.2), _model)
+
+
+func _apply_model() -> void:
+	if _headless or _model == null:
+		return
+	var destroyed := visual_state == Structure.State.DESTROYED
+	if is_bridge():
+		if _gap != null:
+			_gap.visible = destroyed
+		return
+	_model.scale = Vector3(1.0, 0.3 if destroyed else 1.0, 1.0)
+	for c in _model.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
+			var m := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
+			if m != null:
+				var base: Color = m.get_meta(&"base", m.albedo_color)
+				m.set_meta(&"base", base)
+				m.albedo_color = base.darkened(0.55 if destroyed else (0.2 if visual_state == Structure.State.DAMAGED else 0.0))
+	if destroyed and _rubble == null:
+		_rubble = Node3D.new()
+		_rubble.name = "Rubble"
+		add_child(_rubble)
+		var fp: Vector3 = structure.def.footprint
+		var rng := RandomNumberGenerator.new()
+		rng.seed = structure.id
+		for i in 10:
+			var s := Vector3(rng.randf_range(1.0, 3.5), rng.randf_range(0.4, 1.6), rng.randf_range(1.0, 3.5))
+			var b := _box(s, Vector3(rng.randf_range(-0.6, 0.6) * fp.x, s.y * 0.4, rng.randf_range(-0.6, 0.6) * fp.z),
+				Color(0.2, 0.18, 0.16), _rubble)
+			b.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0, TAU), rng.randf_range(-0.4, 0.4))
+	elif not destroyed and _rubble != null:
+		_rubble.queue_free()
+		_rubble = null
+
+
+func _update_fx() -> void:
+	var fp: Vector3 = structure.def.footprint if structure.def != null else Vector3(10, 5, 10)
+	if smoke and _smoke_p == null:
+		var col := Color(0.05, 0.05, 0.05, 0.75) if smoke_black else Color(0.35, 0.34, 0.32, 0.55)
+		_smoke_p = DamageFx._particles(90, 10.0, col, clampf(fp.x * 0.25, 3.0, 9.0), Vector2(2.0, 4.0),
+			Vector3(0, 2.0, 0), 4.0)
+		(_smoke_p.process_material as ParticleProcessMaterial).spread = 14.0
+		_smoke_p.position = Vector3(0, fp.y, 0)
+		add_child(_smoke_p)
+		WindDrift.attach(_smoke_p, 0.3, Vector3(0.6, 0.0, 0.0))
+	if _smoke_p != null:
+		_smoke_p.emitting = smoke
+	if fire and _fire_p == null:
+		_fire_p = DamageFx.make_flame()
+		_fire_p.amount = 64
+		_fire_p.scale = Vector3.ONE * clampf(fp.x * 0.15, 1.5, 5.0)
+		_fire_p.position = Vector3(0, fp.y * 0.4, 0)
+		add_child(_fire_p)
+	if _fire_p != null:
+		_fire_p.emitting = fire
+	if scaffold and _scaffold == null:
+		_scaffold = Node3D.new()
+		add_child(_scaffold)
+		for sx in [-0.5, 0.5]:
+			for sz in [-0.5, 0.5]:
+				_box(Vector3(0.15, fp.y * 1.1, 0.15), Vector3(sx * fp.x * 1.05, fp.y * 0.55, sz * fp.z * 1.05),
+					Color(0.6, 0.5, 0.33), _scaffold)
+		_box(Vector3(fp.x * 1.1, 0.12, 0.8), Vector3(0, fp.y * 0.6, fp.z * 0.55), Color(0.6, 0.5, 0.33), _scaffold)
+	if _scaffold != null:
+		_scaffold.visible = scaffold
