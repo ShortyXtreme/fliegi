@@ -29,6 +29,9 @@ func _init() -> void:
 
 ## Schritte je Stufe (vom JobBoard beim Anlegen gerufen).
 func configure(r: GroundRules) -> void:
+	if hardpoint == "" or ordnance == &"":
+		block(&"not_available")      # leerer Auftrag (M3-Vertrag: Stub blockiert)
+		return
 	if unload:
 		steps.assign([&"lower"])
 		return
