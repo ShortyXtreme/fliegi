@@ -161,16 +161,16 @@ static func _field(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 		if queued:
 			continue
 		var k := BuildOrder.Kind.REBUILD if s.state == Structure.State.DESTROYED else BuildOrder.Kind.REPAIR
-		out.append(_a("%s gründlich instandsetzen" % s.def.display_name, RoleCommand.QUEUE_BUILD, {kind = k, target_id = s.id}, "Reparatur"))
+		out.append(_a("%s gründlich instandsetzen" % s.def.display_name, RoleCommand.QUEUE_BUILD, {order = {kind = k, target_id = s.id}}, "Reparatur"))
 		out.append(_a("%s behelfsmäßig" % s.def.display_name, RoleCommand.QUEUE_BUILD,
-			{kind = BuildOrder.Kind.MAKESHIFT, target_id = s.id}, "Reparatur"))
+			{order = {kind = BuildOrder.Kind.MAKESHIFT, target_id = s.id}}, "Reparatur"))
 	if Economy.current != null:
 		for site in Economy.current.sites_of(&"build_slot", n):
 			if Economy.current.structure_at(StringName(site.id)) != null:
 				continue
 			for def_id in NEW_BUILDS:
 				out.append(_a("Bauplatz %s: %s" % [site.id, Economy.load_def(def_id).display_name if Economy.load_def(def_id) != null else def_id],
-					RoleCommand.QUEUE_BUILD, {kind = BuildOrder.Kind.NEW_BUILD, site_id = site.id, def_id = def_id}, "Neubau"))
+					RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.NEW_BUILD, site_id = site.id, def_id = def_id}}, "Neubau"))
 	var plots := map.view.plots()
 	if not plots.is_empty():
 		out.append(_a("Alarmstart 2 Maschinen", RoleCommand.ALARM_START, {count = 2}, "Plot-Tisch"))

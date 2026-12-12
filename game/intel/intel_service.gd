@@ -541,7 +541,7 @@ func covered_cells(nation: int) -> Dictionary:
 
 
 ## Noch nicht (oder vor max_age_s nicht mehr) gesehene Rasterpunkte in einem Gebietshinweis,
-## nach Abstand zu from sortiert (Suchmuster der KI-Aufklärung).
+## nach Abstand zu from plus Abstand zur vermuteten Mitte sortiert (Suchmuster der Aufklärung).
 func unexplored_points(nation: int, hint: Dictionary, from: Vector3, now_s: float, max_age_s := INF, limit := 6) -> Array[Vector3]:
 	var out: Array = []
 	var c: Vector3 = hint.get("center", Vector3.ZERO)
@@ -558,7 +558,8 @@ func unexplored_points(nation: int, hint: Dictionary, from: Vector3, now_s: floa
 				continue
 			if cover_age(nation, cc, now_s) < max_age_s:
 				continue
-			out.append([Vector2(cc.x - from.x, cc.z - from.z).length(), x, y, cc])
+			# nah am Weg und nah an der vermuteten Mitte zuerst
+			out.append([Vector2(cc.x - from.x, cc.z - from.z).length() + Vector2(cc.x - c.x, cc.z - c.z).length(), x, y, cc])
 	out.sort()
 	var res: Array[Vector3] = []
 	for e in out:

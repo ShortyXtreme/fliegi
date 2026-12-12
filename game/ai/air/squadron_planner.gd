@@ -47,6 +47,9 @@ func setup(nation: int) -> SquadronPlanner:
 	nation_id = nation
 	view = NationView.new(nation)
 	rng = SimRng.make(&"squadron", nation)
+	var bus := EconomyEvents.bus()
+	if not bus.structure_state.is_connected(_on_structure_state):
+		bus.structure_state.connect(_on_structure_state)
 	_by_nation[nation] = weakref(self)
 	return self
 
@@ -124,7 +127,9 @@ func tick(step_index: int) -> void:
 	if next_raid_s < 0.0:
 		next_raid_s = protection_end_s() + rng.randf_range(0.0, 120.0)
 	if now >= next_raid_s:
-		_plan_raid(now)
+		if not _plan_raid(now):
+			next_raid_s = now + 60.0     # kein Ziel bzw. keine Maschine: in 1 min wieder prüfen
+			return
 		var iv := rng.randf_range(RAID_INTERVAL_S.x, RAID_INTERVAL_S.y)
 		match _policy():
 			RoleService.Policy.SPARING:
@@ -155,8 +160,6 @@ func _connect() -> void:
 	if _connected:
 		return
 	_connected = true
-	var bus := EconomyEvents.bus()
-	bus.structure_state.connect(_on_structure_state)
 	if RequestBus.current != null:
 		RequestBus.current.resolved.connect(_on_request)
 
@@ -184,15 +187,15 @@ func pick_target() -> Dictionary:
 	return {}
 
 
-func _plan_raid(now: float) -> void:
+func _plan_raid(now: float) -> bool:
 	var t := pick_target()
 	if t.is_empty():
 		_maybe_recon(now, true)
-		return
+		return false
 	var free := free_aircraft()
 	var n := mini(RAID_SIZE.y if t.get("major", false) else rng.randi_range(RAID_SIZE.x, RAID_SIZE.y), free)
 	if n < 1:
-		return
+		return false
 	var rec := view.intel().record(int(t.id))
 	var s := Sortie.new()
 	s.kind = Sortie.Kind.CONVOY_HUNT if t.get("hunt", false) else Sortie.Kind.STRIKE
@@ -205,7 +208,7 @@ func _plan_raid(now: float) -> void:
 	if RoleDesk.current != null:
 		s.bounty_pct = int(RoleDesk.current.desk(nation_id).bounties.get(s.target_id, 0))
 	if add(s) == 0:
-		return
+		return false
 	s.state = Sortie.State.RALLY
 	var esc := 1 if n >= 3 else 0
 	want[s.id] = n - esc
@@ -222,6 +225,7 @@ func _plan_raid(now: float) -> void:
 		if add(e) != 0:
 			e.state = Sortie.State.RALLY
 			want[e.id] = esc
+	return true
 
 
 ## Aufklärungsflug, solange wenig bekannt ist (oder statt eines Angriffs ohne Ziel).

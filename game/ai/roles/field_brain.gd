@@ -67,11 +67,11 @@ func _repairs(ne: NationEconomy, bs: BuildService) -> Array[Dictionary]:
 		if s.def.category == StructureDef.Category.BRIDGE and s.state == Structure.State.DESTROYED and Economy.current != null:
 			var ford := _ford_for(s)
 			if ford != &"" and not queued.has(ford) and Economy.current.structure_at(ford) == null:
-				out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {kind = BuildOrder.Kind.MAKESHIFT_BRIDGE, site_id = ford}))
+				out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.MAKESHIFT_BRIDGE, site_id = ford}}))
 		var k := BuildOrder.Kind.REBUILD if s.state == Structure.State.DESTROYED else BuildOrder.Kind.REPAIR
 		if policy == RoleService.Policy.AGGRESSIVE and s.state == Structure.State.DESTROYED:
 			k = BuildOrder.Kind.MAKESHIFT
-		out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {kind = k, target_id = s.id}))
+		out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = k, target_id = s.id}}))
 	return out
 
 
@@ -116,7 +116,7 @@ func _flak(ne: NationEconomy, bs: BuildService) -> Array[Dictionary]:
 			bd = d
 			best = sid
 	if best != &"":
-		out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {kind = BuildOrder.Kind.NEW_BUILD, site_id = best, def_id = &"flak_position"}))
+		out.append(RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.NEW_BUILD, site_id = best, def_id = &"flak_position"}}))
 	return out
 
 

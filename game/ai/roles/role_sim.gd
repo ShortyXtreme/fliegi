@@ -10,6 +10,8 @@ extends EconomySim
 
 const STRIKE_DELAY_S := 300.0
 const STRIKE_DAMAGE := 1600.0
+## Punkte je simuliertem Aufklärungsflug.
+const RECON_POINTS := 6
 
 var rs: RoleService
 var bus: RequestBus
@@ -95,8 +97,14 @@ func _flights_step(step: int) -> void:
 			match s.kind:
 				Sortie.Kind.RECON_FLIGHT:
 					_flown[s.id * 10 + sp.nation_id] = true
-					intel.observe_ex(sp.nation_id, s.target_pos + Vector3(0, 1000, 0), 1000.0,
-						IntelService.Source.RECON_FLIGHT, 1.0, true)
+					# Suchflug: Zielpunkt und die nächsten offenen Punkte (≈ 40 km Flugweg)
+					var p := s.target_pos
+					for i in RECON_POINTS:
+						if p == Vector3.INF:
+							break
+						intel.observe_ex(sp.nation_id, p + Vector3(0, 1000, 0), 1000.0,
+							IntelService.Source.RECON_FLIGHT, 1.0, true)
+						p = Knowledge.next_search_point(sp.view, p, now)
 					recon_done += 1
 				Sortie.Kind.STRIKE, Sortie.Kind.CONVOY_HUNT:
 					if now - s.window_start_s < STRIKE_DELAY_S:
