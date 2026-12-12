@@ -33,6 +33,7 @@ ART = os.path.abspath(os.path.join(HERE, ".."))
 MODELS = os.path.join(ART, "models")
 GAME_GLB = os.path.abspath(os.path.join(ART, "..", "game", "vehicles", "aircraft", "models", "fighter_t1_game.glb"))
 CHECK = "--check" in sys.argv
+COMPACT_ONLY = "--compact" in sys.argv
 
 ROOT_END = 2.9
 OUTER_END = 4.65
@@ -63,6 +64,72 @@ def glb_write(path, j, binb):
     out = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(binb))
     out += struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(binb), 0x004E4942) + bytes(binb)
     open(path, "wb").write(out)
+
+
+def compact(j, binb):
+    """Schadensmodell Teil 2: nach dem Schnitt nicht mehr benutzte Netze (alte Gesamtnetze wing_L,
+    fuselage ...) samt ihrer Accessoren/Puffer-Abschnitte entfernen und den Binärpuffer neu packen."""
+    used_m = sorted({n["mesh"] for n in j["nodes"] if "mesh" in n})
+    mmap = {o: i for i, o in enumerate(used_m)}
+    j["meshes"] = [j["meshes"][o] for o in used_m]
+    for n in j["nodes"]:
+        if "mesh" in n:
+            n["mesh"] = mmap[n["mesh"]]
+    used_a = set()
+    for m in j["meshes"]:
+        for p in m["primitives"]:
+            used_a.update(p["attributes"].values())
+            if "indices" in p:
+                used_a.add(p["indices"])
+            for t in p.get("targets", []):
+                used_a.update(t.values())
+    for sk in j.get("skins", []):
+        if "inverseBindMatrices" in sk:
+            used_a.add(sk["inverseBindMatrices"])
+    for an in j.get("animations", []):
+        for sm in an["samplers"]:
+            used_a.update((sm["input"], sm["output"]))
+    used_a = sorted(used_a)
+    amap = {o: i for i, o in enumerate(used_a)}
+    j["accessors"] = [j["accessors"][o] for o in used_a]
+    def remap_a(d):
+        return {k: amap[v] for k, v in d.items()}
+    for m in j["meshes"]:
+        for p in m["primitives"]:
+            p["attributes"] = remap_a(p["attributes"])
+            if "indices" in p:
+                p["indices"] = amap[p["indices"]]
+            if "targets" in p:
+                p["targets"] = [remap_a(t) for t in p["targets"]]
+    for sk in j.get("skins", []):
+        if "inverseBindMatrices" in sk:
+            sk["inverseBindMatrices"] = amap[sk["inverseBindMatrices"]]
+    for an in j.get("animations", []):
+        for sm in an["samplers"]:
+            sm["input"], sm["output"] = amap[sm["input"]], amap[sm["output"]]
+    used_bv = sorted({a["bufferView"] for a in j["accessors"] if "bufferView" in a}
+                     | {im["bufferView"] for im in j.get("images", []) if "bufferView" in im})
+    bmap = {}
+    nb = bytearray()
+    views = []
+    for o in used_bv:
+        bv = dict(j["bufferViews"][o])
+        while len(nb) % 4:
+            nb += b"\0"
+        start = bv.get("byteOffset", 0)
+        data = binb[start:start + bv["byteLength"]]
+        bv["byteOffset"] = len(nb)
+        nb += data
+        bmap[o] = len(views)
+        views.append(bv)
+    j["bufferViews"] = views
+    for a in j["accessors"]:
+        if "bufferView" in a:
+            a["bufferView"] = bmap[a["bufferView"]]
+    for im in j.get("images", []):
+        if "bufferView" in im:
+            im["bufferView"] = bmap[im["bufferView"]]
+    return nb
 
 
 def acc(j, binb, i):
@@ -381,6 +448,19 @@ def cut(path):
 def main():
     own = os.path.join(MODELS, "fighter_t1_game.glb")
     enemy = os.path.join(MODELS, "fighter_t1_game_enemy.glb")
+    if COMPACT_ONLY:
+        # nur aufräumen (bereits geschnittene Modelle, kein zweiter Schnitt)
+        for path in (own, enemy):
+            if not os.path.exists(path):
+                continue
+            j, binb = glb_read(path)
+            before = len(binb)
+            nb = compact(j, binb)
+            glb_write(path, j, nb)
+            print(os.path.basename(path), "Puffer", before, "->", len(nb))
+        shutil.copyfile(own, GAME_GLB)
+        print("kopiert:", GAME_GLB)
+        return
     out = {}
     for path in (own, enemy):
         r = cut(path)
@@ -398,6 +478,7 @@ def main():
     if CHECK or not out:
         return
     for path, (j, binb, parts, tri) in out.items():
+        binb = compact(j, binb)
         glb_write(path, j, binb)
         print("geschrieben:", path)
     shutil.copyfile(own, GAME_GLB)
