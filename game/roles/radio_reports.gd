@@ -89,14 +89,204 @@ static func coarse_stock(fill: float) -> String:
 	return "voll"
 
 
-## Text einer Meldung für den Empfänger. TODO Paket 18: alle Schlüssel, Sprecher je Kanal.
+## Kompassrichtung als Wort (keine Gradzahl im Funk).
+static func compass(deg: float) -> String:
+	const NAMES := ["Nord", "Nordost", "Ost", "Südost", "Süd", "Südwest", "West", "Nordwest"]
+	return NAMES[posmod(roundi(fposmod(deg, 360.0) / 45.0), 8)]
+
+
+static func _type_name(t: StringName) -> String:
+	if t == &"":
+		return "Ziel"
+	var d := Economy.load_def(t)
+	return d.display_name if d != null and d.display_name != "" else String(t)
+
+
+static func _role_word(role: int) -> String:
+	return RoleService.ROLE_NAMES[role] if role >= 0 and role < RoleService.ROLE_NAMES.size() else "Leitung"
+
+
+## Text einer Meldung für den Empfänger (ohne Zahlen außer Kolonnennummern).
 static func text(r: RadioReport) -> String:
+	var a := r.args
 	match r.key:
 		&"war_power_change":
-			return "Feind-Kriegskraft %s" % coarse_change(float(r.args.get("frac", 0.0)))
+			return "Feind-Kriegskraft %s" % coarse_change(float(a.get("frac", 0.0)))
 		&"convoy_arrived":
-			return "Kolonne %d ist durch, Lager %s" % [int(r.args.get("number", 0)),
-				coarse_stock(float(r.args.get("fill", 0.5)))]
+			return "Kolonne %d ist durch, Lager %s" % [int(a.get("number", 0)), coarse_stock(float(a.get("fill", 0.5)))]
+		&"convoy_departed":
+			return "Kolonne %d rollt" % int(a.get("number", 0))
+		&"convoy_attacked":
+			return "Kolonne %d wird angegriffen" % int(a.get("number", 0))
+		&"convoy_lost":
+			return "Kolonne %d verloren" % int(a.get("number", 0))
+		&"convoy_rerouted":
+			return "Kolonne %d fährt Umweg" % int(a.get("number", 0))
 		&"tier_reached":
-			return "%s hat den Übergang zu Stufe II geschafft" % Nations.display_name(int(r.args.get("nation", -1)))
+			return "%s hat den Übergang zu Stufe II geschafft" % Nations.display_name(int(a.get("nation", -1)))
+		&"structure_hit":
+			var nm := _type_name(StringName(a.get("type", &""))) if a.get("known", false) else "Ziel"
+			var st := "zerstört" if int(a.get("state", 1)) == Structure.State.DESTROYED else "beschädigt"
+			return "%s %s %s – Feind-Kriegskraft %s" % [nm, Nations.display_name(int(a.get("owner", -1))), st,
+				coarse_change(-0.2 if int(a.get("state", 1)) == Structure.State.DESTROYED else -0.08)]
+		&"own_hit":
+			var st2 := "zerstört" if int(a.get("state", 1)) == Structure.State.DESTROYED else "beschädigt"
+			return "%s getroffen – %s" % [_type_name(StringName(a.get("type", &""))), st2]
+		&"repaired":
+			return "%s wieder in Betrieb" % _type_name(StringName(a.get("type", &"")))
+		&"research_done":
+			return "Forschung abgeschlossen: %s" % String(a.get("name", "neues Verfahren"))
+		&"plot":
+			return "Feindverband, %s, Höhe %s, Kurs %s%s" % [a.get("count", "Maschinen"),
+				Plot.ALT_BAND_NAMES[clampi(int(a.get("band", 1)), 0, 2)], compass(float(a.get("heading", 0.0))),
+				", kreist" if a.get("circling", false) else ""]
+		&"alarm_start":
+			return "Alarmstart! Maschinen sofort starten"
+		&"vector":
+			return "Feindverband %s, Höhe %s – fliegen Sie %s" % [a.get("count", ""),
+				Plot.ALT_BAND_NAMES[clampi(int(a.get("band", 1)), 0, 2)], compass(float(a.get("bearing", 0.0)))]
+		&"request":
+			return "Anfrage %s: %s" % [_role_word(int(a.get("from_role", 0))), String(a.get("what", ""))]
+		&"status":
+			return status_text(a)
+		&"raid_seen":
+			return "Feind sammelt Maschinen – Angriff erwartet"
 	return String(r.key)
+
+
+## Status je Rolle (grob).
+static func status_text(a: Dictionary) -> String:
+	match int(a.get("role", -1)):
+		RoleService.Role.SUPPLY, RoleService.Role.WORKSHOP:
+			var moving := int(a.get("convoys", 0))
+			return "Lager %s, %s" % [coarse_stock(float(a.get("fill", 0.5))),
+				"keine Kolonne unterwegs" if moving == 0 else ("eine Kolonne unterwegs" if moving == 1 else "mehrere Kolonnen unterwegs")]
+		RoleService.Role.FIELD:
+			var d := int(a.get("damaged", 0))
+			return "%s, %s" % ["keine Schäden" if d == 0 else ("ein Schaden in Arbeit" if d == 1 else "mehrere Schäden in Arbeit"),
+				"Luftlage ruhig" if int(a.get("plots", 0)) == 0 else "Feindverbände gemeldet"]
+		RoleService.Role.COMMAND:
+			return "Feind-Kriegskraft geschätzt %s" % String(a.get("enemy", "unbekannt"))
+	return "Lage ruhig"
+
+
+# --- R6: Meldungen aus dem Ereignisbus -------------------------------------------------------
+
+var _changed := {}
+var _connected := false
+
+
+## An den Ereignisbus hängen (Hook für I nach dem Anlegen). Meldet im selben SimClock-Schritt.
+func attach() -> void:
+	if _connected:
+		return
+	_connected = true
+	var bus := EconomyEvents.bus()
+	bus.structure_state.connect(_on_state)
+	bus.damage_applied.connect(_on_damage)
+	bus.convoy_event.connect(_on_convoy)
+	bus.research_done.connect(_on_research)
+	bus.plot_report.connect(_on_plot)
+	bus.request_posted.connect(_on_request)
+
+
+func _on_state(id: int, _old: int, new_state: int) -> void:
+	var s: Structure = Economy.current.structure(id) if Economy.current != null else null
+	if s == null or s.def == null:
+		return
+	if new_state == Structure.State.INTACT:
+		post(s.nation_id, 7, &"repaired", {type = s.def.id})
+		return
+	_changed[id] = new_state
+	post(s.nation_id, 7, &"own_hit", {type = s.def.id, state = new_state}, 2 if s.def.war_power_weight >= 1.0 else 1)
+
+
+## Angreifer erfährt die Wirkung im selben Schritt (Abnahme 4: ≤ 3 s). Name nur, wenn sein Intel das Ziel kennt.
+func _on_damage(ev: DamageEvent) -> void:
+	if ev == null or not _changed.has(ev.target_id) or not Nations.is_valid(ev.attacker_nation):
+		return
+	var st: int = _changed[ev.target_id]
+	_changed.erase(ev.target_id)
+	var s: Structure = Economy.current.structure(ev.target_id) if Economy.current != null else null
+	if s == null or s.nation_id == ev.attacker_nation:
+		return
+	var known := IntelService.current != null and IntelService.current.intel(ev.attacker_nation).knows(ev.target_id)
+	post(ev.attacker_nation, 8, &"structure_hit", {type = s.def.id if known else &"",
+		known = known, state = st, owner = s.nation_id}, 1)
+
+
+func _on_convoy(id: int, kind: StringName) -> void:
+	var c: Convoy = ConvoyService.current.get_convoy(id) if ConvoyService.current != null else null
+	if c == null or c.kind == Convoy.Kind.BUILD_CREW:
+		return
+	match kind:
+		&"departed":
+			post(c.nation_id, 6, &"convoy_departed", {number = c.number})
+		&"unloaded":
+			var fill := 0.5
+			var ne: NationEconomy = Economy.current.nation(c.nation_id) if Economy.current != null else null
+			var st: Object = ne.store(c.to_store) if ne != null else null
+			if st != null:
+				var sum := 0.0
+				var n := 0
+				for g in Goods.CARGO:
+					var cap := NationEconomy.capacity_of(st, g)
+					if cap > 0.0 and cap < INF:
+						sum += Goods.available(st, g) / cap
+						n += 1
+				fill = sum / n if n > 0 else 0.5
+			post(c.nation_id, 6, &"convoy_arrived", {number = c.number, fill = fill})
+		&"attacked":
+			post(c.nation_id, 6, &"convoy_attacked", {number = c.number}, 2)
+		&"lost":
+			post(c.nation_id, 6, &"convoy_lost", {number = c.number}, 2)
+		&"rerouted":
+			post(c.nation_id, 6, &"convoy_rerouted", {number = c.number}, 1)
+
+
+func _on_research(nation: int, node_id: StringName) -> void:
+	var nm := String(node_id)
+	if Economy.current != null:
+		var nd := Economy.current.nation(nation).research.node(node_id)
+		if nd != null and nd.display_name != "":
+			nm = nd.display_name
+	post(nation, 8, &"research_done", {name = nm})
+
+
+func _on_plot(nation: int, plot_id: int) -> void:
+	if IntelService.current == null:
+		return
+	for p in IntelService.current.intel(nation).plots:
+		if p.id == plot_id:
+			post(nation, 7, &"plot", {count = p.count_text(), band = p.alt_band, heading = p.heading_deg,
+				circling = p.circling}, 2 if p.circling else 1)
+			return
+
+
+func _on_request(id: int) -> void:
+	var rq: RequestBus.Request = RequestBus.current.get_request(id) if RequestBus.current != null else null
+	if rq == null:
+		return
+	var what := String(rq.kind)
+	match rq.kind:
+		&"escort":
+			var c: Convoy = ConvoyService.current.get_convoy(int(rq.payload.get("convoy_id", 0))) if ConvoyService.current != null else null
+			what = "Begleitschutz für Kolonne %d" % (c.number if c != null else 0)
+		&"alarm_start":
+			what = "Alarmstart"
+		&"recon_flight":
+			what = "Aufklärungsflug"
+		&"flak_wish":
+			what = "Flak an getroffenem Ziel"
+	var ch: int = {RoleService.Role.WORKSHOP: 5, RoleService.Role.SUPPLY: 6, RoleService.Role.FIELD: 7,
+		RoleService.Role.COMMAND: 8}.get(rq.from_role, 0)
+	post(rq.nation, ch, &"request", {from_role = rq.from_role, what = what, request_id = id}, 1)
+
+
+## Meldungen einer Nation seit Id (Funkgerät, Ticker): neueste zuletzt.
+func reports_for(nation: int, since_id := 0) -> Array[RadioReport]:
+	var out: Array[RadioReport] = []
+	for r in reports:
+		if r.id > since_id and (r.nation == nation or r.channel == CHANNEL_ALL and r.nation < 0):
+			out.append(r)
+	return out

@@ -148,6 +148,12 @@ func _connect_bus() -> void:
 		bus.convoy_event.connect(_on_convoy)
 		bus.crew_event.connect(_on_crew)
 		bus.entity_discovered.connect(_on_discovered)
+		bus.role_command.connect(_on_role_command)
+
+
+func _on_role_command(nation: int, role: int, _peer: int, kind: StringName) -> void:
+	if desk(nation) != null and (kind == RoleCommand.SET_LOADOUT or kind == RoleCommand.PREORDER):
+		desk(nation).record.add(role, &"loadouts")
 
 
 func _on_convoy(id: int, kind: StringName) -> void:
@@ -380,8 +386,13 @@ func _cmd_vector(nation: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
 	d.vectors.append({aircraft_id = aid, plot_id = pid, t = SimClock.now_s()})
 	vector_ordered.emit(nation, aid, pid)
 	if RadioReports.current != null:
+		var from := Briefing._home(NationView.new(nation))
+		var t := ProjectileSystem.target_by_id(aid)
+		if t != null and t.node is Node3D:
+			from = WorldOrigin.to_abs((t.node as Node3D).global_position)
+		var dv := plot.position - from
 		RadioReports.current.post(nation, 7, &"vector", {aircraft_id = aid, plot_id = pid,
-			band = plot.alt_band, count = plot.count_text(), pos_x = plot.position.x, pos_z = plot.position.z}, 1)
+			band = plot.alt_band, count = plot.count_text(), bearing = fposmod(rad_to_deg(atan2(dv.x, -dv.z)), 360.0)}, 1)
 	return true
 
 
