@@ -24,6 +24,9 @@ const RALLY_AGL := 1200.0
 const STRIKE_DELAY_S := 300.0
 const STRIKE_DAMAGE := 1600.0
 const RECON_POINTS := 6
+## Bomben-Sortie: so lange wartet die Maschine abgestellt auf das Bodenpersonal (Bomben einhängen),
+## danach startet sie mit dem, was hängt (Bordwaffen-Tiefangriff).
+const LOAD_WAIT_S := 300.0
 
 ## Nation -> Array[Dictionary] {aircraft, brain, home, sortie}
 var fleets := {}
@@ -40,7 +43,7 @@ var _t := 0.0
 func add(nation: int, a: Aircraft, br: AIPilotBrain, home: Vector3) -> void:
 	if not fleets.has(nation):
 		fleets[nation] = []
-	(fleets[nation] as Array).append({aircraft = a, brain = br, home = home, sortie = null})
+	(fleets[nation] as Array).append({aircraft = a, brain = br, home = home, sortie = null, wait_s = 0.0})
 	if br != null:
 		br.home = home + Vector3(0, 600.0, 0)
 
@@ -131,6 +134,7 @@ func _assign(n: int, e: Dictionary, s: Sortie) -> void:
 	var a: Aircraft = e.aircraft
 	var br: AIPilotBrain = e.brain
 	e.sortie = s
+	e.wait_s = 0.0
 	if not s.aircraft_ids.has(a.entity_id):
 		s.aircraft_ids.append(a.entity_id)
 	br.airfield.launch_hold = false
@@ -156,6 +160,15 @@ func _steer(e: Dictionary) -> void:
 			elif br.airfield.phase == AirfieldPhases.Phase.COMBAT and _alive(a) and br.target == null:
 				br.airfield.set_phase(AirfieldPhases.Phase.RTB)
 		return
+	# Bomben-Sortie: abgestellt warten, bis die Bomben hängen (höchstens LOAD_WAIT_S)
+	if br.airfield != null and br.airfield.phase == AirfieldPhases.Phase.PARKED and _alive(a) \
+			and s.loadout != StoresState.Loadout.FIGHTER and s.state != Sortie.State.DONE and s.state != Sortie.State.ABORTED:
+		e.wait_s = float(e.get("wait_s", 0.0)) + TICK_S
+		var waiting: bool = not OrdnancePlanner.is_loaded(a, s.loadout) and e.wait_s < LOAD_WAIT_S
+		if waiting != br.airfield.launch_hold:
+			br.airfield.launch_hold = waiting
+			if not waiting:
+				br.airfield.phase_time = 0.0
 	match s.state:
 		Sortie.State.PLANNED, Sortie.State.RALLY:
 			br.sortie = null

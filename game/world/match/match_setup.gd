@@ -66,6 +66,10 @@ var abstract_flights := false
 ## Kontingent: entity_id -> schon als Verlust gebucht (je Verlust einmal).
 var _lost := {}
 var _no_aircraft_msg_t := -1.0
+const FEED_REPEAT_S := 90.0
+const PLOT_FEED_S := 45.0
+var _feed_seen := {}
+var _last_plot_feed := -INF
 ## Diagnose/Leistung: M4-Knoten, deren Bildkosten der Leistungstest misst.
 var frame_nodes: Array[Node] = []
 
@@ -358,8 +362,19 @@ func _on_radio_report(nation: int, id: int) -> void:
 	var r := radio.get_report(id)
 	if r == null or (r.key == &"plot" and r.priority < 1):
 		return
+	# Gleiche Meldung (Plot-Aktualisierung alle paar Sekunden) höchstens alle FEED_REPEAT_S Partie-s;
+	# Plots ohne „kreist“ höchstens alle PLOT_FEED_S (der Plot-Tisch zeigt den Rest).
+	var now := SimClock.now_s()
+	var txt := RadioReports.text(r)
+	if now - float(_feed_seen.get(txt, -INF)) < FEED_REPEAT_S:
+		return
+	if r.key == &"plot" and r.priority < 2 and now - _last_plot_feed < PLOT_FEED_S:
+		return
+	_feed_seen[txt] = now
+	if r.key == &"plot":
+		_last_plot_feed = now
 	var who := {0: "Funk", 5: "Werkstatt", 6: "Nachschub", 7: "Platzleitung", 8: "Einsatzleiter"}
-	_feed("%s: %s" % [who.get(r.channel, "Funk"), RadioReports.text(r)])
+	_feed("%s: %s" % [who.get(r.channel, "Funk"), txt])
 
 
 func _feed(text: String) -> void:

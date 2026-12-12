@@ -228,13 +228,13 @@ func test_match_live_strike() -> Array:
 	m.ordnance.released.connect(func(_b, _d, _sh): released[0] = true)
 	var t := 0.0
 	var loaded := false
-	while t < 600.0:
+	while t < 900.0:
 		await _step(60)
 		t += 1.0
 		for e in m.dispatcher.entries(Nations.RED):
 			if e.sortie == s and (e.aircraft as Aircraft).stores != null and not (e.aircraft as Aircraft).stores.is_empty():
 				loaded = true
-		if ref.state != Structure.State.INTACT:
+		if ref.state != Structure.State.INTACT or (released[0] and m.ordnance.active_count() == 0):
 			break
 	var ok: bool = loaded and released[0] and _errors() == ""
 	var st: String = ["intakt", "beschädigt", "zerstört"][ref.state]
