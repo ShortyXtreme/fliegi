@@ -460,6 +460,8 @@ func _on_struct_hit(zone: int) -> void:
 			var i: int = _surf_tail[rng.randi_range(0, _surf_tail.size() - 1)]
 			if modifiers.stuck.size() > i and modifiers.stuck[i] == 0:
 				modifiers.set_stuck(i, rng.randf_range(-0.4, 0.4))
+				# P8: klemmendes Ruder = verzögert kritisch (Aufschlag zählt für den Schützen)
+				_mark_critical(last_attacker)
 
 
 ## M4-Vertrag §2.2: Schadensereignis als Eingang (Bomben-Sprengwirkung, Splitter, Brand).
@@ -824,12 +826,21 @@ func _check_destroyed() -> void:
 	elif pitch_control_lost() or (is_part_detached(&"stab_L") and is_part_detached(&"stab_R")):
 		# Schadensmodell P2/P3: Höhensteuerung weg (Seil, beide Ruder/Höhenleitwerkshälften ab)
 		_destroy(CombatEvents.Cause.CONTROLS)
-	elif outcome == Outcome.FLYING and (engine_dead or hp[Zone.ENGINE] <= 0.0) and credited_attacker() != null:
+	elif outcome == Outcome.FLYING and (engine_dead or hp[Zone.ENGINE] <= 0.0 or (fuel.is_empty() and _tank_shot())) \
+			and credited_attacker() != null:
 		# Schadensmodell P2 (§4.12 „kampfunfähig“): Motor durch Feindeinwirkung fest/zerstört ->
 		# Abschuss (Ursache Motor). Gleitflug und Bauchlandung bleiben möglich.
+		# P8: auch Motorstillstand, weil der Treibstoff aus zerschossenen Tanks ausgelaufen ist
+		# (vorher kein Abschuss: das antriebslose Wrack glitt in den Boden und zählte im
+		# KI-Duell als Bodenkollision, Seed 1009).
 		_destroy(CombatEvents.Cause.ENGINE)
 	elif profile.structure_hp > 0.0 and total_damage() >= profile.structure_hp:
 		_destroy(CombatEvents.Cause.WING_BROKEN)
+
+
+## Ein Tank hat Treffer abbekommen (Leck durch Feindeinwirkung).
+func _tank_shot() -> bool:
+	return hp[Zone.FUEL_L] < hp_max[Zone.FUEL_L] or hp[Zone.FUEL_R] < hp_max[Zone.FUEL_R]
 
 
 ## Summe des Schadens über alle Zonen (HP).
@@ -997,6 +1008,10 @@ func _damage_system(k: int, amount: float, attacker: Node, fire_p := -1.0, blast
 		Sys.FUEL_L, Sys.FUEL_R:
 			var z := Zone.FUEL_L if k == Sys.FUEL_L else Zone.FUEL_R
 			_damage_zone(z, amount)
+			# P8: schweres Leck (Tank halb zerschossen) läuft trotz Selbstabdichtung leer ->
+			# verzögert kritisch (Kredit bleibt, wenn der Motor trocken stehen bleibt)
+			if hp_fraction(z) <= 0.5:
+				_mark_critical(attacker)
 			if fire_p >= 0.0 and _hrng.randf() < fire_p:
 				start_fire(z)
 				_mark_critical(attacker)
@@ -1446,6 +1461,87 @@ func has_pending_threat() -> bool:
 ## Kampfunfähig: abgeschossen oder Motor steht (Abschuss-Definition der Zieltabelle §4.12).
 func is_disabled() -> bool:
 	return is_destroyed or modifiers.engine_failed or pilot_state == PilotState.DEAD
+
+
+## Schadensmodell P8: Der Pilot kennt seinen eigenen Zustand (Instrumente, Warnlampen,
+## Ruderdruck): Kühler-/Ölleck, schwer leckender Tank, loses Steuerseil, fehlendes Bauteil oder
+## Verwundung -> beschädigt heimfliegen (Kampf-KI RETREAT, Platz-KI RTB).
+func needs_return() -> bool:
+	if coolant_leaking() or (oil_leak > 0.0 and oil > 0.0) or pilot_state == PilotState.WOUNDED:
+		return true
+	if hp_fraction(Zone.FUEL_L) <= 0.5 or hp_fraction(Zone.FUEL_R) <= 0.5:
+		return true
+	for k in [Sys.CABLE_YAW, Sys.CABLE_ROLL_L, Sys.CABLE_ROLL_R]:
+		if sys_hp[k] <= 0.0:
+			return true
+	for i in layout.parts.size():
+		if part_off[i] != 0:
+			return true
+	return false
+
+
+## Schadensmodell P8: Was ein Beobachter von außen am Flugzeug erkennt (KI-Wahrnehmung, kein
+## Allwissen): Fahnen wie DamageFx (Glykol, Öl, Kraftstoff, Stärke nach Leckrate), Flammen,
+## stehender Propeller, fehlende Bauteile, ausgestiegener Pilot. Löcher und innere Systeme
+## (Seile, Holm-HP, Pilot verwundet) sieht man nicht. Werte auch auf Clients gültig, soweit
+## der Zustand dort ankommt (P7).
+const SEEN_GLYCOL := 1
+const SEEN_OIL := 2
+const SEEN_FUEL := 4
+const SEEN_FIRE := 8
+const SEEN_PROP_STOPPED := 16
+const SEEN_WING_PART_OFF := 32
+const SEEN_TAIL_PART_OFF := 64
+const SEEN_PILOT_OUT := 128
+
+
+## Bitmaske SEEN_* (siehe oben).
+func observed_flags() -> int:
+	var f := 0
+	if outcome == Outcome.CRASHED:
+		return f
+	if coolant_leaking():
+		f |= SEEN_GLYCOL
+	if oil_leaking():
+		f |= SEEN_OIL
+	for k in 2:
+		if fuel.leak_lps[k] > 0.0 and fuel.liters[k] > 0.0:
+			f |= SEEN_FUEL
+	if is_burning():
+		f |= SEEN_FIRE
+	if modifiers.engine_failed:
+		f |= SEEN_PROP_STOPPED
+	for i in layout.parts.size():
+		if part_off[i] == 0:
+			continue
+		if layout.parts[i].zone == Zone.TAIL:
+			f |= SEEN_TAIL_PART_OFF
+		elif layout.parts[i].zone == Zone.WING_L or layout.parts[i].zone == Zone.WING_R:
+			f |= SEEN_WING_PART_OFF
+	if pilot_state == PilotState.EJECTED:
+		f |= SEEN_PILOT_OUT
+	return f
+
+
+## Dichte der Glykolfahne 0..1 (= DamageFx glycol.amount_ratio), 0 ohne Leck.
+func glycol_plume() -> float:
+	return clampf(0.3 + coolant_leak * 1.4, 0.3, 1.0) if coolant_leaking() else 0.0
+
+
+## Dichte der Ölfahne 0..1 (= DamageFx oil.amount_ratio), 0 ohne Leck.
+func oil_plume() -> float:
+	return clampf(0.35 + oil_leak * 3.0, 0.35, 1.0) if oil_leaking() else 0.0
+
+
+## Stärke der dichtesten Fahne 0..1 (wie DamageFx.amount_ratio).
+func observed_plume() -> float:
+	var s := maxf(glycol_plume(), oil_plume())
+	for k in 2:
+		if fuel.leak_lps[k] > 0.0 and fuel.liters[k] > 0.0:
+			s = maxf(s, clampf(0.3 + fuel.leak_lps[k] / maxf(profile.leak_max_lps, 0.1), 0.3, 1.0))
+	if is_burning():
+		s = 1.0
+	return s
 
 
 func from_array(a: PackedFloat32Array) -> void:

@@ -152,7 +152,8 @@ func needs_rtb(a: Aircraft) -> bool:
 		return true
 	if a.telemetry().fuel_fraction < RTB_FUEL:
 		return true
-	return dm != null and dm.health_fraction() < RTB_HP
+	# Schadensmodell P8: Systemschaden (Kühler, Öl, Seil, Bauteil ab, verwundet) -> heim
+	return dm != null and (dm.health_fraction() < RTB_HP or dm.needs_return())
 
 
 static func ammo_fraction(a: Aircraft) -> float:

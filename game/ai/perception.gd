@@ -20,6 +20,12 @@ const BUFFER := 96
 ## Ziel bleibt so lange (s) "im Gedächtnis", nachdem es aus der Sicht verschwand.
 const MEMORY := 4.0
 
+## Schadensmodell P8: Zustand eines Ziels, wie ihn ein Pilot von außen einschätzt
+## (DamageModel.observed_flags/observed_plume: Fahnen, Flammen, stehender Propeller, fehlende Teile).
+enum Cond { INTACT, WEAKENED, DOOMED }
+## Zustand nur alle n Ticks neu einschätzen (Bauteil-Schleife im Schadensmodell).
+const ASSESS_TICKS := 6
+
 ## Wahrgenommenes Ziel (verzögert).
 class Contact:
 	var node: Node3D
@@ -33,6 +39,11 @@ class Contact:
 	var visible_time := 0.0
 	var lost_time := 0.0
 	var known := false
+	## P8: Einschätzung (Cond), Sichtmerkmale und wie lange das Ziel schon todgeweiht wirkt (s).
+	var condition: int = 0
+	var seen_flags := 0
+	var seen_plume := 0.0
+	var doomed_time := 0.0
 	var _ring_pos := PackedVector3Array()
 	var _ring_vel := PackedVector3Array()
 	var _n := 0
@@ -82,6 +93,7 @@ var tracking_delay := 0.18
 var contacts := {}
 ## Optional feste Kandidatenliste (Tests); sonst ProjectileSystem.targets().
 var candidates: Array = []
+var _ticks := 0
 
 
 func _init(o: Node3D, reaction := 0.5) -> void:
@@ -134,6 +146,7 @@ func can_see(n: Node3D) -> bool:
 
 ## Einmal je Physik-Tick.
 func update(dt: float) -> void:
+	_ticks += 1
 	var delay := int(round(reaction_time / dt))
 	var seen := {}
 	for n in _candidates():
@@ -151,11 +164,15 @@ func update(dt: float) -> void:
 			c.lost_time = 0.0
 			if c.visible_time >= reaction_time:
 				c.known = true
+			if (_ticks + c.get_instance_id()) % ASSESS_TICKS == 0:
+				_assess(c, n)
 		else:
 			c.visible_time = 0.0
 			c.lost_time += dt
 			if c.lost_time > MEMORY:
 				c.known = false
+		if c.condition == Cond.DOOMED:
+			c.doomed_time += dt
 		c.sample(delay, dt)
 		c.sample_aim(int(round(tracking_delay / dt)), dt)
 	for n in contacts.keys():
@@ -163,7 +180,32 @@ func update(dt: float) -> void:
 			contacts.erase(n)
 
 
-## Nächstes erkanntes Ziel (oder null).
+## Sichtbaren Schaden einschätzen (nur sichtbare Hinweise, siehe DamageModel.observed_flags).
+static func _assess(c: Contact, n: Node3D) -> void:
+	var dm = n.get("damage")
+	if dm == null or not dm.has_method("observed_flags"):
+		return
+	c.seen_flags = dm.observed_flags()
+	c.seen_plume = dm.observed_plume()
+	c.condition = assess(c.seen_flags, dm)
+	if c.condition != Cond.DOOMED:
+		c.doomed_time = 0.0
+
+
+## Einschätzung aus den Sichtmerkmalen: Flammen, stehender Propeller oder ausgestiegener Pilot
+## = todgeweiht (fällt ohne weitere Treffer). Glykol-/Öl-/Kraftstofffahne oder fehlende Teile =
+## geschwächt (der Motor hält noch 1–3 min, das Ziel fliegt heim: nachsetzen lohnt).
+static func assess(flags: int, _dm = null) -> int:
+	if flags == 0:
+		return Cond.INTACT
+	var hard := DamageModel.SEEN_FIRE | DamageModel.SEEN_PROP_STOPPED | DamageModel.SEEN_PILOT_OUT
+	if flags & hard:
+		return Cond.DOOMED
+	return Cond.WEAKENED
+
+
+## Nächstes erkanntes Ziel (oder null). P8: todgeweihte Ziele nur, wenn es kein anderes gibt
+## (Munition und Zeit nicht an ein fallendes Flugzeug verschwenden); geschwächte leicht bevorzugt.
 func best_target() -> Contact:
 	var best: Contact = null
 	var best_d := INF
@@ -171,6 +213,10 @@ func best_target() -> Contact:
 		if not c.known:
 			continue
 		var d := owner.global_position.distance_to(c.pos)
+		if c.condition == Cond.DOOMED:
+			d += 5000.0
+		elif c.condition == Cond.WEAKENED:
+			d *= 0.8
 		if d < best_d:
 			best_d = d
 			best = c

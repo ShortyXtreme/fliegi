@@ -9,9 +9,9 @@ extends Controller
 ## FEUERN/VERFOLGEN (Lead/Pure/Lag) > ANFLUG (Höhenvorteil) > PATROUILLE.
 ## Deterministisch bei gleichem rng_seed (eigener Zufallsgenerator, Tick-Zählung).
 
-enum State { PATROL, APPROACH, PURSUIT, FIRE, EVADE, ENERGY, RETREAT, GROUND_AVOID }
+enum State { PATROL, APPROACH, PURSUIT, FIRE, EVADE, ENERGY, RETREAT, GROUND_AVOID, OVERWATCH }
 const STATE_NAMES := ["Patrouille", "Anflug", "Verfolgen", "Feuern", "Ausweichen",
-		"Energie", "Rückzug", "Bodenschutz"]
+		"Energie", "Rückzug", "Bodenschutz", "Beobachten"]
 enum Pursuit { LEAD, PURE, LAG }
 
 ## Ab dieser Entfernung zum Ziel: Verfolgen statt Anflug (m).
@@ -28,6 +28,8 @@ const EVADE_MIN_TIME := 2.0
 const RETREAT_AMMO := 0.1
 const RETREAT_HP := 0.35
 const RETREAT_FUEL := 0.12
+## P8: Gas beim Heimflug mit Kühlmittel-/Ölverlust (Motor schonen).
+const RETREAT_NURSE_THROTTLE := 0.65
 ## Höchstlast bei G-Nutzung 1,0 (Rekrut 0,6 → 5,4 g, Veteran 0,95 → 8,6 g).
 const MAX_G := 9.0
 ## M3.11: ab diesem Grauschleier (0..1) nimmt die KI Zug vom Knüppel.
@@ -160,6 +162,7 @@ func compute_intent(dt: float) -> PilotIntent:
 			return _ground_recovery(a, i)
 		State.RETREAT:
 			dir = _retreat_dir(a)
+			i.throttle = _retreat_throttle(a)
 		State.EVADE:
 			dir = _evade_dir(a, dt)
 			i.throttle = 0.6 if _maneuver == AIDifficulty.Maneuver.SCISSORS else 1.0
@@ -169,6 +172,8 @@ func compute_intent(dt: float) -> PilotIntent:
 				dir += Vector3.DOWN * 0.15
 		State.APPROACH:
 			dir = _approach_dir(a)
+		State.OVERWATCH:
+			dir = _overwatch_dir(a)
 		State.PURSUIT, State.FIRE:
 			dir = _pursuit_dir(a, i, dt)
 		_:
@@ -262,11 +267,12 @@ func _decide(a: Aircraft, dt: float) -> int:
 			_ground_clear_time += dt
 		if _ground_clear_time < 1.0:
 			return State.GROUND_AVOID
-	# 2) Rückzug
-	if _should_retreat(a):
+	# 2) Rückzug (P8: mit Feind am Heck und laufendem Motor erst ausweichen – geradeaus
+	# heimfliegen wäre eine Zielscheibe)
+	var threat := _threat(a)
+	if _should_retreat(a) and (threat == null or a.damage == null or a.damage.is_engine_failed()):
 		return State.RETREAT
 	# 3) Ausweichen
-	var threat := _threat(a)
 	if threat != null:
 		if state != State.EVADE:
 			_pick_maneuver(a, threat)
@@ -280,6 +286,11 @@ func _decide(a: Aircraft, dt: float) -> int:
 	# 5) Kampf
 	if target == null:
 		return State.PATROL
+	# P8: Todgeweihtes Ziel (Flammen, Propeller steht, Teil ab, dichte Glykol-/Ölfahne) –
+	# nicht weiter beschießen und nicht hinterherstürzen, Höhe halten und beobachten.
+	# Fliegt es nach DOOMED_GIVEUP s noch, wird nachgesetzt.
+	if target_doomed():
+		return State.OVERWATCH
 	var d := a.global_position.distance_to(target.pos)
 	if d > ENGAGE_RANGE and state != State.PURSUIT and state != State.FIRE \
 			or d > ENGAGE_RANGE * 1.3:
@@ -299,13 +310,24 @@ func _offensive(a: Aircraft, v: float) -> bool:
 	return aa < 60.0 and rad_to_deg((-a.global_transform.basis.z).angle_to(to)) < 30.0
 
 
+## P8: So lange (s) bleibt ein todgeweihtes Ziel unbeschossen; danach wird nachgesetzt.
+const DOOMED_GIVEUP := 15.0
+## Beobachten: Platz über und hinter dem Ziel (m), nie unter OVERWATCH_MIN_AGL über Grund.
+const OVERWATCH_UP := 300.0
+const OVERWATCH_BACK := 500.0
+const OVERWATCH_MIN_AGL := 500.0
+func target_doomed() -> bool:
+	return target != null and target.condition == AIPerception.Cond.DOOMED \
+			and target.doomed_time < DOOMED_GIVEUP
+
+
 func _should_retreat(a: Aircraft) -> bool:
 	var w := a.weapons
 	if w != null and w.ammo_max() > 0 and float(w.ammo()) / w.ammo_max() < RETREAT_AMMO:
 		return true
 	var dm := a.damage
 	if dm != null and (dm.health_fraction() < RETREAT_HP or dm.is_burning() \
-			or dm.is_engine_failed()):
+			or dm.is_engine_failed() or dm.needs_return()):
 		return true
 	return a.telemetry().fuel_fraction < RETREAT_FUEL
 
@@ -671,7 +693,7 @@ func _pursuit_dir(a: Aircraft, i: PilotIntent, dt: float) -> Vector3:
 		# keine absteigende Kreisspirale: unterhalb der Patrouillenhöhe nicht nach unten
 		if pos.y < patrol_altitude - 300.0:
 			dir.y = maxf(dir.y, 0.0 if t.height_agl > 700.0 else 0.15)
-		dir = dir.normalized()
+		dir = _pursuit_floor(a, dir.normalized())
 		i.throttle = 1.0
 		_fire_control(a, i, dt)
 		return dir
@@ -698,12 +720,24 @@ func _pursuit_dir(a: Aircraft, i: PilotIntent, dt: float) -> Vector3:
 					var tt := d / 800.0
 					ld = (tp + tv * tt + target.aim_acc * 0.5 * tt * tt - pos).normalized()
 				dir = ld
-	dir = dir.normalized()
+	dir = _pursuit_floor(a, dir.normalized())
 	# Zielfehler (langsam wandernd, je Schwierigkeit)
 	var b := a.global_transform.basis
 	dir = (dir + b.x * _noise.x * 0.001 + b.y * _noise.y * 0.001).normalized()
 	_fire_control(a, i, dt)
 	return dir
+
+
+## P8: Bodenabstand beim Verfolgen: unter PURSUIT_FLOOR_MUL × ground_margin nicht weiter
+## sinken, darunter steigen (dem Ziel nicht in den Boden folgen; GCAS bleibt die letzte Stufe).
+const PURSUIT_FLOOR_MUL := 2.5
+func _pursuit_floor(a: Aircraft, dir: Vector3) -> Vector3:
+	var floor_h := _diff.ground_margin * PURSUIT_FLOOR_MUL
+	var agl := a.telemetry().height_agl
+	if agl >= floor_h or dir.y >= 0.0:
+		return dir
+	dir.y = 0.0 if agl > floor_h * 0.6 else 0.15
+	return dir.normalized()
 
 
 var _last_miss := INF
@@ -715,7 +749,7 @@ func _fire_window(a: Aircraft) -> bool:
 	var d := a.global_position.distance_to(target.pos)
 	if d > fire_range_now(a) or a.weapons == null or a.weapons.ammo() <= 0:
 		return false
-	if d < 50.0:
+	if d < 50.0 or target_doomed():
 		return false
 	var ld := _lead_dir(a)
 	if ld == Vector3.ZERO:
@@ -809,6 +843,27 @@ func _evade_dir(a: Aircraft, dt: float) -> Vector3:
 		AIDifficulty.Maneuver.SPIRAL:
 			down = -0.6
 	return _flat(b.x * side + _flat(-b.z) * 0.2) + Vector3.UP * down
+
+
+## P8: Beim todgeweihten Ziel bleiben (es könnte gelöscht werden), aber oben und hinten.
+func _overwatch_dir(a: Aircraft) -> Vector3:
+	var back := _flat(target.vel) if target.vel.length() > 1.0 else Vector3.ZERO
+	var goal := target.pos + Vector3.UP * OVERWATCH_UP - back * OVERWATCH_BACK
+	var pos := a.global_position
+	goal.y = maxf(goal.y, WorldGround.height_at(pos.x, pos.z) + OVERWATCH_MIN_AGL)
+	var to := goal - pos
+	return _flat(to) + Vector3.UP * clampf(to.y / 400.0, -0.25, 0.4)
+
+
+## P8: Mit Kühlmittel- oder Ölverlust Gas so weit zurücknehmen, dass die Temperatur unter
+## der Warngrenze bleibt (Motor hält länger, wie ein Pilot mit Glykolfahne).
+func _retreat_throttle(a: Aircraft) -> float:
+	var dm := a.damage
+	if dm == null or not (dm.coolant_leaking() or dm.oil_leak > 0.0):
+		return 1.0
+	var warn := float(a.data.coolant_warn)
+	return clampf(RETREAT_NURSE_THROTTLE - (a.telemetry().coolant_temp - (warn - 12.0)) / 15.0, 0.4,
+			RETREAT_NURSE_THROTTLE)
 
 
 func _retreat_dir(a: Aircraft) -> Vector3:

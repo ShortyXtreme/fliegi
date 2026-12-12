@@ -55,10 +55,10 @@ func _process(_dt: float) -> void:
 	var flying := damage.outcome != DamageModel.Outcome.CRASHED
 	oil.emitting = damage.oil_leaking() and flying
 	if oil.emitting:
-		oil.amount_ratio = clampf(0.35 + damage.oil_leak * 3.0, 0.35, 1.0)
+		oil.amount_ratio = maxf(damage.oil_plume(), 0.35)
 	glycol.emitting = damage.coolant_leaking() and flying
 	if glycol.emitting:
-		glycol.amount_ratio = clampf(0.3 + damage.coolant_leak * 1.4, 0.3, 1.0)
+		glycol.amount_ratio = maxf(damage.glycol_plume(), 0.3)
 	for z in fire:
 		var on := damage.is_burning(z)
 		fire[z].smoke.emitting = on
