@@ -240,3 +240,29 @@ func test_match_live_strike() -> Array:
 	var st: String = ["intakt", "beschädigt", "zerstört"][ref.state]
 	await _free(g)
 	return [ok, "geladen %s, abgeworfen %s, Raffinerie %s nach %.0f s %s" % [loaded, released[0], st, t, _errors()]]
+
+
+## Bomben für die eigene Maschine: Werkstatt am Tisch übernehmen, SET_LOADOUT (Jabo leicht) über die
+## Karte, OrdnancePlanner legt die Lade-Jobs für die abgestellte Spieler-Maschine an.
+func test_match_player_loadout_jobs() -> Array:
+	var g := await _game(60)
+	var m := g.m4
+	var pl := g.player_aircraft
+	m.table.open_for(1, null)
+	await _step(2)
+	var map := m.table.map
+	map.set_tab(RoleService.Role.WORKSHOP)
+	var took := map.toggle_take()
+	var acts := RoleTabs.actions(map)
+	var offered := acts.any(func(x): return x.get("cmd", {}).get("kind", &"") == RoleCommand.SET_LOADOUT \
+		and int(x.cmd.get("aircraft_id", 0)) == pl.entity_id)
+	var r := map.request(RoleService.Role.WORKSHOP, RoleCommand.make(RoleCommand.SET_LOADOUT,
+		{aircraft_id = pl.entity_id, loadout = StoresState.Loadout.JABO_LIGHT}))
+	m.clock.advance_steps(1)
+	m.table.close()
+	m.ordnance_planner.tick()
+	var jobs := JobBoard.current.open_jobs(pl).filter(func(j): return j is LoadOrdnanceJob)
+	var ok: bool = took == RoleService.Result.OK and offered and r == RoleService.Result.OK \
+		and not m.ordnance_planner.order_of(pl.entity_id).is_empty() and jobs.size() >= 2 and _errors() == ""
+	await _free(g)
+	return [ok, "übernommen %s, angeboten %s, Befehl %s, Jobs %d %s" % [took, offered, r, jobs.size(), _errors()]]

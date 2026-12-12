@@ -72,6 +72,7 @@ var _feed_seen := {}
 var _last_plot_feed := -INF
 ## Diagnose/Leistung: M4-Knoten, deren Bildkosten der Leistungstest misst.
 var frame_nodes: Array[Node] = []
+var _role_channels: Array[RadioChannel] = []
 
 
 func _enter_tree() -> void:
@@ -82,6 +83,16 @@ func _exit_tree() -> void:
 	if current == self:
 		current = null
 	CrewPlayerController.input_blocked = false
+	# Funk 5–8: Kanal -> Empfänger (an den Kanal gebunden) und Lambdas lösen, sonst bleiben die
+	# RefCounted-Kanäle in einem Kreis hängen (Leck beim Beenden).
+	for ch in _role_channels:
+		ch.receiver = Callable()
+		for c in ch.answered.get_connections():
+			ch.answered.disconnect(c.callable)
+		for c in ch.request_sent.get_connections():
+			ch.request_sent.disconnect(c.callable)
+	_role_channels.clear()
+	adapter = null
 
 
 ## Dienste anlegen und verdrahten (Server). parent = Game.
@@ -340,6 +351,7 @@ func _setup_radio() -> void:
 	if gh == null:
 		return
 	var extra := RadioChannel.role_channels()
+	_role_channels.assign(extra)
 	gh.channels.append_array(extra)
 	gh.radio.channels = gh.channels
 	for ch in extra:
