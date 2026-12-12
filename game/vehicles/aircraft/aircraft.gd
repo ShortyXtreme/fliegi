@@ -44,6 +44,8 @@ var stores: StoresState
 var pilot_g := PilotGTolerance.new()
 ## M3.5: Teile abtrennen (Flügel, Leitwerk) -> Debris.
 var breakup: AircraftBreakup
+## Schadensmodell P7: Schadenszustand und Treffer-Spuren fürs Netz (Server sendet).
+var damage_net: DamageNet
 ## Vom Server erlaubte Hilfen-Modi (Lobby-Einstellung).
 var allowed_assist_modes: Array[int] = [FlightAssist.Mode.ARCADE, FlightAssist.Mode.REALISTIC]
 var assist_mode: int = FlightAssist.Mode.ARCADE
@@ -110,6 +112,9 @@ func _build(with_visual: bool) -> void:
 	breakup = AircraftBreakup.new()
 	breakup.setup(self)
 	add_child(breakup)
+	damage_net = DamageNet.new()
+	damage_net.setup(damage, self)
+	add_child(damage_net)
 
 	pilot_seat = Seat.new()
 	pilot_seat.name = "PilotSeat"

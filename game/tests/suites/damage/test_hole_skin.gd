@@ -63,3 +63,44 @@ func test_hitmark_bytes() -> Array:
 		and rad_to_deg(r.dir.angle_to(m.dir)) < 1.5 and absf(r.r_out - m.r_out) < 0.002 \
 		and r.kind == m.kind and r.seed == 4242
 	return [ok, "%d Byte, Ort %.4f, Richtung %.2f°" % [b.size(), r.entry.distance_to(m.entry), rad_to_deg(r.dir.angle_to(m.dir))]]
+
+
+## P7: Server-Flugzeug A und Client-Abbild B (gleiches Modell). A wird beschossen; Zustand und
+## Spuren gehen als Bytes an B -> B trennt dieselben Bauteile ab und zeigt dieselben Löcher.
+func test_net_state_and_marks_replicate() -> Array:
+	var a := _plane()
+	var b := _plane()
+	b.place(Transform3D(Basis(), Vector3(50, 1500, 0)), 100.0, 0.8, false)
+	await get_tree().process_frame
+	var sent := [0, 0]
+	a.damage_net.state_out.connect(func(_id, data):
+		sent[0] += data.size()
+		Authority.simulate_client = true
+		DamageNet.apply_state(b.damage, data)
+		Authority.simulate_client = false)
+	a.damage_net.mark_out.connect(func(_id, data):
+		sent[1] += 1
+		b.visual.holes.add_mark(HitMark.from_bytes(data)))
+	var hb := a.damage.hitboxes
+	var mine: AmmoDef = load("res://weapons/data/ammo/20_mine.tres")
+	var n := 0
+	for i in 12:
+		var h := hb.intersect_segment(Vector3(-3.8, 0.3, 0.2 + i * 0.01), Vector3(-3.8, -0.3, 0.2 + i * 0.01))
+		if not h.is_empty():
+			a.damage.apply_projectile(h, mine, null, 500 + i, 600.0)
+			n += 1
+	a.damage.coolant_leak = 0.3
+	a.damage_net.flush()
+	var same_off: bool = a.damage.part_off == b.damage.part_off
+	var any_off: bool = a.damage.part_off.count(1) > 0
+	var leak_ok := absf(b.damage.coolant_leak - 0.3) < 0.011
+	for k in 5:
+		await get_tree().physics_frame
+	var det_same: bool = a.breakup.detached.keys() == b.breakup.detached.keys()
+	var holes_same: bool = a.visual.holes.total == b.visual.holes.total and a.visual.holes.total > 0
+	var size := DamageNet.encode_state(a.damage).size()
+	a.queue_free()
+	b.queue_free()
+	return [n > 0 and same_off and any_off and leak_ok and det_same and holes_same and size <= 96,
+		"Treffer %d, Abtrennung gleich %s (%s), Trümmer gleich %s, Löcher %d/%d, Kühlmittelleck %s, Zustand %d Byte, gesendet %d Byte + %d Spuren" % [
+			n, same_off, any_off, det_same, a.visual.holes.total, b.visual.holes.total, leak_ok, size, sent[0], sent[1]]]
