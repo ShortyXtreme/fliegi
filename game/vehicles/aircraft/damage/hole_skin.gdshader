@@ -61,13 +61,13 @@ void fragment() {
 			}
 			float l = length(d);
 			float r = h.w;
-			if (l > r * 3.5 + 0.01) {
+			if (l > r * 3.5 + 0.02) {
 				continue;
 			}
 			vec3 dn = d / max(l, 1e-5);
 			float amp = inf.x > 2.5 ? 0.38 : (inf.x > 0.5 ? 0.28 : 0.16);
 			float k = inf.x > 2.5 ? 7.0 : 4.0;
-			float re = r * (1.0 + amp * jag(dn, inf.y, k));
+			float re = max(r, 0.006) * (1.0 + amp * jag(dn, inf.y, k));
 			if (l < re) {
 				if (r >= discard_min_radius) {
 					discard;
@@ -78,7 +78,8 @@ void fragment() {
 			if (fabric) {
 				dark = max(dark, 1.0 - smoothstep(0.0, 0.35, t));
 			} else {
-				float ring = inf.x > 0.5 && inf.x < 1.5 ? 0.35 : 0.6;
+				// Lack platzt um das Loch ab (≈ 1–2 Radien): auch kleine Löcher bleiben lesbar
+				float ring = inf.x > 0.5 && inf.x < 1.5 ? 0.8 : 1.4;
 				bare = max(bare, 1.0 - smoothstep(0.0, ring, t));
 			}
 			soot = max(soot, inf.z * (1.0 - smoothstep(0.2, inf.x > 2.5 ? 2.8 : 1.8, t)));

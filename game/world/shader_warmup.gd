@@ -53,6 +53,11 @@ func _build(weapon_fx: Node) -> void:
 	var mk := ParkingGuide.build_marker()
 	mk.top_level = false
 	items.append(mk)
+	# Schadensmodell P5: Lochshader der Flugzeughaut (erste Kopie entsteht beim ersten Treffer)
+	var hole := MeshInstance3D.new()
+	hole.mesh = BoxMesh.new()
+	hole.material_override = HoleSkin.warmup_material()
+	items.append(hole)
 	var k := 0
 	for n in items:
 		add_child(n)
