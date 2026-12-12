@@ -35,7 +35,7 @@ const STRAFE_PULL_AGL := 90.0
 const STRAFE_EXTEND_M := 2200.0
 const STRAFE_FIRE_DEG := 1.2
 const MAX_PASSES := 6
-const ESCORT_OFFSET := Vector3(0, 300, 400)
+const ESCORT_OFFSET := Vector3(0, 200, 350)
 const AMMO_LOW := 0.15
 
 var brain: AIPilotBrain
@@ -51,7 +51,6 @@ var last_target_pos := Vector3.ZERO
 var _phase_t := 0.0
 ## Restfehler-Integrator im Sturz (Lenkverzug).
 var _trim := Vector3.ZERO
-var _verr := Vector3.ZERO
 var _ierr := Vector2.ZERO
 
 
@@ -177,6 +176,7 @@ func _strike(a: Aircraft, i: PilotIntent, dt: float) -> bool:
 				else:
 					# Anflug in Angriffshöhe, Ziel leicht seitlich
 					_fly_to(a, i, tp, tp.y + ATTACK_ALT)
+					i.throttle = 1.0
 					return true
 			else:
 				if hd < 3500.0 and agl < STRAFE_ALT + 250.0:
@@ -184,6 +184,7 @@ func _strike(a: Aircraft, i: PilotIntent, dt: float) -> bool:
 					sortie.state = Sortie.State.ATTACK
 				else:
 					_fly_to(a, i, tp, tp.y + STRAFE_ALT)
+					i.throttle = 1.0
 					return true
 	match phase:
 		Phase.DIVE:
@@ -237,12 +238,7 @@ func _dive(a: Aircraft, i: PilotIntent, tp: Vector3, agl: float) -> bool:
 				var short: Vector3 = g - (pr.point as Vector3)
 				short.y = 0.0
 				aim_offset = aim_offset.lerp(short.limit_length(500.0), 0.1)
-				if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-					print("   T %s G %s Prel %s Pnow %s rel %s p %s" % [tp, g, pr.point, pred.point, rel, p])
-			pass
 		var dive := rad_to_deg(asin(clampf(-v.normalized().y, -1.0, 1.0)))
-		if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-			print("DIVE agl %.0f miss %.0f off %s v %.0f dive %.0f" % [agl, miss, aim_offset, v.length(), dive])
 		if agl <= RELEASE_MAX and (miss < RELEASE_TOL_M or agl <= RELEASE_AGL) or agl <= RELEASE_MIN:
 			release_agl = agl
 			release_dive_deg = dive
@@ -256,26 +252,7 @@ func _dive(a: Aircraft, i: PilotIntent, tp: Vector3, agl: float) -> bool:
 	var d := (aim - p).normalized()
 	var fwd := -a.global_transform.basis.z
 	var vd := v.normalized() if v.length() > 10.0 else fwd
-	_verr = _verr.lerp(d - vd, 0.0) + (d - vd) * 0.05
-	_verr = _verr.limit_length(0.3)
-	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-		print("  track %.2f°" % rad_to_deg(d.angle_to(vd)))
 	_track(a, i, d, vd)
-	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-		print("  track %.2f°" % rad_to_deg(d.angle_to(vd)))
-	# Bahnregler (Arcade: Knüppel = Nick-/Rollrate): Fehler Bahn -> Soll im Flugzeug-System,
-	# Nicken mit Schwerkraft-Vorsteuerung, seitlich über Seitenruder, Flügel waagerecht.
-	var b := a.global_transform.basis
-	var el := b.inverse() * (d - vd)
-	var vs := maxf(v.length(), 30.0)
-	var gam := asin(clampf(-vd.y, -1.0, 1.0))
-	var q := el.y * 3.0 + 9.81 * cos(gam) / vs
-	i.pitch = clampf(q / a.data.arcade_max_pitch_rate, -1.0, 1.0)
-	i.yaw = clampf(el.x * 6.0, -1.0, 1.0)
-	var bank := atan2(-b.x.y, b.y.y)
-	i.roll = clampf((-bank * 2.0 + el.x * 4.0) / a.data.arcade_max_roll_rate, -1.0, 1.0)
-	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-		print("  track %.2f°" % rad_to_deg(d.angle_to(vd)))
 	return true
 
 
@@ -306,8 +283,6 @@ func _strafe(a: Aircraft, i: PilotIntent, tp: Vector3, hd: float, agl: float) ->
 		_steer(a, i, dir, false)
 	i.throttle = 0.8
 	i.fire_primary = d < STRAFE_FIRE_M and err_deg < STRAFE_FIRE_DEG and brain._friendly_clear(a)
-	if OS.has_environment("GA_DEBUG") and Engine.get_physics_frames() % 15 == 0:
-		print("STRAFE d %.0f hd %.0f agl %.0f err %.1f° fire %s dep %.0f v %.0f" % [d, hd, agl, err_deg, i.fire_primary, depression, a.linear_velocity.length()])
 	if d < STRAFE_PULL_M or agl < STRAFE_PULL_AGL or (hd < 80.0):
 		passes += 1
 		i.fire_primary = false
@@ -330,18 +305,27 @@ func _escort(a: Aircraft, i: PilotIntent) -> bool:
 		_fly_to(a, i, sortie.target_pos, maxf(sortie.target_pos.y, 1500.0))
 		return true
 	var b := lead.global_transform.basis
-	var spot := lead.global_position + _flat(b.z) * ESCORT_OFFSET.z + Vector3.UP * ESCORT_OFFSET.y
+	# weit weg: erst auf gleicher Höhe aufschließen (Steigen kostet Fahrt), dann Überhöhung
+	var far := a.global_position.distance_to(lead.global_position) > 900.0
+	var spot := lead.global_position + _flat(b.z) * ESCORT_OFFSET.z + Vector3.UP * (0.0 if far else ESCORT_OFFSET.y)
 	var dir := spot - a.global_position
-	_steer(a, i, (dir.normalized() + _flat(-b.z)).normalized(), false)
-	i.throttle = clampf(0.75 + (dir.length() - 200.0) / 1500.0, 0.5, 1.0)
+	var w := clampf(dir.length() / 300.0, 0.3, 2.0)
+	_steer(a, i, (dir.normalized() * w + _flat(-b.z)).normalized(), false)
+	# vor dem Platz: Fahrt raus, dahinter: voll
+	var ahead := dir.dot(_flat(-b.z))
+	i.throttle = clampf(CRUISE + ahead / 250.0, 0.3, 1.0)
 	return true
+
+
+## Reiseflug (Drosselung CRUISE, damit Begleitschutz aufschließen kann).
+const CRUISE := 0.7
 
 
 func _fly_to(a: Aircraft, i: PilotIntent, pos: Vector3, alt: float) -> void:
 	var p := a.global_position
 	var dir := _flat(pos - p) + Vector3.UP * clampf((alt - p.y) / 400.0, -0.25, 0.3)
 	_steer(a, i, dir.normalized(), false)
-	i.throttle = 1.0
+	i.throttle = CRUISE
 
 
 func _steer(a: Aircraft, i: PilotIntent, dir: Vector3, fine: bool) -> void:
@@ -362,14 +346,24 @@ func _track(a: Aircraft, i: PilotIntent, want: Vector3, cur: Vector3, gain := 3.
 	var v := a.linear_velocity
 	var vs := maxf(v.length(), 30.0)
 	var gam := asin(clampf(-v.normalized().y, -1.0, 1.0)) if v.length() > 1.0 else 0.0
-	# Integrator gegen bleibenden Fehler (nur bei kleinem Fehler, sonst abbauen)
-	if el.length() < 0.08:
-		_ierr += Vector2(el.x, el.y) * gain * 0.6 / 60.0
-	else:
+	var bank := atan2(-b.x.y, b.y.y)
+	var mag := Vector2(el.x, el.y).length()
+	if mag > 0.06:
+		# großer Fehler: Auftriebsvektor zum Fehler rollen und ziehen (bzw. drücken, wenn er unten liegt)
 		_ierr *= 0.95
+		var phi := atan2(el.x, el.y)
+		var pull := mag * gain
+		if absf(phi) > deg_to_rad(120.0):
+			phi -= signf(phi) * PI
+			pull = -pull * 0.6
+		i.roll = clampf(phi * 3.0 / a.data.arcade_max_roll_rate, -1.0, 1.0)
+		i.pitch = clampf((pull + 9.81 * cos(gam) / vs * cos(bank)) / a.data.arcade_max_pitch_rate, -1.0, 1.0)
+		i.yaw = clampf(el.x * gain, -1.0, 1.0)
+		return
+	# kleiner Fehler: Integrator gegen bleibenden Fehler, Flügel waagerecht, seitlich Seitenruder
+	_ierr += Vector2(el.x, el.y) * gain * 0.6 / 60.0
 	_ierr = _ierr.limit_length(0.25)
 	var q := el.y * gain + _ierr.y * gain + 9.81 * cos(gam) / vs
 	i.pitch = clampf(q / a.data.arcade_max_pitch_rate, -1.0, 1.0)
 	i.yaw = clampf((el.x + _ierr.x) * 2.0 * gain, -1.0, 1.0)
-	var bank := atan2(-b.x.y, b.y.y)
 	i.roll = clampf((-bank * 2.0 + el.x * 4.0) / a.data.arcade_max_roll_rate, -1.0, 1.0)

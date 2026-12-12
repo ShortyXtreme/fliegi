@@ -183,3 +183,29 @@ func test_ai_ground_attack_smoke() -> Array:
 		and r2.dive >= 40.0 and r2.dive <= 65.0
 	return [ok, "Kolonne: gestoppt %s nach %.0f s (%s, %d Anflüge); Raffinerie: beschädigt %s, Abwurf %.0f m bei %.0f° Sturz, Ablage %.0f m" % [
 		r1.stopped, r1.t, r1.phase, r1.passes, r2.damaged, r2.release_agl, r2.dive, r2.miss]]
+
+
+## Begleitschutz hält sich am Schützling, Abfangen fliegt zum Plot-Ort.
+func test_escort_and_intercept() -> Array:
+	var lead := U.spawn(world, Vector3(0, 1500, 0), Vector3(0, 0, -1), Nations.BLUE, 1, 120.0)
+	var lb := U.brain(lead, "erfahren", 1)
+	var ls := _sortie(Sortie.Kind.PATROL, 0, Vector3(0, 1500, -20000))
+	ls.id = 7
+	lb.sortie = ls
+	var esc := U.spawn(world, Vector3(120, 1700, 350), Vector3(0, 0, -1), Nations.BLUE, 2, 120.0)
+	var eb := U.brain(esc, "erfahren", 2)
+	var es := _sortie(Sortie.Kind.ESCORT, 0, Vector3.ZERO)
+	es.id = 8
+	es.escort_of = 7
+	eb.sortie = es
+	var ic := U.spawn(world, Vector3(-3000, 1000, 0), Vector3(1, 0, 0), Nations.BLUE, 3, 120.0)
+	var ib := U.brain(ic, "erfahren", 3)
+	ib.sortie = _sortie(Sortie.Kind.INTERCEPT, 0, Vector3(-3000, 2000, -8000))
+	var d0 := esc.global_position.distance_to(lead.global_position)
+	var i0 := Vector2(ic.global_position.x + 3000, ic.global_position.z + 8000).length()
+	for f in 60 * 40:
+		await get_tree().physics_frame
+	var d1 := esc.global_position.distance_to(lead.global_position)
+	var i1 := Vector2(ic.global_position.x + 3000, ic.global_position.z + 8000).length()
+	var ok: bool = d1 < 700.0 and i1 < i0 - 2500.0 and ic.global_position.y > 1200.0
+	return [ok, "Begleitschutz Abstand %.0f -> %.0f m; Abfangen Restweg %.0f -> %.0f m, Höhe %.0f m" % [d0, d1, i0, i1, ic.global_position.y]]
