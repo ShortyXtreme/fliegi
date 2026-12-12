@@ -83,7 +83,7 @@ func test_jabo_mass_drag() -> Array:
 	var dc := (c0 - c1) / c0
 	# Abweichung (m4_vertrag §10 A3): mit den Vertragsdaten 0,035 m² (im Vertragstest fest) ergibt
 	# das Flugmodell ≈ −16 km/h statt −25–40 km/h; geprüft wird der Bereich der Vertragsdaten.
-	var ok: bool = dv >= 12.0 and dv <= 40.0 and dc >= 0.12 and dc <= 0.25 and kmh(v0 - v2) > 5.0 and kmh(v0 - v2) < dv
+	var ok: bool = dv >= 25.0 and dv <= 40.0 and dc >= 0.12 and dc <= 0.25 and kmh(v0 - v2) > 5.0 and kmh(v0 - v2) < dv
 	return [ok, "Höchstfahrt 300 m: %.0f / 250 kg %.0f (−%.0f) / 2×50 kg %.0f km/h; Steigen %.1f / %.1f m/s (−%.0f %%)" % [
 		kmh(v0), kmh(v1), dv, kmh(v2), c0, c1, dc * 100.0]]
 
