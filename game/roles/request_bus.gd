@@ -10,6 +10,9 @@ const CHOICES: Array[StringName] = [&"accept", &"decline", &"ai"]
 
 static var current: RequestBus = null
 
+## R3: Anfrage entschieden (vor dem Entfernen) – Staffelplaner/Platzleitung reagieren darauf.
+signal resolved(request: Request, choice: StringName)
+
 
 class Request:
 	var id := 0
@@ -75,6 +78,20 @@ func open_for(nation: int, to_role: int) -> Array[Request]:
 	return out
 
 
+## Offene Anfragen einer Art (KI-Rollen prüfen, ob sie schon gefragt haben).
+func open_of_kind(nation: int, kind: StringName) -> Array[Request]:
+	var out: Array[Request] = []
+	for r in _open:
+		if r.nation == nation and r.kind == kind:
+			out.append(r)
+	return out
+
+
+func to_array() -> Array:
+	return _open.map(func(r: Request) -> Array: return [r.id, r.nation, r.from_role, r.to_role, String(r.kind),
+		r.payload.duplicate(true), r.deadline_s, r.reward, String(r.ai_choice)])
+
+
 ## Antwort (Mensch am Funk/Tisch oder KI). choice aus CHOICES; &"ai" = KI entscheidet sofort.
 func answer(id: int, choice: StringName, peer := 0) -> bool:
 	if not Authority.is_server() or not CHOICES.has(choice):
@@ -85,6 +102,7 @@ func answer(id: int, choice: StringName, peer := 0) -> bool:
 	r.answered = r.ai_choice if choice == &"ai" else choice
 	r.answered_by = peer if choice != &"ai" else 0
 	_open.erase(r)
+	resolved.emit(r, r.answered)
 	EconomyEvents.bus().request_answered.emit(id, r.answered)
 	return true
 
