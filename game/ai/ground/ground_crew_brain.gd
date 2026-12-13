@@ -865,6 +865,12 @@ func _unstick(v: GroundVehicle, d: float, ang: float, i: PilotIntent, dt: float)
 	if dt <= 0.0:
 		dt = get_physics_process_delta_time()
 	var goal: Vector3 = _drive_goal
+	if v.drive_locked():
+		# M4.1 (H6): gesperrter Wagen (Schlauch angekoppelt) – warten, nicht zurücksetzen/umsetzen
+		_prog_t = 0.0
+		_rev_t = 0.0
+		blocked_t = 0.0
+		return false
 	if _flat_dist(goal, _prog_goal) > 0.5:
 		_prog_goal = goal
 		_prog_best = d
@@ -1137,6 +1143,8 @@ func _pick_job() -> GroundJob:
 			continue
 		if refill and (dispatch == null or j.target != dispatch.fuel_truck):
 			continue
+		if not mine and _truck_taken(j):
+			continue        # M4.1 (H6): ein Tankwagen bedient nur einen Tank-Auftrag zugleich
 		var d := here.distance_to(_rough_pos(j))
 		if not mine and j.for_worker != self and _idle_other_closer(j, d):
 			continue
@@ -1151,6 +1159,28 @@ func _pick_job() -> GroundJob:
 		_leg_for = ""
 		return best
 	return null
+
+
+## M4.1 (Feedback M4.0 H6): Ist der Tankwagen dieses Tank-Jobs schon vergeben? Belegt, solange sein
+## Schlauch an einer anderen Maschine hängt oder ein anderes Personal einen Job mit diesem Wagen
+## bearbeitet (Tanken an einer Maschine oder Nachfüllen am Lager). Vorher nahmen zwei Mechaniker
+## denselben Wagen für zwei Maschinen und rissen ihn sich gegenseitig weg (Kreisen, Stehenbleiben).
+func _truck_taken(j: GroundJob) -> bool:
+	if not (j is RefuelJob):
+		return false
+	var tr: Node = j.target if j.dest_source != null else j.source_node
+	if not (tr is FuelTruck):
+		return false
+	var hose: FuelHose = (tr as FuelTruck).hose
+	if hose != null and hose.is_coupled() and hose.coupled_to != j.aircraft():
+		return true
+	var me := _worker_node()
+	for o: GroundJob in _board().open_jobs():
+		if o == j or not (o is RefuelJob) or o.worker == null or not is_instance_valid(o.worker) or o.worker == me:
+			continue
+		if o.source_node == tr or o.target == tr:
+			return true
+	return false
 
 
 ## Steht ein anderes freies Personal deutlich näher (> 10 s Weg), überlässt man ihm den Job.

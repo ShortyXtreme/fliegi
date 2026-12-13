@@ -316,6 +316,7 @@ func tick(_dt: float) -> void:
 	_radio_milestones()
 	_check_groups()
 	_check_returns()
+	_check_truck_queue()
 
 
 ## Paket 14: „Wagen nachfüllen“ – fast leerer Tankwagen wird am Lager wieder befüllt
@@ -442,6 +443,16 @@ func command(cmd: int, target: Node, crew: Node = null) -> int:
 		t = follow_target if follow_target != null and is_instance_valid(follow_target) else target
 	elif t == null and cmd not in [C.FULL_SERVICE, C.PAUSE, C.TRUCK_HOME, C.CART_HOME] and not player_aircraft.is_empty():
 		t = player_aircraft[0]
+	# M4.1 (Feedback M4.0 H6): Tankwagen tankt gerade eine andere Maschine -> nicht wegreißen, sondern
+	# Auftrag vormerken; der Tankwart meldet sich und kommt, sobald abgekoppelt und eingerollt.
+	if cmd in TRUCK_QUEUE_COMMANDS and t != null:
+		var busy := truck_busy_with(t)
+		if busy != null:
+			if not _truck_queue.any(func(q): return q.target == t):
+				_truck_queue.append({cmd = cmd, target = t, crew = crew})
+			var who := _name_of(busy) if busy is Aircraft else "einer anderen Maschine"
+			report("Tanke gerade %s – komme danach." % who, null, &"fuel")
+			return 1
 	if cmd == C.AUTO and t is Aircraft:
 		set_self_service(t, false)
 	var list: Array = crews
@@ -462,6 +473,76 @@ func command(cmd: int, target: Node, crew: Node = null) -> int:
 	return n
 
 
+## M4.1 (H6): Befehle, die den Tankwagen zur Maschine holen (werden bei belegtem Wagen vorgemerkt).
+const TRUCK_QUEUE_COMMANDS := [GroundCrewBrain.Command.FUEL_ONLY, GroundCrewBrain.Command.CALL_TRUCK,
+	GroundCrewBrain.Command.TRUCK_TO_ME]
+## Vorgemerkte Tankwagen-Befehle [{cmd, target, crew}] (Reihenfolge = Eingang).
+var _truck_queue: Array = []
+var _queue_stow_t := 0.0
+const QUEUE_STOW_WAIT := 20.0
+
+
+## Maschine (bzw. Knoten), an der der Tankwagen gerade arbeitet, wenn nicht t – sonst null.
+## Belegt: Schlauch an einer anderen Maschine angekoppelt oder ein begonnener Tank-Job dieses Wagens
+## an einer anderen Maschine (bringen/erden/ankoppeln/pumpen/abkoppeln) oder Schlauch noch draußen.
+func truck_busy_with(t: Node) -> Node:
+	var tr := fuel_truck
+	if tr == null or not is_instance_valid(tr):
+		return null
+	var hose: FuelHose = tr.get("hose")
+	if hose != null and hose.is_coupled() and hose.coupled_to != t:
+		return hose.coupled_to
+	if board != null:
+		for j in board.open_jobs():
+			if j is RefuelJob and j.source_node == tr and j.dest_source == null:
+				var a: Node = j.aircraft()
+				if a != null and a != t and (j.step_index > 0 or j.progress > 0.0):
+					return a
+	return null
+
+
+## Vorgemerkte Tankwagen-Befehle ausführen, sobald der Wagen frei ist (abgekoppelt, Job fertig).
+func _check_truck_queue() -> void:
+	while not _truck_queue.is_empty():
+		var q: Dictionary = _truck_queue[0]
+		if not is_instance_valid(q.target):
+			_truck_queue.pop_front()
+			continue
+		if truck_busy_with(q.target) != null:
+			return
+		var hose: FuelHose = fuel_truck.get("hose") if fuel_truck != null else null
+		if hose != null and not hose.stowed and _queue_stow_t < QUEUE_STOW_WAIT:
+			_queue_stow_t += get_physics_process_delta_time() if is_inside_tree() else 1.0 / 60.0
+			return        # Schlauch wird noch eingerollt (höchstens QUEUE_STOW_WAIT s warten)
+		_queue_stow_t = 0.0
+		_truck_queue.pop_front()
+		report("Bin frei, komme jetzt.", null, &"fuel")
+		# wer den Wagen gerade hat (Aufräumen nach dem Tanken), fährt gleich weiter – nicht erst zum
+		# Stellplatz und ein anderer wieder heraus
+		var crew = q.crew
+		if crew == null:
+			crew = _truck_holder()
+		command(q.cmd, q.target, crew)
+
+
+## Mechaniker, der den Tankwagen gerade fährt oder als Nächstes fahren will (Aufräumen), sonst null.
+func _truck_holder():
+	for b in crews:
+		if not is_instance_valid(b):
+			continue
+		if b.in_vehicle() == fuel_truck:
+			return b
+		for leg in b._legs:
+			if leg.get("drive") == fuel_truck:
+				return b
+	return null
+
+
+## Vorgemerkter Tankwagen-Befehl für t?
+func truck_queued(t: Node) -> bool:
+	return _truck_queue.any(func(q): return q.target == t)
+
+
 ## Personal nach Eignung: frei (kein Auftrag, kein Job, nicht in Pause/Folgen) zuerst, dann der Nächste.
 ## Ist keiner frei, nur der Nächste (er übernimmt den neuen Auftrag).
 func free_crews(ref: Vector3) -> Array:
@@ -476,7 +557,24 @@ func free_crews(ref: Vector3) -> Array:
 			return fa
 		return a.position_now().distance_to(ref) < b.position_now().distance_to(ref))
 	var out := list.filter(func(b): return is_free.call(b))
-	return out if not out.is_empty() else list.slice(0, 1)
+	if out.is_empty():
+		# M4.1 (H6): nie den Mechaniker abziehen, der gerade am angekoppelten Schlauch arbeitet –
+		# sonst bleibt der Schlauch an der anderen Maschine hängen
+		var spare := list.filter(func(b): return not _holds_coupled_hose(b))
+		return spare.slice(0, 1) if not spare.is_empty() else list.slice(0, 1)
+	return out
+
+
+## Arbeitet br an einem Tank-Job, dessen Schlauch angekoppelt ist (ankoppeln … abkoppeln)?
+func _holds_coupled_hose(br) -> bool:
+	if board == null or br.job_id == 0:
+		return false
+	var j := board.get_job(br.job_id)
+	if not (j is RefuelJob) or j.dest_source != null:
+		return false
+	var tr = j.source_node
+	var hose = tr.get("hose") if tr != null and is_instance_valid(tr) else null
+	return hose is FuelHose and (hose as FuelHose).is_coupled()
 
 
 # --- M3.18 (Feedback G1/G2/G3): Gesamtablauf, Abbruch, Aufräumen, Neue Maschine --------------

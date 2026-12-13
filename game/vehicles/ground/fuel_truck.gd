@@ -47,6 +47,15 @@ func _ready() -> void:
 	tank.changed.connect(func(): tank_changed.emit())
 
 
+## M4.1 (H6): nie mit angekoppeltem Schlauch losfahren (erst abkoppeln und einrollen).
+func drive_locked() -> bool:
+	return hose != null and hose.is_coupled()
+
+
+func drive_lock_reason() -> String:
+	return "Schlauch angekoppelt – erst abkoppeln" if drive_locked() else ""
+
+
 ## Static-Fabrik mit Startinhalt (Authentisch: leer, muss am Lager befüllt werden).
 static func create(start_l := TANK_CAPACITY, grade: StringName = FuelSystem.GRADE_AVIATION) -> FuelTruck:
 	var t := FuelTruck.new()

@@ -172,8 +172,21 @@ func _physics_process(dt: float) -> void:
 	drive(i, dt, driver_seat.controller != null)
 
 
+## M4.1 (Feedback M4.0 H6): Darf der Wagen nicht losfahren (Tankwagen mit angekoppeltem Schlauch)?
+## Harte Sperre im Fahrmodell für Spieler und KI: Feststellbremse wie ohne Fahrer.
+func drive_locked() -> bool:
+	return false
+
+
+## Grund der Sperre (für Hinweise), leer = frei.
+func drive_lock_reason() -> String:
+	return ""
+
+
 ## Ein Schritt des Fahrmodells. has_driver = false: Feststellbremse.
 func drive(i: PilotIntent, dt: float, has_driver := true) -> void:
+	if has_driver and drive_locked():
+		has_driver = false
 	var thr := clampf(i.throttle, 0.0, 1.0) if has_driver else 0.0
 	var brk := clampf(i.brakes, 0.0, 1.0) if has_driver else 1.0
 	var st := clampf(i.yaw, -1.0, 1.0) if has_driver else 0.0
