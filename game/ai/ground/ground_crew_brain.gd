@@ -1143,8 +1143,9 @@ func _pick_job() -> GroundJob:
 			continue
 		if refill and (dispatch == null or j.target != dispatch.fuel_truck):
 			continue
-		if not mine and _truck_taken(j):
-			continue        # M4.1 (H6): ein Tankwagen bedient nur einen Tank-Auftrag zugleich
+		if not mine and not abstract_mode and _truck_taken(j):
+			continue        # M4.1 (H6): ein Tankwagen bedient nur einen Tank-Auftrag zugleich (nur
+			                # physisch simuliertes Personal; im Sim-LOD fährt kein echter Wagen)
 		var d := here.distance_to(_rough_pos(j))
 		if not mine and j.for_worker != self and _idle_other_closer(j, d):
 			continue
