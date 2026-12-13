@@ -1,0 +1,34 @@
+Flugkern M4.0 – Feedback, Text: fahrzeug durch haus gefahren
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -27.7 s] Diagnose Wetter: Wind aus Nordost, frisch, böig (aus 053°, 6.1 m/s in 10 m, Stufe Normal, Seed 3008812560, Trend +5 %)
+[  -25.9 s] Partie M4: Tempo normal, Zeitlimit 75 min, Seed 1, Gebäude 42, Straßenknoten 923, Kolonnen 12
+[  -25.5 s] Treffer-Log: C:/Users/Daniel/AppData/Roaming/Godot/app_userdata/Flugkern M2/logs/kampf_20261213_125514.csv
+[  -25.3 s] Partie M4 gestartet: Kontingent Blau 7, Rot 7
+[  -25.3 s] Diagnose PlayerAircraft: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -25.3 s] Diagnose AIAircraft1: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -25.3 s] Diagnose AIAircraft2: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -25.3 s] Diagnose AIAircraft3: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -25.3 s] Diagnose AIAircraft4: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -25.3 s] Diagnose Audio-Busse 5 (Master -6 dB, Motor -8 dB, Waffen -8 dB, Umgebung -8 dB, UI -10 dB), Streams geladen 42/42 (echt 29), Motor-Layer 8/8
+[  -25.3 s] Diagnose Boden Platz 0 (Blau): Layout Datei, Abstellplätze 6, Lager 2000 l Flugbenzin/2000 l Ersatz, Bunker 21000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -25.3 s] Diagnose Boden Platz 1 (Rot): Layout Datei, Abstellplätze 6, Lager 2000 l Flugbenzin/2000 l Ersatz, Bunker 21000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -25.3 s] Diagnose Spielerfigur: Mesh 1, Animationen 8, AnimationTree true
+[  -25.0 s] Flugkern M4.0: Partie gegen Rot (4 KI-Maschinen Rot, 2 Blau), KI-Stufe Rekrut
+[  -13.4 s] Vorwärmen: 146 Pipelines in 4 Bildern
+[  -13.1 s] Ladebildschirm: 0.7 s (Vegetation 2313 ms, 538 Zellen)
+
+== Spielereignisse (letzte 60 s) ==
+[  -25.3 s | Spielzeit 0:00:00] Partie gestartet (Freies Spiel)
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 1 neu: refuel an Blau 1 (wartet auf Funk/Selbstbedienung)
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 2 neu: refuel an Blau 2
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 3 neu: refuel an Blau 3
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 4 neu: refuel an Rot 1
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 5 neu: refuel an Rot 2
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 6 neu: refuel an Rot 3
+[  -16.0 s | Spielzeit 0:00:00] Auftrag 7 neu: refuel an Rot 4
+[  -10.3 s | Spielzeit 0:00:03] Sitzwechsel KI: Blau Mechaniker B/CrewSeat → Blau FuelTruck0/DriverSeat
+[   -9.8 s | Spielzeit 0:00:03] Meldung: — Bodenpersonal: Wind aus Nordost, frisch, böig.
+[   -9.8 s | Spielzeit 0:00:04] Sitzwechsel KI: Rot Rot-Mechaniker 2/CrewSeat → Rot FuelTruck1/DriverSeat
+[    0.0 s | Spielzeit 0:00:13] Feedback-Taste gedrückt

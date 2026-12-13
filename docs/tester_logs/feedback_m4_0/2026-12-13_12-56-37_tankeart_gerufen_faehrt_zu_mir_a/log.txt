@@ -1,0 +1,42 @@
+Flugkern M4.0 – Feedback, Text: tankeart gerufen fährt zu mir anderes fahrzeug egal und hängt jetzt
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -59.9 s] Partie M4: Tempo normal, Zeitlimit 75 min, Seed 1, Gebäude 42, Straßenknoten 923, Kolonnen 12
+[  -59.5 s] Treffer-Log: C:/Users/Daniel/AppData/Roaming/Godot/app_userdata/Flugkern M2/logs/kampf_20261213_125514.csv
+[  -59.3 s] Partie M4 gestartet: Kontingent Blau 7, Rot 7
+[  -59.3 s] Diagnose PlayerAircraft: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -59.3 s] Diagnose AIAircraft1: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -59.3 s] Diagnose AIAircraft2: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -59.3 s] Diagnose AIAircraft3: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -59.3 s] Diagnose AIAircraft4: Hitbox-Zonen 11 (Radius 6.6 m), Waffen 2, Marker-Quelle art/models/fighter_t1_game.glb, Ziel angemeldet true
+[  -59.3 s] Diagnose Audio-Busse 5 (Master -6 dB, Motor -8 dB, Waffen -8 dB, Umgebung -8 dB, UI -10 dB), Streams geladen 42/42 (echt 29), Motor-Layer 8/8
+[  -59.3 s] Diagnose Boden Platz 0 (Blau): Layout Datei, Abstellplätze 6, Lager 2000 l Flugbenzin/2000 l Ersatz, Bunker 21000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -59.3 s] Diagnose Boden Platz 1 (Rot): Layout Datei, Abstellplätze 6, Lager 2000 l Flugbenzin/2000 l Ersatz, Bunker 21000 Schuss, Tankwagen 2000 l, Munitionswagen 3000 Schuss, Personal 2, Animationen 8, Modelle { "fuel_depot": 3, "ammo_bunker": 4, "hangar": 10, "hangar_1": 10, "hangar_2": 10, "parking_mark": 1, "fuel_truck": 11, "ammo_cart": 9, "crew": 1 }
+[  -59.3 s] Diagnose Spielerfigur: Mesh 1, Animationen 8, AnimationTree true
+[  -58.9 s] Flugkern M4.0: Partie gegen Rot (4 KI-Maschinen Rot, 2 Blau), KI-Stufe Rekrut
+[  -47.4 s] Vorwärmen: 146 Pipelines in 4 Bildern
+[  -47.1 s] Ladebildschirm: 0.7 s (Vegetation 2313 ms, 538 Zellen)
+[  -26.6 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-13_12-55-47_fahrzeug_durch_haus_gefahren
+
+== Spielereignisse (letzte 60 s) ==
+[  -26.6 s | Spielzeit 0:00:21] Feedback gespeichert: 2026-12-13_12-55-47_fahrzeug_durch_haus_gefahren
+[  -21.2 s | Spielzeit 0:00:26] Sitzwechsel KI: Blau FuelTruck0/DriverSeat → Blau Mechaniker B/CrewSeat
+[  -19.1 s | Spielzeit 0:00:28] Auftrag 3: Schritt bring (Blau Mechaniker B)
+[  -19.0 s | Spielzeit 0:00:28] Auftrag 3: Schritt attach (Blau Mechaniker B)
+[  -17.8 s | Spielzeit 0:00:30] Sitzwechsel KI: Rot FuelTruck1/DriverSeat → Rot Rot-Mechaniker 2/CrewSeat
+[  -17.4 s | Spielzeit 0:00:30] Motor: Hauptschalter an
+[  -17.2 s | Spielzeit 0:00:30] Sitzwechsel KI: Rot Rot-Mechaniker 1/CrewSeat → Rot FuelTruck1/DriverSeat
+[  -16.5 s | Spielzeit 0:00:31] Auftrag 3: Schritt pump (Blau Mechaniker B)
+[  -16.5 s | Spielzeit 0:00:31] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -16.5 s | Spielzeit 0:00:31] Funk Tankwart: Tankwart: Halb voll.
+[  -14.7 s | Spielzeit 0:00:33] Auftrag 5: Schritt bring (Rot Rot-Mechaniker 2)
+[  -14.7 s | Spielzeit 0:00:33] Auftrag 5: Schritt attach (Rot Rot-Mechaniker 2)
+[  -14.0 s | Spielzeit 0:00:33] Motor: Kraftstoffpumpe an
+[  -12.2 s | Spielzeit 0:00:35] Auftrag 5: Schritt pump (Rot Rot-Mechaniker 2)
+[  -10.9 s | Spielzeit 0:00:36] Kontext: Zu Fuß
+[  -10.9 s | Spielzeit 0:00:36] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[   -7.1 s | Spielzeit 0:00:40] Sitzwechsel KI: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[   -4.3 s | Spielzeit 0:00:43] Funk Tankwart: Tankwart: verstanden – Tanken
+[   -4.3 s | Spielzeit 0:00:43] Funk an Tankwart: Volltanken
+[    0.0 s | Spielzeit 0:00:47] Feedback-Taste gedrückt

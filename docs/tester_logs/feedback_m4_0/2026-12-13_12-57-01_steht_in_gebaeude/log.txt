@@ -1,0 +1,27 @@
+Flugkern M4.0 – Feedback, Text: steht in gebäude
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -18.1 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-13_12-56-37_tankeart_gerufen_faehrt_zu_mir_a
+
+== Spielereignisse (letzte 60 s) ==
+[  -54.1 s | Spielzeit 0:00:35] Auftrag 5: Schritt pump (Rot Rot-Mechaniker 2)
+[  -52.8 s | Spielzeit 0:00:36] Kontext: Zu Fuß
+[  -52.8 s | Spielzeit 0:00:36] Sitzwechsel Spieler 1: Blau 1/PilotSeat → Blau PlayerCrew/CrewSeat
+[  -49.0 s | Spielzeit 0:00:40] Sitzwechsel KI: Blau Mechaniker A/CrewSeat → Blau FuelTruck0/DriverSeat
+[  -46.2 s | Spielzeit 0:00:43] Funk Tankwart: Tankwart: verstanden – Tanken
+[  -46.2 s | Spielzeit 0:00:43] Funk an Tankwart: Volltanken
+[  -33.7 s | Spielzeit 0:00:55] Sitzwechsel KI: Rot FuelTruck1/DriverSeat → Rot Rot-Mechaniker 1/CrewSeat
+[  -30.6 s | Spielzeit 0:00:59] Auftrag 4: Schritt bring (Rot Rot-Mechaniker 1)
+[  -30.6 s | Spielzeit 0:00:59] Auftrag 4: Schritt attach (Rot Rot-Mechaniker 1)
+[  -28.1 s | Spielzeit 0:01:01] Auftrag 4: Schritt pump (Rot Rot-Mechaniker 1)
+[  -25.4 s | Spielzeit 0:01:04] Sitzwechsel KI: Rot Rot-Mechaniker 2/CrewSeat → Rot FuelTruck1/DriverSeat
+[  -19.7 s | Spielzeit 0:01:09] Sitzwechsel KI: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[  -18.1 s | Spielzeit 0:01:11] Feedback gespeichert: 2026-12-13_12-56-37_tankeart_gerufen_faehrt_zu_mir_a
+[  -17.7 s | Spielzeit 0:01:11] Auftrag 2: Schritt bring (Blau Mechaniker A)
+[  -17.7 s | Spielzeit 0:01:12] Auftrag 2: Schritt attach (Blau Mechaniker A)
+[  -15.2 s | Spielzeit 0:01:14] Auftrag 2: Schritt pump (Blau Mechaniker A)
+[  -15.2 s | Spielzeit 0:01:14] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -15.1 s | Spielzeit 0:01:14] Funk Tankwart: Tankwart: Halb voll.
+[  -11.7 s | Spielzeit 0:01:17] Sitzwechsel KI: Blau Mechaniker B/CrewSeat → Blau FuelTruck0/DriverSeat
+[    0.0 s | Spielzeit 0:01:29] Feedback-Taste gedrückt

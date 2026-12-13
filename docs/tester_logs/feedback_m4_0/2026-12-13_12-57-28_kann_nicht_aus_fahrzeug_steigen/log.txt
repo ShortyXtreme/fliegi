@@ -1,0 +1,28 @@
+Flugkern M4.0 – Feedback, Text: kann nicht aus fahrzeug steigen
+Zeiten: Sekunden vor dem Tastendruck (−) bzw. Spielzeit der Partie
+
+== Godot-Log (letzte 60 s: print, Fehler, Warnungen) ==
+[  -41.2 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-13_12-56-37_tankeart_gerufen_faehrt_zu_mir_a
+[  -17.3 s] Feedback gespeichert: C:/Users/Daniel/Desktop/fliegi/flugkern_m1_windows/Flugkern_M1/feedback/2026-12-13_12-57-01_steht_in_gebaeude
+
+== Spielereignisse (letzte 60 s) ==
+[  -48.5 s | Spielzeit 0:01:04] Sitzwechsel KI: Rot Rot-Mechaniker 2/CrewSeat → Rot FuelTruck1/DriverSeat
+[  -42.8 s | Spielzeit 0:01:09] Sitzwechsel KI: Blau FuelTruck0/DriverSeat → Blau Mechaniker A/CrewSeat
+[  -41.2 s | Spielzeit 0:01:11] Feedback gespeichert: 2026-12-13_12-56-37_tankeart_gerufen_faehrt_zu_mir_a
+[  -40.8 s | Spielzeit 0:01:11] Auftrag 2: Schritt bring (Blau Mechaniker A)
+[  -40.7 s | Spielzeit 0:01:12] Auftrag 2: Schritt attach (Blau Mechaniker A)
+[  -38.2 s | Spielzeit 0:01:14] Auftrag 2: Schritt pump (Blau Mechaniker A)
+[  -38.2 s | Spielzeit 0:01:14] Funk Tankwart: Tankwart: Fange an zu tanken.
+[  -38.1 s | Spielzeit 0:01:14] Funk Tankwart: Tankwart: Halb voll.
+[  -34.7 s | Spielzeit 0:01:17] Sitzwechsel KI: Blau Mechaniker B/CrewSeat → Blau FuelTruck0/DriverSeat
+[  -23.0 s | Spielzeit 0:01:29] Kontext: Fahren
+[  -23.0 s | Spielzeit 0:01:29] Sitzwechsel Spieler 1: Blau PlayerCrew/CrewSeat → Blau AmmoCart0/PassengerSeat
+[  -17.3 s | Spielzeit 0:01:35] Feedback gespeichert: 2026-12-13_12-57-01_steht_in_gebaeude
+[   -8.0 s | Spielzeit 0:01:44] Auftrag 2: Schritt detach (Blau Mechaniker A)
+[   -5.6 s | Spielzeit 0:01:47] Auftrag 2 fertig: Blau 2
+[   -5.5 s | Spielzeit 0:01:47] Funk Tankwart: Tankwart: Tank voll, räume ab.
+[   -4.8 s | Spielzeit 0:01:47] Sitzwechsel KI: Rot FuelTruck1/DriverSeat → Rot Rot-Mechaniker 2/CrewSeat
+[   -4.7 s | Spielzeit 0:01:48] Sitzwechsel KI: Rot Rot-Mechaniker 1/CrewSeat → Rot FuelTruck1/DriverSeat
+[   -1.8 s | Spielzeit 0:01:50] Auftrag 6: Schritt bring (Rot Rot-Mechaniker 2)
+[   -1.8 s | Spielzeit 0:01:50] Auftrag 6: Schritt attach (Rot Rot-Mechaniker 2)
+[    0.0 s | Spielzeit 0:01:52] Feedback-Taste gedrückt
