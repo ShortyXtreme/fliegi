@@ -1,12 +1,12 @@
-# Flugkern M3.18 – Testversion „Feedback M3.17“
+# Flugkern M4.0 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
-2. **Alle fünf .pck-Dateien** in denselben Ordner wie Flugkern.exe kopieren (alte Flugkern.pck überschreiben):
-   `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`.
+2. **Alle sechs .pck-Dateien** in denselben Ordner wie Flugkern.exe kopieren (alte Flugkern.pck überschreiben):
+   `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M3.18“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.0“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,7 +17,10 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
-## Neu in M4 (Entwurf) – Partie gegen Rot
+## Neu in M4.0 – Partie gegen Rot
+
+**Ebenfalls neu:** Schadensmodell (Geschossarten, Kühler/Öl/Steuerseile/Pilot, farbiger Rauch, sichtbare Einschusslöcher, abbrechende Flügelteile und Leitwerk, Einstellung „Drastische Darstellung“), Grafik-Voreinstellungen Niedrig/Mittel/Hoch mit neuem Licht und Kantenglättung, Wolken-Test unter Einstellungen › Wolken „Volumetrisch (Test)“ – bitte einmal ausprobieren und F8 drücken.
+
 
 - **Start:** Hauptmenü › **Partie gegen Rot**. Die ersten 10 min sind Schutzphase (Uhr oben in der Mitte). Beide Seiten haben eine Wirtschaft mit 8 Gebäuden, Lkw-Kolonnen fahren sichtbar über die Straßen. „Freies Spiel“ ist der bisherige Luftkampf.
 - **Planungstisch:** in der ersten Halle neben deinem Abstellplatz. Hingehen, **E halten** (Controller A). Maus: Rad zoomt, rechte Taste verschiebt, linke wählt. Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Reiter, A wählen, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Oben links wählst du den Übergabezettel (was die KI tut, während du fliegst).
