@@ -88,8 +88,72 @@ func nav(cmd: String) -> void:
 	queue_redraw()
 
 
+## M4.1 (Feedback M4.0 H5 „Controller im Hauptmenü geht nicht“): Controller direkt auswerten statt nur
+## über die ui_*-Aktionen. Stick mit Flankenerkennung (vorher löste jedes Stick-Ereignis über der
+## Totzone einen Schritt aus – der Fokus raste durch die Liste) und Wiederholung beim Halten;
+## Steuerkreuz/A/B unabhängig von der InputMap (Belegung kann fehlen oder umbelegt sein).
+const STICK_ON := 0.55
+const STICK_OFF := 0.35
+const REPEAT_FIRST := 0.4
+const REPEAT_NEXT := 0.14
+const PAD_CMDS := {JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down", JOY_BUTTON_DPAD_LEFT: "left",
+	JOY_BUTTON_DPAD_RIGHT: "right", JOY_BUTTON_A: "accept", JOY_BUTTON_B: "cancel"}
+var _stick_cmd := ""
+var _stick_t := 0.0
+
+
+## Richtung des linken Sticks als Befehl ("" = Mitte), mit Hysterese.
+func _stick_dir(x: float, y: float) -> String:
+	var on := STICK_OFF if _stick_cmd != "" else STICK_ON
+	if absf(y) >= absf(x):
+		if y <= -on:
+			return "up"
+		if y >= on:
+			return "down"
+	else:
+		if x <= -on:
+			return "left"
+		if x >= on:
+			return "right"
+	return ""
+
+
+func _process(dt: float) -> void:
+	if _stick_cmd == "" or not active or not is_visible_in_tree():
+		return
+	_stick_t -= dt
+	if _stick_t <= 0.0:
+		_stick_t = REPEAT_NEXT
+		nav(_stick_cmd)
+
+
 func _input(event: InputEvent) -> void:
 	if not active or not is_visible_in_tree():
+		return
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if PAD_CMDS.has(jb.button_index):
+			get_viewport().set_input_as_handled()
+			if jb.pressed:
+				nav(PAD_CMDS[jb.button_index])
+		return
+	if event is InputEventJoypadMotion:
+		var jm := event as InputEventJoypadMotion
+		if jm.axis != JOY_AXIS_LEFT_X and jm.axis != JOY_AXIS_LEFT_Y:
+			return
+		var x := Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_X)
+		var y := Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_Y)
+		if jm.axis == JOY_AXIS_LEFT_X:
+			x = jm.axis_value
+		else:
+			y = jm.axis_value
+		var cmd := _stick_dir(x, y)
+		get_viewport().set_input_as_handled()
+		if cmd != _stick_cmd:
+			_stick_cmd = cmd
+			_stick_t = REPEAT_FIRST
+			if cmd != "":
+				nav(cmd)
 		return
 	for pair in [["ui_up", "up"], ["ui_down", "down"], ["ui_left", "left"], ["ui_right", "right"],
 			["ui_accept", "accept"], ["ui_cancel", "cancel"]]:

@@ -39,7 +39,7 @@ var confirm_id := ""
 var quit_action := Callable()
 const CONFIRM := {
 	"quit": ["Spiel wirklich beenden?", "Ja, beenden"],
-	"main_menu": ["Zum Hauptmenü?", "Ja, zum Hauptmenü"]}
+	"main_menu": ["Zurück ins Hauptmenü?", "Ja, zum Hauptmenü"]}
 
 
 func _init() -> void:
@@ -80,14 +80,15 @@ func show_page(p: String) -> void:
 					{"id": "free", "label": "Freies Spiel", "note": "Luftkampf + Bodenbetrieb"},
 					{"id": "settings", "label": "Einstellungen"},
 					{"id": "controls", "label": "Steuerung"},
-					{"id": "quit", "label": "Beenden"}])
+					{"id": "quit", "label": "Spiel beenden"}])
 			else:
+				# M4.1 (Feedback M4.0 H4): „Beenden“ im Spiel führt ins Hauptmenü; das Programm schließt
+				# nur „Spiel beenden“ im Hauptmenü.
 				list.set_items("Pause", [
 					{"id": "resume", "label": "Fortsetzen"}] + _tutorial_items() + [
 					{"id": "controls", "label": "Steuerung"},
 					{"id": "settings", "label": "Einstellungen"},
-					{"id": "main_menu", "label": "Zum Hauptmenü"},
-					{"id": "quit", "label": "Beenden"}])
+					{"id": "main_menu", "label": _end_label(), "note": "zurück ins Hauptmenü"}])
 		"settings":
 			_settings_items(0)
 		"confirm":
@@ -231,6 +232,15 @@ func _on_activated(id: String) -> void:
 				else:
 					Game.quit_game(get_tree())
 		"tutorial_quit": tutorial_quit_requested.emit()
+
+
+## Beschriftung des Pausen-Eintrags, der ins Hauptmenü führt.
+func _end_label() -> String:
+	if game != null and game.has_method("is_tutorial") and game.is_tutorial():
+		return "Tutorial verlassen"
+	if game != null and game.has_method("is_match") and game.is_match():
+		return "Partie beenden"
+	return "Spiel verlassen"
 
 
 ## Rückfrage für "quit" bzw. "main_menu" zeigen (Fokus auf „Abbrechen“).

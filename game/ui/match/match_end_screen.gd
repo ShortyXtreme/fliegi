@@ -78,7 +78,41 @@ func show_end() -> void:
 	l.add_theme_font_size_override("font_size", 20)
 	l.text = "\n".join(lines(nation_id))
 	add_child(l)
+	# M4.1 (Feedback M4.0 H4/H5): Auswahl mit Maus, Tastatur und Controller (A bestätigt, B = weiter
+	# zusehen); „Zum Hauptmenü“ beendet die Partie und führt ins Hauptmenü (nicht Programmende).
+	menu = MenuList.new()
+	menu.name = "EndMenu"
+	menu.set_items("Partie beendet", [
+		{"id": "main_menu", "label": "Zum Hauptmenü", "note": "neue Partie starten"},
+		{"id": "stay", "label": "Weiter zusehen", "note": "Bildschirm schließen"}])
+	menu.position = Vector2(60, maxf(l.get_combined_minimum_size().y + 90.0, 360.0))
+	menu.activated.connect(_on_menu)
+	menu.cancelled.connect(func(): _on_menu("stay"))
+	add_child(menu)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true
+
+
+var menu: MenuList = null
+
+
+func _on_menu(id: String) -> void:
+	match id:
+		"main_menu":
+			var g := _game()
+			if g != null:
+				g.to_main_menu()
+		"stay":
+			visible = false
+
+
+func _game() -> Game:
+	var n: Node = self
+	while n != null:
+		if n is Game:
+			return n
+		n = n.get_parent()
+	return get_tree().current_scene as Game if get_tree() != null else null
 
 
 ## Hook für I: anlegen und an match_ended hängen.

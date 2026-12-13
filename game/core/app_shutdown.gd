@@ -51,6 +51,31 @@ static func release_statics() -> void:
 	FeedbackLog.instance = null
 
 
+## M4.1 (Feedback M4.0 H4): Beim Zurückkehren ins Hauptmenü (alte Spielszene ist schon freigegeben)
+## alle spielbezogenen Statics leeren, damit die nächste Partie sauber startet: Busse (mit Lambda-
+## Verbindungen der alten Szene), Dienste (*.current), Listen von Personal, Wagen, Hindernissen.
+## Bleiben: Feedback/FeedbackLog (hängen an der Wurzel und leben weiter), Einstellungen, Caches.
+static var sessions_reset := 0
+
+
+static func reset_session() -> void:
+	sessions_reset += 1
+	var fb = Feedback.instance
+	var fl = FeedbackLog.instance
+	release_statics()
+	released -= 1
+	Feedback.instance = fb if fb != null and is_instance_valid(fb) else null
+	FeedbackLog.instance = fl if fl != null and is_instance_valid(fl) else null
+	MatchSetup.current = null
+	StructureVisuals.current = null
+	RoleDesk.current = null
+	GroundFires.current = null
+	OrdnancePlanner.current = null
+	MatchSetup.zeitraffer = false
+	MatchSetup.config_override = {}
+	Game.menu_hook = Callable()
+
+
 ## Statische Referenzen freigeben und am Bildende beenden.
 static func quit(tree: SceneTree, code := 0) -> void:
 	if tree == null:

@@ -517,6 +517,27 @@ func _check_map_edge(dt: float) -> void:
 		hud.combat.kill_feed.add_text(null, "Bodenleitung: Kartenrand – Rückkehr befohlen", player_aircraft)
 
 
+## M4.1 (Feedback M4.0 H4): Partie/Freies Spiel/Tutorial beenden = zurück ins Hauptmenü (nicht das
+## Programm schließen). Pause aufheben, Szene wechseln; das Hauptmenü setzt beim Start die
+## Spiel-Statics zurück (AppShutdown.reset_session), danach kann erneut gestartet werden.
+## Tests ersetzen den Szenenwechsel über menu_hook.
+static var menu_hook := Callable()
+
+
+func to_main_menu() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	tree.paused = false
+	if pause_menu != null and is_instance_valid(pause_menu):
+		pause_menu.queue_free()
+		pause_menu = null
+	if menu_hook.is_valid():
+		menu_hook.call(self)
+		return
+	tree.change_scene_to_file.call_deferred(GameMenu.MENU_SCENE)
+
+
 ## M3.16 (Durchsicht S4/S13): Spiel aus dem Menü beenden. Pause aufheben und den Aufruf an
 ## das Bildende legen, damit kein Physik-/Audio-Schritt mitten im Abbau läuft.
 static func quit_game(tree: SceneTree, code := 0) -> void:
@@ -540,9 +561,7 @@ func open_pause_menu() -> void:
 		close_pause_menu()
 		if tutorial != null and is_instance_valid(tutorial):
 			tutorial.quit())
-	pause_menu.main_menu_requested.connect(func():
-		get_tree().paused = false
-		get_tree().change_scene_to_file(GameMenu.MENU_SCENE))
+	pause_menu.main_menu_requested.connect(func(): to_main_menu())
 	add_child(pause_menu)
 	get_tree().paused = true
 

@@ -27,6 +27,7 @@ static func skip_requested(args: PackedStringArray = OS.get_cmdline_user_args(),
 
 
 func _ready() -> void:
+	AppShutdown.reset_session()   # M4.1 (H4): sauberer Stand nach einer Partie (zurück aus dem Spiel)
 	InputBindings.setup()
 	GameSettings.apply_runtime()
 	Feedback.ensure(get_tree())   # Feedback-Taste auch im Hauptmenü

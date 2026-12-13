@@ -108,7 +108,8 @@ func test_pause_menu_and_skip() -> Array:
 	get_tree().paused = false
 	g.queue_free()
 	await _step(2)
-	var ok: bool = skip and paused and resumed and ids == ["resume", "controls", "settings", "main_menu", "quit"]
+	# M4.1 (H4): im Spiel kein „Beenden“ mehr, das das Programm schließt – nur zurück ins Hauptmenü
+	var ok: bool = skip and paused and resumed and ids == ["resume", "controls", "settings", "main_menu"]
 	return [ok, "überspringen %s, Pause %s %s, fortgesetzt %s" % [skip, paused, str(ids), resumed]]
 
 
@@ -208,14 +209,14 @@ func test_quit_and_main_menu_confirm() -> Array:
 	_save_cfg()
 	InputBindings.setup()
 	InputBindings.ui_pad()
+	# M4.1 (H4): „Spiel beenden“ gibt es nur im Hauptmenü, „Zum Hauptmenü“ nur im Pausenmenü
 	var m := GameMenu.new()
-	m.mode = GameMenu.Mode.PAUSE
+	m.mode = GameMenu.Mode.MAIN
 	get_tree().root.add_child(m)
 	await _step(2)
 	var quits := [0]
 	var mains := [0]
 	m.quit_action = func(): quits[0] += 1
-	m.main_menu_requested.connect(func(): mains[0] += 1)
 	var ids: Array = m.list.items.map(func(i): return i.id)
 	m.list.focus = ids.find("quit")
 	await _pad(JOY_BUTTON_A)
@@ -230,12 +231,19 @@ func test_quit_and_main_menu_confirm() -> Array:
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_A)             # „Ja, beenden“
 	var quit_ok: bool = quits[0] == 1
+	m.queue_free()
+	m = GameMenu.new()
+	m.mode = GameMenu.Mode.PAUSE
+	m.quit_action = func(): quits[0] += 1
+	get_tree().root.add_child(m)
+	await _step(2)
+	m.main_menu_requested.connect(func(): mains[0] += 1)
 	m.list.focus = m.list.items.map(func(i): return i.id).find("main_menu")
 	await _pad(JOY_BUTTON_A)
 	var asks_main: bool = m.page == "confirm" and m.list.current_id() == "confirm_no" and mains[0] == 0
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_A)
-	var main_ok: bool = mains[0] == 1
+	var main_ok: bool = mains[0] == 1 and quits[0] == 1
 	m.queue_free()
 	await _step(2)
 	_restore_cfg()
