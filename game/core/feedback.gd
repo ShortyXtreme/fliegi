@@ -116,13 +116,24 @@ func match_real_s() -> float:
 
 # --- Partie und Ereignisse ------------------------------------------------------------------------
 
+## M4.1 (Feedback M4.0 H3): Spielart für Bericht und Ereignisse (vorher hieß jede Partie „Freies Spiel“).
+static func scenario_label(g: Node) -> String:
+	if g == null:
+		return "?"
+	if g.has_method("is_tutorial") and g.is_tutorial():
+		return "Tutorial"
+	if g.has_method("is_match") and g.is_match():
+		return "Partie gegen Rot"
+	return "Freies Spiel"
+
+
 func _attach(g: Node) -> void:
 	game = g
 	recorder.clear()
 	game_time = 0.0
 	_match_start_ms = Time.get_ticks_msec()
 	_job_steps.clear()
-	event("Partie gestartet (%s)" % ("Tutorial" if g.has_method("is_tutorial") and g.is_tutorial() else "Freies Spiel"))
+	event("Partie gestartet (%s)" % scenario_label(g))
 	var cb := CombatEvents.bus()
 	if cb != _combat_bus:
 		_combat_bus = cb

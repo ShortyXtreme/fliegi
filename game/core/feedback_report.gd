@@ -98,7 +98,12 @@ static func _context_lines(fb: Feedback, g: Node) -> PackedStringArray:
 			L.append("**Tutorial:** an, %s" % step)
 		var sc = g.get("scenario")
 		if sc != null and is_instance_valid(sc):
-			L.append("**Szenario:** Luftkampf 1 gegen %d, KI-Stufe %s" % [int(sc.enemy_count), sc.difficulty_name()])
+			# M4.1 (Feedback M4.0 H3): Partie gegen Rot nicht als „Luftkampf“ melden
+			if g.has_method("is_match") and g.is_match() and g.get("m4") != null:
+				L.append("**Szenario:** Partie gegen Rot (Kriegswirtschaft, %d KI-Maschinen Rot), KI-Stufe %s" % [
+					int(sc.enemy_count), sc.difficulty_name()])
+			else:
+				L.append("**Szenario:** Freies Spiel – Luftkampf 1 gegen %d, KI-Stufe %s" % [int(sc.enemy_count), sc.difficulty_name()])
 	var pl = g.get("player") if g != null else null
 	if pl != null:
 		L.append("**Steuerungsmodus:** %s, Maus-Zielsteuerung %s" % [
