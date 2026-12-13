@@ -2,7 +2,7 @@ extends SceneTree
 ## M3.17 (Feedback F6/F7/F9/F11): Hauptszene, Spieler steigt am Abstellplatz aus und fordert
 ## „Kompletter Ablauf“ an. Protokolliert Tankwagen/Munitionswagen (Lage, Abstand zueinander,
 ## Stillstand vor dem Flugzeug, Befreien), Schlauch durch das Flugzeug, Sprint des Personals.
-##   godot --headless --path . --script res://tests/diag/turnaround_vehicles_diag.gd [-- sekunden] [platz]
+##   godot --headless --path . --script res://tests/diag/turnaround_vehicles_diag.gd [-- sekunden] [platz] [partie]
 
 var g: Game
 
@@ -59,6 +59,9 @@ func _run() -> void:
 		secs = float(ua[0])
 	if ua.size() > 1 and ua[1].is_valid_int():
 		spot_i = int(ua[1])
+	# M4.1: „partie“ = Partie gegen Rot (Splitterschutzwälle an den Wagen-Stellplätzen)
+	if "partie" in ua:
+		Game.scenario_kind = Game.SCENARIO_MATCH
 	g = (load("res://world/main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
 	await _frames(60)
@@ -114,6 +117,10 @@ func _run() -> void:
 				lay.to_local(truck.global_position).snapped(Vector3.ONE * 0.1), truck.speed,
 				lay.to_local(cart.global_position).snapped(Vector3.ONE * 0.1), cart.speed, gap,
 				str(ops.brains.map(func(b): return "%s:%s" % [b.crew_name(), b.status().get("text", "")]))])
+			if OS.has_environment("DIAG_LEGS"):
+				for b in ops.brains:
+					print("     %s abstrakt %s Figur %s Beine %s" % [b.crew_name(), b.abstract_mode, lay.to_local(b.position_now()).snapped(Vector3.ONE * 0.1),
+						str(b._legs.slice(0, 4).map(func(l): return [lay.to_local(l.pos).snapped(Vector3.ONE * 0.1), l.has("drive"), l.get("via", false)]))])
 		if done_t < 0.0 and not g.turnaround.running:
 			done_t = t
 		if done_t >= 0.0 and t > done_t + 60.0:

@@ -16,4 +16,4 @@ rebuild_timber_t = 1.0
 build_min = 3.0
 build_timber_t = 1.0
 war_power_weight = 0.0
-footprint = Vector3(14.0, 2.5, 12.0)
+footprint = Vector3(21.0, 2.0, 12.0)

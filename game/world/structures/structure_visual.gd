@@ -8,10 +8,20 @@ extends Node3D
 ##   eingestürzt (Rumpf flach, Trümmer), schwarzer Rauch, Brand 120 s; Brücke mit Lücke im Deck.
 ## - Brand zusätzlich, solange GroundFires das Gebäude brennen lässt (Fässer).
 ## - Gerüst, solange ein Bautrupp daran arbeitet (BuildService, Auftrag WORKING).
+## M4.1 (Feedback M4.0 H1/H2): Am Flugplatz keine Platzhalter-Quader ohne Kollision mehr:
+## - Tanklager, Munitionsbunker und Halle haben schon ihr M3-Modell mit Kollision (AirfieldOps) –
+##   kein zweiter Quader darüber (vorher stand ein 12 m hoher Kasten vor der Halle), nur Rauch/Brand.
+## - Splitterschutzwall und Flak-Stellung als Erdwall (EarthBerm), Lager/Institut/Attrappe als
+##   Bretterschuppen (Holz-Textur wie die Platz-Gebäude).
+## - Alles am Platz (Standort-Gruppe „airfield“) mit Kollision (WORLD, solid_obstacle) und als
+##   Hindernis der Wegsuche (GroundNav) – auch headless (Server, Tests); zerstört abgesackt.
 ## Rechnet die Zustände auch headless (Tests: visual_state, smoke, fire, scaffold); Partikel und
 ## Meshes nur mit Bildschirm.
 
 const FIRE_DAMAGED_S := 60.0
+## Wirtschaftsgebäude, die am Platz schon als M3-Modell stehen (AirfieldOps._buildings).
+const HOSTED_BY_AIRFIELD := [&"fuel_store", &"ammo_bunker", &"hangar"]
+const DESTROYED_H := 0.3
 const FIRE_DESTROYED_S := 120.0
 const CATEGORY_COLORS := [Color(0.55, 0.5, 0.44), Color(0.45, 0.47, 0.4), Color(0.42, 0.33, 0.24),
 	Color(0.4, 0.43, 0.36), Color(0.5, 0.46, 0.36), Color(0.5, 0.48, 0.42)]
@@ -34,6 +44,9 @@ var _fire_p: GPUParticles3D
 var _scaffold: Node3D
 var _gap: Node3D
 var _headless := true
+## Kollision/Wegsuche (nur am Platz), Höhenfaktor des aktuellen Körpers.
+var solid: StaticBody3D = null
+var _solid_h := -1.0
 
 
 static func create(s: Structure) -> StructureVisual:
@@ -53,6 +66,73 @@ func _ready() -> void:
 	if not _headless:
 		_build_model()
 	refresh()
+
+
+## Art der Darstellung: &"bridge", &"hosted" (M3-Modell am Platz), &"revetment", &"flak", &"building".
+func kind() -> StringName:
+	var d := structure.def if structure != null else null
+	if d == null:
+		return &"building"
+	if d.category == StructureDef.Category.BRIDGE:
+		return &"bridge"
+	if d.id in HOSTED_BY_AIRFIELD and at_airfield():
+		return &"hosted"
+	if d.id == &"revetment":
+		return &"revetment"
+	if d.id == &"flak_position":
+		return &"flak"
+	return &"building"
+
+
+## Steht das Gebäude am Flugplatz (Standort-Gruppe „airfield“)? Ohne Wirtschaft/Standort: nein.
+func at_airfield() -> bool:
+	var eco := Economy.current
+	if eco == null or structure == null or structure.site_id == &"":
+		return false
+	return StringName(eco.site(structure.site_id).get("group", &"")) == &"airfield"
+
+
+## Abschnitte des Erdwalls (leer, wenn kein Erdwall).
+func berm_segments() -> Array:
+	match kind():
+		&"revetment":
+			return EarthBerm.revetment_segments(EarthBerm.inner_hl_for(structure.site_id))
+		&"flak":
+			return EarthBerm.flak_segments()
+	return []
+
+
+## Kollision und Wegsuche am Platz anlegen bzw. an den Zustand anpassen (zerstört: abgesackt).
+func _update_solid() -> void:
+	var k := kind()
+	if k == &"bridge" or k == &"hosted" or not at_airfield():
+		return
+	var hm := DESTROYED_H if visual_state == Structure.State.DESTROYED else 1.0
+	if solid != null and is_equal_approx(hm, _solid_h):
+		return
+	if solid != null:
+		remove_child(solid)
+		solid.queue_free()
+		solid = null
+	_solid_h = hm
+	var segs := berm_segments()
+	if not segs.is_empty():
+		solid = EarthBerm.build_solid(self, segs, maxf(hm, 0.5))
+		return
+	var fp: Vector3 = structure.def.footprint
+	solid = StaticBody3D.new()
+	solid.name = "Solid"
+	solid.collision_layer = Layers.WORLD
+	solid.collision_mask = 0
+	solid.add_to_group(&"solid_obstacle")
+	add_child(solid)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(fp.x, fp.y * hm, fp.z)
+	cs.shape = bs
+	cs.position = Vector3(0, fp.y * hm * 0.5, 0)
+	solid.add_child(cs)
+	GroundNav.register_static(solid, Vector3.ZERO, Vector2(fp.x, fp.z) * 0.5)
 
 
 func is_bridge() -> bool:
@@ -75,6 +155,7 @@ func refresh() -> void:
 		var old := visual_state
 		visual_state = st
 		changed_at = age
+		_update_solid()
 		if st == Structure.State.DAMAGED and old != Structure.State.DESTROYED:
 			fire_left = FIRE_DAMAGED_S
 		elif st == Structure.State.DESTROYED:
@@ -133,6 +214,16 @@ func _build_model() -> void:
 			_model.add_child(ps.instantiate())
 			return
 	var col: Color = CATEGORY_COLORS[clampi(int(d.category) if d != null else 0, 0, CATEGORY_COLORS.size() - 1)]
+	match kind():
+		&"hosted":
+			return             # M3-Modell steht schon (AirfieldOps), hier nur Rauch/Brand
+		&"revetment", &"flak":
+			var mi := MeshInstance3D.new()
+			mi.name = "Berm"
+			mi.mesh = EarthBerm.build_mesh(berm_segments(), structure.id)
+			mi.material_override = EarthBerm.material()
+			_model.add_child(mi)
+			return
 	if is_bridge():
 		# Deck längs Z, Geländer, zwei Pfeiler
 		var deck_y := fp.y
@@ -145,8 +236,12 @@ func _build_model() -> void:
 		_gap.visible = false
 		return
 	# Gebäude: Halle + Dach, bei Produktion ein Schornstein
-	_box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
-	_box(Vector3(fp.x * 1.04, fp.y * 0.2, fp.z * 1.04), Vector3(0, fp.y * 0.9, 0), col.darkened(0.35), _model)
+	var hall := _box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
+	var roof := _box(Vector3(fp.x * 1.04, fp.y * 0.2, fp.z * 1.04), Vector3(0, fp.y * 0.9, 0), col.darkened(0.35), _model)
+	if at_airfield() and GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG:
+		# M4.1: am Platz Bretterschuppen wie Flugleitung/Schuppen (AirfieldDressing) statt Farbquader
+		hall.material_override = AirfieldDressing.wood_mat("bretter", col, -fp.y * 0.4, true, 2.4)
+		roof.material_override = AirfieldDressing.wood_mat("farbe", col.darkened(0.45), -fp.y * 0.1, false, 2.2)
 	if d != null and d.category == StructureDef.Category.PRODUCTION:
 		_box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25), col.darkened(0.2), _model)
 
