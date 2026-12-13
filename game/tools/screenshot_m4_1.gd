@@ -55,7 +55,7 @@ func _run() -> void:
 		await _shot(v[0])
 	# übrige M4-Bauten am Platz (Flak-Lager, Bauhof, Flak-Stellung, Institut)
 	var eco := Economy.current
-	if eco != null:
+	if eco != null and not OS.has_environment("VIEWS"):
 		for sid in [&"blue_flak_store", &"blue_timber_yard", &"blue_flak_air_1", &"blue_institute"]:
 			var s := eco.structure_at(sid)
 			if s == null:

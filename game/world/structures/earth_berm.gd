@@ -131,12 +131,10 @@ static func material() -> ShaderMaterial:
 static func build_mesh(segs: Array, seed: int, hmul := 1.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)      # flach schattiert (Low-Poly)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	for s in segs:
 		_segment_mesh(st, s, rng, hmul)
-	st.generate_normals()
 	return st.commit()
 
 
@@ -150,6 +148,8 @@ static func _segment_mesh(st: SurfaceTool, s: Dictionary, rng: RandomNumberGener
 	var cap_b: float = s.cap_b
 	var h: float = s.h * hmul
 	var k := maxi(int(ceil(len / 2.5)), 1)
+	var mid := (a + b) * 0.5
+	_mid = Vector3(mid.x, -SINK, mid.y)
 	var rings := []          # je Querschnitt: [Fuß L, Krone L, Krone R, Fuß R]
 	for i in k + 1:
 		var t := float(i) / k
@@ -178,9 +178,22 @@ static func _segment_mesh(st: SurfaceTool, s: Dictionary, rng: RandomNumberGener
 	_quad(st, rk[0], rk[1], rk[2], rk[3], Color(0.5, 0.0, rng.randf()))
 
 
-## Viereck p0-p1-p2-p3 (zwei Dreiecke, Außenseite für den Umlauf gegen den Uhrzeigersinn von außen).
+static var _mid := Vector3.ZERO
+
+
+## Viereck p0-p1-p2-p3 (zwei Dreiecke) mit flacher Normale nach außen (weg von der Abschnittsmitte
+## bzw. nach oben); Shader ohne Rückseiten-Culling, die Wicklung ist damit gleichgültig.
 static func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, c: Color) -> void:
-	# Godot: Vorderseite = im Uhrzeigersinn gesehen (Bildschirm-Projektion)
+	var n := (p1 - p0).cross(p2 - p0)
+	if n.length_squared() < 1e-8:
+		n = (p2 - p0).cross(p3 - p0)
+	n = n.normalized() if n.length_squared() > 1e-8 else Vector3.UP
+	var ctr := (p0 + p1 + p2 + p3) * 0.25
+	var out := ctr - _mid
+	out.y = maxf(out.y, 0.0) * 0.2
+	if n.dot(out) < 0.0:
+		n = -n
 	for p in [p0, p1, p2, p0, p2, p3]:
 		st.set_color(c)
+		st.set_normal(n)
 		st.add_vertex(p)

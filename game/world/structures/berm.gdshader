@@ -3,12 +3,12 @@ shader_type spatial;
 // flachen Hängen, Erde/Schlamm an steilen Flanken und unten am Fuß. Struktur aus dem Gelände-Array
 // (ground_detail.gdshaderinc, wie Boden und Platzflächen) – dreiseitig projiziert, damit die Flanken
 // nicht verzerren. Grundfarbe aus der Vertexfarbe (R/G/B), ohne Textur (Stufe Niedrig) nur sie.
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 #include "res://world/terrain/ground_detail.gdshaderinc"
 
-uniform vec3 grass_col : source_color = vec3(0.30, 0.34, 0.17);
-uniform vec3 earth_col : source_color = vec3(0.30, 0.24, 0.17);
+uniform vec3 grass_col : source_color = vec3(0.47, 0.53, 0.27);
+uniform vec3 earth_col : source_color = vec3(0.50, 0.41, 0.30);
 
 varying vec3 rel;
 varying vec3 wn;
@@ -23,9 +23,10 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(wn);
 	// Gras auf der Krone und flachen Hängen, Erde an steilen Flanken; am Fuß zertretene Erde
-	float grass = smoothstep(0.35, 0.7, n.y) * (1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.35, hy)));
-	grass = clamp(grass + COLOR.g * 0.25 - COLOR.r * 0.25, 0.0, 1.0);
-	vec3 c = mix(earth_col, grass_col, grass) * (0.85 + 0.3 * COLOR.b);
+	// Grasnarbe auf Krone und Flanken (Sodenwall), Erde an Stirnseiten, am Fuß und fleckig an den Flanken
+	float grass = smoothstep(0.2, 0.5, n.y) * smoothstep(0.0, 0.45, hy);
+	grass = clamp(grass * (0.75 + 0.5 * COLOR.b) + COLOR.g * 0.3 - COLOR.r * 0.6, 0.0, 1.0);
+	vec3 c = mix(earth_col, grass_col, grass) * (0.94 + 0.12 * COLOR.b);
 	float r = 0.95;
 	float dist = length(VERTEX);
 	float fb = 1.0 - smoothstep(350.0, 1400.0, dist);
