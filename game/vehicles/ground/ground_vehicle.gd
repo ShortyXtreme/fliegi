@@ -165,6 +165,10 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	var i := driver_seat.poll(dt)
+	# M4.1 (Feedback M4.0 „kann nicht aus fahrzeug steigen“): auch den Beifahrersitz abfragen – nur so
+	# wertet sein Controller die Halte-Taste zum Aussteigen aus (Fahren/Lenken bleibt beim Fahrer).
+	if passenger_seat.controller != null:
+		passenger_seat.poll(dt)
 	drive(i, dt, driver_seat.controller != null)
 
 

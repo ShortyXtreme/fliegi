@@ -90,7 +90,7 @@ func request_exit(peer: int, seat: Seat) -> int:
 		return Result.NO_CHARACTER
 	var crew_seat: Seat = character.get("crew_seat")
 	var crew_c := _controller_for(seat.controller, Seat.Role.CREW)
-	var pos := seat.entry_position()
+	var pos := exit_position(seat)
 	seat.release()
 	riders.erase(seat)
 	crew_seat.possess(crew_c)
@@ -101,6 +101,115 @@ func request_exit(peer: int, seat: Seat) -> int:
 		character.visible = true
 	GroundEvents.bus().seat_changed.emit(peer, seat, crew_seat)
 	return Result.OK
+
+
+## M4.1 (Feedback M4.0 „kann nicht aus fahrzeug steigen“): Aussteigepunkt, an dem die Figur frei
+## steht. Zuerst der Einstiegspunkt; ist er blockiert (Wall, Halle, Wagen, Flugzeug, Wrack), ein
+## freier Punkt im Umkreis bis EXIT_SEARCH_R m – Einstiegsseite, Gegenseite, hinten, vorn, schräg.
+## Findet sich keiner, wird ein Bodenfahrzeug bis EXIT_NUDGE m vor- bzw. zurückgesetzt (freigestellt)
+## und dort erneut gesucht; schlimmstenfalls der Einstiegspunkt – der Spieler ist nie gefangen.
+const EXIT_SEARCH_R := 6.0
+const EXIT_NUDGE := [2.0, -2.0, 4.0, -4.0]
+const EXIT_MASK := Layers.WORLD | Layers.GROUND_VEHICLE | Layers.AIRCRAFT | Layers.WRECK
+const EXIT_PROBE_R := 0.32
+const EXIT_PROBE_H := 1.7
+## Unterkante der Prüfkapsel über dem Boden (Gelände ist selbst WORLD).
+const EXIT_PROBE_LIFT := 0.3
+## Diagnose/Tests: letzte Aussteige-Suche {blocked, moved_vehicle, dist}
+var last_exit := {}
+
+
+func exit_position(seat: Seat) -> Vector3:
+	var pos := seat.entry_position()
+	var v := seat.vehicle
+	last_exit = {blocked = false, moved_vehicle = false, dist = 0.0}
+	if v == null or not v.is_inside_tree():
+		return pos
+	if exit_point_free(v, pos):
+		return pos
+	last_exit.blocked = true
+	var p = _search_exit(v, pos)
+	if p == null and v is GroundVehicle:
+		var gv := v as GroundVehicle
+		var home := gv.global_position
+		for d in EXIT_NUDGE:
+			var np: Vector3 = home + gv.forward() * float(d)
+			np.y = WorldGround.height_at(np.x, np.z)
+			if not _vehicle_fits(gv, np):
+				continue
+			gv.place(np, gv.heading)
+			last_exit.moved_vehicle = true
+			var e := seat.entry_position()
+			p = e if exit_point_free(v, e) else _search_exit(v, e)
+			if p != null:
+				break
+			gv.place(home, gv.heading)
+			last_exit.moved_vehicle = false
+	if p == null:
+		return pos
+	last_exit.dist = Vector2(p.x - pos.x, p.z - pos.z).length()
+	return p
+
+
+func _search_exit(v: Node3D, entry: Vector3):
+	var c := v.global_position
+	var side := entry - c
+	side.y = 0.0
+	var fwd := -v.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() > 1e-6 else Vector3.FORWARD
+	if side.length_squared() < 0.01:
+		side = Vector3(-fwd.z, 0.0, fwd.x)
+	var base := maxf(side.length(), 1.0)
+	side = side.normalized()
+	var dirs := [side, -side, -fwd, fwd, (side - fwd).normalized(), (side + fwd).normalized(),
+		(-side - fwd).normalized(), (-side + fwd).normalized()]
+	var r := base
+	while r <= EXIT_SEARCH_R + base + 0.01:
+		for d: Vector3 in dirs:
+			var q := c + d * r
+			q.y = WorldGround.height_at(q.x, q.z)
+			if exit_point_free(v, q):
+				return q
+		r += 0.75
+	return null
+
+
+## Steht eine Figur am Punkt p (Boden) frei? Das Fahrzeug selbst zählt nicht.
+func exit_point_free(v: Node3D, p: Vector3) -> bool:
+	if not is_inside_tree():
+		return true
+	var space := get_viewport().get_world_3d().direct_space_state if get_viewport() != null else null
+	if space == null:
+		return true
+	var cap := CapsuleShape3D.new()
+	cap.radius = EXIT_PROBE_R
+	cap.height = EXIT_PROBE_H
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	var g := WorldGround.height_at(p.x, p.z)
+	q.transform = Transform3D(Basis(), Vector3(p.x, maxf(g, p.y) + EXIT_PROBE_LIFT + EXIT_PROBE_H * 0.5, p.z))
+	q.collision_mask = EXIT_MASK
+	var ex: Array[RID] = []
+	for n in [v] + v.find_children("*", "CollisionObject3D", true, false):
+		if n is CollisionObject3D:
+			ex.append((n as CollisionObject3D).get_rid())
+	q.exclude = ex
+	return space.intersect_shape(q, 1).is_empty()
+
+
+func _vehicle_fits(v: GroundVehicle, p: Vector3) -> bool:
+	var space := get_viewport().get_world_3d().direct_space_state if get_viewport() != null else null
+	if space == null:
+		return true
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(maxf(v.body_radius, 1.12) * 2.0, 1.6, v.body_length)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = bx
+	q.transform = Transform3D(v.global_transform.basis, p + Vector3(0, EXIT_PROBE_LIFT + 0.8, 0))
+	q.collision_mask = EXIT_MASK
+	q.exclude = [v.get_rid()]
+	return space.intersect_shape(q, 1).is_empty()
 
 
 ## Figur, die in seat sitzt (oder null).
