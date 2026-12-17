@@ -1,4 +1,4 @@
-# Flugkern M4.0 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.1 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.0“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.1“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -16,6 +16,15 @@
   schreibgeschützt, unter `%APPDATA%\Godot\app_userdata\Flugkern M2\feedback\`; das Spiel zeigt den Pfad an).
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.1 (dein Kurztest von M4.0)
+
+- **Splitterschutzwälle** statt der braunen Blöcke: U-förmige Erdwälle mit offener Einfahrt, volle Kollision, Stellplätze und Wege bleiben frei.
+- **Aussteigen** findet immer einen freien Platz – man kann nicht mehr im Wagen gefangen sein.
+- **Tankwagen gerufen, während er ein anderes Flugzeug betankt:** Funk „Tanke gerade …, komme danach“, er macht erst fertig, koppelt ab und kommt dann. Mit angekoppeltem Schlauch fährt kein Wagen mehr los.
+- **Freies Spiel** ohne Partieuhr/M4-Anzeigen.
+- **Partie/Runde beenden** führt ins Hauptmenü statt das Spiel zu schließen.
+- **Hauptmenü und alle Menüs mit Controller:** Steuerkreuz/Stick wählen, A bestätigt, B zurück.
 
 ## Neu in M4.0 – Partie gegen Rot
 
