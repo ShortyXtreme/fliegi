@@ -11,6 +11,8 @@ shader_type spatial;
 // Erde/Acker dirt_floor. Die Ebenen-Gewichte laufen parallel zur Großfarbe mit (wa, wb). Stufe
 // Niedrig (tex_on = 0): die prozeduralen Kacheln wie bisher.
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://world/sky/atmosphere.gdshaderinc"
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 uniform sampler2D heightmap : filter_nearest, repeat_disable;
 uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
@@ -43,6 +45,14 @@ uniform float tree_radius = 0.0;
 // Renderer bei vielen Instanzen fehlschlagen).
 uniform vec3 terrain_origin = vec3(0.0);
 uniform float lod_step = 1.0;
+// Grafik-Schritt 2 (G3): vorberechnete Geländeschatten (TerrainBake, je Höhenpunkt): R Sonne, G Himmel (AO),
+// B/A Normale x/z. bake_on = 0: ohne (Vertex-Normale, kein Hügelschatten, kein Horizont-AO).
+uniform sampler2D bake_tex : filter_linear, repeat_disable;
+uniform float bake_on = 0.0;
+uniform float bake_ao = 0.85;
+// Sonnen-Sichtbarkeit (Hügelschatten × Wolkenschatten) und Spiegel-F0 für light()
+varying float v_sun;
+varying float v_f0;
 
 varying vec2 tpos;
 varying float th;
@@ -99,6 +109,23 @@ float detail(sampler2D t, vec2 p, float scale, float macro) {
 
 void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// G3: Normale, Hügelschatten und Horizont-AO aus der vorberechneten Karte – gleich in allen LODs (kein
+	// Licht-Sprung beim LOD-Wechsel, Relief auch aus 3.000 m über den groben 312-m-Kacheln lesbar)
+	vec2 suv = (tpos + half_size) / spacing;
+	vec4 bake = texture(bake_tex, (suv + 0.5) / float(samples));
+	v_sun = 1.0;
+	if (bake_on > 0.5) {
+		vec2 nxz = bake.ba * 2.0 - 1.0;
+		wn = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.04)), nxz.y));
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+		v_sun = bake.r;
+	}
+	// G6: Wolkenschatten (dämpft nur das direkte Sonnenlicht, siehe light())
+	v_sun *= cloud_sun_vis(vec3(tpos.x, th, tpos.y));
+	if (bake_on > 0.5) {
+		AO = mix(1.0, bake.g, bake_ao);
+		AO_LIGHT_AFFECT = 0.0;
+	}
 	float slope = 1.0 - wn.y;
 	vec2 muv = (tpos + half_size) / (2.0 * half_size);
 	vec4 m = texture(mask_tex, muv);
@@ -287,7 +314,6 @@ void fragment() {
 	wb = mix(wb, vec4(1.0, 0.0, 0.0, 0.0), rock);
 
 	// M3.8: Ufer und Flussbett aus dem Gewässernetz (Wasser selbst: water.gdshader)
-	vec2 suv = (tpos + half_size) / spacing;
 	float sr = texture(shore_tex, (suv + 0.5) / float(samples)).r * 255.0;
 	float edge = (sr - 64.0) * 0.5;               // m zur Wasserkante, < 0 im Lauf
 	ivec2 si = clamp(ivec2(round(suv)), ivec2(0), ivec2(samples - 1));
@@ -373,7 +399,11 @@ void fragment() {
 			accg += g * wh;
 		}
 		if (acc.w > 1e-4) {
-			col *= gd_ratio(acc.rgb / acc.w, fb);
+			// G7: Makro-Variation – die Struktur ist fleckenweise (60–250 m) deutlicher oder ruhiger, die Wiese
+			// etwas heller/dunkler; bricht die Wiederholung, die auch Hex-Tiling aus großer Höhe nicht ganz löst
+			float mv = nz(tpos / 173.0 + 0.57) * 0.6 + nz(tpos / 61.0 + 0.23) * 0.4;
+			col *= gd_ratio(acc.rgb / acc.w, fb * mix(1.0, 0.45 + 1.1 * mv, tex_macro));
+			col *= mix(1.0, 0.9 + 0.2 * mv, tex_macro * wa.x);
 			rough_t = mix(0.95, accn.z / acc.w, fb);
 			nw = gd_normal(wn, accg / acc.w, fb * (1.0 - water));
 		}
@@ -383,10 +413,38 @@ void fragment() {
 	ALBEDO = col * albedo_gain;
 	ROUGHNESS = mix(rough_t, 0.35, max(water, mud_k * 0.7));
 	SPECULAR = mix(0.15, 0.5, max(water, mud_k * 0.5));
+	// G5: in der Ferne kein Glanz – unter flachem Blickwinkel spiegelte der raue Boden den hellen Himmel
+	// (Fresnel im Umgebungslicht) und das ferne Land wurde zum weißlichen Streifen über dem Dunst
+	SPECULAR *= 1.0 - smoothstep(1500.0, 6000.0, dist) * (1.0 - water);
+	v_f0 = 0.16 * SPECULAR * SPECULAR;
 	// Normal-Detail nah (Fels stärker), auf Wasser keines; M3.13: mit Texturen aus der Detail-Ebene
 	NORMAL_MAP = texture(detail_nrm, tpos / 3.1).rgb;
 	NORMAL_MAP_DEPTH = close * mix(0.6, 1.6, max(rock, bare)) * (1.0 - water) * (1.0 - tex_on);
 	if (tex_on > 0.5) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
+}
+
+// G3/G6: eigenes Licht, damit Hügel- und Wolkenschatten nur das direkte Sonnenlicht dämpfen (das
+// Himmelslicht dämpft der Horizont-AO). Lambert + GGX wie Godots Standard (Burley weicht bei rauem Boden
+// um wenige Prozent ab). LIGHT_COLOR enthält Energie · π.
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float vis = LIGHT_IS_DIRECTIONAL ? v_sun : 1.0;
+	vec3 lc = LIGHT_COLOR * ATTENUATION * vis;
+	DIFFUSE_LIGHT += lc * ndl / PI;
+	vec3 hv = normalize(VIEW + LIGHT);
+	float ndh = clamp(dot(NORMAL, hv), 0.0, 1.0);
+	float ndv = clamp(dot(NORMAL, VIEW), 1e-3, 1.0);
+	float ldh = clamp(dot(LIGHT, hv), 0.0, 1.0);
+	float a = max(ROUGHNESS * ROUGHNESS, 0.002);
+	float a2 = a * a;
+	float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+	float d = a2 / (PI * dd * dd);
+	float k = a * 0.5;
+	float g = 0.25 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+	float f = v_f0 + (1.0 - v_f0) * pow(1.0 - ldh, 5.0);
+	SPECULAR_LIGHT += lc * ndl * d * g * f;
 }

@@ -1,5 +1,7 @@
 // M3.13: Rumpf von ground_decal.gdshader (Flecken, mit Alpha) und ground_flat.gdshader (GD_OPAQUE).
 #include "res://world/terrain/ground_detail.gdshaderinc"
+#include "res://world/sky/atmosphere.gdshaderinc"
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 uniform sampler2D blob : hint_default_white, filter_linear;
 uniform sampler2D base_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -56,4 +58,11 @@ void fragment() {
 #endif
 	ROUGHNESS = r;
 	SPECULAR = 0.3;
+	// G6: Wolkenschatten (ohne eigenes light(): Albedo ≈ Anteil Himmelslicht + Sonne · Sichtbarkeit)
+	{
+		vec3 cwp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ALBEDO *= 0.32 + 0.68 * cloud_sun_vis(cloud_abs_pos(cwp, CAMERA_POSITION_WORLD));
+	}
+	// Grafik-Schritt 2 (G5): Luftperspektive wie das Gelände darunter
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

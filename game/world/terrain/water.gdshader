@@ -9,6 +9,7 @@ shader_type spatial;
 // Fern (gröbere Gelände-LODs schneiden das Bett nicht mehr ein) wird die Fläche etwas
 // angehoben; die Uferlinie bleibt dank der Höhenkarte trotzdem genau.
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://world/sky/atmosphere.gdshaderinc"
 
 global uniform vec4 wind_state;   // x, z Windrichtung (wohin, Einheitsvektor), y Stärke m/s am Boden (10 m), w Böe 0..1
 
@@ -120,4 +121,6 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.12, depth);
 	float a = mix(0.5, 0.96, dk);
 	ALPHA = clamp(max(a, fres) + foam * 0.6, 0.0, 1.0) * edge * fade;
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

@@ -9,6 +9,8 @@ shader_type spatial;
 // um lod_r). Jede Stufe zeichnet nur die Pixel, deren Bildschirm-Dither in ihrem Anteil
 // [lo, hi) liegt – die Stufen ergänzen sich pixelgenau, der Baum wird nie leer oder doppelt.
 render_mode diffuse_burley, specular_schlick_ggx, cull_back;
+#include "res://world/sky/atmosphere.gdshaderinc"
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 uniform int mode = 0;
 uniform vec3 near_center = vec3(0.0);
@@ -122,4 +124,11 @@ void fragment() {
 		vec3 nobj = normalize(n + g - n * dot(g, n));
 		NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nobj, 0.0)).xyz);
 	}
+	// G6: Wolkenschatten (ohne eigenes light(): Albedo ≈ Anteil Himmelslicht + Sonne · Sichtbarkeit)
+	{
+		vec3 cwp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ALBEDO *= 0.32 + 0.68 * cloud_sun_vis(cloud_abs_pos(cwp, CAMERA_POSITION_WORLD));
+	}
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

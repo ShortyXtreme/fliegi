@@ -27,17 +27,23 @@ const AO := ["aus", "niedrig", "hoch"]
 const AO_LABELS := ["Aus", "Niedrig", "Hoch"]
 const ONOFF := ["aus", "an"]
 const ONOFF_LABELS := ["Aus", "An"]
+const SHADOWS := ["niedrig", "mittel", "hoch"]
+const SHADOW_LABELS := ["Niedrig", "Mittel", "Hoch"]
 const CLOUDS := ["einfach", "volumetrisch"]
 const CLOUD_LABELS := ["Einfach", "Volumetrisch (Test)"]
 
 ## Voreinstellungen: Kantenglättung, SSAO, Glow und die bestehenden Schlüssel Texturen/Vegetation.
+## Grafik-Schritt 2: dazu Schatten (Kaskaden, Atlas, Weichzeichner; G3).
 const PRESETS := {
-	"niedrig": {"kantenglaettung": "smaa", "ssao": "aus", "glow": "aus", "texturen": "niedrig", "vegetation": "niedrig"},
-	"mittel": {"kantenglaettung": "fsr2_77", "ssao": "niedrig", "glow": "an", "texturen": "mittel", "vegetation": "mittel"},
-	"hoch": {"kantenglaettung": "fsr2", "ssao": "hoch", "glow": "an", "texturen": "hoch", "vegetation": "hoch"},
+	"niedrig": {"kantenglaettung": "smaa", "ssao": "aus", "glow": "aus", "schatten": "niedrig", "texturen": "niedrig",
+		"vegetation": "niedrig"},
+	"mittel": {"kantenglaettung": "fsr2_77", "ssao": "niedrig", "glow": "an", "schatten": "mittel", "texturen": "mittel",
+		"vegetation": "mittel"},
+	"hoch": {"kantenglaettung": "fsr2", "ssao": "hoch", "glow": "an", "schatten": "hoch", "texturen": "hoch",
+		"vegetation": "hoch"},
 }
 ## Schlüssel, die zur Voreinstellung gehören (Änderung eines davon → „Benutzerdefiniert“).
-const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "texturen", "vegetation"]
+const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "schatten", "texturen", "vegetation"]
 
 ## --- Licht und Farbe (G1, alle Stufen gleich) ---
 ## Sonne klar/bedeckt. M3.18: 0,75/0,24 mit Filmic (Weiß 6) und Umgebung 0,55 – flach und milchig.
@@ -73,6 +79,7 @@ static var aa := "fsr2_77"
 static var ao := "niedrig"
 static var glow := "an"
 static var clouds := "einfach"
+static var shadows := "mittel"
 ## Screenshots/Tests: Voreinstellung erzwingen ("" = Einstellungen)
 static var override_level := ""
 ## Vergleichsbilder: Licht und Farbe wie bis M3.18 (Filmic, schwache Sonne, kein Glow/SSAO, MSAA 2×)
@@ -84,17 +91,19 @@ static var _cloud_listeners: Array[Callable] = []
 
 
 ## Werte übernehmen (aus GameSettings) und auf Viewport, Umgebungen und Sonnen anwenden.
-static func configure(p_aa: String, p_ao: String, p_glow: String, p_clouds: String) -> void:
+static func configure(p_aa: String, p_ao: String, p_glow: String, p_clouds: String, p_shadows := "mittel") -> void:
 	var old_clouds := clouds
 	aa = p_aa if AA.has(p_aa) else "fsr2_77"
 	ao = p_ao if AO.has(p_ao) else "niedrig"
 	glow = p_glow if ONOFF.has(p_glow) else "an"
 	clouds = p_clouds if CLOUDS.has(p_clouds) else "einfach"
+	shadows = p_shadows if SHADOWS.has(p_shadows) else "mittel"
 	if override_level != "" and PRESETS.has(override_level):
 		var p: Dictionary = PRESETS[override_level]
 		aa = p.kantenglaettung
 		ao = p.ssao
 		glow = p.glow
+		shadows = p.schatten
 	apply_all()
 	if clouds != old_clouds:
 		for cb in _cloud_listeners.duplicate():
@@ -138,6 +147,7 @@ static func apply_all() -> void:
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
 		apply_viewport((ml as SceneTree).root)
+	apply_shadow_quality()
 	for w in _envs:
 		var e: Environment = w.get_ref()
 		if e != null:
@@ -244,6 +254,61 @@ static func apply_environment(env: Environment, oc: float = -1.0) -> void:
 			not hi, 0.5, 2, 60.0, 350.0)
 
 
+## --- Schatten (Grafik-Schritt 2, G3) ---
+## Kaskaden je Lage (wie DCS/IL-2: eine Einstellung passt nicht für Boden und Flug). max_distance (m) aus der
+## Höhe über Grund: zu Fuß/Rollen kurz und scharf, Tiefflug weit (Bäume, Hallen, eigener Schatten am Boden),
+## Höhenflug kurz (nur das eigene Flugzeug und Nachbarn – Bäume/Häuser sind aus 2 km unter einem Texel).
+## Hügelschatten kommen nicht aus der Schattenkarte, sondern aus TerrainBake (vorberechnet, feste Sonne).
+## [Boden, Tiefflug, Höhe] je Stufe
+const SHADOW_DIST := {"niedrig": [200.0, 700.0, 200.0], "mittel": [300.0, 1100.0, 300.0], "hoch": [350.0, 1400.0, 400.0]}
+## Atlas (Pixel), Kaskaden (2/4), Weichzeichner (RenderingServer.SHADOW_QUALITY_*)
+const SHADOW_ATLAS := {"niedrig": 2048, "mittel": 2048, "hoch": 4096}
+const SHADOW_SPLITS := {"niedrig": 2, "mittel": 4, "hoch": 4}
+const SHADOW_SOFT := {"niedrig": RenderingServer.SHADOW_QUALITY_HARD, "mittel": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+	"hoch": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM}
+## Höhe über Grund (m): bis AGL_GROUND Bodenwerte, ab AGL_LOW Tiefflug, ab AGL_HIGH Höhenflug (weich dazwischen)
+const AGL_GROUND := 12.0
+const AGL_LOW := 120.0
+const AGL_HIGH_A := 450.0
+const AGL_HIGH_B := 1100.0
+
+
+## Schattenreichweite (m) für die Höhe über Grund bei Stufe lv (stetig, kein Sprung beim Umschalten).
+static func shadow_distance(agl: float, lv: String = "") -> float:
+	var d: Array = SHADOW_DIST.get(lv if lv != "" else shadows, SHADOW_DIST.mittel)
+	var low := lerpf(d[0], d[1], smoothstep(AGL_GROUND, AGL_LOW, agl))
+	return lerpf(low, d[2], smoothstep(AGL_HIGH_A, AGL_HIGH_B, agl))
+
+
+## Kaskaden-Aufteilung (Anteile der Reichweite): am Boden dicht bei der Kamera, im Flug gleichmäßiger.
+static func shadow_splits(agl: float) -> Vector3:
+	var ground := Vector3(0.06, 0.18, 0.45)
+	var air := Vector3(0.1, 0.25, 0.55)
+	return ground.lerp(air, smoothstep(AGL_GROUND, AGL_LOW, agl))
+
+
+## Sonne einstellen (Kaskaden, Reichweite, Überblendung) für die Höhe über Grund.
+static func apply_sun_shadows(l: DirectionalLight3D, agl: float) -> void:
+	if l == null:
+		return
+	var four: bool = SHADOW_SPLITS.get(shadows, 4) == 4
+	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if four \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	var sp := shadow_splits(agl)
+	l.directional_shadow_split_1 = sp.x if four else 0.25
+	l.directional_shadow_split_2 = sp.y
+	l.directional_shadow_split_3 = sp.z
+	l.directional_shadow_max_distance = shadow_distance(agl)
+
+
+## Atlasgröße und Weichzeichner der Stufe (global, nur mit echtem Renderer).
+static func apply_shadow_quality() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.directional_shadow_atlas_set_size(int(SHADOW_ATLAS.get(shadows, 2048)), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_SOFT.get(shadows, RenderingServer.SHADOW_QUALITY_SOFT_LOW))
+
+
 ## Geschätzte GPU-Mehrkosten je Stufe gegenüber M3.18 (ms, 1080p), Herleitung docs/grafik_schritt1.md.
 const COST_ESTIMATE := {
 	"niedrig": "GTX 1660 ≈ −3,5 … −2,5 ms (SMAA + 77 % statt MSAA 2×, kein Glow/SSAO)",
@@ -255,5 +320,5 @@ const COST_ESTIMATE := {
 ## Kurzbeschreibung für den F8-Bericht.
 static func describe() -> String:
 	var s := viewport_settings(aa, is_rd_renderer())
-	return "AA %s (Skalierung %d %%), SSAO %s, Glow %s, Wolken %s, Renderer %s" % [aa,
-		roundi(float(s.scale) * 100.0), ao, glow, clouds, RenderingServer.get_current_rendering_method()]
+	return "AA %s (Skalierung %d %%), SSAO %s, Glow %s, Schatten %s, Wolken %s, Renderer %s" % [aa,
+		roundi(float(s.scale) * 100.0), ao, glow, shadows, clouds, RenderingServer.get_current_rendering_method()]

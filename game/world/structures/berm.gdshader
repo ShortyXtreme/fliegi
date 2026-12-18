@@ -4,6 +4,8 @@ shader_type spatial;
 // (ground_detail.gdshaderinc, wie Boden und Platzflächen) – dreiseitig projiziert, damit die Flanken
 // nicht verzerren. Grundfarbe aus der Vertexfarbe (R/G/B), ohne Textur (Stufe Niedrig) nur sie.
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://world/sky/atmosphere.gdshaderinc"
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 #include "res://world/terrain/ground_detail.gdshaderinc"
 
@@ -55,4 +57,11 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = r;
 	SPECULAR = 0.2;
+	// G6: Wolkenschatten (ohne eigenes light(): Albedo ≈ Anteil Himmelslicht + Sonne · Sichtbarkeit)
+	{
+		vec3 cwp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ALBEDO *= 0.32 + 0.68 * cloud_sun_vis(cloud_abs_pos(cwp, CAMERA_POSITION_WORLD));
+	}
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }
