@@ -20,6 +20,9 @@ extends Resource
 @export var stock_event_step := 0.05
 ## Fällt Flugbenzin im Lager unter diesen Wert, laden Kolonnen anteilig Ersatz (plan_m4 §6).
 @export var ersatz_threshold_l := 2000.0
+## M4.2: Platz-Tanklager hält diese Flugbenzin-Reserve; darunter tankt der Platz Ersatz, solange
+## welcher da ist (FuelSource.reserve_l; Prüfwert b: Raffinerie zerstört + Kolonne verloren).
+@export var airfield_avgas_reserve_l := 2000.0
 ## Kolonnen (plan_m4 §6): je Nation 3 Lkw-Kolonnen à 2 Lkw und 1 Tieflader (2 Jäger).
 @export var convoys_per_nation := 3
 @export var trucks_per_convoy := 2

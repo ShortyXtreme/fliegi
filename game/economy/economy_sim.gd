@@ -8,7 +8,8 @@ extends RefCounted
 ##  - Standardfahrplan: alle 60 s je Nation; fällt ein Platz-Lager unter seinen Mindestbestand
 ##    (Standard 50 %), fährt die erste freie Kolonne (je Kolonne frühestens alle 6 min) mit dem Bedarf.
 ##  - Forschung: feste Reihenfolge der fünf Tier-I-Knoten, dann Übergang Tier II.
-##  - Störungen (events): [{t_s, nation, kind: &"destroy"|&"lose_convoy", what: StringName}].
+##  - Störungen (events): [{t_s, nation, kind: &"destroy"|&"lose_convoy", what: StringName}]
+##    (lose_convoy: what = Ziel-Typ der Kolonne, leer = die erste beladen fahrende).
 ## Aufruf: tools/economy_sim.gd (Konsole) und tests/suites/economy/test_balance.gd.
 
 const USE_PER_H := {Goods.AVGAS: 5500.0, Goods.AMMO_792: 18000.0, Goods.BOMB50: 12.0, Goods.AMMO_20: 600.0}
@@ -38,6 +39,11 @@ var lost_convoys: Array = []
 ## Depot-Flugbenzin (l) je Nation und Minute.
 var depot_avgas := {}
 var shortfall := {}
+## M4.2: Verlauf je Nation {"lager.ware": PackedFloat32Array Menge je Minute} und Kapazität je Schlüssel.
+var history := {}
+var caps := {}
+## M4.2: Ersatz, der am Platz getankt wurde (l) je Nation und Minute.
+var ersatz_used := {}
 var _last_departure := {}
 var _consume_carry := {}
 
@@ -112,11 +118,30 @@ func _consume(ne: NationEconomy) -> void:
 		var want := float(_consume_carry.get(key, 0.0)) + float(USE_PER_H[g]) / 3600.0
 		var obj: Object = ne.store(st.id)
 		var whole := want if not (obj is AmmoStore) else floorf(want)
-		var got := Goods.take(obj, g, whole)
-		if g == Goods.AVGAS and got < whole - 1e-6:
+		var first: StringName = g
+		if g == Goods.AVGAS and obj is FuelSource:
+			first = (obj as FuelSource).pick_grade(Goods.AVGAS)   # Reserve: Ersatz zuerst (wie der Tankwart)
+			first = Goods.AVGAS if first == &"" else first
+		var got := Goods.take(obj, first, whole)
+		if first == Goods.ERSATZ:
+			if got > 0.0 and not first_ersatz_min.has(ne.nation_id):
+				first_ersatz_min[ne.nation_id] = clock.step_index / 60.0
+			if got > 0.0:
+				var m0 := clock.step_index / 60
+				if not ersatz_used.has(ne.nation_id):
+					ersatz_used[ne.nation_id] = {}
+				ersatz_used[ne.nation_id][m0] = float(ersatz_used[ne.nation_id].get(m0, 0.0)) + got
+			if got < whole - 1e-6:
+				got += Goods.take(obj, Goods.AVGAS, whole - got)
+		elif g == Goods.AVGAS and got < whole - 1e-6:
 			var e := Goods.take(obj, Goods.ERSATZ, whole - got)
 			if e > 0.0 and not first_ersatz_min.has(ne.nation_id):
 				first_ersatz_min[ne.nation_id] = clock.step_index / 60.0
+			if e > 0.0:
+				var m := clock.step_index / 60
+				if not ersatz_used.has(ne.nation_id):
+					ersatz_used[ne.nation_id] = {}
+				ersatz_used[ne.nation_id][m] = float(ersatz_used[ne.nation_id].get(m, 0.0)) + e
 			got += e
 		ne.consumed[g] = float(ne.consumed.get(g, 0.0)) + got
 		if got < whole - 1e-6:
@@ -231,11 +256,22 @@ func _record(ne: NationEconomy, minute: int) -> void:
 	var parts := []
 	var all_stores: Array[StringName] = [&"depot", &"fuel_store", &"ammo_bunker", &"flak_store", &"timber_yard"]
 	var goods: Array[StringName] = [Goods.AVGAS, Goods.AMMO_792, Goods.BOMB50, Goods.TIMBER, Goods.AMMO_20]
+	if not history.has(n):
+		history[n] = {}
 	for sid in all_stores:
 		var s := ne.first_of(sid)
 		if s == null:
 			continue
 		var st: Object = ne.store(s.id)
+		for g in goods + [Goods.ERSATZ, Goods.BOMB250]:
+			var cap := NationEconomy.capacity_of(st, g)
+			if cap <= 0.0 or cap == INF:
+				continue
+			var key := "%s.%s" % [sid, g]
+			if not history[n].has(key):
+				history[n][key] = PackedFloat32Array()
+				caps[key] = cap
+			history[n][key].append(Goods.available(st, g))
 		for g in goods:
 			var cap := NationEconomy.capacity_of(st, g)
 			if cap <= 0.0 or cap == INF:
@@ -266,6 +302,9 @@ func _apply_event(e: Dictionary) -> void:
 					bs.queue(ne.nation_id, BuildOrder.make(BuildOrder.Kind.REBUILD, ne.nation_id, s.id))
 		&"lose_convoy":
 			for c in cs.convoys(ne.nation_id):
+				var to := ne.structure(c.to_store)
+				if StringName(e.what) != &"" and (to == null or to.def == null or to.def.id != StringName(e.what)):
+					continue    # M4.2: nur Kolonnen zu diesem Ziel-Typ (leer = jede)
 				if c.kind == Convoy.Kind.TRUCKS and c.is_moving() and c.leg == Convoy.Leg.OUT:
 					for t in c.alive_trucks():
 						reg.apply_damage(DamageEvent.make(t.id, DamageEvent.Kind.BLAST, 500.0))

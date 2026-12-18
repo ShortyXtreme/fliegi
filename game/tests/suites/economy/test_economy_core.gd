@@ -280,8 +280,10 @@ func test_storage_burns_on_destroy() -> Array:
 	var after := depot_obj.available(Goods.AVGAS)
 	var bunker: AmmoBunker = ne.store(_blue(eco, &"ammo_bunker").id)
 	var acc := bunker.give_back(Goods.BOMB50, 100)
+	var def := Economy.load_def(&"ammo_bunker")
+	var cap := int(def.store_caps[Goods.BOMB50])
 	var ok: bool = fs.state == Structure.State.DESTROYED and is_equal_approx(after, before * 0.5) \
-		and acc == 8 and bunker.available(Goods.BOMB50) == 16
+		and acc == cap - int(def.store_start[Goods.BOMB50]) and bunker.available(Goods.BOMB50) == cap
 	return [ok, "Tanklager %.0f -> %.0f l, Bunker nimmt %d Bomben (Kapazität 16)" % [before, after, acc]]
 
 

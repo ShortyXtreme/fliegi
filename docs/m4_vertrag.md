@@ -417,3 +417,28 @@ Weiche Abhängigkeiten (ersetzt durch Fakes, keine Wartezeit): W2 nutzt bis W5 e
 4. **Kontingent:** jede Maschine in der Welt hält einen `claim` (auch abgestellt); Verlust → `lose` (`SpawnManager.lost_hook`), Neustart nur nach `claim` (`SpawnManager.spawn_gate`), Spieler: `PilotAssignment` (Übernahme nur einer abgestellten KI-Maschine, deren Körper entfällt).
 5. **Eingabe:** `InputBindings.Context.PLAN` (Planungstisch, ohne eigene Aktionen), global `request_accept/decline/ai` (Y/N/U – J und K sind im Flug belegt), `map_view` (M / Pad X) zu Fuß und im Wagen. Vertragstest unverändert grün.
 6. **Offen für M5/Nacharbeit:** Floating Origin (Sim-Positionen = Szenenkoordinaten, Standard aus), Funk im Flug (Kanäle 5–8 nur am Boden; Anfragen im Flug über Y/N/U), Brains nur „denken“ lassen bei Mensch-Besetzung (R5), Höhenbild als Kartenhintergrund (R4), Spieler wartet ohne Maschine im Wrack-Blick statt am Boden zu stehen, Platzleitung vor Ort +25 % (W3 Nr. 3), `AppShutdown` kennt `RoleDesk/GroundFires/OrdnancePlanner/StructureVisuals/MatchSetup.current` nicht (werden in `_exit_tree` geleert).
+
+## 12. M4.2 Balance und Feinschliff (Branch m4-2)
+
+### 12.1 Balance-Prüfwerte (a)–(d) mit der echten Nachschub-KI
+Messung: `tools/balance_check.gd -- --seeds=1-5 --nation=0|1` (RoleSim ohne Flüge, Tempo Normal, Verbrauch nach plan_m4 §6, Auswertung `ai/roles/balance_probe.gd`), Test `economy/test_balance_m4_2.gd` (slow: Seeds 1–2, beide Nationen). Szenarien: **ruhig** 75 min ungestört; **raffinerie** Raffinerie zerstört bei 15 min (Wiederaufbau durch die Platzleitung-KI), die Kolonne zum Tanklager geht ab 17 min verloren; **kolonnen** zwei Kolonnen zum Munitionsbunker hintereinander verloren (ab 20 min). „Teilbeladung“ = Bunker < 4 Bomben 50 kg (keine zwei Jabo-Ladungen 2 × 50 kg) oder 7,92 mm < 25 %.
+
+| Prüfwert | Ziel | Blau (Seeds 1–5) | Rot (Seeds 1–5) | Stand |
+|---|---|---|---|---|
+| (a) alle Lager ab min 15 im Band | 25–90 % | 0 Lager außerhalb (Depot, Tanklager, Bunker, Flak-Lager, Bauhof; alle Waren inkl. Ersatz und 250 kg) | 0 Lager außerhalb | erfüllt |
+| (a) Bomben 50 kg am Platz | nie leer | Tiefpunkt 5–6 Stück | Tiefpunkt 6 Stück | erfüllt |
+| (a) Fehlmengen am Platz | keine | keine | keine | erfüllt |
+| (d) höchster Füllstand | ≤ 90 % | 81–88 % (Bunker 50 kg) | 84–88 % (Depot-Flugbenzin / Bunker) | erfüllt, Bauholz Depot ≤ 70 % |
+| (b) Depot-Flugbenzin < 2.000 l | ≤ 10 min nach Zerstörung | 12–13 min | 12 min | knapp (die einzige freie Kolonne fährt zuerst Bauholz für den Wiederaufbau, die verlorene wird erst nach 10 min ersetzt) |
+| (b) nächste Kolonne mit Ersatzanteil | ja | nach 14–17 min | nach 15–16 min | erfüllt |
+| (b) Platz tankt Ersatz | 15–25 min nach Zerstörung | 17 min (1.400–1.800 l bis min 75) | 17 min (1.240–1.310 l) | erfüllt |
+| (c) Teilbeladung nach 2 verlorenen Kolonnen | „eine Stunde lang“ | 17–27 min der Stunde danach, Bunker zeitweise ohne 50-kg-Bomben | 14–20 min | teilweise (die größeren Puffer aus (a) fangen den Rest ab) |
+
+Leistungsverlust mit Ersatz: Test `test_avgas_reserve_refuels_ersatz` (Lager der Wirtschaft → RefuelJob → Tank 80 % Ersatz → Motorleistung ×0,90).
+
+**Änderungen (nur Daten, Regeln und KI-Parameter):**
+1. **Nachschub-KI** (`SupplyBrain`): schätzt den Verbrauch je Lager und Ware aus der beobachteten Abnahme (Lieferungen zählen nicht) und fährt, sobald der Bestand **bei Ankunft** (Bestand − Verbrauch × (Fahrzeit + 5 min)) unter 36 % der Kapazität fiele (sparsam 30 %, aggressiv 42 %; ohne Schätzung wie bisher 60/50/70 % des Füllziels). Ladung = Füllziel − erwarteter Ankunftsbestand (nie über 88 %), alle Waren eines Lagers in einer Fuhre, dringendste zuerst. Platz-Lager haben Vorrang (Treibstoff vor Munition vor Flak vor Bauholz), das Flugzeugwerk (15 km, 66 min Umlauf) bekommt nur eine Kolonne, wenn danach noch 2 frei sind. Erste Entscheidung plant schon mit den Füllzielen (vorher zählte die volle Kapazität und die erste Fuhre ging halb leer). Munitionsfabrik: „gemischt“ unter 45 % Bomben im Depot, „Gurte“ über 75 % oder unter 10 % Gurten (vorher blieb sie nach zwei Verlusten eine Stunde auf „Gurte“, es gab keine Bombe mehr). Füllziele auch für Ersatz und 250 kg (Ersatz lief im Tanklager auf 100 %).
+2. **Regel `airfield_avgas_reserve_l` = 2.000 l** (`rules.tres`, `FuelSource.reserve_l`, nur Platz-Tanklager der Partie): unter der Reserve gibt der Tankwart Ersatz aus, solange welcher da ist (Flugbenzin bleibt für Alarmstarts). Ohne diese Regel wurde Ersatz erst bei leerem Flugbenzin getankt – mit Prüfwert (a) (Tanklager ≥ 25 %) also nie innerhalb von 25 min. M3-Lager unverändert (`reserve_l` 0).
+3. **Kolonnen je Nation 3 → 4** (`rules.tres`): Umlauf Depot → Platz 34–38 min, Depot → Flugzeugwerk 66 min; mit 3 Kolonnen waren zeitweise alle unterwegs und das Tanklager fiel auf 3 %.
+4. **Lager** (`*.tres`): Tanklager Flugbenzin 8.000 → 10.000 l (Start 5.000; eine Fuhre deckt ≈ 1 h), Depot Flugbenzin 16.000 → 8.000 l (Start 3.000 → 5.000; 25 % = 2.000 l = Ersatzschwelle, damit (a) und (b) zusammen gehen), Depot 7,92 mm 100.000 → 60.000, 2 cm 6.000 → 4.000, Bomben 50 kg 40 → 24 (Start 12 → 16), 250 kg 10 → 6 (es gibt keinen Verbraucher in der Sim und die Fabrik baut sie nur im Modus „schwer“), Bauholz 30 → 60 t (Start 10 → 20; Sägewerk 24 t/h, Werk braucht ≤ 12 t/h). Bunker Start 2 cm 3.000 → 4.500 und Bomben 8 → 10, Flak-Lager Start 1.500 → 2.000, Flugzeugwerk Eingang 8 → 12 t (eine volle Fuhre).
+5. **Munitionsfabrik „gemischt“** 200 Schuss + 0,25 Bomben/min → 250 + 0,3: Mit den alten Werten war der Bedarf (300 Schuss + 0,2 Bomben/min) unerfüllbar (Bomben brauchen ≥ 80 % „gemischt“, Gurte ≤ 33 %); jetzt nach „Gurtfertigung“ (×1,25) knapp positiv.

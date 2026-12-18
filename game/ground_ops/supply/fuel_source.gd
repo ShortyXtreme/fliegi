@@ -13,6 +13,10 @@ var liters := {}
 var caps := {}
 ## Anzeigename (Hinweise, Lagerleiste).
 var label := "Tank"
+## M4.2: Flugbenzin-Reserve (l). Liegt Flugbenzin darunter und ist Ersatz da, gibt pick_grade()
+## Ersatz statt Flugbenzin aus (Platz-Tanklager in der Partie: EconomyRules.airfield_avgas_reserve_l,
+## plan_m4 §6 Prüfwert b). 0 = aus (M3-Verhalten).
+var reserve_l := 0.0
 
 
 func _init(stock: Dictionary = {}, capacities: Dictionary = {}) -> void:
@@ -71,6 +75,9 @@ func is_empty(grade: StringName = &"") -> bool:
 ## Sorte für eine Entnahme: bevorzugt prefer, sonst Ersatz als Rückfall (wenn erlaubt).
 ## Leer: &"" (Job blockiert mit Hinweis „Lager leer“).
 func pick_grade(prefer: StringName = FuelSystem.GRADE_AVIATION, allow_fallback := true) -> StringName:
+	if reserve_l > 0.0 and allow_fallback and prefer == FuelSystem.GRADE_AVIATION \
+			and available(prefer) < reserve_l and not is_empty(FuelSystem.GRADE_ERSATZ):
+		return FuelSystem.GRADE_ERSATZ    # Flugbenzin-Reserve halten, Ersatz ausgeben
 	if not is_empty(prefer):
 		return prefer
 	if allow_fallback:
