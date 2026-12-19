@@ -113,3 +113,31 @@ func test_hose_length() -> Array:
 		and torn[0] and not hose.is_coupled() and hose.stowed
 	return [ok, "Reichweite %.2f m, Kurve %.2f m (%d Segmente), angekoppelt %s, abgerissen %s, eingerollt %s" % [
 		reach, pl, pts.size() - 1, cpl, torn[0], hose.stowed]]
+
+
+## M4.3 (K6): Mit Kiste/Schlauch im Stand keine Geh-Animation: Trage-Pose; in Bewegung Trage-Gang.
+func test_carry_pose_when_standing() -> Array:
+	var ch := CrewTestUtil.make_crew(world, Vector3(0, 0, 100))
+	var c := CrewTestUtil.ctl(ch)
+	ch.apply_model((load(AirfieldOps.CREW_MODEL) as PackedScene).instantiate())
+	var crate := CarryItem.make(CarryItem.CRATE)
+	world.add_child(crate)
+	crate.global_position = Vector3(0, 0, 99)
+	await _step(2)
+	c.ci.interact = true
+	await _step(2)
+	c.ci.interact = false
+	await _step(20)
+	var stand := ch.anim_state
+	var pb := ch.anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+	var node_stand := String(pb.get_current_node())
+	c.ci.move = Vector2(0, 1)
+	await _step(60)
+	var walk := ch.anim_state
+	c.ci.move = Vector2.ZERO
+	await _step(60)
+	var again := ch.anim_state
+	var node_again := String(pb.get_current_node())
+	var ok: bool = stand == CrewCharacter.AnimState.CARRY_IDLE and walk == CrewCharacter.AnimState.CARRY \
+		and again == CrewCharacter.AnimState.CARRY_IDLE and node_stand == "carry_idle" and node_again == "carry_idle"
+	return [ok, "Stand %d (%s), Gehen %d, wieder Stand %d (%s)" % [stand, node_stand, walk, again, node_again]]

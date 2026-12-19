@@ -22,8 +22,8 @@ signal action_performed(it: Interactable, action_id: StringName)
 signal carried_changed(item: Node)
 signal seat_request_result(result: int, seat: Seat)
 
-enum AnimState { IDLE, WALK, RUN, CARRY, HOSE, WORK, ENTER }
-const ANIM_NAMES: Array[StringName] = [&"idle", &"walk", &"run", &"carry", &"hose", &"work", &"enter"]
+enum AnimState { IDLE, WALK, RUN, CARRY, HOSE, WORK, ENTER, CARRY_IDLE, HOSE_IDLE }
+const ANIM_NAMES: Array[StringName] = [&"idle", &"walk", &"run", &"carry", &"hose", &"work", &"enter", &"carry_idle", &"hose_idle"]
 
 const WALK_SPEED := 1.6
 const SPRINT_SPEED := 4.5
@@ -152,6 +152,7 @@ func apply_model(model: Node3D) -> int:
 	visual.add_child(model)
 	var at := model.find_child("AnimationTree", true, false) as AnimationTree
 	if at != null:
+		ensure_idle_poses(at)
 		at.active = true
 		anim_tree = at
 		var s := anim_state
@@ -486,9 +487,10 @@ func _update_anim(dt: float) -> void:
 	elif working:
 		s = AnimState.WORK
 	elif kind == &"hose":
-		s = AnimState.HOSE
+		# M4.3 (K6): Geh-Zyklus nur bei tatsächlicher Bewegung, im Stand die Trage-Pose
+		s = AnimState.HOSE if anim_speed > 0.2 else AnimState.HOSE_IDLE
 	elif kind != &"":
-		s = AnimState.CARRY
+		s = AnimState.CARRY if anim_speed > 0.2 else AnimState.CARRY_IDLE
 	elif anim_speed > RUN_THRESHOLD:
 		s = AnimState.RUN
 	elif anim_speed > 0.2:
@@ -505,8 +507,72 @@ func set_anim_state(s: int) -> void:
 	if anim_tree != null:
 		var pb = anim_tree.get("parameters/playback")
 		if pb is AnimationNodeStateMachinePlayback:
-			(pb as AnimationNodeStateMachinePlayback).travel(ANIM_NAMES[s])
+			(pb as AnimationNodeStateMachinePlayback).travel(_state_name(s))
 	_push_anim_speed()
+
+
+## Zustandsname im AnimationTree; fehlt die Standpose (altes Modell), gilt Idle.
+func _state_name(s: int) -> StringName:
+	var n: StringName = ANIM_NAMES[s]
+	var sm := anim_tree.tree_root as AnimationNodeStateMachine if anim_tree != null else null
+	if sm != null and not sm.has_node(n):
+		return &"idle"
+	return n
+
+
+## M4.3 (K6): Stand-Posen „carry_idle“ / „hose_idle“ = erstes Bild der Trage-Zyklen (eingefroren),
+## zur Laufzeit aus den Modell-Animationen erzeugt und in den Zustandsautomaten eingehängt.
+static func ensure_idle_poses(at: AnimationTree) -> void:
+	var ap := at.get_node_or_null(at.anim_player) as AnimationPlayer
+	var sm := at.tree_root as AnimationNodeStateMachine
+	if ap == null or sm == null:
+		return
+	var lib := ap.get_animation_library(&"")
+	if lib == null:
+		return
+	for pair in [[&"carry", &"carry_idle"], [&"hose", &"hose_idle"]]:
+		var src_n: StringName = pair[0]
+		var dst_n: StringName = pair[1]
+		if sm.has_node(dst_n) or not ap.has_animation(src_n):
+			continue
+		var src := ap.get_animation(src_n)
+		var an := Animation.new()
+		an.length = 1.0
+		an.loop_mode = Animation.LOOP_LINEAR
+		for t in src.get_track_count():
+			var tt := src.track_get_type(t)
+			var idx := -1
+			match tt:
+				Animation.TYPE_POSITION_3D:
+					idx = an.add_track(tt)
+					an.position_track_insert_key(idx, 0.0, src.position_track_interpolate(t, 0.0))
+				Animation.TYPE_ROTATION_3D:
+					idx = an.add_track(tt)
+					an.rotation_track_insert_key(idx, 0.0, src.rotation_track_interpolate(t, 0.0))
+				Animation.TYPE_SCALE_3D:
+					idx = an.add_track(tt)
+					an.scale_track_insert_key(idx, 0.0, src.scale_track_interpolate(t, 0.0))
+				Animation.TYPE_VALUE:
+					idx = an.add_track(tt)
+					an.track_insert_key(idx, 0.0, src.value_track_interpolate(t, 0.0))
+			if idx >= 0:
+				an.track_set_path(idx, src.track_get_path(t))
+		if not lib.has_animation(dst_n):
+			lib.add_animation(dst_n, an)
+		var node := AnimationNodeAnimation.new()
+		node.animation = dst_n
+		sm.add_node(dst_n, node)
+		for other in ["idle", "walk", "run", "carry", "hose", "lift", "work", "enter", "carry_idle", "hose_idle"]:
+			var o := StringName(other)
+			if o == dst_n or not sm.has_node(o):
+				continue
+			for dir in 2:
+				var a := o if dir == 0 else dst_n
+				var b := dst_n if dir == 0 else o
+				if not sm.has_transition(a, b):
+					var tr := AnimationNodeStateMachineTransition.new()
+					tr.xfade_time = 0.2
+					sm.add_transition(a, b, tr)
 
 
 func _push_anim_speed() -> void:
