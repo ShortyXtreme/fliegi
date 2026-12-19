@@ -5,6 +5,7 @@ shader_type spatial;
 // kommen hier aus Rauschen statt aus der Bodenmaske. Den Übergang in den Dunst macht Godots Tiefennebel
 // (Sichtweite 60 km: das Land läuft in die Nebelfarbe, der Himmel unter dem Horizont hat dieselbe).
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://world/sky/atmosphere.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 #include "res://world/terrain/fields.gdshaderinc"
@@ -66,5 +67,7 @@ void fragment() {
 	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
 	ALBEDO = col * albedo_gain;
 	ROUGHNESS = 0.95;
-	SPECULAR = 0.15;
+	SPECULAR = 0.0;   // G5: Außenring nur aus der Ferne – kein Glanz (siehe terrain.gdshader)
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

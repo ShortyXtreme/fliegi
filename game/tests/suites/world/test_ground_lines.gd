@@ -7,8 +7,9 @@ extends TestSuite
 func test_sun_shadow_splits_blended() -> Array:
 	var l := DirectionalLight3D.new()
 	TerrainWorld.setup_sun_shadows(l)
+	# Grafik-Schritt 2 (G3): Reichweite je Lage/Stufe (am Boden Mittel 300 m statt fest 800 m)
 	var ok := l.shadow_enabled and l.directional_shadow_blend_splits and l.directional_shadow_fade_start <= 0.65 \
-		and is_equal_approx(l.directional_shadow_max_distance, 800.0)
+		and is_equal_approx(l.directional_shadow_max_distance, GraphicsQuality.shadow_distance(0.0))
 	var r := "Überblendung %s, Auslauf ab %.0f %% von %.0f m" % [l.directional_shadow_blend_splits,
 		l.directional_shadow_fade_start * 100.0, l.directional_shadow_max_distance]
 	l.free()

@@ -6,6 +6,8 @@ shader_type spatial;
 // Abstellplätze grasfrei, platt gefahrene Bahnen gelblich und niedrig). Zum Rand hin werden
 // die Büschel kleiner und seltener (kein harter Rand).
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://world/sky/atmosphere.gdshaderinc"
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 uniform sampler2D heightmap : filter_nearest, repeat_disable;
 uniform sampler2D mask_tex : filter_linear, repeat_disable;
@@ -130,4 +132,11 @@ void fragment() {
 	ALBEDO = col * albedo_gain;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
+	// G6: Wolkenschatten (ohne eigenes light(): Albedo ≈ Anteil Himmelslicht + Sonne · Sichtbarkeit)
+	{
+		vec3 cwp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ALBEDO *= 0.32 + 0.68 * cloud_sun_vis(cloud_abs_pos(cwp, CAMERA_POSITION_WORLD));
+	}
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

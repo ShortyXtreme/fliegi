@@ -18,6 +18,13 @@ uniform float tex_hi = 0.0;
 uniform float tex_strength = 1.0;
 uniform float tex_chroma = 0.65;
 uniform float tex_normal = 1.0;
+// Grafik-Schritt 2 (G7): Hex-Tiling gegen das Kachelmuster (Mikkelsen 2022, „Practical Real-Time Hex-Tiling“):
+// drei Abfragen je Maßstab, jede Hex-Zelle mit eigener Drehung und eigenem Versatz, Übergänge nach Gewicht
+// und Texturhöhe. 0 = aus (zwei Maßstäbe wie M3.13), 1 = Maßstab B (sichtbar aus 100 m–1,4 km; Mittel),
+// 2 = A und B (Hoch).
+uniform float tex_hex = 0.0;
+// G7: Makro-Variation der Strukturstärke (Flecken 60–250 m: mal deutlich, mal ruhig) gegen gleichförmige Wiesen
+uniform float tex_macro = 0.0;
 
 // Kachelgröße je Ebene (m): Wiese, Waldboden, Laub, Schlamm, Fels, Sand, Erde
 const float GD_SIZE[7] = float[7](4.0, 3.0, 2.5, 3.0, 6.0, 3.5, 3.0);
@@ -50,6 +57,60 @@ vec3 gd_mean(int L) {
 	return max(textureLod(ter_col, vec3(0.5, 0.5, float(L)), 12.0).rgb, vec3(0.004));
 }
 
+// G7: Hex-Zellen-Gitter. st in Zellen (Weltlage / Zellgröße); Gewichte w und ganzzahlige Ecken v1..v3.
+void gd_hex_grid(vec2 st, out vec3 w, out vec2 v1, out vec2 v2, out vec2 v3) {
+	st *= 3.4641016;   // 2 · √3
+	vec2 sk = vec2(st.x, -0.57735027 * st.x + 1.15470054 * st.y);
+	vec2 base = floor(sk);
+	vec3 t = vec3(sk - base, 0.0);
+	t.z = 1.0 - t.x - t.y;
+	float sg = step(0.0, -t.z);
+	float s2 = 2.0 * sg - 1.0;
+	w = vec3(-t.z * s2, sg - t.y * s2, sg - t.x * s2);
+	v1 = base + vec2(sg, sg);
+	v2 = base + vec2(sg, 1.0 - sg);
+	v3 = base + vec2(1.0 - sg, sg);
+}
+
+vec2 gd_hash2(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return fract(sin(p) * 43758.5453);
+}
+
+// G7: eine Ebene, ein Maßstab, hex-gekachelt. p/o = Lage in der Kachel / Kachel-Ursprung (m), R = Grunddrehung,
+// sc = Texturgröße (m), hz = Hex-Zellgröße (m), gx/gy = Ableitungen der Grund-UV. Jede Zelle dreht die Textur
+// um ihre eigene Ecke (in Kachel-Koordinaten gerechnet → nahtlos über Gelände-Kacheln). Liefert Farbe,
+// Normal-Textur (gemischt) und Neigung.
+void gd_hex_sample(int L, vec2 p, vec2 o, mat2 R, float sc, float hz, vec2 gx, vec2 gy,
+		out vec4 col, out vec4 nrm, out vec2 sl) {
+	vec3 w;
+	vec2 v[3];
+	gd_hex_grid((p + o) / hz, w, v[0], v[1], v[2]);
+	vec2 uv0 = R * p / sc + fract(R * o / sc);
+	vec2 fo = fract(R * o / sc);
+	vec4 cs[3];
+	vec4 ns[3];
+	vec2 ss[3];
+	vec3 wh;
+	for (int i = 0; i < 3; i++) {
+		vec2 h = gd_hash2(v[i] + float(L) * 17.0);
+		mat2 Q = gd_rot(h.x * 6.2831853);
+		// Zellecke in Weltlage (Umkehrung des schiefen Gitters), dann in die UV der Kachel
+		vec2 stv = vec2(v[i].x, (v[i].y + 0.57735027 * v[i].x) / 1.15470054) / 3.4641016;
+		vec2 cv = R * (stv * hz - o) / sc + fo;
+		vec2 uv = Q * (uv0 - cv) + h * 7.3;
+		cs[i] = gd_col(L, uv, Q * gx, Q * gy);
+		ns[i] = textureGrad(ter_nrm, vec3(uv, float(L)), Q * gx, Q * gy);
+		ss[i] = gd_slope(ns[i], Q * R);
+		wh[i] = w[i] * (0.3 + ns[i].a);   // Höhe schärft den Übergang (Steine/Büschel setzen sich durch)
+	}
+	wh = pow(wh, vec3(5.0));
+	wh /= max(wh.x + wh.y + wh.z, 1e-6);
+	col = cs[0] * wh.x + cs[1] * wh.y + cs[2] * wh.z;
+	nrm = ns[0] * wh.x + ns[1] * wh.y + ns[2] * wh.z;
+	sl = ss[0] * wh.x + ss[1] * wh.y + ss[2] * wh.z;
+}
+
 // Eine Ebene planar von oben. w = Gewicht, macro = Rauschen 0..1, fa = Anteil Maßstab A (Nähe).
 // acc += (Verhältnis·w', w'), accn += (Neigung x/z·w', Rauheit·w')
 void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, float fa,
@@ -59,17 +120,32 @@ void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, f
 	mat2 RB = GD_ROT * RA;
 	float sb = s * GD_B;
 	vec3 cb = vec3(RB * p / sb + fract(RB * o / sb), float(L));
-	vec4 colv = gd_col(L, cb.xy, RB * dpx / sb, RB * dpy / sb);
-	vec4 nb = textureGrad(ter_nrm, cb, RB * dpx / sb, RB * dpy / sb);
-	vec2 sl = gd_slope(nb, RB);
+	vec4 colv;
+	vec4 nb;
+	vec2 sl;
+	if (tex_hex > 0.5) {
+		gd_hex_sample(L, p, o, RB, sb, sb * 1.6, RB * dpx / sb, RB * dpy / sb, colv, nb, sl);
+	} else {
+		colv = gd_col(L, cb.xy, RB * dpx / sb, RB * dpy / sb);
+		nb = textureGrad(ter_nrm, cb, RB * dpx / sb, RB * dpy / sb);
+		sl = gd_slope(nb, RB);
+	}
 	vec4 nn = nb;
 	float ka = fa * (1.0 - clamp(0.2 + 0.5 * macro, 0.0, 1.0));
 	if (ka > 0.002) {
 		vec3 ca = vec3(RA * p / s + fract(RA * o / s), float(L));
-		vec4 cola = gd_col(L, ca.xy, RA * dpx / s, RA * dpy / s);
-		vec4 na = textureGrad(ter_nrm, ca, RA * dpx / s, RA * dpy / s);
+		vec4 cola;
+		vec4 na;
+		vec2 sla;
+		if (tex_hex > 1.5) {
+			gd_hex_sample(L, p, o, RA, s, s * 1.6, RA * dpx / s, RA * dpy / s, cola, na, sla);
+		} else {
+			cola = gd_col(L, ca.xy, RA * dpx / s, RA * dpy / s);
+			na = textureGrad(ter_nrm, ca, RA * dpx / s, RA * dpy / s);
+			sla = gd_slope(na, RA);
+		}
 		colv = mix(colv, cola, ka);
-		sl = mix(sl, gd_slope(na, RA), ka);
+		sl = mix(sl, sla, ka);
 		nn = mix(nn, na, ka);
 	}
 	float wh = w * pow(0.15 + nn.a, 3.0);

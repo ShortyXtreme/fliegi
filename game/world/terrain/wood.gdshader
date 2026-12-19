@@ -4,6 +4,7 @@ shader_type spatial;
 // aus den Blender-Skripten bzw. BoxMesh brauchen keine passenden UVs). Bretter waagerecht oder
 // senkrecht (vertical). Unten Spritzschmutz. Ohne Textur (Stufe Niedrig): Grundfarbe tint.
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://world/sky/atmosphere.gdshaderinc"
 
 uniform sampler2D wood_col : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_nrm : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -71,4 +72,6 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = mix(rough, 1.0, mud);
 	SPECULAR = 0.3;
+	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
+	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

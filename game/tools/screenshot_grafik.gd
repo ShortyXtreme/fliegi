@@ -2,14 +2,15 @@ extends SceneTree
 ## Grafik-Schritt 1 (G0/G1/G4): Vorher/Nachher-Bilder für Licht, Farbe und Lesbarkeit.
 ## xvfb-run -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##   --resolution 1280x720 --script res://tools/screenshot_grafik.gd -- <out_dir> <präfix> [stufe] [modi]
-## Modi (Komma-getrennt, Standard alle): zu_fuss, hoehe_300, hoehe_1500, luftkampf, luftkampf_fern.
+## Modi (Komma-getrennt, Standard alle): zu_fuss, hoehe_300, hoehe_1500, hoehe_3000, luftkampf,
+## luftkampf_fern (800 m), luftkampf_2km (Grafik-Schritt 2: Gegner 2 km vor dem Boden, Lesbarkeit im Dunst).
 ## Stufe: niedrig/mittel/hoch (GraphicsQuality, falls vorhanden; Standard mittel).
 ## Hinweis: xvfb/OpenGL = Compatibility-Renderer. SSAO, TAA/FSR2 und Bildskalierung wirken dort nicht,
 ## Tonemapping (AgX), Sonne, Umgebungslicht, Belichtung, Farbkorrektur und Glow schon.
 ## Präfix „vorher…“ schaltet GraphicsQuality.legacy ein (Stand M3.18).
 ## SHOT_VEG=0..3 setzt die Vegetationsstufe (Standard 1, schneller im Software-Renderer).
 
-const ALL := ["zu_fuss", "hoehe_300", "hoehe_1500", "luftkampf", "luftkampf_fern"]
+const ALL := ["zu_fuss", "hoehe_300", "hoehe_1500", "hoehe_3000", "luftkampf", "luftkampf_fern", "luftkampf_2km"]
 
 var out_dir := "user://"
 var prefix := "vorher"
@@ -98,15 +99,15 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			from = p + side * 9.0 + fwd * 7.0
 			from.y = tw.height_at(from.x, from.z) + 1.7
 			at = p + Vector3(0, 0.8, 0) - side * 4.0
-		"hoehe_300", "hoehe_1500":
-			var alt := 300.0 if m == "hoehe_300" else 1500.0
+		"hoehe_300", "hoehe_1500", "hoehe_3000":
+			var alt := {"hoehe_300": 300.0, "hoehe_1500": 1500.0, "hoehe_3000": 3000.0}[m] as float
 			var p2 := af.to_global(Vector3(1200, 0, 1800))
 			from = Vector3(p2.x, tw.height_at(p2.x, p2.z) + alt, p2.z)
 			var d := (af.global_position - p2)
 			d.y = 0.0
 			d = d.normalized()
 			at = from + d * 1000.0 - Vector3.UP * 1000.0 * tan(deg_to_rad(12.0 if alt < 1000.0 else 20.0))
-		"luftkampf", "luftkampf_fern":
+		"luftkampf", "luftkampf_fern", "luftkampf_2km":
 			# Gegner 1.000 m über Grund im Geradeausflug; Kamera wie Verfolgerblick des Spielers
 			# dahinter und leicht darüber (Gegner vor dem Boden – der schwierige Lesbarkeitsfall)
 			var e: Aircraft = game.ai_aircrafts[0] if not game.ai_aircrafts.is_empty() else pa
@@ -117,7 +118,7 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 			follow = e
 			e.freeze = true   # Gegner steht still in Fluglage (KI würde sonst sofort abdrehen/rollen)
 			# nah: Schussentfernung 120 m mit engem Blickwinkel (Zoom wie beim Zielen); fern: 800 m Normalblick
-			var dist := 120.0 if m == "luftkampf" else 800.0
+			var dist := {"luftkampf": 120.0, "luftkampf_fern": 800.0, "luftkampf_2km": 2000.0}[m] as float
 			c.fov = 40.0 if m == "luftkampf" else 60.0
 			# Welt-Achsen: hinter dem Gegner (gegen Kurs), etwas seitlich und darüber → Gegner vor dem Boden
 			off = -hdg * dist + Vector3.UP * dist * 0.18 + hdg.cross(Vector3.UP) * 6.0
@@ -127,6 +128,8 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 					110.0, 0.8, false)
 	var veg: Vegetation = tw.vegetation
 	var n_frames := 0
+	# SHOT_FRAMES: höchstens so viele Bilder auf die Vegetation warten (Software-Renderer ist langsam)
+	var max_frames := int(OS.get_environment("SHOT_FRAMES")) if OS.has_environment("SHOT_FRAMES") else 160
 	while true:
 		if follow != null:
 			c.global_position = follow.global_position + off
@@ -138,7 +141,7 @@ func _mode(m: String, game: Game, tw: TerrainWorld, af: Node3D, c: Camera3D) -> 
 		n_frames += 1
 		if n_frames % 40 == 0:
 			print("  %s: Bild %d, Vegetation fertig %s" % [m, n_frames, veg == null or veg.settled()])
-		if n_frames > 160 or (n_frames > 30 and (veg == null or veg.settled())):
+		if n_frames > max_frames or (n_frames > mini(30, max_frames) and (veg == null or veg.settled())):
 			break
 	for i in 20:
 		if follow != null:

@@ -125,6 +125,7 @@ static func _settings_lines() -> PackedStringArray:
 	for o in GameSettings.OPTIONS:
 		L.append("%s: %s" % [o[2], GameSettings.label_of(o[0])])
 	L.append("Grafik wirksam: %s" % GraphicsQuality.describe())
+	L.append("Atmosphäre/Schatten wirksam: %s" % Atmosphere.describe())
 	var changed := []
 	var c := ConfigFile.new()
 	if c.load(GameSettings.PATH) == OK and c.has_section(KeyRebind.SECTION):

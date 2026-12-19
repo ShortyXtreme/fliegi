@@ -108,7 +108,10 @@ func test_sky_cheap_and_tiered() -> Array:
 	var quarter := q.contains("use_quarter_res_pass") and q.contains("QUARTER_RES_COLOR") and not q.contains("HALF_RES")
 	var steps := [TerrainWorld.sky_steps(0), TerrainWorld.sky_steps(1), TerrainWorld.sky_steps(2)]
 	var tiers: bool = steps[0] < steps[1] and steps[1] <= steps[2] and steps[2] <= 64
-	var globals := c.contains("global uniform vec4 sky_view") and c.contains("global uniform vec2 sky_cloud_ofs")
+	# Grafik-Schritt 2 (G6): sky_cloud_ofs steht im gemeinsamen Include der Wolkenschatten
+	var cs := _strip_comments(_code_of("res://world/sky/cloud_shadow.gdshaderinc"))
+	var globals := c.contains("global uniform vec4 sky_view") and cs.contains("global uniform vec2 sky_cloud_ofs") \
+		and _code_of(SKY).contains("cloud_shadow.gdshaderinc")
 	return [no_time and half and quarter and tiers and globals,
 		"ohne TIME/POSITION %s, halbe Auflösung %s, Niedrig Viertel %s, Schritte %s, globale Kamera %s" % [
 		no_time, half, quarter, str(steps), globals]]
@@ -146,8 +149,9 @@ func test_sky_material_static_while_flying() -> Array:
 	return [same and moved, "Material unverändert %s, Kamera als globale Uniform mitgeführt %s" % [same, moved]]
 
 
-## S12: Unter dem Horizont hat der Himmel genau die Nebelfarbe, in die das Land bis zur Sichtweite
-## ausläuft (kein heller Streifen zwischen Gelände und Himmel), dunkler als der Himmel am Horizont.
+## S12 → Grafik-Schritt 2 (G5): Unter dem Horizont zeigt der Himmel das Land am Kartenrand durch dieselbe
+## Atmosphäre wie das Gelände (atmo_scatter mit Bodenfarbe ground_far) – kein heller Streifen, dunkler als der
+## Himmel am Horizont. Das Modell selbst: test_grafik_schritt2.gd.
 func test_ground_haze_darker_than_old_band() -> Array:
 	var tw := TerrainWorld.new()
 	tw.env = Environment.new()
@@ -158,17 +162,16 @@ func test_ground_haze_darker_than_old_band() -> Array:
 	TerrainWorld.overcast_override = 0.0
 	tw.overcast = -1.0
 	tw._update_sky()
-	var gh: Vector3 = (tw.sky_mat as ShaderMaterial).get_shader_parameter("ground_haze")
-	var fl := tw.env.fog_light_color.srgb_to_linear()
+	var gf: Vector3 = (tw.sky_mat as ShaderMaterial).get_shader_parameter("ground_far")
 	var hz: Vector3 = (tw.sky_mat as ShaderMaterial).get_shader_parameter("horizon_color")
 	TerrainWorld.overcast_override = -1.0
 	tw.queue_free()
-	var same := gh.is_equal_approx(Vector3(fl.r, fl.g, fl.b))
 	var lum := func(c: Vector3) -> float: return 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-	var darker: bool = lum.call(gh) < lum.call(hz)
+	var darker: bool = gf != null and lum.call(gf) < lum.call(hz)
 	var code := _code_of(SKY)
-	return [same and darker and code.contains("ground_haze"), "unter dem Horizont %s = Nebelfarbe %s: %s, dunkler als Horizont %s" % [
-		gh, fl, same, darker]]
+	var same_model := code.contains("atmosphere.gdshaderinc") and code.contains("ground_far * Tg + Ig")
+	return [darker and same_model, "Land unter dem Horizont %s (dunkler als Horizont %s: %s), gleiches Modell wie das Gelände %s" % [
+		gf, hz, darker, same_model]]
 
 
 ## S5: Messung im F8-Bericht – Himmelsanteil aus der Kamera, GPU-Zeit getrennt nach viel/wenig Himmel.
@@ -273,7 +276,9 @@ func test_far_view_and_ground_tone() -> Array:
 	var re_gain := RegEx.create_from_string("albedo_gain = ([\\d.]+)")
 	var g1 := float(re_gain.search(ter).get_string(1))
 	var g2 := float(re_gain.search(ring).get_string(1))
-	var spec := ter.contains("SPECULAR = mix(0.15,") and ring.contains("SPECULAR = 0.15")
+	# G5: Glanz in der Ferne aus (sonst weißlicher Streifen unter flachem Blickwinkel), Außenring ganz ohne
+	var spec := ter.contains("SPECULAR = mix(0.15,") and ter.contains("SPECULAR *= 1.0 - smoothstep(") \
+		and ring.contains("SPECULAR = 0.0")
 	var desat := ter.contains("dot(col, vec3(0.2126, 0.7152, 0.0722))") and ring.contains("dot(col, vec3(0.2126, 0.7152, 0.0722))")
 	var rig := CameraRig.new()
 	world.add_child(rig)
@@ -282,7 +287,8 @@ func test_far_view_and_ground_tone() -> Array:
 	rig.queue_free()
 	var view: bool = TerrainWorld.VIEW_DISTANCE >= 40000.0 and cam_far >= TerrainWorld.VIEW_DISTANCE \
 		and TerrainWorld.FAR_RING_M >= 40000.0
-	var fog_far := 1.0 - exp(-TerrainWorld.FOG_DENSITY[0] * TerrainWorld.VIEW_DISTANCE)
+	# G5: Dunst am Boden über die Sichtweite aus dem Atmosphärenmodell (bis M4.1 Godot-Nebel 7 · 10⁻⁵/m)
+	var fog_far := Atmosphere.fog_amount(200.0, Vector3(TerrainWorld.VIEW_DISTANCE, 0, 0), 0.0)
 	var ok: bool = view and fog_far > 0.95 and g1 <= 1.9 and is_equal_approx(g1, g2) and spec and desat
 	return [ok, "Sichtweite %.0f km (Kamera %.0f km, Ring %.0f km), Nebel dort %.0f %%, Verstärkung %.2f/%.2f, ohne Glanz %s, entsättigt %s" % [
 		TerrainWorld.VIEW_DISTANCE / 1000.0, cam_far / 1000.0, TerrainWorld.FAR_RING_M / 1000.0, fog_far * 100.0, g1, g2, spec, desat]]

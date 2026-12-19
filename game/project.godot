@@ -51,6 +51,46 @@ sky_cloud_ofs={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+atmo_cam={
+"type": "vec4",
+"value": Vector4(0, 200, 0, 0)
+}
+atmo_sun={
+"type": "vec4",
+"value": Vector4(-0.39, 0.74, 0.54, 0.65)
+}
+atmo_mie={
+"type": "vec4",
+"value": Vector4(2.6e-05, 1400, 3.5e-05, 350)
+}
+atmo_ray={
+"type": "vec4",
+"value": Vector4(5.8e-06, 1.35e-05, 3.31e-05, 8000)
+}
+atmo_sun_col={
+"type": "vec4",
+"value": Vector4(1.05, 1, 0.9, 0.15)
+}
+atmo_amb_col={
+"type": "vec4",
+"value": Vector4(0.33, 0.41, 0.55, 0.2)
+}
+cloud_noise_tex={
+"type": "sampler2D",
+"value": ""
+}
+cloud_weather_tex={
+"type": "sampler2D",
+"value": ""
+}
+cloud_shadow={
+"type": "vec4",
+"value": Vector4(0, 0.22, 0.85, 2150)
+}
+cloud_map={
+"type": "vec4",
+"value": Vector4(0, 0, 80000, 0.25)
+}
 
 [rendering]
 

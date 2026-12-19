@@ -15,9 +15,16 @@ shader_type sky;
 //    sky_cloud_ofs). Beides würde sonst die Radiance-Cubemap in jedem Bild neu anstoßen; der
 //    Cubemap-Durchgang liest nur das HDRI und ändert sich nur mit der Bedeckung.
 // M3.16 (Durchsicht S12): unter dem Horizont kein heller Dunststreifen mehr, sondern die Farbe des
-// vernebelten Geländes am Kartenrand (ground_haze, aus Nebel, Licht und Bodenfarbe berechnet).
+// vernebelten Geländes am Kartenrand.
+// Grafik-Schritt 2 (G5): Dunst am Horizont, Himmel unter dem Horizont und ferne Wolken aus demselben
+// Atmosphärenmodell wie der Nebel im Gelände (world/sky/atmosphere.gdshaderinc) – Land, Horizont und
+// Wolken treffen sich so ohne Streifen, auch aus 3.000 m (dort ist die Luft klarer, der Horizont schärfer).
 
 render_mode use_half_res_pass;
+
+#include "res://world/sky/atmosphere.gdshaderinc"
+// G6: Wetterkarte (regionale Bedeckung) und sky_cloud_ofs – dieselbe Quelle wie die Wolkenschatten im Gelände
+#include "res://world/sky/cloud_shadow.gdshaderinc"
 
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 #define LOWRES 0
@@ -38,8 +45,14 @@ uniform float u_offset_overcast = 0.0;
 uniform vec3 zenith_color = vec3(0.075, 0.19, 0.52);
 uniform vec3 horizon_color = vec3(0.42, 0.52, 0.65);
 uniform vec3 overcast_color = vec3(0.36, 0.39, 0.42);
-// S12: vernebeltes Gelände am Kartenrand (linear), unter dem Horizont
+// S12: vernebeltes Gelände am Kartenrand (linear), unter dem Horizont – nur noch Rückfall im Cubemap-Durchgang
 uniform vec3 ground_haze = vec3(0.20, 0.25, 0.25);
+// G5: mittlere Geländefarbe im Licht (linear) – unter dem Horizont durch die Atmosphäre gesehen
+uniform vec3 ground_far = vec3(0.085, 0.10, 0.055);
+// G5: Weglänge des Himmels über dem Horizont (m) und Entfernung des Landes am Kartenrand (Außenring)
+uniform float sky_path = 200000.0;
+uniform float land_far = 400000.0;
+uniform float land_height = 150.0;
 // Wolken: kachelbares Rauschen, Ebene in cloud_base m, Bedeckung (Anteil) bei klarem Wetter
 uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 uniform float cloud_base = 1900.0;
@@ -50,7 +63,6 @@ uniform float coverage = 0.22;
 uniform int cloud_steps = 40;
 // S5: Kamera (Weltlage, m) und Wolkenzug (m) – global, ändern die Radiance nicht
 global uniform vec4 sky_view;
-global uniform vec2 sky_cloud_ofs;
 
 float cn(vec2 p) {
 	return texture(cloud_noise, p).r;
@@ -81,8 +93,7 @@ vec4 sky_body(vec3 d, vec3 L, vec3 sun, vec3 cam, vec2 frag) {
 	float t1 = max(ta, tb);
 	if (t1 > 0.0 && t0 < 60000.0) {
 		t1 = min(t1, t0 + 7000.0);
-		float cov = mix(coverage, 1.2, overcast);
-		float lo = 1.0 - cov;
+		float lo = 1.0 - mix(coverage, 1.2, overcast);
 		float jit = fract(sin(dot(d.xz * 517.0 + d.y * 91.0, vec2(12.9898, 78.233))) * 43758.5453);
 		// Schrittweite wächst mit der Entfernung (4,5 % je Schritt); bei wenigen Schritten so grob,
 		// dass die ganze Strecke t0..t1 erfasst wird (Summe der geometrischen Reihe)
@@ -99,6 +110,8 @@ vec4 sky_body(vec3 d, vec3 L, vec3 sun, vec3 cam, vec2 frag) {
 				break;
 			}
 			vec3 pos = cam + d * tt;
+			// G6: Bedeckung regional aus der Wetterkarte (CloudWeatherMap, deterministisch)
+			lo = 1.0 - mix(cloud_cov_at(pos.xz, coverage), 1.2, overcast);
 			float hf = clamp((pos.y - cloud_base) / (cloud_top - cloud_base), 0.0, 1.0);
 			vec2 q = (pos.xz - sky_cloud_ofs) / cloud_scale;
 			float n = cn(q) * 0.62 + cn(q * 2.63 + vec2(0.31, 0.77) + hf * 0.09) * 0.26
@@ -124,20 +137,24 @@ vec4 sky_body(vec3 d, vec3 L, vec3 sun, vec3 cam, vec2 frag) {
 			tt += dt;
 			dt *= 1.045;
 		}
-		float far = smoothstep(5000.0, 45000.0, t0);
-		acc = mix(acc, horizon_color * (1.0 - T), far * 0.75);
+		// G5: ferne Wolken durch die Atmosphäre (Einstreuung bis zur Wolke, ihre Deckung 1 − T)
+		vec3 Tc;
+		vec3 Ic = atmo_scatter(d * (t0 + 0.3 * (min(t1, t0 + 3000.0) - t0)), Tc);
+		acc = acc * Tc + Ic * (1.0 - T);
 		skyc = skyc * T + acc;
 	}
-	// Dunst knapp über dem Horizont (passt zur Nebelfarbe)
-	float haze = 1.0 - smoothstep(0.0, 0.08, d.y);
-	// S12: Dunst zur Geländefarbe hin abgedunkelt (kein heller Streifen über der Heckenlinie)
-	vec3 hz = mix(horizon_color * mix(0.92, 0.85, overcast), ground_haze, 0.3);
-	skyc = mix(skyc, hz, clamp(haze, 0.0, 1.0) * 0.6);
-	// S12: darunter die Farbe des vernebelten Geländes am Kartenrand statt Hellgrau/Graublau
-	// M3.16 (K3): weicher – direkt unter dem Horizont noch der helle Dunst, in den das Land ausläuft
-	float below = smoothstep(-0.005, -0.10, d.y);
-	skyc = mix(skyc, ground_haze, below);
-	return vec4(skyc, T * (1.0 - below) * (1.0 - haze * 0.6));
+	// G5: Dunst über dem Horizont = Einstreuung entlang des Blicks durch die ganze Luftsäule
+	vec3 Ta;
+	vec3 Ia = atmo_scatter(normalize(vec3(d.x, max(d.y, 0.0), d.z)) * sky_path, Ta);
+	vec3 above = skyc * Ta + Ia;
+	// G5: unter dem Horizont das Land am Kartenrand (bzw. Boden unter der Kamera), gesehen durch dieselbe Luft
+	float tg = min((cam.y - land_height) / max(-d.y, 1e-4), land_far);
+	vec3 Tg;
+	vec3 Ig = atmo_scatter(d * max(tg, 1.0), Tg);
+	vec3 belowc = ground_far * Tg + Ig;
+	float below = smoothstep(0.0, -0.012, d.y);
+	skyc = mix(above, belowc, below);
+	return vec4(skyc, T * (1.0 - below) * Ta.g);
 }
 
 void sky() {

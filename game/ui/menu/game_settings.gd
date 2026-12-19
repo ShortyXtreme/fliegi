@@ -6,6 +6,7 @@ extends RefCounted
 ## M3.8: [m3_8] wind = "aus" | "schwach" | "normal" | "stark".
 ## M3.13: [m3_13] texturen = "niedrig" | "mittel" | "hoch".
 ## Grafik-Schritt 1: [grafik] kantenglaettung = smaa|fsr2_77|fsr2|taa|msaa2, ssao = aus|niedrig|hoch,
+## Grafik-Schritt 2: schatten = niedrig|mittel|hoch (fehlt der Schlüssel: mittel),
 ## glow = aus|an, wolken = einfach|volumetrisch. „grafik“ (Voreinstellung) wird nicht gespeichert, sondern
 ## aus kantenglaettung/ssao/glow/texturen/vegetation abgeleitet; Setzen schreibt diese Werte.
 ## M3.3: [audio] vol_master/vol_motor/vol_waffen/vol_umgebung/vol_ui = 0,0 … 1,0, alarmton = "sirene" | "glocke".
@@ -53,6 +54,8 @@ const OPTIONS := [
 	["kantenglaettung", "grafik", "Kantenglättung", GraphicsQuality.AA, GraphicsQuality.AA_LABELS, "fsr2_77"],
 	["ssao", "grafik", "Umgebungsverdeckung", GraphicsQuality.AO, GraphicsQuality.AO_LABELS, "niedrig"],
 	["glow", "grafik", "Leuchten (Glow)", GraphicsQuality.ONOFF, GraphicsQuality.ONOFF_LABELS, "an"],
+	# Grafik-Schritt 2 (G3): Schattenkaskaden, Atlas, Weichzeichner (Hügelschatten sind in allen Stufen vorberechnet)
+	["schatten", "grafik", "Schatten", GraphicsQuality.SHADOWS, GraphicsQuality.SHADOW_LABELS, "mittel"],
 	# M3.13: Texturqualität (Boden, Rinde, Holz): Niedrig = prozedural, Mittel = 1K, Hoch = Gelände 2K
 	["texturen", "m3_13", "Texturqualität", GroundTextures.LEVELS, GroundTextures.LABELS, "mittel"],
 	# M3.7: Bäume, Büsche, Gras (Dichte und Sichtweite), Standard Mittel
@@ -194,7 +197,7 @@ static func apply_runtime(game: Node = null) -> void:
 		tex = String(GraphicsQuality.PRESETS[GraphicsQuality.override_level].texturen)
 	GroundTextures.set_level_name(tex)
 	GraphicsQuality.configure(String(get_value("kantenglaettung")), String(get_value("ssao")),
-		String(get_value("glow")), String(get_value("wolken")))
+		String(get_value("glow")), String(get_value("wolken")), String(get_value("schatten")))
 	CombatHud.radar_mode = CombatHud.RadarMode.ALWAYS if get_value("radar") == "immer" \
 		else CombatHud.RadarMode.COMBAT_ONLY
 	if game != null:

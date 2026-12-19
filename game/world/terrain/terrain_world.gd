@@ -88,6 +88,7 @@ func _ready() -> void:
 	add_child(trees)
 	if build_visuals:
 		_build_environment()
+		_build_bake()
 		water = RiverWater.create(self)
 		terrain_root.add_child(water)
 		if far_ring_enabled and OS.get_environment("FAR_RING") != "0":
@@ -593,6 +594,26 @@ func terrain_textures() -> Array:
 	return c.tex
 
 
+## G3: vorberechnete Geländeschatten (TerrainBake) für die feste Sonne; per Umgebung BAKE=0 abschaltbar
+## (Vergleichsbilder). Ergebnis als bake_tex an alle Gelände-LODs.
+var bake: TerrainBake
+static var bake_enabled := true
+
+
+func _build_bake() -> void:
+	if not bake_enabled or OS.get_environment("BAKE") == "0" or _materials.is_empty():
+		return
+	var c: Dictionary = _cache[data_path]
+	bake = TerrainBake.create(c.tex[0], _n, _sp, sun.global_basis.z.normalized() if sun != null \
+		else Basis.from_euler(sun_rotation() * (PI / 180.0)).z)
+	add_child(bake)
+	var t := bake.result()
+	for m in _materials:
+		m.set_shader_parameter("bake_tex", t)
+		m.set_shader_parameter("bake_on", 1.0)
+	Atmosphere.status["bake"] = true
+
+
 ## M3.7: Radius der Baum-Modelle (Vegetation) an den Gelände-Shader (Waldboden statt Kronen).
 func set_tree_radius(r: float) -> void:
 	for m in _materials:
@@ -610,29 +631,21 @@ const SKY_OVERCAST := "res://assets/textures/polyhaven/himmel_bedeckt_2k.hdr"
 const SKY_ENERGY := [1.0, 0.5]
 ## Sonnen- und Umgebungslicht, Tonemapping, Glow, SSAO: GraphicsQuality (Grafik-Schritt 1; bis M3.18
 ## Sonne 0,75/0,24, Umgebung 0,55, Filmic Weiß 6).
-const FOG_DENSITY := [0.00007, 0.00011]
+## Grafik-Schritt 2 (G5): Dichte und Farbe des Nebels kommen aus dem Atmosphärenmodell (Atmosphere,
+## world/sky/atmosphere.gdshaderinc); bis M4.1 Godot-Tiefennebel 7 · 10⁻⁵ … 1,1 · 10⁻⁴/m. FOG_COLOR bleibt
+## die Horizontfarbe des Himmelsverlaufs.
 const FOG_COLOR := [Color(0.68, 0.75, 0.83), Color(0.62, 0.65, 0.68)]
-## M3.16 (Durchsicht S12): Nebel über dem Gelände etwas grün-grauer als der Himmelshorizont – fernes
-## Gelände wirkt sonst als hellblauweißer Streifen („Wasser/Schnee“) unter dem Horizont.
-const FOG_GROUND_TINT := Color(0.42, 0.50, 0.40)
-const FOG_GROUND_MIX := 0.3
-
-
-static func ground_fog_color(oc: float) -> Color:
-	return (FOG_COLOR[0] as Color).lerp(FOG_COLOR[1], oc).lerp(FOG_GROUND_TINT, FOG_GROUND_MIX)
 ## Screenshots/Tests: Bedeckung erzwingen (0..1), < 0 = Wetter
 static var overcast_override := -1.0
 
 var env: Environment
 var sky_mat: Material
 var overcast := 0.0
-var _wind_t := 0.0
 ## M3.16 (S5): Wolkenzug (m, Weltlage) und Windvektor; Kamera/Zug als globale Uniforms (sky_view,
 ## sky_cloud_ofs), damit die Radiance nicht jedes Bild neu entsteht.
 var _cloud_ofs := Vector2.ZERO
 ## Zuletzt an sky_view übergebene Kamera (Weltlage, Tests/Diagnose).
 var sky_view_pos := Vector3.ZERO
-var _cloud_wind := Vector2(3.0, 1.0)
 var _sky_level := -1
 ## Wolken-Prototyp: WorldEnvironment (Compositor) und volumetrische Wolken (null = einfacher Himmel)
 var world_env: WorldEnvironment
@@ -654,11 +667,9 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# G5: Godots Nebel nur noch für Materialien ohne Atmosphären-Include (Flugzeuge, Hallen, Fahrzeuge)
 	env.fog_enabled = true
-	env.fog_light_color = ground_fog_color(0.0)
-	env.fog_density = 0.00007
-	env.fog_sky_affect = 0.15
-	env.fog_aerial_perspective = 0.08    # M3.16 S12: weniger Himmelsfarbe im fernen Gelände
+	Atmosphere.apply_environment_fog(env, 200.0, 0.0, Vector3(-0.39, 0.74, 0.54).normalized(), Color(1, 0.9, 0.75), 0.0)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -673,6 +684,7 @@ func _build_environment() -> void:
 	add_child(sun)
 	GraphicsQuality.register(env, sun)   # Tonemapping, Umgebungslicht, Glow, SSAO je Stufe
 	GraphicsQuality.add_cloud_listener(_on_clouds_setting)
+	_setup_cloud_shadow()
 	overcast = -1.0
 	_update_sky()
 	_on_clouds_setting()
@@ -693,14 +705,14 @@ func _on_clouds_setting() -> void:
 		(sky_mat as ShaderMaterial).set_shader_parameter("cloud_steps", 0 if vol_clouds != null else sky_steps(_sky_level))
 
 
-## Sonnenschatten: 800 m, 4 Kaskaden. M3.17 (F2 „Strich am Boden“, wandert mit der Kamera):
-## Kaskaden-Übergänge überblendet statt hart umgeschaltet, Schatten laufen ab 60 % der Distanz aus.
-static func setup_sun_shadows(l: DirectionalLight3D) -> void:
+## Sonnenschatten. M3.17 (F2 „Strich am Boden“, wandert mit der Kamera): Kaskaden-Übergänge überblendet
+## statt hart umgeschaltet, Schatten laufen ab 60 % der Distanz aus. Grafik-Schritt 2 (G3): Reichweite und
+## Aufteilung je Lage und Stufe (GraphicsQuality.apply_sun_shadows; bis M4.1 fest 800 m, 4 Kaskaden).
+static func setup_sun_shadows(l: DirectionalLight3D, agl: float = 0.0) -> void:
 	l.shadow_enabled = true
-	l.directional_shadow_max_distance = 800.0
-	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	l.directional_shadow_blend_splits = true
 	l.directional_shadow_fade_start = 0.6
+	GraphicsQuality.apply_sun_shadows(l, agl)
 
 
 ## Euler-Winkel der Sonne passend zum HDRI (polyhaven_meta.gd, HIMMEL_KLAR.sun = Richtung zur Sonne).
@@ -793,18 +805,16 @@ func _update_sky() -> void:
 	var dt := get_process_delta_time()
 	var oc := overcast_override if overcast_override >= 0.0 else Weather.overcast_at(Weather.time)
 	oc = roundf(clampf(oc, 0.0, 1.0) * 32.0) / 32.0
-	_wind_t -= dt
-	if _wind_t <= 0.0:
-		# Wolken ziehen mit dem Wind in Wolkenhöhe (ohne Wind langsam aus Westen)
-		_wind_t = 5.0
-		var w := Weather.wind_at_agl(Vector3.ZERO, 1500.0) if Weather.enabled() else Vector3(3.0, 0, 1.0)
-		_cloud_wind = Vector2(w.x, w.z)
-	_cloud_ofs += _cloud_wind * dt
-	_cloud_ofs = Vector2(fposmod(_cloud_ofs.x, 13000.0 * 64.0), fposmod(_cloud_ofs.y, 13000.0 * 64.0))
+	# Wolken ziehen mit dem Wind in Wolkenhöhe (ohne Wind langsam aus Westen). G6: Versatz deterministisch
+	# aus Weather.time wie die Wetterkarte (CloudWeatherMap.drift) – Himmel, Wolkenschatten und volumetrische
+	# Wolken laufen gleich, auf jedem Rechner (bis M4.1 je Bild aufsummiert).
+	_cloud_ofs = CloudWeatherMap.drift(Weather.time)
+	_update_cloud_shadow()
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var cp := WorldOrigin.to_abs(cam.global_position) if cam != null else Vector3(0, 100, 0)
 	sky_view_pos = cp
 	RenderingServer.global_shader_parameter_set(&"sky_view", Vector4(cp.x, cp.y, cp.z, 0.0))
+	_update_atmosphere(cp, oc)
 	RenderingServer.global_shader_parameter_set(&"sky_cloud_ofs", _cloud_ofs)
 	if GroundTextures.level != _sky_level and sky_mat is ShaderMaterial:
 		_sky_level = GroundTextures.level
@@ -820,13 +830,104 @@ func _update_sky() -> void:
 	env.ambient_light_energy = GraphicsQuality.ambient_energy(oc)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.92, 0.94, 1.0), oc)
 	sun.shadow_opacity = lerpf(1.0, 0.45, oc)
-	env.fog_density = lerpf(FOG_DENSITY[0], FOG_DENSITY[1], oc)
-	env.fog_light_color = ground_fog_color(oc)
+	_atmo_key = Vector3.INF   # Nebel neu ableiten
 	if sky_mat is ShaderMaterial:
-		# M3.16 (K3/S12): Das Land läuft bis 60 km in Godots Tiefennebel aus (Nebelfarbe); der Himmel unter
-		# dem Horizont bekommt genau diese Farbe – Land und Himmel treffen sich ohne Streifen.
-		var gh := env.fog_light_color.srgb_to_linear()
-		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gh.r, gh.g, gh.b))
+		# M3.16 (K3/S12) → G5: Das Land läuft bis 60 km in den Dunst aus; der Himmel unter dem Horizont zeigt
+		# dasselbe Land (mittlere Geländefarbe im Licht) durch dieselbe Atmosphäre – ohne Streifen.
+		var gf := Atmosphere.ground_far(GraphicsQuality.sun_energy(oc) / GraphicsQuality.sun_energy(0.0), oc)
+		(sky_mat as ShaderMaterial).set_shader_parameter("ground_far", Vector3(gf.r, gf.g, gf.b))
+		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gf.r, gf.g, gf.b) * 2.5)
+		(sky_mat as ShaderMaterial).set_shader_parameter("land_height", _mean_height())
+		# Land läuft unter dem Horizont weiter (flache Welt bis 400 km): Blicke knapp unter den Horizont tauchen aus
+		# der Höhe in die Dunstschicht am Boden ein und werden hell wie das ferne Gelände (kein dunkles Band)
+		(sky_mat as ShaderMaterial).set_shader_parameter("land_far", SKY_LAND_FAR)
+
+
+## G6: Wolkenschatten (cloud_shadow.gdshaderinc) – Wetterkarte und Schicht wie der Himmel.
+## Stärke: Anteil des direkten Sonnenlichts, den eine dichte Wolke wegnimmt.
+const CLOUD_SHADOW_STRENGTH := 0.85
+const CLOUD_MAP_INFLUENCE := 0.25
+var cloud_map: CloudWeatherMap
+## Screenshots/Vergleich: Bedeckung der einfachen Wolkenschicht erzwingen (≥ 0; Standard 0,22)
+static var cloud_cover_override := -1.0
+
+
+func _setup_cloud_shadow() -> void:
+	cloud_map = CloudWeatherMap.new(Weather.seed_value)
+	RenderingServer.global_shader_parameter_set(&"cloud_weather_tex", cloud_map.texture)
+	if sky_mat is ShaderMaterial:
+		RenderingServer.global_shader_parameter_set(&"cloud_noise_tex",
+			(sky_mat as ShaderMaterial).get_shader_parameter("cloud_noise"))
+
+
+func _update_cloud_shadow() -> void:
+	if cloud_map == null:
+		return
+	RenderingServer.global_shader_parameter_set(&"cloud_map", Vector4(_cloud_ofs.x, _cloud_ofs.y,
+		CloudWeatherMap.WIDTH, CLOUD_MAP_INFLUENCE))
+	var cov := 0.22   # coverage im Himmels-Shader (Standardwert)
+	if cloud_cover_override >= 0.0 and sky_mat is ShaderMaterial:
+		(sky_mat as ShaderMaterial).set_shader_parameter("coverage", cloud_cover_override)
+	if sky_mat is ShaderMaterial and (sky_mat as ShaderMaterial).get_shader_parameter("coverage") != null:
+		cov = float((sky_mat as ShaderMaterial).get_shader_parameter("coverage"))
+	var mid := (VolumetricClouds.FLOOR + 600.0) if vol_clouds != null else 2150.0
+	RenderingServer.global_shader_parameter_set(&"cloud_shadow", Vector4(1.0, cov, CLOUD_SHADOW_STRENGTH, mid))
+	Atmosphere.status["clouds"] = "an (%s)" % ("volumetrisch, Wetterkarte" if vol_clouds != null else "einfach, Wetterkarte × Schicht")
+	Atmosphere.status["hex"] = ["aus", "Maßstab B", "A + B"][clampi(GroundTextures.effective_level(), 0, 2)] \
+		if GroundTextures.effective_level() > 0 else "aus"
+
+
+const SKY_LAND_FAR := 400000.0
+
+
+## G5: Atmosphäre je Bild (Kamera absolut, Sonne, Bedeckung); Godots Nebel (Flugzeuge, Gebäude) nur bei
+## spürbarer Änderung der Kamerahöhe neu (25-m-Stufen).
+var _atmo_key := Vector3.INF
+var _mean_h := NAN
+
+
+func _update_atmosphere(cp: Vector3, oc: float) -> void:
+	var sd := sun.global_basis.z.normalized()
+	var lc := sun.light_color.srgb_to_linear() * sun.light_energy
+	Atmosphere.update(cp, sd, lc, oc)
+	var agl := cp.y - height_at_terrain(cp.x, cp.z) if data != null else cp.y
+	var key := Vector3(roundf(cp.y / 25.0), roundf(agl / 25.0), oc)
+	if key != _atmo_key:
+		_atmo_key = key
+		Atmosphere.apply_environment_fog(env, cp.y, agl, sd, lc, oc)
+	_update_shadows(agl)
+
+
+## G3: Schattenkaskaden folgen der Höhe über Grund – geglättet (Zeitkonstante ≈ 1 s) und erst bei > 4 %
+## Änderung der Reichweite gesetzt (kein Flimmern durch ständiges Neuverteilen der Kaskaden).
+var _shadow_agl := 0.0
+var shadow_dist_applied := 0.0
+var _shadow_level := ""
+
+
+func _update_shadows(agl: float) -> void:
+	var dt := get_process_delta_time()
+	_shadow_agl = lerpf(_shadow_agl, maxf(agl, 0.0), clampf(dt * 1.0, 0.0, 1.0)) if shadow_dist_applied > 0.0 \
+		else maxf(agl, 0.0)
+	var want := GraphicsQuality.shadow_distance(_shadow_agl)
+	if _shadow_level != GraphicsQuality.shadows or absf(want - shadow_dist_applied) > 0.04 * maxf(shadow_dist_applied, 1.0):
+		_shadow_level = GraphicsQuality.shadows
+		GraphicsQuality.apply_sun_shadows(sun, _shadow_agl)
+		shadow_dist_applied = sun.directional_shadow_max_distance
+		Atmosphere.status["shadow_dist"] = shadow_dist_applied
+
+
+func _mean_height() -> float:
+	if is_nan(_mean_h):
+		var acc := 0.0
+		var k := 0
+		if data != null:
+			for j in range(0, _n, 64):
+				for i in range(0, _n, 64):
+					acc += heights[j * _n + i]
+					k += 1
+		_mean_h = acc / k if k > 0 else 150.0
+	return _mean_h
 
 
 
