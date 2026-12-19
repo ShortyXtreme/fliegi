@@ -18,6 +18,8 @@ var channels: Array = []
 ## Werkstatt: zuletzt bestellte Ausrüstung je Maschine (Funk schaltet weiter).
 var _loadout := {}
 var _connected := false
+## Plot-Id -> Eskalation (Priorität 2) schon gehört; Plot-Id vorhanden = erste Meldung gehört
+var _plot_heard := {}
 
 
 func attach(p_channels: Array, nation: int, peer := 1) -> void:
@@ -153,4 +155,19 @@ func _on_report(nation: int, report_id: int) -> void:
 		return
 	var ch := _channel(r.channel)
 	if ch != null:
-		ch.answer("%s: %s" % [ch.speaker, RadioReports.text(r)])
+		# M4.3 (K10): Plot-Aktualisierungen kommen alle paar Sekunden – ins Protokoll, aber nur die
+		# erste Meldung je Plot (und Eskalationen: Priorität 2) macht ein Funkgeräusch.
+		var audible := true
+		if r.key == &"plot":
+			audible = _plot_audible(null, int(r.args.get("plot_id", 0)), r.priority)
+		ch.answer("%s: %s" % [ch.speaker, RadioReports.text(r)], audible)
+
+
+## K10: erste Meldung je Plot und die Eskalation (Priorität 2) sind hörbar, Routine-Updates still.
+func _plot_audible(_rr, pid: int, priority: int) -> bool:
+	var esc := priority >= 2
+	var audible := not _plot_heard.has(pid) or (esc and not bool(_plot_heard[pid]))
+	_plot_heard[pid] = esc or bool(_plot_heard.get(pid, false))
+	if _plot_heard.size() > 200:
+		_plot_heard.clear()
+	return audible

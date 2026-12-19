@@ -59,6 +59,8 @@ func _init() -> void:
 ## zwei kurze Töne 1,2 kHz, Rauschschwanz. Zähler sounds je Art (auch headless, für Tests).
 var sounds := {"senden": 0, "empfang": 0}
 var _streams := {}
+var _last_t := {}
+const MIN_GAP_S := 0.6
 
 
 ## Empfangs-Klang (Antwort eingegangen).
@@ -74,6 +76,11 @@ func send_sound() -> void:
 func _radio_sound(kind: String) -> void:
 	if not beep_on:
 		return
+	# M4.3 (K10): höchstens ein Ton je Art alle MIN_GAP_S (Ansturm von Meldungen = ein Ton, kein Dauerpiepen)
+	var t := Time.get_ticks_msec() / 1000.0
+	if t - float(_last_t.get(kind, -INF)) < MIN_GAP_S:
+		return
+	_last_t[kind] = t
 	sounds[kind] = int(sounds.get(kind, 0)) + 1
 	if DisplayServer.get_name() == "headless":
 		return

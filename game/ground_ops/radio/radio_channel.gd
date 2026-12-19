@@ -9,7 +9,9 @@ extends RefCounted
 ## Antworten (answer) landen im Protokoll log des Kanals (Antwortzeilen im Funkgerät).
 
 signal request_sent(channel: RadioChannel, cmd: RadioCommand, target: Node)
+## answered = hörbare Antwort (löst den Empfangs-Ton aus), logged = jede Zeile im Protokoll (auch stille).
 signal answered(text: String)
+signal logged(text: String)
 
 const LOG_MAX := 12
 
@@ -117,11 +119,27 @@ func send(cmd: RadioCommand, target: Node) -> int:
 	return 0
 
 
-func answer(text: String) -> void:
-	log.append({text = text, t = Time.get_ticks_msec() / 1000.0})
+## M4.3 (K10): audible = false schreibt nur ins Protokoll (Routinemeldungen, Wiederholungen), ohne
+## Empfangs-Ton. Gleiche Zeile binnen SAME_TEXT_S bleibt immer still (kein Dauer-Piepen).
+const SAME_TEXT_S := 12.0
+var _last_said := {}
+
+
+func answer(text: String, audible := true) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if audible and now - float(_last_said.get(text, -INF)) < SAME_TEXT_S:
+		audible = false
+	if audible:
+		_last_said[text] = now
+		if _last_said.size() > 32:
+			_last_said.clear()
+			_last_said[text] = now
+	log.append({text = text, t = now})
 	while log.size() > LOG_MAX:
 		log.pop_front()
-	answered.emit(text)
+	logged.emit(text)
+	if audible:
+		answered.emit(text)
 
 
 func title() -> String:

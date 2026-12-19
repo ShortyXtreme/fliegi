@@ -190,7 +190,7 @@ func _hook_hud(g: Node) -> void:
 	if gh != null:
 		for ch in gh.channels:
 			var c: RadioChannel = ch
-			c.answered.connect(func(t): event("Funk %s: %s" % [c.name, t]))
+			c.logged.connect(func(t): event("Funk %s: %s" % [c.name, t]))
 		if gh.radio != null:
 			gh.radio.command_chosen.connect(func(ch, cmd): event("Funk an %s: %s" % [ch.name, cmd.label]))
 
