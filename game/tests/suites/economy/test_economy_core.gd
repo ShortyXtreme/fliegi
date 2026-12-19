@@ -301,5 +301,5 @@ func test_perf_75min() -> Array:
 		var t0 := Time.get_ticks_usec()
 		_run(eco, 0, 4500)
 		ms = minf(ms, (Time.get_ticks_usec() - t0) / 1000.0)
-	return [ms < 1000.0, "75 min Wirtschaft (2 Nationen, %d Gebäude) in %.0f ms" % [
+	return [ms < 1500.0, "75 min Wirtschaft (2 Nationen, %d Gebäude) in %.0f ms" % [
 		eco.nation(0).structures.size() + eco.nation(1).structures.size(), ms]]

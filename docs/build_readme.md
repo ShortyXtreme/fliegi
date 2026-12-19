@@ -1,4 +1,4 @@
-# Flugkern M4.1 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.2 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.1“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.2“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -16,6 +16,13 @@
   schreibgeschützt, unter `%APPDATA%\Godot\app_userdata\Flugkern M2\feedback\`; das Spiel zeigt den Pfad an).
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.2
+
+- **Grafik Schritt 2:** bläulicher Dunst in der Ferne, weicher Horizont, Sonnenhof im Gegenlicht; Hügelschatten und Geländeschattierung; Wolkenschatten auf dem Boden; kein Kachelmuster mehr in Wiesen. Neue Einstellung „Schatten“ (Niedrig/Mittel/Hoch). Bekannt: zum Kartenrand hin teils kantig/fleckig – wird später behoben.
+- **Partie gegen Rot ausbalanciert:** Lager und Bomben laufen nicht mehr leer; zerstörte Raffinerie → Platz tankt Ersatzbenzin (Leistung −10 %). Erstes Ereignis nach ca. 1 min statt 19 min, neue Funkmeldungen (Angriff befohlen, Aufklärer startet, Ziel entdeckt, Horchdienst, Schutzphase vorbei, Lagebesprechung).
+- **Kleinigkeiten:** Kolonnen fahren in Deckung an den Waldrand und bergen Kisten aus Wracks, Beobachtungsposten sind zerstörbar, Strategiekarte mit Gelände-Relief, Platzleitung vor Ort +25 %.
+- **Weniger Hänger:** erstes Aussteigen deutlich flüssiger, F8-Speichern im Hintergrund.
 
 ## Neu in M4.1 (dein Kurztest von M4.0)
 
