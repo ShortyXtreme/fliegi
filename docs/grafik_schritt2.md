@@ -147,7 +147,9 @@ Konstanten der Schätzung: `GraphicsQuality.COST_ESTIMATE` (Schritt 1) bzw. dies
 `luftkampf_2km` (2 km, Lesbarkeit im Dunst). Erzeugt mit `game/tools/screenshot_grafik.gd` (Compatibility-Renderer,
 `SHOT_FRAMES=30`). Dazu Abstimmbilder mit `game/tools/screenshot_atmo.gd` (nur Gelände/Himmel, ≈ 3 × schneller):
 `g2_hex_vorher_nachher.png` (Wiesen aus 300 m: oben zwei Maßstäbe, unten Hex-Tiling), `g2_bake_aus_an.png`
-(1.500 m, oben `BAKE=0`, unten vorberechnet – erster Stand noch mit voller Normale auch fern, inzwischen behoben),
+(1.500 m, oben `BAKE=0`, unten vorberechnet: **im OpenGL-Bild praktisch gleich**, mittlere Abweichung 0,05 Grauwerte –
+unter Compatibility liefert der Himmel kein Umgebungslicht (siehe Schritt 1), der Horizont-AO hat dort nichts zu dämpfen,
+und Schlagschatten gibt es bei 48° kaum; ob AO auf Vulkan sichtbar trägt, ist Prüfpunkt beim Tester),
 `g2_bake_karte.png` (Bake: Rosa = Horizont-AO, Grün = Hügelschatten), `g2_wolkenschatten_diff.png` (Unterschied
 Bedeckung 0,22 → 0,45 aus 3.000 m: dunkle Flecken = zusätzliche Wolkenschatten).
 
