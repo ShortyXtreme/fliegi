@@ -222,6 +222,14 @@ static func suggestion(map: StrategyMap) -> Dictionary:
 	return {cmd = c, reason = String(b.suggestion.reason)}
 
 
+## Vorschlag der Rollen-KI dieses Reiters jetzt neu berechnen (ohne zu handeln, BrainPreview).
+static func refresh_suggestion(map: StrategyMap) -> Dictionary:
+	if map.nation_ai == null or not map.nation_ai.brains.has(map.tab):
+		return {}
+	BrainPreview.refresh(map.nation_ai.brains[map.tab], SimClock.now_s())
+	return suggestion(map)
+
+
 ## Reiter füllen: Kurzinfo, Lagerzahlen (nur mit Recht), KI-Vorschlag, Knöpfe nach Gruppen.
 static func fill(map: StrategyMap, box: VBoxContainer) -> void:
 	if map.view == null:
@@ -237,6 +245,13 @@ static func fill(map: StrategyMap, box: VBoxContainer) -> void:
 	info.text = "\n".join(lines)
 	box.add_child(info)
 	var group := ""
+	if MapAccess.can_plan(map.access) and map.is_occupant() and map.nation_ai != null and map.nation_ai.brains.has(map.tab):
+		var rb := Button.new()     # M4.2: KI denkt auf Knopfdruck mit, auch wenn der Mensch die Rolle hält
+		rb.text = "KI-Vorschlag erneuern"
+		rb.pressed.connect(func():
+			refresh_suggestion(map)
+			map.refresh())
+		box.add_child(rb)
 	for a in actions(map):
 		if a.group != group:
 			group = a.group

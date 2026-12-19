@@ -30,18 +30,34 @@ static func radio_hint_text(current: String, other: String) -> String:
 
 
 ## M3.17 (F5): Zeilen umbrechen, sodass keine breiter als max_w ist (Wortgrenzen).
+## M4.2 (Punkt 4): Der Funk-Hinweis beim ersten Aussteigen kostete im ersten Bild 25–50 ms – jedes
+## Wort maß die ganze wachsende Zeile neu (quadratisch, zweimal je Bild). Jetzt: jedes Wort einmal
+## messen, Zeilenbreite aufsummieren, Ergebnis je (Text, Größe, Breite) zwischenspeichern.
+static var _wrap_cache := {}
+
+
 static func wrap_lines(text: String, size: float, max_w: float) -> PackedStringArray:
+	var key := "%s|%.1f|%.1f" % [text, size, max_w]
+	if _wrap_cache.has(key):
+		return _wrap_cache[key]
 	var out := PackedStringArray()
+	var space := HudStyle.text_width(" ", size, false)
 	for para in text.split("\n"):
 		var line := ""
+		var w := 0.0
 		for word in para.split(" ", false):
-			var t := word if line == "" else line + " " + word
-			if line != "" and HudStyle.text_width(t, size, false) > max_w:
+			var ww := HudStyle.text_width(word, size, false)
+			if line != "" and w + space + ww > max_w:
 				out.append(line)
 				line = word
+				w = ww
 			else:
-				line = t
+				w = ww if line == "" else w + space + ww
+				line = word if line == "" else line + " " + word
 		out.append(line)
+	if _wrap_cache.size() > 64:
+		_wrap_cache.clear()
+	_wrap_cache[key] = out
 	return out
 
 

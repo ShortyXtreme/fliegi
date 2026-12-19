@@ -32,6 +32,14 @@ var _step := 0
 var _store_node := {}
 var _wait_since := {}
 var _blast_def: Resource = null
+## M4.2 (§10 W2 Nr. 3): Waldmaske aus TerrainData (R = Wald) für den Wald-Halt am Waldrand.
+var forest_mask: Image = null
+var _map_size_m := 40000.0
+## Wald-Halt: so weit (m Fahrstrecke) sucht die Kolonne voraus nach Wald; ohne Wald hält sie am Ort
+## und ist nur halb so gut versteckt (Sichtbarkeit OPEN_HALT_VISIBILITY statt FOREST_VISIBILITY).
+const FOREST_SEEK_M := 1500.0
+const FOREST_STEP_M := 50.0
+const OPEN_HALT_VISIBILITY := 0.6
 
 
 func _enter_tree() -> void:
@@ -265,13 +273,58 @@ func halt(id: int, forest := true) -> bool:
 	var c := get_convoy(id)
 	if c == null or not c.is_moving():
 		return false
+	if forest and forest_mask != null and c.route != null and not c.route.is_empty():
+		var at := _forest_ahead(c)
+		if at > c.progress_m + 1.0:
+			if c.seek_m < 0.0:
+				EconomyEvents.bus().convoy_event.emit(c.id, &"seeking_cover")
+			c.seek_m = at     # weiter bis zum Waldrand, dort halten (_drive)
+			return true
+	_halt_now(c, forest)
+	return true
+
+
+func _halt_now(c: Convoy, forest: bool) -> void:
+	c.seek_m = -1.0
 	c.state_before_halt = c.state
 	c.state = Convoy.State.HALT
 	c.forest = forest
 	c.halt_left_s = Convoy.FOREST_HALT_S if forest else INF
-	_set_visibility(c, Convoy.FOREST_VISIBILITY if forest else 1.0)
+	var vis := 1.0
+	if forest:
+		vis = Convoy.FOREST_VISIBILITY if forest_mask == null or _in_forest(c.trucks[0].position if not c.trucks.is_empty() else Vector3.ZERO) \
+			else OPEN_HALT_VISIBILITY
+	_set_visibility(c, vis)
 	EconomyEvents.bus().convoy_event.emit(c.id, &"halted")
-	return true
+
+
+## Waldmaske setzen (TerrainData, R-Kanal); ohne Maske hält die Kolonne wie bisher an Ort und Stelle.
+func set_forest_mask(td: TerrainData) -> void:
+	if td == null or td.mask_png.is_empty():
+		return
+	forest_mask = td.decode_mask()
+	_map_size_m = td.size_m
+
+
+func _in_forest(p: Vector3) -> bool:
+	if forest_mask == null:
+		return false
+	var w := forest_mask.get_width()
+	var h := forest_mask.get_height()
+	var x := clampi(int((p.x / _map_size_m + 0.5) * w), 0, w - 1)
+	var z := clampi(int((p.z / _map_size_m + 0.5) * h), 0, h - 1)
+	return forest_mask.get_pixel(x, z).r > 0.5
+
+
+## Fahrstrecke des nächsten Waldpunkts voraus auf der Route (≤ FOREST_SEEK_M), sonst −1.
+func _forest_ahead(c: Convoy) -> float:
+	var end := c.route.start_of_edge(net, c.route.edges.size())
+	var m := c.progress_m
+	while m <= minf(c.progress_m + FOREST_SEEK_M, end):
+		if _in_forest(c.route.point_at(net, m).origin):
+			return m
+		m += FOREST_STEP_M
+	return -1.0
 
 
 func resume(id: int) -> bool:
@@ -283,6 +336,7 @@ func resume(id: int) -> bool:
 	c.state = c.state_before_halt
 	c.halt_left_s = 0.0
 	c.forest = false
+	c.seek_m = -1.0
 	_set_visibility(c, 1.0)
 	EconomyEvents.bus().convoy_event.emit(c.id, &"resumed")
 	if c.route != null and net.blocked_on(c.route, c.route.edge_index_at(net, c.progress_m)):
@@ -429,6 +483,7 @@ func _load(c: Convoy) -> void:
 
 
 func _set_route(c: Convoy, a: int, b: int) -> void:
+	c.seek_m = -1.0
 	c.route = net.route(a, b, PackedInt32Array(), _speed_mul(c)) if a != b else Route.new()
 	if a == b:
 		c.route.nodes = PackedInt32Array([a])
@@ -548,7 +603,54 @@ func tick(step_index: int) -> void:
 		_burn_tick(c)
 		if c.state != Convoy.State.IDLE or c.route != null:
 			_place_trucks(c)
+	if not wrecks.is_empty() and step_index % SALVAGE_EVERY == 0:
+		_salvage()
 	_auto_lowloader()
+
+
+## M4.2 (§10 W2 Nr. 4, „Kisten noch nicht bergbar“): Eine eigene Lkw-Kolonne, die an liegengebliebenen
+## Kisten vorbeifährt (≤ SALVAGE_M), lädt sie in freie Paletten und bringt sie mit (Ziel bzw. Heimatlager).
+## Mengen-Erhalt: Kisten wandern vom Wrack auf den Lkw. Meldung convoy_event &"salvaged".
+const SALVAGE_M := 40.0
+const SALVAGE_EVERY := 5
+
+
+func _salvage() -> void:
+	for c in _convoys:
+		if c.kind != Convoy.Kind.TRUCKS or not (c.state == Convoy.State.DRIVING or c.state == Convoy.State.RETURNING):
+			continue
+		var alive := c.alive_trucks()
+		if alive.is_empty():
+			continue
+		var got := false
+		for wi in range(wrecks.size() - 1, -1, -1):
+			var w: Dictionary = wrecks[wi]
+			if int(w.nation) != c.nation_id:
+				continue
+			var wp: Vector3 = w.position
+			if Vector2(alive[0].position.x - wp.x, alive[0].position.z - wp.z).length() > SALVAGE_M:
+				continue
+			var cargo: Dictionary = w.cargo
+			for g in cargo.keys():
+				var ps := Goods.pallet_size(g)
+				for t in alive:
+					var left := float(cargo[g])
+					if left <= 1e-9 or ps <= 0.0:
+						break
+					var room := float(Goods.TRUCK_PALLETS - t.pallets()) * ps
+					var mv := minf(left, room)
+					if Goods.AMMO.has(g):
+						mv = floorf(mv)
+					if mv > 1e-9:
+						t.cargo.append({good = g, amount = mv})
+						cargo[g] = left - mv
+						got = true
+				if float(cargo[g]) <= 1e-9:
+					cargo.erase(g)
+			if cargo.is_empty():
+				wrecks.remove_at(wi)
+		if got:
+			EconomyEvents.bus().convoy_event.emit(c.id, &"salvaged")
 
 
 func _drive(c: Convoy, dt: float) -> void:
@@ -579,6 +681,9 @@ func _drive(c: Convoy, dt: float) -> void:
 		else:
 			c.progress_m += v * left
 			left = 0.0
+	if c.seek_m >= 0.0 and c.progress_m + 1e-6 >= c.seek_m:
+		_place_trucks(c)
+		_halt_now(c, true)     # Waldrand erreicht
 
 
 func _idle(c: Convoy) -> void:

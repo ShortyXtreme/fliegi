@@ -110,6 +110,7 @@ func _make_stores(s: Structure, ne: NationEconomy) -> void:
 				fd.position = s.position
 				fd.hp = d.hp
 				fd.hp_max = d.hp
+				fd.reserve_l = rules.airfield_avgas_reserve_l if rules != null else 0.0
 				st = fd
 			&"ammo_bunker":
 				var start := {}

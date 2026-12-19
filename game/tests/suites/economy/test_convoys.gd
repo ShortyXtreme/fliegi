@@ -184,7 +184,8 @@ func test_truck_lost_cargo_split() -> Array:
 	var delivered := fuel.available(Goods.AVGAS) - f0
 	var balance: float = (d0 - depot.available(Goods.AVGAS)) - delivered - road.wrecks - road.burned
 	var bunker_note := (_store(&"t_bunker") as AmmoBunker).available(Goods.AMMO_792)
-	var ok: bool = applied and lost0 and absf(balance) < 0.01 and road.burned > 0.0 and absf(road.burned - road.wrecks) < 0.01 \
+	# M4.2: der zweite Lkw fährt am Wrack vorbei und birgt Kisten (Kisten ≤ verbrannte Hälfte, Bilanz bleibt)
+	var ok: bool = applied and lost0 and absf(balance) < 0.01 and road.burned > 0.0 and road.wrecks <= road.burned + 0.01 \
 		and _events(&"truck_lost").size() == 1 and _events(&"lost").is_empty() and c.alive_trucks().size() == 1 \
 		and absf(delivered - 1200.0) < 0.01 and road_a.burned == 0.0 and not load0.is_empty()
 	return [ok, "Lkw 1 verloren %s (Ladung %s): verbrannt %.0f l, Kisten %.0f l, geliefert %.0f l, Bilanz %.3f, Bunker %d" % [

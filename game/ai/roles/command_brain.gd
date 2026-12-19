@@ -26,7 +26,8 @@ func think(now_s: float) -> Array[Dictionary]:
 	if ne == null:
 		return out
 	policy = RoleService.current.policy(nation_id, role) if RoleService.current != null else policy
-	_answer_requests()
+	if not BrainPreview.active(self):
+		_answer_requests()
 	if ne.research.current == &"":
 		for id in RESEARCH_ORDER:
 			if ne.research.can_choose(id):

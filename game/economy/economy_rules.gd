@@ -20,6 +20,9 @@ extends Resource
 @export var stock_event_step := 0.05
 ## Fällt Flugbenzin im Lager unter diesen Wert, laden Kolonnen anteilig Ersatz (plan_m4 §6).
 @export var ersatz_threshold_l := 2000.0
+## M4.2: Platz-Tanklager hält diese Flugbenzin-Reserve; darunter tankt der Platz Ersatz, solange
+## welcher da ist (FuelSource.reserve_l; Prüfwert b: Raffinerie zerstört + Kolonne verloren).
+@export var airfield_avgas_reserve_l := 2000.0
 ## Kolonnen (plan_m4 §6): je Nation 3 Lkw-Kolonnen à 2 Lkw und 1 Tieflader (2 Jäger).
 @export var convoys_per_nation := 3
 @export var trucks_per_convoy := 2
@@ -41,6 +44,10 @@ extends Resource
 @export var crew_replace_s := 300.0
 ## Bautrupp gilt als „am Ort“ innerhalb dieses Abstands vom Ziel (Weg vom Straßenknoten zu Fuß).
 @export var crew_work_radius_m := 400.0
+## M4.2: Platzleitung vor Ort (plan_m4 §6 Bautrupps): steht ein Mensch mit der Rolle Platzleitung zu Fuß
+## oder im Wagen in diesem Umkreis um die Baustelle, arbeitet der Trupp um diesen Anteil schneller.
+@export var field_onsite_bonus := 0.25
+@export var field_onsite_radius_m := 150.0
 
 
 static func load_default() -> EconomyRules:

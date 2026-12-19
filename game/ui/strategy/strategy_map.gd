@@ -358,6 +358,11 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.19, 0.14))
 	if view == null or not MapAccess.can_view_map(access):
 		return
+	var relief := MapRelief.texture()     # M4.2: Gelände-Relief (Schummerung), sobald fertig
+	if relief != null:
+		var wr := MapRelief.world_rect()
+		var a := world_to_screen(Vector3(wr.position.x, 0.0, wr.position.y))
+		draw_texture_rect(relief, Rect2(a, wr.size / zoom), false)
 	var now := SimClock.now_s()
 	var font := get_theme_default_font()
 	for h in Knowledge.hints(view):

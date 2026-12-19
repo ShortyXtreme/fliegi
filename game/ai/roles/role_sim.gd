@@ -27,6 +27,8 @@ var strikes_done := 0
 var recon_done := 0
 ## Nation -> eingereichte Bauaufträge (Platzleitung, Mensch oder KI).
 var build_orders := {}
+## M4.2: Abfahrten [nation, minute, Ziel-Typ, Ladung] (Balance-Prüfwerte b/c).
+var departures: Array = []
 
 
 func build(parent: Node, td: TerrainData) -> void:
@@ -63,9 +65,22 @@ func build(parent: Node, td: TerrainData) -> void:
 		sp.register(clock)
 		planners.append(sp)
 	clock.register(SimClock.Phase.MATCH, Nations.NONE, 5, _flights_step)
+	EconomyEvents.bus().convoy_event.connect(_on_convoy_event)
+
+
+func _on_convoy_event(id: int, what: StringName) -> void:
+	if what != &"departed" or cs == null:
+		return
+	var c := cs.get_convoy(id)
+	if c == null or c.kind != Convoy.Kind.TRUCKS:
+		return
+	var s := eco.nation(c.nation_id).structure(c.to_store)
+	departures.append([c.nation_id, clock.step_index / 60.0, s.def.id if s != null and s.def != null else &"", c.cargo_dict()])
 
 
 func free_nodes() -> void:
+	if EconomyEvents.bus().convoy_event.is_connected(_on_convoy_event):
+		EconomyEvents.bus().convoy_event.disconnect(_on_convoy_event)
 	for n in [desk, intel, radio, bus, rs]:
 		if is_instance_valid(n):
 			n.free()

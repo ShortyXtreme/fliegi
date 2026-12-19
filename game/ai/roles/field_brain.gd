@@ -29,7 +29,8 @@ func think(now_s: float) -> Array[Dictionary]:
 		return out
 	policy = RoleService.current.policy(nation_id, role) if RoleService.current != null else policy
 	_connect()
-	_answer_requests()
+	if not BrainPreview.active(self):
+		_answer_requests()
 	var bs := BuildService.current
 	if bs != null:
 		out.append_array(_repairs(ne, bs))
@@ -100,7 +101,7 @@ func _flak(ne: NationEconomy, bs: BuildService) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if _flak_wishes.is_empty() or Economy.current == null:
 		return out
-	var w: Dictionary = _flak_wishes.pop_front()
+	var w: Dictionary = _flak_wishes.front() if BrainPreview.active(self) else _flak_wishes.pop_front()
 	var pos: Vector3 = w.get("pos", Vector3.ZERO)
 	var taken := {}
 	for o in bs.queue_of(nation_id):
@@ -129,7 +130,8 @@ func _alarm(ne: NationEconomy, now_s: float) -> Dictionary:
 		for s in ne.structures:
 			if s.def != null and s.def.war_power_weight >= 1.0 and Vector2(s.position.x - p.position.x,
 					s.position.z - p.position.z).length() <= ALARM_RANGE_M:
-				_last_alarm_s = now_s
+				if not BrainPreview.active(self):
+					_last_alarm_s = now_s
 				return RoleCommand.make(RoleCommand.ALARM_START, {count = clampi(p.count_max, 1, 4)})
 	return {}
 

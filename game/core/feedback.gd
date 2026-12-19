@@ -401,11 +401,58 @@ func trigger(from_pad := false) -> void:
 	log_lines = FeedbackLog.instance.snapshot() if FeedbackLog.instance != null else []
 	sections = FeedbackReport.collect(self)
 	image = null
+	_shot_dir = ""
+	FrameProbe.note_for("F8-Bericht", 3)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		var tex := get_viewport().get_texture()
-		image = tex.get_image() if tex != null else null
+		if tex != null and not _grab_async(tex):
+			image = tex.get_image()    # Rückfall (Kompatibilität/OpenGL): blockierendes Auslesen
 	_open_input()
+
+
+## M4.2 (F8-Hänger): Bildschirmbild ohne Warten auf die GPU – RenderingDevice liest im Hintergrund
+## (texture_get_data_async), das Bild kommt ein paar Bilder später. false = nicht möglich.
+var _shot_dir := ""
+var _shot_waiting := false
+
+
+func _grab_async(tex: Texture2D) -> bool:
+	var rd := RenderingServer.get_rendering_device()
+	if rd == null or not rd.has_method("texture_get_data_async"):
+		return false
+	var rid := RenderingServer.texture_get_rd_texture(tex.get_rid())
+	if not rid.is_valid():
+		return false
+	var fmt := rd.texture_get_format(rid)
+	var img_fmt := -1
+	match fmt.format:
+		RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB:
+			img_fmt = Image.FORMAT_RGBA8
+		RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT:
+			img_fmt = Image.FORMAT_RGBAH
+	if img_fmt < 0:
+		return false
+	var w := fmt.width
+	var h := fmt.height
+	_shot_waiting = true
+	var err := rd.texture_get_data_async(rid, 0, func(data: PackedByteArray):
+		_shot_waiting = false
+		var img := Image.create_from_data(w, h, false, img_fmt, data)
+		if img_fmt != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		if _shot_dir != "":
+			_save_png(img, _shot_dir.path_join("screenshot.png"))   # Bericht schon gespeichert
+		else:
+			image = img)
+	if err != OK:
+		_shot_waiting = false
+		return false
+	return true
+
+
+func _save_png(img: Image, path: String) -> void:
+	_png_tasks.append(WorkerThreadPool.add_task(func(): img.save_png(path), false, "Feedback-PNG"))
 
 
 func _open_input() -> void:
@@ -505,9 +552,10 @@ func save(t: String) -> String:
 	var shot_note := shot
 	if image != null and not image.is_empty():
 		shot_note = "screenshot.png (%dx%d)" % [image.get_width(), image.get_height()]
-		var img := image
-		var path := dir.path_join(shot)
-		_png_tasks.append(WorkerThreadPool.add_task(func(): img.save_png(path), false, "Feedback-PNG"))
+		_save_png(image, dir.path_join(shot))
+	elif _shot_waiting:
+		shot_note = "screenshot.png (folgt aus dem Hintergrund)"
+		_shot_dir = dir
 	else:
 		shot_note = "nicht verfügbar (%s)" % ("headless" if DisplayServer.get_name() == "headless" else "kein Bild")
 	var meta := {
@@ -519,7 +567,19 @@ func save(t: String) -> String:
 	last_files = PackedStringArray()
 	_write(dir.path_join("bericht.md"), FeedbackReport.markdown(sections, t, meta))
 	_write(dir.path_join("log.txt"), log_text(t))
-	_write(dir.path_join("telemetrie.csv"), (frozen if frozen != null else recorder).telemetry_csv())
+	# M4.2: Telemetrie (größte Datei) im Hintergrund schreiben; der eingefrorene Stand ändert sich nicht mehr
+	var rec: FeedbackRecorder = frozen if frozen != null else recorder
+	var csv_path := dir.path_join("telemetrie.csv")
+	last_files.append(csv_path.get_file())
+	FrameProbe.note_for("F8-Bericht", 3)
+	if rec == frozen:
+		_png_tasks.append(WorkerThreadPool.add_task(func():
+			var f := FileAccess.open(csv_path, FileAccess.WRITE)
+			if f != null:
+				f.store_string(rec.telemetry_csv())
+				f.close(), false, "Feedback-CSV"))
+	else:
+		_write(csv_path, rec.telemetry_csv())
 	recorder.add_event(game_time, "Feedback gespeichert: %s" % dir.get_file())
 	last_dir = dir
 	image = null

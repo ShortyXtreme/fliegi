@@ -26,6 +26,9 @@ var convoys: ConvoyService = null
 ## Nation -> [{id: Convoy.id, order_id, state: &"idle"|&"driving"|&"working"|&"returning"|&"lost"}]
 var _crews := {}
 var _step := 0
+## M4.2 (Platzleitung vor Ort): func(nation) -> Array[Vector3] – Sim-Positionen der Menschen mit der
+## Rolle Platzleitung, die zu Fuß bzw. im Wagen unterwegs sind (setzt die Integration; leer = niemand).
+var onsite_provider: Callable = Callable()
 
 
 func _enter_tree() -> void:
@@ -342,11 +345,22 @@ func _work(n: int, cr: Dictionary, c: Convoy) -> void:
 		cr.order_id = 0
 		_send_home(n, cr)
 		return
-	o.work_done_s += _speed(n)
+	o.work_done_s += _speed(n) * onsite_mul(n, cost[2])
 	if o.work_done_s + 1e-6 >= float(cost[0]):
 		_apply(n, o)
 		_finish(n, o, &"done", cr.id)
 		_send_home(n, cr)
+
+
+## Faktor „Platzleitung vor Ort“ (1 + field_onsite_bonus) an der Baustelle pos, sonst 1.
+func onsite_mul(n: int, pos: Vector3) -> float:
+	if not onsite_provider.is_valid() or economy == null or economy.rules == null:
+		return 1.0
+	var r := economy.rules.field_onsite_radius_m
+	for p in onsite_provider.call(n):
+		if Vector2((p as Vector3).x - pos.x, (p as Vector3).z - pos.z).length() <= r:
+			return 1.0 + economy.rules.field_onsite_bonus
+	return 1.0
 
 
 func _apply(n: int, o: BuildOrder) -> void:
