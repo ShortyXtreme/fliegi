@@ -16,7 +16,7 @@ const GROUPS := [
 		&"magneto_toggle", &"starter_hold", &"trim_nose_down", &"trim_nose_up", &"trim_rudder_left",
 		&"trim_rudder_right", &"flaps_cycle", &"gear_toggle",
 		&"brakes", &"fire_primary", &"fire_secondary", &"zoom_hold", &"mouse_look", &"camera_next",
-		&"eject_hold", &"assist_toggle", &"mouse_aim_toggle"]],
+		&"eject_hold", &"assist_toggle", &"mouse_aim_toggle", &"radio_flight", &"knee_map"]],
 	["Boden", [&"crew_move_forward", &"crew_move_back", &"crew_move_left", &"crew_move_right", &"crew_sprint",
 		&"crew_interact", &"crew_drop", &"crew_enter", &"crew_view_toggle", &"drive_throttle", &"drive_brake",
 		&"drive_steer_left", &"drive_steer_right", &"drive_handbrake", &"map_view"]],
@@ -52,6 +52,7 @@ const LABELS := {
 	&"feedback_save": "Feedback speichern (für Tester)",
 	&"request_accept": "Anfrage annehmen", &"request_decline": "Anfrage ablehnen",
 	&"request_ai": "Anfrage: KI entscheidet", &"map_view": "Karte ansehen",
+	&"radio_flight": "Funkgerät im Flug öffnen / schließen", &"knee_map": "Kniekarte (Flug)",
 }
 
 ## Standard-Haupttasten (beim ersten setup() gemerkt): aktion -> InputEvent

@@ -52,8 +52,8 @@ static func groups(ctx: int) -> Array:
 	var general := ["Allgemein", 1, [["Hilfe ein / aus", k(&"help_toggle"), p(&"help_toggle")],
 		["Pausenmenü / Maus frei", k(&"release_mouse"), p(&"release_mouse")],
 		["Feedback speichern", k(Feedback.ACTION), Feedback.PAD_SPEC],
-		["Tutorial: Schritt weiter / beenden", k([&"tutorial_skip", &"tutorial_quit"], " / "), ""],
-		["Anfrage annehmen / ablehnen / KI", k([&"request_accept", &"request_decline", &"request_ai"], " / "), ""]]]
+		["Tutorial: weiter / beenden", k([&"tutorial_skip", &"tutorial_quit"], " / "), ""],
+		["Anfrage: ja / nein / KI", k([&"request_accept", &"request_decline", &"request_ai"], " / "), ""]]]
 	var radio := ["Funkgerät", 1, [["Funkgerät öffnen / schließen", k(&"crew_wheel"), p(&"crew_wheel")],
 		["Kanal 1–4 wählen", k([&"radio_channel_1", &"radio_channel_4"], " – "), "Kreuz ↑↓ + A"],
 		["Befehl 1–4", k([&"radio_cmd_1", &"radio_cmd_4"], " – "), p(&"radio_select")],
@@ -67,7 +67,7 @@ static func groups(ctx: int) -> Array:
 					["Sprinten", k(&"crew_sprint"), p(&"crew_sprint")], ["Ego / Third-Person", k(&"crew_view_toggle"), p(&"crew_view_toggle")]]],
 				["Arbeiten", 0, [["Interagieren (halten)", k(&"crew_interact"), p(&"crew_interact")], ["Ablegen", k(&"crew_drop"), p(&"crew_drop")],
 					["Einsteigen", k(&"crew_enter"), p(&"crew_enter")],
-					["Planungstisch (in der Halle, halten)", k(&"crew_interact"), p(&"crew_interact")],
+					["Planungstisch (Halle, halten)", k(&"crew_interact"), p(&"crew_interact")],
 					["Karte ansehen", k(&"map_view"), p(&"map_view")]]],
 				radio, general]
 		InputBindings.Context.DRIVE:
@@ -89,7 +89,7 @@ static func groups(ctx: int) -> Array:
 					["Seitenruder", k([&"kb_yaw_left", &"kb_yaw_right"]), p([&"kb_yaw_left", &"kb_yaw_right"])],
 					["Gas", k([&"throttle_up", &"throttle_down"], " / "), "Kreuz ↑ ↓"],
 					["Motor an / aus", k(&"engine_toggle"), p(&"engine_toggle")],
-					["Realistisch: Haupt · Pumpe · Zündung · Anlasser", k([&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold"]), "X halten"],
+					["Realistisch: Schalter", k([&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold"]), "X halten"],
 					["Klappen", k(&"flaps_cycle"), p(&"flaps_cycle")], ["Fahrwerk", k(&"gear_toggle"), p(&"gear_toggle")],
 					["Bremsen / Parkbremse", k(&"brakes"), p(&"brakes")],
 					["Trimmung Nase runter / hoch", k([&"trim_nose_down", &"trim_nose_up"], " / "), "B Kreuz↑↓"],
@@ -98,6 +98,11 @@ static func groups(ctx: int) -> Array:
 					["Umsehen (halten)", k(&"mouse_look"), "rechter Stick"],
 					["Zoom (halten)", k(&"zoom_hold"), p(&"zoom_hold")],
 					["Kameraabstand", "Mausrad", ""]]],
+				["Funk und Karte im Flug", 1, [["Kniekarte (ohne Position)", k(&"knee_map"), "B Y"],
+					["Funkgerät öffnen / schließen", k(&"radio_flight"), p(&"radio_flight")],
+					["Kanal 1–4 / Befehl", k([&"radio_channel_1", &"radio_channel_4"], " – "), "Kreuz ↑↓ + A"],
+					["Seite 1–4 / 5–8", "← →", p([&"radio_prev", &"radio_next"])],
+					["Zurück", k(&"radio_back"), p(&"radio_back")]]],
 				["Kämpfen", 1, [["Feuer MG", k(&"fire_primary", " / "), p(&"fire_primary")],
 					["Sekundärwaffe", k(&"fire_secondary", " / "), p(&"fire_secondary")],
 					["Aussteigen / Notausstieg", k(&"eject_hold"), p(&"eject_hold")]]],
@@ -116,7 +121,9 @@ static func tips(ctx: int) -> Array:
 			return ["Tankwagen neben die Maschine fahren, aussteigen, Schlauch mit Interagieren nehmen."]
 		_:
 			return ["Beim Start ist die Parkbremse an – sie löst bei mehr als 10 % Gas.",
-				"Rütteln + Stall-Warnung: Knüppel nachlassen. Nach der Landung am Abstellplatz aussteigen."]
+				"Rütteln + Stall-Warnung: Knüppel nachlassen. Nach der Landung am Abstellplatz aussteigen.",
+				"Funk im Flug: Funkgerät öffnen, ←/→ blättert die Kanäle 1–8 – nur Befehle und Anfragen, Antworten kommen grob.",
+				"Kniekarte (Pad: B halten + Y): Platz, Gelände, Straßen, Flüsse und die Ziele, die ihr kennt – ohne eigene Position (Arcade: Option in den Einstellungen)."]
 
 
 ## Zeilen [Aktion, Tastatur, Pad] aller Gruppen (flach).
@@ -129,6 +136,17 @@ static func help_rows(ctx: int) -> Array:
 
 static func title(ctx: int) -> String:
 	return "STEUERUNG – %s" % String(InputBindings.CONTEXT_NAMES.get(ctx, "")).to_upper()
+
+
+## M4.3 (K17): Beschriftung und Tasten dürfen sich nicht überdecken – zu lange Zeilen schrumpfen (Test: keine).
+const LABEL_MAX_W := KB_X - 14.0
+
+
+static func label_size(text: String) -> float:
+	var sz := 15.0
+	while sz > 11.0 and HudStyle.text_width(text, sz) > LABEL_MAX_W:
+		sz -= 1.0
+	return sz
 
 
 func _col_height(col: int) -> float:
@@ -194,7 +212,7 @@ func _draw() -> void:
 				Vector2(cx + COL_W, gy - 5))
 		var ry: float = y[col] + GROUP_HEAD + ROW * 0.5
 		for r in g[2]:
-			HudStyle.text(self, Vector2(cx, ry + 5), String(r[0]), 15, HudStyle.LABEL)
+			HudStyle.text(self, Vector2(cx, ry + 5), String(r[0]), label_size(String(r[0])), HudStyle.LABEL)
 			if String(r[1]) != "":
 				KeyGlyphs.draw_spec(self, Vector2(cx + KB_X, ry), String(r[1]), CAP_H, false, 1.0 if kb_on else 0.7)
 			if String(r[2]) != "":

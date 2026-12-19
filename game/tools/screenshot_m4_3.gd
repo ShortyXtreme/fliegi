@@ -36,6 +36,10 @@ func _run() -> void:
 	match what:
 		"tisch":
 			await _tisch()
+		"karte":
+			await _karte()
+		"funk":
+			await _funk()
 	quit(0)
 
 
@@ -82,3 +86,106 @@ func _tisch() -> void:
 		map.handle_pad(jb)
 	await _shot("tisch_pad_werkstatt")
 	print("Fokus: ", map.get_viewport().gui_get_focus_owner())
+
+
+## Dienste wie am Tisch (ohne 3D-Welt); Rückgabe: Gelände mit fertigem Relief
+func _services() -> TerrainData:
+	var B := Nations.BLUE
+	var clock := _node(SimClock.new(), "SimClock") as SimClock
+	_node(GroundTargetRegistry.new(), "GroundTargets")
+	var eco := _node(Economy.new(), "Economy") as Economy
+	var rs := _node(RoleService.new(), "Roles") as RoleService
+	_node(RequestBus.new(), "Requests")
+	_node(RadioReports.new(), "Radio")
+	var svc := _node(IntelService.new(), "Intel") as IntelService
+	var td: TerrainData = load(TerrainWorld.DATA_PATH)
+	eco.setup(td, clock)
+	svc.setup(eco, clock)
+	svc.observer_provider = func() -> Array: return []
+	eco.register_handlers(rs)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 0, rs.drain)
+	RoleDesk.create(root, clock, rs)
+	MapRelief.prepare(td, false)
+	# Blau hat zwei Feindziele erkundet (Raffinerie Ost, Erzmine Ost)
+	var red := eco.nation(Nations.RED)
+	for id in [&"refinery", &"ore_mine"]:
+		var st = red.first_of(id)
+		if st != null:
+			svc.observe(B, st.position + Vector3(0, 600, 0), 700.0)
+	return td
+
+
+func _backdrop() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.42, 0.55, 0.72)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var ground := ColorRect.new()
+	ground.color = Color(0.28, 0.40, 0.22)
+	ground.position = Vector2(0, 430)
+	ground.size = Vector2(1280, 290)
+	layer.add_child(ground)
+	return layer
+
+
+func _karte() -> void:
+	var td := _services()
+	var layer := _backdrop()
+	var k := KneeMap.new()
+	k.terrain = td
+	k.view = NationView.new(Nations.BLUE)
+	k.nation_id = Nations.BLUE
+	layer.add_child(k)
+	k.position = Vector2(1280 - 440 - 24, 150)
+	k.visible = true
+	print("Ausschnitt: ", k.view_rect(), " Zeichen: ", k.entries().map(func(e): return "%s %s" % [e.kind, e.name]).slice(0, 8))
+	for i in 3:
+		await process_frame
+	await _shot("kniekarte")
+	# Arcade mit Lobby-Option: eigene Position (Flugzeug über dem Platz)
+	MatchRules.knee_map_position = true
+	var a := Node3D.new()
+	root.add_child(a)
+	a.position = Vector3(-8200, 900, 6400)
+	a.rotation.y = deg_to_rad(40)
+	k.aircraft = a
+	k.queue_redraw()
+	await _shot("kniekarte_arcade_position")
+	print("eigene Position (Arcade, Option an): ", k.shows_own_position())
+
+
+func _funk() -> void:
+	InputBindings.setup()
+	var td := _services()
+	var layer := _backdrop()
+	var gh := GroundHud.new()
+	layer.add_child(gh)
+	gh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gh.manage_flight_hud = false
+	gh.set_context(InputBindings.Context.FLIGHT)
+	gh.channels.append_array(RadioChannel.role_channels())
+	for i in 3:
+		await process_frame
+	# Flug: Tastenleiste mit Funk/Kniekarte, dann Funkgerät Seite 2, dann Kanal 8 mit Antwort
+	KeyGlyphs.pad = true
+	gh.pad = true
+	await _shot("funk_flug_leiste")
+	gh.radio_input(_pad_btn(JOY_BUTTON_LEFT_STICK))
+	gh.radio.pad = true
+	gh.radio_input(_pad_btn(JOY_BUTTON_RIGHT_SHOULDER))
+	await _shot("funk_flug_seite2")
+	gh.radio_input(_pad_btn(JOY_BUTTON_DPAD_DOWN))
+	gh.radio_input(_pad_btn(JOY_BUTTON_DPAD_DOWN))
+	gh.radio_input(_pad_btn(JOY_BUTTON_DPAD_DOWN))
+	gh.radio_input(_pad_btn(JOY_BUTTON_A))
+	gh.radio.channel().answer("Einsatzleiter: Lage ruhig, Feind sammelt im Osten.")
+	await _shot("funk_flug_kanal8")
+
+
+func _pad_btn(b: int) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	e.pressed = true
+	return e

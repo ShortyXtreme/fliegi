@@ -63,6 +63,9 @@ var status_aircraft: Node = null
 ## M3.5: Empfänger des letzten Befehls (null = alle) und Mannschafts-Panel.
 var last_crew: Node = null
 var crew_panel: CrewPanel
+## M4.3 (K4): Kniekarte im Flug (Taste O / Pad B halten + Y).
+var knee: KneeMap
+var knee_open := false
 ## M3.5: Rolle des Spielers (Pilot; später &"supply"/&"workshop" sehen Lagerbestände).
 var player_role: StringName = &"pilot"
 
@@ -113,12 +116,14 @@ func _ready() -> void:
 		ch.answered.connect(func(_t):
 			if on_ground_context():
 				radio.beep())
-	radio.command_chosen.connect(func(ch: RadioChannel, c: RadioCommand): ch.send(c, radio_target()))
+	radio.command_chosen.connect(_on_radio_command)
 	add_child(radio)
 	help = GroundHelp.new()
 	add_child(help)
 	key_bar = KeyBar.new()
 	add_child(key_bar)
+	knee = KneeMap.new()
+	add_child(knee)
 	theme = HudStyle.theme()
 	visible = true
 	_connect_bus()
@@ -237,8 +242,34 @@ func radio_target() -> Node:
 
 
 func toggle_radio() -> void:
-	if on_ground_context():
+	if radio_available():
 		radio.toggle()
+
+
+## M4.3 (K3): Funk geht zu Fuß, im Wagen UND im Flugzeug (im Flug nur Befehle/Anfragen – die Antworten
+## sind grob, ohne Zahlen); nur am Planungstisch nicht (dort gehört die Belegung der Karte).
+func radio_available() -> bool:
+	return current_context() != InputBindings.Context.PLAN
+
+
+func in_flight_context() -> bool:
+	return current_context() == InputBindings.Context.FLIGHT
+
+
+## Öffnen/Schließen: zu Fuß/Fahren Tab bzw. LB (crew_wheel), im Flug Tab bzw. L3 (radio_flight) –
+## LB ist im Flug das Seitenruder und darf dort kein Funkgerät öffnen.
+func radio_toggle_action() -> StringName:
+	return &"radio_flight" if in_flight_context() else &"crew_wheel"
+
+
+## Befehl abgesetzt. Bodenpersonal (Kanal 1–4) kann in der Luft nichts tun, außer „Status?“/„Wetter?“.
+func _on_radio_command(ch: RadioChannel, c: RadioCommand) -> void:
+	var own := own_aircraft()
+	if in_flight_context() and ch.number <= 4 and own != null and not _on_ground(own) \
+			and c.command != GroundCrewBrain.Command.STATUS and c.command != GroundCrewBrain.Command.WEATHER:
+		ch.answer("%s: In der Luft nicht möglich – nach der Landung rufen." % ch.speaker)
+		return
+	ch.send(c, radio_target())
 
 
 ## Eingabe-Kontext des offenen Funkgeräts (-1 = zu).
@@ -250,11 +281,18 @@ func radio_context() -> int:
 
 ## Funkgerät bedienen (Belegung aus InputMap, frei einstellbar). Rückgabe: Ereignis verbraucht.
 func radio_input(event: InputEvent) -> bool:
-	if not on_ground_context() or event.is_echo() or not event.is_pressed():
+	if not radio_available() or event.is_echo() or not event.is_pressed():
 		return false
 	var rc := radio_context()
+	var toggle_action := radio_toggle_action()
+	# L3 ist im Flug der Funk-Knopf, der linke Stick der Knüppel: bei weit ausgelenktem Stick (Kurvenkampf)
+	# klickt man ihn leicht mit – das öffnet kein Funkgerät.
+	if rc < 0 and in_flight_context() and event is InputEventJoypadButton \
+			and (event as InputEventJoypadButton).button_index == JOY_BUTTON_LEFT_STICK \
+			and Vector2(Input.get_axis("joy_roll_left", "joy_roll_right"), Input.get_axis("joy_pitch_down", "joy_pitch_up")).length() > 0.6:
+		return false
 	if rc < 0:
-		if event.is_action_pressed(&"crew_wheel"):
+		if event.is_action_pressed(toggle_action):
 			toggle_radio()
 			return true
 		return false
@@ -278,7 +316,7 @@ func radio_input(event: InputEvent) -> bool:
 		if InputMap.has_action(a) and event.is_action_pressed(a):
 			acts[a].call()
 			return true
-	if event.is_action_pressed(&"crew_wheel"):
+	if event.is_action_pressed(toggle_action):
 		radio.close()
 		return true
 	return false
@@ -289,6 +327,22 @@ func _input(event: InputEvent) -> void:
 	pad = KeyGlyphs.pad
 	if radio_input(event):
 		get_viewport().set_input_as_handled()
+	elif knee_input(event):
+		get_viewport().set_input_as_handled()
+
+
+## M4.3 (K4): Kniekarte nur im Flug. Taste (knee_map, Standard O) oder Pad B halten + Y – Y allein bleibt
+## Kamerawechsel, B allein Bremse/Trimm-Modifikator; die Kombination nimmt dem Kamerawechsel das Y.
+func knee_input(event: InputEvent) -> bool:
+	if not in_flight_context() or event.is_echo() or not event.is_pressed():
+		return false
+	var hit := InputMap.has_action(&"knee_map") and event.is_action_pressed(&"knee_map")
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_Y \
+			and Input.is_joy_button_pressed(event.device if event.device >= 0 else 0, JOY_BUTTON_B):
+		hit = true
+	if hit:
+		knee_open = not knee_open
+	return hit
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -338,7 +392,7 @@ func radio_activity() -> Dictionary:
 
 ## Pad-Tasten A/B gehören bei offenem Funkgerät dem Funk (CrewPlayerController fragt das ab).
 func radio_captures_pad() -> bool:
-	return radio != null and radio.is_open and on_ground_context()
+	return radio != null and radio.is_open and radio_available()
 
 
 # --- Bild -------------------------------------------------------------------------------
@@ -358,12 +412,16 @@ func _process(dt: float) -> void:
 	_layout()
 	# Interaktion (nur zu Fuß)
 	var crew := current_context() == InputBindings.Context.CREW
-	if radio.is_open and not ground:
+	if radio.is_open and not radio_available():
 		radio.close()
 	radio.pad = pad
 	# M3.15 (Tester-Feedback 16-12-52): im Flug keine Funk-Antwortzeilen des Bodenpersonals
 	# (das Kästchen blieb unten rechts über dem Schadens-/Munitionspanel stehen)
-	radio.show_answers = ground
+	# M4.3: im Flug nur Antworten der Rollen-Kanäle 5–8 (Antworten auf eigene Befehle/Anfragen)
+	_update_knee()
+	radio.show_answers = true
+	radio.answers_from = 1 if ground else 5
+	RadioPanel.flight_capture = radio.is_open and in_flight_context()
 	RadioPanel.pad_capture = radio_captures_pad()
 	var rt := radio_target() if radio.is_open else null
 	radio.target_name = GroundHudData.aircraft_name(rt) if rt != null else ""
@@ -457,6 +515,18 @@ func key_state() -> Dictionary:
 		var ch = hud.get("combat") if hud != null else null
 		st.combat = ch != null and ch.get("in_combat") == true
 	return st
+
+
+func _update_knee() -> void:
+	if not in_flight_context():
+		knee_open = false
+	knee.visible = knee_open
+	if not knee_open:
+		return
+	knee.nation_id = MatchSetup.BLUE
+	knee.terrain = MapRelief.terrain()
+	knee.view = NationView.new(MatchSetup.BLUE) if knee.view == null else knee.view
+	knee.aircraft = own_aircraft()
 
 
 func _near_stock_or_aircraft() -> bool:
@@ -579,8 +649,11 @@ func _layout() -> void:
 	# · oben rechts Abfertigungszeit.
 	hint.position = Vector2(vs.x * 0.5, vs.y * 0.5 + 70.0 * s)
 	# Funkgerät unten rechts (über der Tasten-Leisten-Höhe)
-	radio.position = Vector2(vs.x - (MARGIN + RadioPanel.W) * s, vs.y - (MARGIN + radio.panel_height()) * s)
+	var radio_lift := 0.0 if on_ground_context() else WeaponPanel.H + 10.0   # im Flug über dem Waffen-/Schadenspanel
+	radio.position = Vector2(vs.x - (MARGIN + RadioPanel.W) * s, vs.y - (MARGIN + radio_lift + radio.panel_height()) * s)
 	key_bar.position = Vector2(vs.x * 0.5, vs.y - (MARGIN + KeyBar.H * 0.5) * s)
+	knee.scale = sv
+	knee.position = Vector2(vs.x - (MARGIN + KneeMap.W) * s, maxf(vs.y * 0.5 - KneeMap.H * 0.5 * s - 40.0 * s, 150.0 * s))
 	var sy := vs.y - (MARGIN + status.panel_height()) * s
 	status.position = Vector2(MARGIN * s, sy)
 	if not on_ground_context():

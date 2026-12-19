@@ -28,6 +28,11 @@ enum Stage { CHANNELS, COMMANDS }
 
 ## Pad-Tasten A/B gehören dem offenen Funkgerät (CrewPlayerController/DrivePlayerController).
 static var pad_capture := false
+## M4.3: Funkgerät im Flug offen – Pfeiltasten/Pad-Tasten gehören dem Funk, nicht dem Flugzeug
+## (PlayerController ignoriert sie dann für Roll/Nicken/Seitenruder/Gas/Bremse).
+static var flight_capture := false
+## Antworten aus Kanälen ab dieser Nummer einblenden (im Flug 5: kein Bodenpersonal-Geplauder).
+var answers_from := 1
 ## Funk-Klang beim Senden und Empfangen (Einstellung „Funk-Klang“, Standard an).
 static var beep_on := true
 var _beep: AudioStreamPlayer
@@ -271,7 +276,7 @@ func confirm() -> RadioCommand:
 func latest_answer() -> Dictionary:
 	var best := {}
 	for c in channels:
-		if not c.log.is_empty() and (best.is_empty() or float(c.log[-1].t) > float(best.t)):
+		if c.number >= answers_from and not c.log.is_empty() and (best.is_empty() or float(c.log[-1].t) > float(best.t)):
 			best = c.log[-1]
 	return best if not best.is_empty() and now - float(best.t) <= ANSWER_SHOW else {}
 

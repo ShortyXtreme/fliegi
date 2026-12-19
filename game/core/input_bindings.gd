@@ -14,6 +14,13 @@ extends RefCounted
 ##   Kombination prüft PlayerController selbst, sie steht nicht in der InputMap (wie Feedback).
 ## M3.18: Seitenruder-Trimmung – Entf / Ende (links / rechts); Pad in der Luft: B halten +
 ##   Steuerkreuz ← / → (Fahrwerk und Notausstieg über das Kreuz ruhen, solange B gehalten wird).
+## M4.3 (Feedback K3): Funkgerät im Flug – tippen Tab / L3 (linken Stick drücken). Offen gehören dem Funk:
+##   ← → bzw. , . (Seite), 1–4 (Kanal/Befehl), Rücktaste (zurück); am Pad LB/RB (Seite), Kreuz ↑↓ + A (wählen),
+##   B (zurück). Solange es offen ist, ignoriert PlayerController im Flug die Pfeiltasten und die Pad-Tasten
+##   LB/RB/Kreuz/B für Roll/Nicken/Seitenruder/Gas/Bremse (RadioPanel.flight_capture); der Knüppel fliegt weiter.
+##   Keine Überschneidung mit Trimmung (B halten + Kreuz, nur bei geschlossenem Funkgerät), Gas (Kreuz ↑↓),
+##   Fahrwerk (Kreuz →), Notausstieg (Kreuz ←). L3 war vorher Treffer-Debug (jetzt nur F3 / Share).
+##   LB öffnet im Flug kein Funkgerät (LB = Seitenruder; zu Fuß/Fahren öffnet LB es weiter).
 ## Tastatur/Maus: Leertaste oder LMT (nur bei gefangener Maus) = Feuer, V oder MMT =
 ##   Sekundär, J 1 s halten = Notausstieg.
 ## Jede Taste/jeder Knopf gehört je Kontext höchstens einer Aktion (Test test_binding_conflicts).
@@ -64,7 +71,8 @@ const CONTEXT_ACTIONS := {
 		&"joy_roll_left", &"joy_roll_right", &"look_left", &"look_right", &"look_up",
 		&"look_down", &"zoom_in", &"zoom_out", &"engine_toggle",
 		&"master_toggle", &"fuel_pump_toggle", &"magneto_toggle", &"starter_hold",
-		&"trim_nose_down", &"trim_nose_up", &"trim_rudder_left", &"trim_rudder_right"],
+		&"trim_nose_down", &"trim_nose_up", &"trim_rudder_left", &"trim_rudder_right",
+		&"radio_flight", &"knee_map"],
 	Context.CREW: [&"crew_move_forward", &"crew_move_back", &"crew_move_left",
 		&"crew_move_right", &"joy_crew_move_forward", &"joy_crew_move_back",
 		&"joy_crew_move_left", &"joy_crew_move_right", &"crew_sprint", &"crew_interact",
@@ -177,7 +185,7 @@ static func setup() -> void:
 	_button("help_toggle", JOY_BUTTON_BACK)
 	_button("release_mouse", JOY_BUTTON_START)           # M3.2: Menu-Taste = Pausenmenü (war Neustart Piste)
 	_button("zoom_hold", JOY_BUTTON_RIGHT_STICK)         # M2.1: R3 halten = Zoom (war Blick zurück)
-	_button("debug_toggle", JOY_BUTTON_LEFT_STICK)       # M2.1: L3 = Treffer-Debug
+	# M4.3: L3 ist jetzt das Funkgerät im Flug (radio_flight); Treffer-Debug bleibt auf F3 / Share
 	_button("debug_toggle", JOY_BUTTON_MISC1)            # M2.1: Share-Taste (Series X|S)
 
 	# --- M3: Kontext CREW (zu Fuß) ---
@@ -221,12 +229,19 @@ static func setup() -> void:
 	_keys("radio_back", [KEY_BACKSPACE])
 	_button("radio_back", JOY_BUTTON_B)
 	_keys("radio_prev", [KEY_LEFT])
+	_keys("radio_prev", [KEY_COMMA])            # M4.3: im Flug rollen die Pfeiltasten – „,“ und „.“ blättern dort ohne Roll
 	_button("radio_prev", JOY_BUTTON_LEFT_SHOULDER)
 	_keys("radio_next", [KEY_RIGHT])
+	_keys("radio_next", [KEY_PERIOD])
 	_button("radio_next", JOY_BUTTON_RIGHT_SHOULDER)
 	_button("radio_up", JOY_BUTTON_DPAD_UP)
 	_button("radio_down", JOY_BUTTON_DPAD_DOWN)
 	_button("radio_select", JOY_BUTTON_A)
+
+	# --- M4.3: Funkgerät im Flug (Tab / L3) und Kniekarte (O / Pad: B halten + Y, PlayerController) ---
+	_keys("radio_flight", [KEY_TAB])
+	_button("radio_flight", JOY_BUTTON_LEFT_STICK)
+	_keys("knee_map", [KEY_O])
 
 	# --- Maus ---
 	# LMT ist bewusst KEINE Aktion: erster Klick fängt die Maus, erst danach feuert sie
