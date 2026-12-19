@@ -845,7 +845,7 @@ func _update_sky() -> void:
 
 ## G6: Wolkenschatten (cloud_shadow.gdshaderinc) – Wetterkarte und Schicht wie der Himmel.
 ## Stärke: Anteil des direkten Sonnenlichts, den eine dichte Wolke wegnimmt.
-const CLOUD_SHADOW_STRENGTH := 0.75
+const CLOUD_SHADOW_STRENGTH := 0.85
 const CLOUD_MAP_INFLUENCE := 0.25
 var cloud_map: CloudWeatherMap
 ## Screenshots/Vergleich: Bedeckung der einfachen Wolkenschicht erzwingen (≥ 0; Standard 0,22)

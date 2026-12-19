@@ -112,7 +112,7 @@ func test_terrain_bake_wired() -> Array:
 	var bake_ok := bake.contains("sun_dir") and bake.contains("ao_dirs") and bake.contains("COLOR = vec4(vis, sky")
 	var ter := _code("res://world/terrain/terrain.gdshader")
 	var ter_ok := ter.contains("uniform sampler2D bake_tex") and ter.contains("void light()") \
-		and ter.contains("LIGHT_IS_DIRECTIONAL ? v_sun") and ter.contains("AO = mix(1.0, bake.g")
+		and ter.contains("LIGHT_IS_DIRECTIONAL ? v_sun") and ter.contains("AO = mix(1.0, bake.g * bake.g")
 	var tw_ok := FileAccess.get_file_as_string("res://world/terrain/terrain_world.gd").contains("_build_bake()")
 	return [vp_ok and bake_ok and ter_ok and tw_ok, "Viewport %s, Bake-Shader %s, Gelände light()/AO %s, angebunden %s" % [
 		vp_ok, bake_ok, ter_ok, tw_ok]]

@@ -85,7 +85,7 @@ cloud_weather_tex={
 }
 cloud_shadow={
 "type": "vec4",
-"value": Vector4(0, 0.22, 0.75, 2150)
+"value": Vector4(0, 0.22, 0.85, 2150)
 }
 cloud_map={
 "type": "vec4",

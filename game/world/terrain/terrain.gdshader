@@ -123,7 +123,7 @@ void fragment() {
 	// G6: Wolkenschatten (dämpft nur das direkte Sonnenlicht, siehe light())
 	v_sun *= cloud_sun_vis(vec3(tpos.x, th, tpos.y));
 	if (bake_on > 0.5) {
-		AO = mix(1.0, bake.g, bake_ao);
+		AO = mix(1.0, bake.g * bake.g, bake_ao);   // quadratisch: Täler und Hangfüße deutlicher
 		AO_LIGHT_AFFECT = 0.0;
 	}
 	float slope = 1.0 - wn.y;

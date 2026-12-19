@@ -71,4 +71,16 @@ func _run() -> void:
 		var path := out_dir.path_join("%s_%s.png" % [prefix, m])
 		img.save_png(path)
 		print("Screenshot ", path)
+	# Kontrolle der vorberechneten Geländeschatten: R Sonne, G Himmel als Graubilder (verkleinert)
+	if tw.bake != null:
+		var bi := tw.bake.get_texture().get_image()
+		bi.resize(1024, 1024, Image.INTERPOLATE_BILINEAR)
+		var sun_i := Image.create(1024, 1024, false, Image.FORMAT_RGB8)
+		for y in 1024:
+			for x in 1024:
+				var p := bi.get_pixel(x, y)
+				sun_i.set_pixel(x, y, Color(p.r, p.g, p.r))
+		var bp := out_dir.path_join("%s_bake.png" % prefix)
+		sun_i.save_png(bp)
+		print("Bake ", bp)
 	quit(0)
