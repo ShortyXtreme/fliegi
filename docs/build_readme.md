@@ -1,4 +1,4 @@
-# Flugkern M4.2 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.3 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.2“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.3“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -24,6 +24,16 @@
 - **Kniekarte:** **O** (Controller **B halten + Y**) blendet eine kleine Papierkarte ein: eigener Platz, Gelände, Straßen, Flüsse, die Ziele, die ihr kennt, und die Schwerpunkte – **ohne eigene Position** (orientier dich am Gelände). Einstellungen › „Kniekarte: eigene Position“ zeigt sie zusätzlich im Arcade-Flug.
 - **Umschauen:** Controller **rechter Stick** dreht Kopf/Kamera (Cockpit und Verfolger), nach Loslassen zurück; Maus: Alt halten bzw. Maustaste 4. R3 = Zoom (bei weit ausgelenktem Stick wird ein mitgeklickter R3 ignoriert).
 - **Hilfe (F1)** zeigt Funk, Kniekarte und Umsehen; Einstellung „Radar“ heißt jetzt „Radar (Kreiskarte, nur Arcade)“.
+
+## Neu in M4.3 (dein Test von M4.2)
+
+- **Planungstisch repariert:** Aktionsliste sichtbar, alle Reiter inkl. Werkstatt › Ausrüstung (Jabo leicht/schwer). Controller: LB/RB Reiter, Kreuz ↑↓ Befehl, A ausführen, Y übernehmen, B schließen.
+- **Funk im Flug:** Tab bzw. L3 öffnet das Funkgerät, ←/→ bzw. LB/RB blättert Kanäle 1–8. Treffer-Debug jetzt nur F3/Share.
+- **Kniekarte:** Taste O bzw. B halten + Y – Papierkarte mit Platz, Gelände, Straßen, bekannten Zielen, ohne eigene Position.
+- **Umsehen** mit rechtem Stick/Maus, kehrt beim Loslassen zurück. Bitte am Controller prüfen!
+- **Funk-Ton** spielt nicht mehr ständig. **Neue Sounds:** Flak, Bombeneinschlag, Gebäudetreffer, Brand.
+- **Bodenpersonal:** keine Gehbewegung im Stand, Schlauch max. 12 m, hängende Aufträge werden neu vergeben, „Bunker leer – warte auf Nachschub“ per Funk.
+- F1-Hilfe ohne überlappende Zeilen; Bodenpanel zeigt „Ausrüstung“.
 
 ## Neu in M4.2
 
