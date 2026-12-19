@@ -211,3 +211,23 @@ func test_bomb_hint_in_workshop_tab() -> Array:
 			found = true
 	table.close()
 	return [found, "Werkstatt-Reiter erklärt, wo Bomben gewählt werden: %s" % found]
+
+
+## K20: Bodenpanel führt eine Ausrüstungszeile („Jäger“, „Jabo leicht“, Auftrag → …).
+func test_ground_panel_shows_loadout_line() -> Array:
+	var a := _spawn(true)
+	var fighter: String = GroundHudData.aircraft_status(a).get("loadout", "?")
+	var def: OrdnanceDef = load(StoresState.ORDNANCE_DIR + "bomb50.tres")
+	var wl: int = a.stores.hardpoint_index("hardpoint_wing_L")
+	var wr: int = a.stores.hardpoint_index("hardpoint_wing_R")
+	a.stores.mount(wl, def)
+	a.stores.mount(wr, def)
+	var light: String = GroundHudData.aircraft_status(a).get("loadout", "?")
+	var panel := AircraftStatusPanel.new()
+	world.add_child(panel)
+	panel.set_data({"loadout": "Jäger"})
+	var h_with := panel.panel_height()
+	panel.set_data({})
+	var h_without := panel.panel_height()
+	var ok: bool = fighter == "Jäger" and light == "Jabo leicht" and h_with > h_without
+	return [ok, "leer „%s“, 2 Bomben „%s“, Panel %.0f → %.0f" % [fighter, light, h_without, h_with]]

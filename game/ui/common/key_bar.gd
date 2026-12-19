@@ -31,6 +31,7 @@ func set_entries(e: Array, p: bool) -> void:
 ## eject_possible, combat, mouse_free, exit_possible.
 static func entries_for(st: Dictionary) -> Array:
 	var out: Array = []
+	var optional: Array = []
 	var ctx: int = st.get("ctx", InputBindings.Context.FLIGHT)
 	if st.get("radio_open", false):
 		var close_action: StringName = &"radio_flight" if ctx == InputBindings.Context.FLIGHT else &"crew_wheel"
@@ -92,9 +93,11 @@ static func entries_for(st: Dictionary) -> Array:
 					out.append([&"fire_primary", "Feuer"])
 				# M3.17 (Feedback 13-17-47): Zoom im Flug immer zeigen (auch Realistisch: Blick-Zoom)
 				out.append([&"zoom_hold", "Zoom (halten)"])
+				# M4.3: Kniekarte (K4, Pad B halten + Y) und Umsehen (K5, rechter Stick) nur, wenn Platz ist
+				# (die Leiste zeigt höchstens 6 Einträge)
+				optional.append([KeyGlyphs.token(&"knee_map", false) + " / B Y", "Kniekarte"])
 				if st.get("pad", false):
-					out.append(["rechter Stick", "Umsehen"])      # M4.3 (K5): stand nur in F1
-				out.append([KeyGlyphs.token(&"knee_map", false) + " / B Y", "Kniekarte"])   # M4.3 (K4): Pad B halten + Y
+					optional.append(["rechter Stick", "Umsehen"])
 				if st.get("eject_possible", false):
 					out.append([&"eject_hold", "Notausstieg (halten)"])
 				elif st.get("gear_down", false) and st.get("agl", 0.0) > 40.0:
@@ -105,6 +108,9 @@ static func entries_for(st: Dictionary) -> Array:
 			out.append([&"camera_next", "Kamera"])
 			if st.get("mouse_free", false) and not st.get("pad", false):
 				out.append(["Linksklick", "Maus fangen"])
+	for o in optional:
+		if out.size() < 5:     # + Hilfe = höchstens 6
+			out.insert(out.size(), o)
 	out.append([&"help_toggle", "Hilfe"])
 	return out
 

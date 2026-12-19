@@ -132,3 +132,24 @@ func test_ground_crew_commands_refused_in_the_air() -> Array:
 	g.queue_free()
 	await _step(2)
 	return [refused, "Tankwart in der Luft: %s" % (fuel.log[-1].text if not fuel.log.is_empty() else "keine Antwort")]
+
+
+func test_key_bar_shows_funk_in_flight_within_six() -> Array:
+	var C := InputBindings.Context
+	var sets := [
+		{"ctx": C.FLIGHT, "combat": true, "agl": 800.0, "eject_possible": true},
+		{"ctx": C.FLIGHT, "agl": 800.0, "pad": true, "gear_down": true},
+		{"ctx": C.FLIGHT, "on_ground": true, "engine_off": true, "parking_brake": true, "speed_kmh": 0.0},
+	]
+	var bad := []
+	var texts := []
+	for st in sets:
+		var e := KeyBar.entries_for(st)
+		var labels := e.map(func(x): return String(x[1]))
+		texts.append(labels)
+		if e.size() > 6 or not e.any(func(x): return x[0] == &"radio_flight"):
+			bad.append(labels)
+	var calm := KeyBar.entries_for(sets[1]).map(func(x): return String(x[1]))
+	var open := KeyBar.entries_for({"ctx": C.FLIGHT, "radio_open": true}).map(func(x): return x[0])
+	var ok: bool = bad.is_empty() and calm.has("Kniekarte") and open.has(&"radio_flight") and not open.has(&"crew_wheel")
+	return [ok, "Fehler %s; Leisten %s" % [bad, texts]]

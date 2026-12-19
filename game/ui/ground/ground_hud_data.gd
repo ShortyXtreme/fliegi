@@ -99,6 +99,7 @@ static func aircraft_status(a: Node, board: JobBoard = null, me: Node = null) ->
 			z.append(dm.hp_fraction(i))
 		d.zones = z
 		d.health = dm.health_fraction()
+	d["loadout"] = loadout_text(a)
 	var w = a.get("weapons")
 	if w != null:
 		var n: int = w.gun_count()
@@ -110,6 +111,28 @@ static func aircraft_status(a: Node, board: JobBoard = null, me: Node = null) ->
 	if board != null and is_instance_valid(board):
 		d.jobs = jobs_of(board, a, me)
 	return d
+
+
+## M4.3 (K20): Ausrüstungszeile des Bodenpanels – „Jäger“, „Jabo leicht (2×50 kg)“; mit offenem Auftrag der
+## Werkstatt „→ Jabo schwer“. Leer ohne Außenlast-Aufhängungen. (Der Tester fand „Bomben“ sonst nirgends.)
+static func loadout_text(a: Node) -> String:
+	var st = a.get("stores") if a != null else null
+	if st == null or not (st is StoresState) or (st as StoresState).slots.is_empty() or not (a is Aircraft):
+		return ""
+	var cur := ""
+	for l in StoresState.Loadout.values():
+		if OrdnancePlanner.is_loaded(a, l):
+			cur = StoresState.LOADOUT_NAMES[l]
+			break
+	if cur == "":
+		cur = "eigene Bestückung"
+	var txt := cur
+	var op := OrdnancePlanner.current
+	if op != null:
+		var o: Dictionary = op.order_of(int((a as Aircraft).entity_id))
+		if not o.is_empty() and not OrdnancePlanner.is_loaded(a, int(o.loadout)):
+			txt += " → %s" % StoresState.LOADOUT_NAMES[int(o.loadout)]
+	return txt
 
 
 static func jobs_of(board: JobBoard, a: Node, me: Node = null) -> Array:
