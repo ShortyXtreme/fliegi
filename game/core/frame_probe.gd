@@ -8,6 +8,9 @@ extends RefCounted
 
 static var _marks := PackedStringArray()
 static var _pipe_last := -1
+## M4.2: Marken, die mehrere Bilder lang gelten (Sitzwechsel, F8-Bericht): Tag -> verbleibende Bilder.
+## Die teure Arbeit eines Wechsels fällt oft erst ins nächste gezeichnete Bild (Kamera, HUD, Figur).
+static var _sticky := {}
 
 
 static func note(tag: String) -> void:
@@ -15,11 +18,21 @@ static func note(tag: String) -> void:
 		_marks.append(tag)
 
 
+## Marke für dieses und die nächsten frames-1 Bilder.
+static func note_for(tag: String, frames: int) -> void:
+	_sticky[tag] = maxi(int(_sticky.get(tag, 0)), frames)
+
+
 ## Marken des abgelaufenen Bildes (und leeren). Pipeline-Kompilierungen seit dem letzten Aufruf
 ## werden als „Shader-Kompilierung ×n“ angehängt.
 static func take() -> PackedStringArray:
 	var out := _marks
 	_marks = PackedStringArray()
+	for tag in _sticky.keys():
+		out.append(tag)
+		_sticky[tag] = int(_sticky[tag]) - 1
+		if int(_sticky[tag]) <= 0:
+			_sticky.erase(tag)
 	var p := pipelines()
 	if _pipe_last >= 0 and p > _pipe_last:
 		out.append("Shader-Kompilierung ×%d" % (p - _pipe_last))
@@ -36,3 +49,4 @@ static func pipelines() -> int:
 
 static func clear() -> void:
 	_marks.clear()
+	_sticky.clear()

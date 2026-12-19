@@ -37,6 +37,10 @@ func _exit_tree() -> void:
 		current = null
 
 
+## M4.2: F8-Bericht markiert Bild-Spitzen in den Bildern nach einem Sitzwechsel.
+const SWITCH_MARK_FRAMES := 4
+
+
 func request_enter(peer: int, character: Node3D, seat: Seat) -> int:
 	if not Authority.is_server():
 		return Result.NOT_SERVER
@@ -69,6 +73,7 @@ func request_enter(peer: int, character: Node3D, seat: Seat) -> int:
 		character.call("on_entered_seat", seat)
 	else:
 		character.visible = false
+	FrameProbe.note_for("Sitzwechsel (Einsteigen)", SWITCH_MARK_FRAMES)
 	GroundEvents.bus().seat_changed.emit(peer, crew_seat, seat)
 	return Result.OK
 
@@ -99,6 +104,7 @@ func request_exit(peer: int, seat: Seat) -> int:
 	else:
 		character.global_position = pos
 		character.visible = true
+	FrameProbe.note_for("Sitzwechsel (Aussteigen)", SWITCH_MARK_FRAMES)
 	GroundEvents.bus().seat_changed.emit(peer, seat, crew_seat)
 	return Result.OK
 
