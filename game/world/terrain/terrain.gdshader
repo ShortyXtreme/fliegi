@@ -115,8 +115,11 @@ void fragment() {
 	vec4 bake = texture(bake_tex, (suv + 0.5) / float(samples));
 	v_sun = 1.0;
 	if (bake_on > 0.5) {
+		// volle Auflösung nur in der Nähe; ab 1,5–3 km die LOD-Normale (großräumiges Relief, ohne Mip-Stufen
+		// würde das 19,5-m-Rauschen der Karte in der Ferne zu grauem Flimmern und das Relief flacher)
 		vec2 nxz = bake.ba * 2.0 - 1.0;
-		wn = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.04)), nxz.y));
+		vec3 bn = normalize(vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.04)), nxz.y));
+		wn = normalize(mix(bn, wn, smoothstep(1500.0, 3000.0, length(VERTEX))));
 		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 		v_sun = bake.r;
 	}
