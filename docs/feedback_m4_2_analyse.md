@@ -71,3 +71,8 @@ Reihenfolge-Empfehlung: Paket 1 zuerst (blockiert M4-Kernfunktionen Bomben/Plane
 - K5/K10/K8-Munitionswagen: Was genau war gemeint? (3 Berichte ohne erkennbaren Fehler im Bericht.)
 - K4: Soll im Flug eine Funkabfrage die Karte ersetzen (PO-Entscheidung)?
 - K1: Sicht auf den Tisch bestätigen lassen (Screenshot mit Testbuild), bevor Aufwand fest geschätzt wird.
+
+## Antworten PO (19.12.2026)
+- **K4 Karte im Flug:** Kleine **Kniekarte** im Cockpit (Papierkarte mit eigenem Platz, Gelände und bekannten Zielen, **ohne eigene Position**).
+- **K5 Umschauen:** Mit dem Controller dreht der **rechte Stick** die Kamera/den Kopf im Flug nicht.
+- **K10 Sound:** Das **Funk-Bestätigungsgeräusch spielt immer wieder ab** (Endlosschleife/Wiederholung).
