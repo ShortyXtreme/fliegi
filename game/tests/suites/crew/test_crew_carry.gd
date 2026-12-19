@@ -141,3 +141,32 @@ func test_carry_pose_when_standing() -> Array:
 	var ok: bool = stand == CrewCharacter.AnimState.CARRY_IDLE and walk == CrewCharacter.AnimState.CARRY \
 		and again == CrewCharacter.AnimState.CARRY_IDLE and node_stand == "carry_idle" and node_again == "carry_idle"
 	return [ok, "Stand %d (%s), Gehen %d, wieder Stand %d (%s)" % [stand, node_stand, walk, again, node_again]]
+
+
+## M4.3 (K8): Der Schlauch ist nie länger als die Trommel-Länge – auch wenn der Wagen wegfährt und das
+## Ende frei am Boden liegt (wird nachgezogen, bei sehr großem Abstand rollt er sich ein).
+func test_hose_never_longer_than_reel() -> Array:
+	var reel := Node3D.new()
+	world.add_child(reel)
+	reel.global_position = Vector3(0, 1.2, 0)
+	var hose := FuelHose.new()
+	reel.add_child(hose)
+	await _step(2)
+	hose._lay_end_at(Vector3(5, 0, 0))                     # Ende frei am Boden
+	hose.stowed = false
+	await _step(2)
+	var near := hose.polyline_length()
+	var worst := 0.0
+	for x in [8.0, 12.0, 18.0]:                            # Wagen fährt weg: Trommel 13–23 m vom Ende
+		reel.global_position = Vector3(-x, 1.2, 0)
+		await _step(3)
+		worst = maxf(worst, hose.polyline_length())
+		var d := Vector2(hose.end_position().x - reel.global_position.x, hose.end_position().z - reel.global_position.z).length()
+		if d > FuelHose.HOSE_LENGTH + 1e-3:
+			worst = 999.0
+	var dragged := not hose.stowed
+	reel.global_position = Vector3(-100, 1.2, 0)           # 100 m: eingerollt
+	await _step(3)
+	var rolled := hose.stowed and hose.end_item.get_parent() == hose
+	var ok: bool = near <= FuelHose.HOSE_LENGTH + 1e-3 and worst <= FuelHose.HOSE_LENGTH + 1e-3 and dragged and rolled
+	return [ok, "nah %.1f m, Wagen weg max. %.1f m, nachgezogen %s, bei 100 m eingerollt %s" % [near, worst, dragged, rolled]]

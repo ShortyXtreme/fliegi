@@ -17,7 +17,10 @@ const SEGMENTS := 16
 ## Abstand Körpermitte ↔ Hand (carry) beim Begrenzen.
 const HAND_REACH := 0.5
 const GROUND_CLEAR := 0.04
-const RADIUS := 0.035
+const RADIUS := 0.05
+## M4.3 (K8): liegt das freie Ende weiter als REEL_IN_FACTOR × Länge von der Trommel (Wagen fährt weg),
+## rollt der Schlauch sich selbst ein; bis dahin wird das Ende am Boden nachgezogen (nie > Länge).
+const REEL_IN_FACTOR := 2.0
 
 var length := HOSE_LENGTH
 var end_item: CarryItem
@@ -158,6 +161,8 @@ func constrain(p: Vector3) -> Vector3:
 
 func _physics_process(_dt: float) -> void:
 	stowed = end_item.get_parent() == self
+	if not stowed and not is_coupled():
+		_limit_free_end()
 	if is_coupled() and reel_position().distance_to(end_position()) > length:
 		var p := reel_position() + (end_position() - reel_position()).normalized() * (length - 0.5)
 		coupled_to = null
@@ -167,11 +172,35 @@ func _physics_process(_dt: float) -> void:
 		uncoupled.emit()
 
 
+## M4.3 (K8): Schlauch ohne Ankopplung immer auf reale Länge begrenzen. Liegt das Ende frei am Boden
+## (nicht in der Hand), wird es zur Trommel nachgezogen; ist der Wagen weit weg (> REEL_IN_FACTOR ×
+## Länge), rollt sich der Schlauch ein. In der Hand: zu weit weg -> Schlauch fällt aus der Hand und
+## rollt sich ein (Figur kann nicht beliebig weit mitziehen).
+func _limit_free_end() -> void:
+	if not Authority.is_server() or not is_inside_tree():
+		return
+	var r := reel_position()
+	var e := end_position()
+	var d := Vector2(e.x - r.x, e.z - r.z).length()
+	if end_item.holder != null:
+		if d > length + 3.0:
+			stow()
+		return
+	if d > length * REEL_IN_FACTOR:
+		stow()
+	elif d > length - 0.5:
+		var dir := Vector3(e.x - r.x, 0.0, e.z - r.z).normalized()
+		var q := r + dir * (length - 1.0)
+		end_item.global_position = Vector3(q.x, WorldGround.height_at(q.x, q.z), q.z)
+
+
 ## Kurve Trommel -> Ende, SEGMENTS + 1 Punkte, Polylinienlänge ≤ length.
 ## M3.17 (F7): am Boden geführt (siehe FOOT_OUT); Ecken liegen genau auf Stützpunkten.
 func points() -> PackedVector3Array:
 	var a := reel_position()
 	var b := end_position()
+	if a.distance_to(b) > length:     # nie länger als der Schlauch (auch im Bild vor dem Nachziehen)
+		b = a + (b - a).normalized() * (length - 0.02)
 	var ctrl := route_controls(a, b)
 	var route := _sample(ctrl)
 	if _poly_len(route) <= length:
@@ -185,6 +214,8 @@ func points() -> PackedVector3Array:
 			pts[i] = route[i].lerp(straight[i], f)
 		if _poly_len(pts) <= length:
 			break
+	if _poly_len(pts) > length:
+		pts = _sag_line(a, b)
 	return pts
 
 
