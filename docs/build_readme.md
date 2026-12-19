@@ -17,6 +17,14 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu in M4.3 Paket 1 (Bedienung, noch nicht gebaut)
+
+- **Planungstisch:** Karte, Reiter und Befehlsliste (Einsatzleiter, Nachschub, Platzleitung, Werkstatt › Ausrüstung/Bomben, Forschung) sind sichtbar – vorher fehlte das Aktionsfeld. Bedienung mit Maus **oder** Controller (siehe Tastenleiste unten am Tisch). Bomben: Werkstatt › „Jabo leicht / schwer“ oder Funk Kanal 5; das Bodenpanel zeigt die Ausrüstung („Jäger“, „Jabo leicht“).
+- **Funk im Flug:** **Tab** (Controller **L3**, linken Stick drücken) öffnet das Funkgerät auch im Flugzeug. **←/→** (oder `,` `.`; Controller LB/RB) blättert die Kanäle 1–8, Ziffer 1–4 (Kreuz ↑↓ + A) wählt, Rücktaste/B zurück. Im Flug nur Befehle und Anfragen; Antworten kommen grob. Solange das Funkgerät offen ist, steuern Pfeiltasten und LB/RB/Kreuz/A/B nicht das Flugzeug (Knüppel bleibt aktiv). Bodenpersonal (Kanal 1–4) antwortet in der Luft nur auf „Status?“ und „Wetter?“.
+- **Kniekarte:** **O** (Controller **B halten + Y**) blendet eine kleine Papierkarte ein: eigener Platz, Gelände, Straßen, Flüsse, die Ziele, die ihr kennt, und die Schwerpunkte – **ohne eigene Position** (orientier dich am Gelände). Einstellungen › „Kniekarte: eigene Position“ zeigt sie zusätzlich im Arcade-Flug.
+- **Umschauen:** Controller **rechter Stick** dreht Kopf/Kamera (Cockpit und Verfolger), nach Loslassen zurück; Maus: Alt halten bzw. Maustaste 4. R3 = Zoom (bei weit ausgelenktem Stick wird ein mitgeklickter R3 ignoriert).
+- **Hilfe (F1)** zeigt Funk, Kniekarte und Umsehen; Einstellung „Radar“ heißt jetzt „Radar (Kreiskarte, nur Arcade)“.
+
 ## Neu in M4.2
 
 - **Grafik Schritt 2:** bläulicher Dunst in der Ferne, weicher Horizont, Sonnenhof im Gegenlicht; Hügelschatten und Geländeschattierung; Wolkenschatten auf dem Boden; kein Kachelmuster mehr in Wiesen. Neue Einstellung „Schatten“ (Niedrig/Mittel/Hoch). Bekannt: zum Kartenrand hin teils kantig/fleckig – wird später behoben.
@@ -39,7 +47,7 @@
 
 
 - **Start:** Hauptmenü › **Partie gegen Rot**. Die ersten 10 min sind Schutzphase (Uhr oben in der Mitte). Beide Seiten haben eine Wirtschaft mit 8 Gebäuden, Lkw-Kolonnen fahren sichtbar über die Straßen. „Freies Spiel“ ist der bisherige Luftkampf.
-- **Planungstisch:** in der ersten Halle neben deinem Abstellplatz. Hingehen, **E halten** (Controller A). Maus: Rad zoomt, rechte Taste verschiebt, linke wählt. Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Reiter, A wählen, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Oben links wählst du den Übergabezettel (was die KI tut, während du fliegst).
+- **Planungstisch:** in der ersten Halle neben deinem Abstellplatz. Hingehen, **E halten** (Controller A). Maus: Rad zoomt, rechte Taste verschiebt, linke wählt (Reiter und Befehle anklicken). Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Reiter, **Kreuz ↑↓** Befehl wählen, **A** ausführen, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Die Tastenleiste unten zeigt es. Links unter den Reitern wählst du den Übergabezettel (was die KI tut, während du fliegst).
 - **Rollen:** Reiter Einsatzleiter, Nachschub, Platzleitung, Werkstatt – „Übernehmen“ und dann Befehle; ohne dich führt die KI die Rolle. Zahlen siehst du nur am Tisch in deiner Rolle.
 - **Karte ansehen** (ohne Planen) zu Fuß oder im Wagen: **M** (Controller X).
 - **Bomben laden:** am Tisch Reiter **Werkstatt** › Ausrüstung deiner Maschine (Jabo leicht 2×50 kg / Jabo schwer 1×250 kg) oder per Funk Kanal 5. Das Bodenpersonal hängt die Bomben ein (oder du selbst mit E an der Aufhängung). Abwurf mit der Sekundärwaffe (V / mittlere Maustaste / LT), nur in der Luft.

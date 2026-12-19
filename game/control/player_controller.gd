@@ -131,7 +131,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			debug_toggle_requested.emit()
 	if event.is_action_pressed("help_toggle"):
 		help_toggle_requested.emit()
-	if event.is_action_pressed("zoom_hold"):
+	if event.is_action_pressed("zoom_hold") and not (event is InputEventJoypadButton and _look_stick_deflected()):
 		look_offset = Vector2.ZERO   # Zoom schaut immer nach vorn (ersetzt R3 „Blick zurück“)
 	if event.is_action_pressed("reset_runway"):
 		reset_requested.emit(false)
@@ -167,7 +167,33 @@ func mouse_sens() -> float:
 func zoom_held() -> bool:
 	if zoom_override != null:
 		return bool(zoom_override)
-	return InputMap.has_action("zoom_hold") and Input.is_action_pressed("zoom_hold")
+	if not InputMap.has_action("zoom_hold") or not Input.is_action_pressed("zoom_hold"):
+		return false
+	return not _zoom_is_stick_click()
+
+
+## M4.3 (K5): R3 ist Zoom UND der rechte Stick dreht den Blick. Wer den Stick weit auslenkt, klickt ihn
+## leicht versehentlich mit – das darf weder zoomen noch den Blick nach vorn zurücksetzen (sah aus wie
+## „der Stick dreht nicht“). Zoom zählt dann nur über eine andere Taste (Z, Maustaste) oder bei Ruhestellung.
+func _zoom_is_stick_click() -> bool:
+	if not _look_stick_deflected():
+		return false
+	for ev in InputMap.action_get_events("zoom_hold"):
+		if ev is InputEventKey:
+			var k: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
+			if Input.is_physical_key_pressed(k):
+				return false
+		elif ev is InputEventMouseButton and Input.is_mouse_button_pressed(ev.button_index):
+			return false
+	return true
+
+
+const LOOK_STICK_CLICK_GUARD := 0.5
+
+
+func _look_stick_deflected() -> bool:
+	return Vector2(Input.get_axis("look_right", "look_left"), Input.get_axis("look_down", "look_up")).length() \
+		> LOOK_STICK_CLICK_GUARD
 
 
 ## Zoom je Frame nachführen (Modusregeln: ZoomRules).
@@ -230,13 +256,29 @@ func reset_state(t: float = 0.0, gear: bool = true) -> void:
 	_reset_aim()
 
 
+## M4.3 (K3): Bei offenem Funkgerät im Flug gehören Pfeiltasten und Pad-Tasten (LB/RB, Kreuz, A, B)
+## dem Funk. Flugaktionen zählen dann nur über ihre übrigen Tasten (W A S D, Q E, Shift/Strg …);
+## der Knüppel (Stick/Maus) fliegt unverändert weiter.
+func _strength(action: StringName) -> float:
+	if not RadioPanel.flight_capture:
+		return Input.get_action_strength(action)
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			var k: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
+			if k in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+				continue
+			if Input.is_physical_key_pressed(k):
+				return 1.0
+	return 0.0
+
+
 func compute_intent(dt: float) -> PilotIntent:
 	var i := _intent
 	# Tastatur: digitale Tasten mit Rampe glätten
 	var kb_target := Vector3(
-		Input.get_action_strength("kb_pitch_up") - Input.get_action_strength("kb_pitch_down"),
-		Input.get_action_strength("kb_roll_right") - Input.get_action_strength("kb_roll_left"),
-		Input.get_action_strength("kb_yaw_right") - Input.get_action_strength("kb_yaw_left"))
+		_strength("kb_pitch_up") - _strength("kb_pitch_down"),
+		_strength("kb_roll_right") - _strength("kb_roll_left"),
+		_strength("kb_yaw_right") - _strength("kb_yaw_left"))
 	_kb = _kb.move_toward(kb_target, KEY_RAMP * dt)
 	# Gamepad: Deadzone in der InputMap, hier weiche Kurve
 	var joy := Vector3(
@@ -269,7 +311,8 @@ func compute_intent(dt: float) -> PilotIntent:
 				s.y = clampf(b.x.y * 2.5, -1.0, 1.0)
 				s.z = Autopilot.hold_heading(b, -t.angular_velocity_local.y, aim_dir)
 			stick = Vector3(s.x, s.y, s.z if t.on_ground else 0.0) + Vector3(0, 0, manual.z)
-		if not Input.is_action_pressed("mouse_look"):
+		# M4.3 (K5): Rechter Stick hat Vorrang – die Maus-Rückkehr zog den Blick sonst auf gut die Hälfte zurück
+		if not Input.is_action_pressed("mouse_look") and look.length() <= 0.0:
 			look_offset = look_offset.lerp(Vector2.ZERO, 1.0 - exp(-6.0 * dt))
 	elif v != null:
 		aim_dir = -v.global_transform.basis.z
@@ -293,8 +336,8 @@ func compute_intent(dt: float) -> PilotIntent:
 		rt_in += float(pad_rt)
 	rudder_trim = clampf(rudder_trim + clampf(rt_in, -1.0, 1.0) * TRIM_RATE * dt, -1.0, 1.0)
 	if pad_trim == null:
-		throttle = clampf(throttle + (Input.get_action_strength("throttle_up")
-			- Input.get_action_strength("throttle_down")) * THROTTLE_RATE * dt, 0.0, 1.0)
+		throttle = clampf(throttle + (_strength("throttle_up")
+			- _strength("throttle_down")) * THROTTLE_RATE * dt, 0.0, 1.0)
 	i.pitch = stick.x
 	i.roll = stick.y
 	i.yaw = stick.z
@@ -302,7 +345,7 @@ func compute_intent(dt: float) -> PilotIntent:
 	i.flaps = FLAP_STEPS[flap_index]
 	i.trim = trim
 	i.rudder_trim = rudder_trim
-	var b_key := Input.get_action_strength("brakes")
+	var b_key := _strength("brakes")
 	if parking_brake and (throttle > PARK_RELEASE_THROTTLE or b_key > 0.5):
 		parking_brake = false
 	# M2.1: In der Luft gibt es keine Parkbremse (sonst blockierte Räder bei der Landung).

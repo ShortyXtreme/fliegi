@@ -29,6 +29,11 @@ static func prepare(td: TerrainData, threaded := true) -> void:
 		_build(td)
 
 
+## Gelände, für das das Relief gebaut wird (Kniekarte: Straßen, Flüsse, Flugplatz).
+static func terrain() -> TerrainData:
+	return _terrain
+
+
 ## Fertiges Bild als Textur (Hauptthread), sonst null.
 static func texture() -> ImageTexture:
 	if _texture != null:

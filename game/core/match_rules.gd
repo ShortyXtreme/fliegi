@@ -27,6 +27,8 @@ static var spot_mode: int = SpotMode.ARCADE
 ## Vorhaltepunkt und Radar-Light im HUD (nur Arcade, Lobby-Option).
 static var lead_indicator := true
 static var radar_light := true
+## M4.3 (K4) Lobby-Option: Kniekarte zeigt die eigene Position (nur im Arcade-Flug; Standard aus).
+static var knee_map_position := false
 ## M2.1 Lobby-Option (Konfig [m2] zoom_realistisch = "flugzeug" | "immer" | "nie").
 static var realistic_zoom: int = RealisticZoom.AIRCRAFT
 ## Zoom-Faktor im Arcade-Modus (70° → 30°).
@@ -176,6 +178,7 @@ static func reset() -> void:
 	spot_mode = SpotMode.ARCADE
 	lead_indicator = true
 	radar_light = true
+	knee_map_position = false
 	realistic_zoom = RealisticZoom.AIRCRAFT
 	arcade_zoom_factor = 2.33
 	ground_realism = GroundRealism.STANDARD

@@ -562,7 +562,7 @@ func _add_handover_selector(map: StrategyMap) -> void:
 	for t in ["Übergabe: wie bisher", "Übergabe: sparsam", "Übergabe: aggressiv"]:
 		ob.add_item(t)
 	ob.select(handover_policy)
-	ob.position = Vector2(16, 72)
+	ob.position = Vector2(16, StrategyMap.TOP_BAR)
 	ob.item_selected.connect(func(i: int): handover_policy = i)
 	map.add_child(ob)
 

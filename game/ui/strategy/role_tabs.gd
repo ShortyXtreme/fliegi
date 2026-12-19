@@ -230,6 +230,11 @@ static func refresh_suggestion(map: StrategyMap) -> Dictionary:
 	return suggestion(map)
 
 
+## M4.3 (K20): Wo kommen die Bomben her? (Tester „wo bomben“)
+static func workshop_hint() -> String:
+	return "Bomben: „Ausrüstung“ unten (Jabo leicht 2×50 kg / schwer 1×250 kg) oder Funk Kanal 5."
+
+
 ## Reiter füllen: Kurzinfo, Lagerzahlen (nur mit Recht), KI-Vorschlag, Knöpfe nach Gruppen.
 static func fill(map: StrategyMap, box: VBoxContainer) -> void:
 	if map.view == null:
@@ -242,6 +247,8 @@ static func fill(map: StrategyMap, box: VBoxContainer) -> void:
 	elif not map.is_occupant():
 		lines.append("Die KI führt diese Rolle. „Übernehmen“, um selbst zu planen.")
 	lines.append_array(map.stock_lines())
+	if map.tab == RoleService.Role.WORKSHOP:
+		lines.append(workshop_hint())
 	info.text = "\n".join(lines)
 	box.add_child(info)
 	var group := ""
@@ -262,6 +269,8 @@ static func fill(map: StrategyMap, box: VBoxContainer) -> void:
 		var b := Button.new()
 		b.text = a.label
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART     # M4.3: lange Befehle umbrechen statt aus dem Panel zu ragen
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
 			map.request(map.tab, a.cmd)
 			map.refresh())

@@ -19,11 +19,15 @@ const TABS: Array[int] = [RoleService.Role.COMMAND, RoleService.Role.SUPPLY, Rol
 ## Kartenausschnitt: Meter je Pixel (Grenzen) und Ausgangsmitte.
 const ZOOM_MIN := 10.0
 const ZOOM_MAX := 120.0
-const PAN_SPEED_PX := 900.0
+const PAN_SPEED_PX := 450.0
 ## Feindbild verblasst über diese Zeit bis auf FADE_MIN.
 const FADE_S := 1800.0
 const FADE_MIN := 0.3
 const PANEL_W := 360.0
+## M4.3: Kopfzeile in der zweiten Zeile, damit Partieuhr (oben Mitte/rechts) nichts überdeckt.
+const HEADER_Y := 36.0
+const TABS_Y := 68.0
+const TOP_BAR := 108.0
 const STATE_COLORS := [Color(0.35, 0.8, 0.35), Color(0.95, 0.75, 0.2), Color(0.9, 0.25, 0.2)]
 const UNKNOWN_COLOR := Color(0.6, 0.6, 0.6)
 
@@ -44,6 +48,9 @@ var nation_ai: NationAI = null
 var tab_panel: VBoxContainer
 var _tab_bar: HBoxContainer
 var _header: Label
+var _clock: Label
+var keys: KeyBar
+var panel_box: PanelContainer
 var _dragging := false
 var _pad_move := Vector2.ZERO
 var _pad_zoom := 0.0
@@ -57,32 +64,63 @@ func setup(p_view: NationView, p_access: int, p_peer := 1) -> void:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var in_layer := not (get_parent() is Control)
+	set_anchors_preset(Control.PRESET_TOP_LEFT if in_layer else Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	_build_ui()
+	# M4.3 (K1): Unter einer CanvasLayer gibt es kein Eltern-Control – die Anker lösen dann nie auf,
+	# die Karte blieb 0×0 (Seitenpanel bei x = −360, kein Hintergrund). Größe daher vom Viewport.
+	if in_layer:
+		fit_to_viewport()
+		var vp := get_viewport()
+		if vp != null and not vp.size_changed.is_connected(fit_to_viewport):
+			vp.size_changed.connect(fit_to_viewport)
+
+
+## Größe = Viewport (nur nötig, wenn die Karte direkt unter einer CanvasLayer hängt).
+func fit_to_viewport() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	position = Vector2.ZERO
+	size = vp.get_visible_rect().size
 
 
 func _build_ui() -> void:
 	if _header != null:
 		return
 	_header = Label.new()
-	_header.position = Vector2(16, 8)
+	_header.position = Vector2(16, HEADER_Y)
 	_header.add_theme_font_size_override("font_size", 18)
 	add_child(_header)
+	# M4.3 (K2): Partieuhr in der Karte selbst (die Karte deckt das HUD darunter ab)
+	_clock = Label.new()
+	_clock.name = "Clock"
+	_clock.position = Vector2(16, 8)
+	_clock.add_theme_font_size_override("font_size", 15)
+	_clock.add_theme_color_override("font_color", Color(0.92, 0.88, 0.72))
+	add_child(_clock)
 	_tab_bar = HBoxContainer.new()
-	_tab_bar.position = Vector2(16, 38)
+	_tab_bar.position = Vector2(16, TABS_Y)
 	add_child(_tab_bar)
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	panel.offset_left = -PANEL_W
-	panel.offset_top = 72
-	add_child(panel)
+	panel_box = PanelContainer.new()
+	panel_box.name = "ActionPanel"
+	panel_box.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	panel_box.offset_left = -PANEL_W
+	panel_box.offset_right = -8
+	panel_box.offset_top = TOP_BAR
+	panel_box.offset_bottom = -52
+	add_child(panel_box)
 	var sc := ScrollContainer.new()
-	panel.add_child(sc)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel_box.add_child(sc)
 	tab_panel = VBoxContainer.new()
-	tab_panel.custom_minimum_size = Vector2(PANEL_W - 20, 0)
+	tab_panel.custom_minimum_size = Vector2(PANEL_W - 36, 0)
 	sc.add_child(tab_panel)
+	# M4.3 (K2): Tastenleiste des Tischs (statt der Flug-Hinweise); die Karte liegt über dem HUD
+	keys = KeyBar.new()
+	add_child(keys)
 	refresh()
 
 
@@ -276,9 +314,33 @@ func _gui_input(ev: InputEvent) -> void:
 		accept_event()
 
 
+## M4.3 (K1): Der Controller wird VOR der GUI-Fokus-Navigation abgefangen (sonst schiebt der linke
+## Stick – ui_up/down – zugleich den Fokus durch die Knöpfe). Belegung (steht in der Tastenleiste):
+##   linker Stick = Karte schieben, LT/RT = Zoom, LB/RB = Reiter, Kreuz ↑↓ = Befehl wählen,
+##   Kreuz ← = zurück auf die Karte, A = Befehl ausführen bzw. (auf der Karte) Ziel wählen,
+##   Y = Rolle übernehmen/abgeben, B/Esc = schließen.
+func _input(ev: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	KeyGlyphs.note_input(ev)
+	if ev is InputEventJoypadMotion or ev is InputEventJoypadButton:
+		if handle_pad(ev):
+			get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if not visible:
 		return
+	if ev is InputEventJoypadMotion or ev is InputEventJoypadButton:
+		if handle_pad(ev):
+			get_viewport().set_input_as_handled()
+	elif ev is InputEventKey and (ev as InputEventKey).pressed and (ev as InputEventKey).keycode == KEY_ESCAPE:
+		close_requested.emit()
+		get_viewport().set_input_as_handled()
+
+
+## Controller-Ereignis verarbeiten; true = verbraucht.
+func handle_pad(ev: InputEvent) -> bool:
 	if ev is InputEventJoypadMotion:
 		var jm := ev as InputEventJoypadMotion
 		match jm.axis:
@@ -290,23 +352,69 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_pad_zoom = jm.axis_value
 			JOY_AXIS_TRIGGER_RIGHT:
 				_pad_zoom = -jm.axis_value
-		get_viewport().set_input_as_handled()
-	elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
+		return true
+	if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
 		match (ev as InputEventJoypadButton).button_index:
 			JOY_BUTTON_LEFT_SHOULDER:
 				next_tab(-1)
 			JOY_BUTTON_RIGHT_SHOULDER:
 				next_tab(1)
+			JOY_BUTTON_DPAD_UP:
+				focus_step(-1)
+			JOY_BUTTON_DPAD_DOWN:
+				focus_step(1)
+			JOY_BUTTON_DPAD_LEFT:
+				grab_focus()
 			JOY_BUTTON_A:
-				select_at(size * 0.5)
+				press_focused()
 			JOY_BUTTON_B:
 				close_requested.emit()
 			JOY_BUTTON_Y:
 				toggle_take()
-		get_viewport().set_input_as_handled()
-	elif ev is InputEventKey and (ev as InputEventKey).pressed and (ev as InputEventKey).keycode == KEY_ESCAPE:
-		close_requested.emit()
-		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+## Bedienbare Knöpfe der Befehlsliste (Reihenfolge von oben nach unten) für Controller und Tests.
+func panel_buttons() -> Array[Control]:
+	var out: Array[Control] = []
+	if tab_panel == null:
+		return out
+	var ho := get_node_or_null("Handover")      # Übergabezettel (MatchSetup), erster Eintrag der Liste
+	if ho is OptionButton and (ho as OptionButton).visible:
+		out.append(ho)
+	for n in tab_panel.get_children():
+		if n is Button and not n.is_queued_for_deletion() and (n as Button).visible and not (n as Button).disabled:
+			out.append(n)
+	return out
+
+
+## Kreuz ↑↓: nächsten/vorherigen Befehl markieren (springt vom Kartenfokus auf den ersten/letzten).
+func focus_step(d: int) -> void:
+	var list := panel_buttons()
+	if list.is_empty():
+		return
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	var i := list.find(fo)
+	if i < 0:
+		i = 0 if d > 0 else list.size() - 1
+	else:
+		i = clampi(i + d, 0, list.size() - 1)
+	list[i].grab_focus()
+	var sc := tab_panel.get_parent()
+	if sc is ScrollContainer:
+		(sc as ScrollContainer).ensure_control_visible(list[i])
+
+
+## A: markierten Befehl ausführen, sonst auf der Karte das Ziel in der Mitte wählen.
+func press_focused() -> void:
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	if fo is OptionButton and is_ancestor_of(fo):
+		(fo as OptionButton).show_popup()
+	elif fo is BaseButton and is_ancestor_of(fo):
+		(fo as BaseButton).pressed.emit()
+	else:
+		select_at(size * 0.5)
 
 
 ## Controller-Stick und Trigger (je Bild).
@@ -321,6 +429,11 @@ func _process(dt: float) -> void:
 	pad_step(dt)
 	if _header != null:
 		_header.text = header_text(SimClock.now_s())
+	if _clock != null:
+		_clock.text = MatchEndScreen.time_text(SimClock.now_s())
+	if keys != null:
+		keys.position = Vector2(size.x * 0.5, size.y - 28.0)
+		keys.set_entries(KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": MapAccess.can_plan(access)}), KeyGlyphs.pad)
 	queue_redraw()
 
 

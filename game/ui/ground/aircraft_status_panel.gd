@@ -29,9 +29,14 @@ func _init() -> void:
 	add_child(_sketch)
 
 
+## M4.3 (K20): Zeile „AUSRÜSTUNG  Jäger“ (Bomben wählt man am Tisch › Werkstatt oder per Funk Kanal 5).
+const LOADOUT_H := 26.0
+
+
 func panel_height() -> float:
 	var jobs: Array = data.get("jobs", [])
-	return 160.0 + (38.0 + jobs.size() * JOB_H if not jobs.is_empty() else 0.0)
+	return 160.0 + (LOADOUT_H if String(data.get("loadout", "")) != "" else 0.0) \
+		+ (38.0 + jobs.size() * JOB_H if not jobs.is_empty() else 0.0)
 
 
 func set_data(d: Dictionary, dt := 0.0) -> void:
@@ -61,6 +66,7 @@ func _draw() -> void:
 		HudStyle.heading(self, Vector2(x, 48), "VON AUSSEN", 10)
 		HudStyle.text(self, Vector2(x, 76), "Tankstand: Anzeige im Cockpit", 13, HudStyle.DIM)
 		HudStyle.text(self, Vector2(x, 100), "Munition: Klappen prüfen", 13, HudStyle.DIM)
+		_draw_loadout()
 		_draw_jobs()
 		return
 	# Treibstoff
@@ -87,14 +93,23 @@ func _draw() -> void:
 		_bar(Rect2(gx, 146, gw - 12, 4), frac, Color(col, 0.8))
 	if guns.is_empty():
 		HudStyle.text(self, Vector2(x, 138), "keine MG", 14, HudStyle.DIM)
+	_draw_loadout()
 	_draw_jobs()
+
+
+func _draw_loadout() -> void:
+	var lo := String(data.get("loadout", ""))
+	if lo == "":
+		return
+	HudStyle.heading(self, Vector2(PAD, 176), "AUSRÜSTUNG", 10)
+	HudStyle.text(self, Vector2(PAD + 96, 177), lo, 14, HudStyle.CAUTION if lo.contains("→") else HudStyle.VALUE, true)
 
 
 func _draw_jobs() -> void:
 	var jobs: Array = data.get("jobs", [])
 	if jobs.is_empty():
 		return
-	var y := 168.0
+	var y := 168.0 + (LOADOUT_H if String(data.get("loadout", "")) != "" else 0.0)
 	draw_line(Vector2(PAD, y), Vector2(W - PAD, y), Color(HudStyle.VALUE, 0.08), 1.0)
 	HudStyle.heading(self, Vector2(PAD, y + 16), "ARBEITEN", 10)
 	y += 18.0
