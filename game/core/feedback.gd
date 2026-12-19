@@ -7,13 +7,17 @@ extends CanvasLayer
 ## Ablauf beim Drücken (das Spiel läuft weiter):
 ##  1. Zustand festhalten (FeedbackReport.collect, Ringpuffer einfrieren), Bildschirmfoto in voller
 ##     Auflösung nach dem nächsten Frame ohne eigene Einblendung.
-##  2. Eingabefeld „Was ist los? …“. Solange es offen ist, bekommt das Spiel keine Eingabe:
+##  2. M4.4: Das Spiel wird angehalten (get_tree().paused wie im Pausenmenü; Physik, KI, Wirtschaft,
+##     Partieuhr, Wind, Aufträge stehen, Sounds stumm), bis der Bericht gespeichert oder abgebrochen
+##     ist – nach dem Foto, damit das Bild die Szene VOR dem Dialog zeigt. War das Spiel schon im
+##     Pausenmenü, bleibt es danach dort. `pause_enabled` = false (Mehrspieler, später) hält nichts an.
+##  3. Eingabefeld „Was ist los? …“. Solange es offen ist, bekommt das Spiel keine Eingabe:
 ##     dieser Knoten liegt zuletzt im Baum (erhält _input zuerst) und verbraucht jedes Ereignis,
 ##     zusätzlich sind alle Spiel-Aktionen aus der InputMap genommen (gegen Abfragen per
 ##     Input.is_action_pressed). ui_*-Aktionen bleiben.
-##  3. Ordner <Spielordner>/feedback/<Datum_Uhrzeit>_<Text>/ (sonst user://feedback) mit
+##  4. Ordner <Spielordner>/feedback/<Datum_Uhrzeit>_<Text>/ (sonst user://feedback) mit
 ##     screenshot.png (im WorkerThreadPool), bericht.md, log.txt, telemetrie.csv.
-##  4. Bestätigung „Feedback gespeichert: feedback/…“ für TOAST_S Sekunden (nie im nächsten Foto).
+##  5. Bestätigung „Feedback gespeichert: feedback/…“ für TOAST_S Sekunden (nie im nächsten Foto).
 
 const ACTION := &"feedback_save"
 const DEFAULT_KEY := KEY_F8
@@ -32,6 +36,8 @@ enum State { IDLE, CAPTURE, TYPING }
 ## Tests/Werkzeuge: fester Zielordner (leer = Spielordner bzw. user://feedback).
 static var base_dir_override := ""
 static var instance: Feedback = null
+## M4.4: F8 hält das Spiel an. Mehrspieler (später): auf false setzen – dort läuft die Partie weiter.
+static var pause_enabled := true
 
 ## Laufende Partie (Game) oder null (Hauptmenü).
 var game: Node = null
@@ -57,6 +63,8 @@ var _press_game_t := 0.0
 var _saved_actions := {}
 var _png_tasks: Array[int] = []
 var _last_us := 0
+var _paused_by_me := false
+var _master_mute_before := false
 var _help_before := {}
 var _job_steps := {}
 var _combat_bus: Object = null
@@ -105,6 +113,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if state == State.TYPING:
 		_restore_actions()
+	_resume_game()
 	wait_png()
 	if instance == self:
 		instance = null
@@ -256,7 +265,10 @@ func _physics_process(dt: float) -> void:
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_usec()
-	recorder.tick_fps((now - _last_us) * 1e-6, game_time, FrameProbe.take())
+	if _paused_by_me:
+		FrameProbe.take()    # Pause (Eingabefeld) ist keine Bild-Spitze und nicht in der Bildrate
+	else:
+		recorder.tick_fps((now - _last_us) * 1e-6, game_time, FrameProbe.take())
 	_last_us = now
 	if state == State.TYPING and get_tree().paused:
 		paused_during = true
@@ -458,6 +470,7 @@ func _save_png(img: Image, path: String) -> void:
 func _open_input() -> void:
 	text = ""
 	state = State.TYPING
+	_pause_game()
 	_suspend_actions()
 	var p := get_parent()
 	if p != null:
@@ -475,6 +488,7 @@ func finish(with_text: bool) -> String:
 		paused_during = true
 	var dir := save(text if with_text else "")
 	state = State.IDLE
+	_resume_game()
 	if dir != "":
 		toast_text = "Feedback gespeichert: %s" % display_path(dir)
 	else:
@@ -482,6 +496,45 @@ func finish(with_text: bool) -> String:
 	toast_left = TOAST_S
 	_toast.visible = true
 	return dir
+
+
+# --- Pause (M4.4) ----------------------------------------------------------------------------------
+
+## Spiel anhalten wie das Pausenmenü (SceneTree.paused). Nur mit laufender Partie; war schon
+## angehalten (Pausenmenü), bleibt alles wie es ist. Sounds der Partie stumm, solange wir halten.
+func _pause_game() -> void:
+	if not pause_enabled or _paused_by_me or game == null or not is_instance_valid(game):
+		return
+	var tree := get_tree()
+	if tree == null or tree.paused:
+		return
+	tree.paused = true
+	_paused_by_me = true
+	paused_during = true
+	var m := AudioServer.get_bus_index(&"Master")
+	if m >= 0:
+		_master_mute_before = AudioServer.is_bus_mute(m)
+		AudioServer.set_bus_mute(m, true)
+	FrameProbe.take()
+
+
+## Pause aufheben, wenn wir sie gesetzt haben. Die Bildzeit nach der Pause nicht aufsummieren.
+func _resume_game() -> void:
+	if not _paused_by_me:
+		return
+	_paused_by_me = false
+	var m := AudioServer.get_bus_index(&"Master")
+	if m >= 0:
+		AudioServer.set_bus_mute(m, _master_mute_before)
+	var tree := get_tree()
+	if tree != null:
+		tree.paused = false
+	_last_us = Time.get_ticks_usec()
+	FrameProbe.take()
+
+
+func is_pausing_game() -> bool:
+	return _paused_by_me
 
 
 # --- Speichern ----------------------------------------------------------------------------------------
@@ -561,8 +614,8 @@ func save(t: String) -> String:
 	var meta := {
 		"datum": "%04d-%02d-%02d %02d:%02d:%02d" % [dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second],
 		"ordner": display_path(dir), "screenshot": shot_note,
-		"pause": "beim Drücken %s, während der Eingabe %s" % ["ja" if paused_at_press else "nein",
-			"ja" if paused_during else "nein"],
+		"pause": "beim Drücken %s, während der Eingabe %s%s" % ["ja" if paused_at_press else "nein",
+			"ja" if paused_during else "nein", " (F8 hält das Spiel an)" if _paused_by_me else ""],
 	}
 	last_files = PackedStringArray()
 	_write(dir.path_join("bericht.md"), FeedbackReport.markdown(sections, t, meta))
@@ -640,11 +693,15 @@ class FeedbackPanel extends Control:
 		var s := HudStyle.ui_scale(vs)
 		var w := 760.0
 		var h := 118.0
+		var paused := get_tree().paused
 		draw_set_transform(Vector2(vs.x * 0.5 - w * 0.5 * s, vs.y * 0.18), 0.0, Vector2(s, s))
 		HudStyle.draw_panel(self, Rect2(0, 0, w, h))
 		draw_rect(Rect2(1, 1, w - 2, h - 2), Color(HudStyle.BG, 0.6))
 		HudStyle.heading(self, Vector2(22, 32), "Feedback", 15, HudStyle.ACCENT)
 		HudStyle.text(self, Vector2(22 + HudStyle.text_width("FEEDBACK", 18, true) + 22, 32), Feedback.PROMPT, 16, HudStyle.LABEL)
+		if paused:
+			var pt := "Spiel pausiert"
+			HudStyle.text(self, Vector2(w - 22 - HudStyle.text_width(pt, 16, true), 32), pt, 16, HudStyle.ACCENT)
 		var box := Rect2(22, 50, w - 44, 46)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0, 0, 0, 0.35)

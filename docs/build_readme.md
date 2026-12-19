@@ -15,6 +15,7 @@
 - Der Ordner liegt neben Flugkern.exe unter `feedback/<Datum_Uhrzeit>_<Text>/` (ist der Spielordner
   schreibgeschützt, unter `%APPDATA%\Godot\app_userdata\Flugkern M2\feedback\`; das Spiel zeigt den Pfad an).
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
+- **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
 ## Neu in M4.3 Paket 1 (Bedienung, noch nicht gebaut)

@@ -1,5 +1,9 @@
 # Änderungsprotokoll Flugkern
 
+## M4.4: F8 pausiert das Spiel (Branch m4-4-f8)
+
+- **M4.4: F8 pausiert das Spiel:** Nach Foto und Telemetrie (Bild zeigt die Szene vor dem Dialog) hält F8 / View+Y das Spiel an (`SceneTree.paused` wie das Pausenmenü: Physik, Flugmodell, KI, Wirtschaft/SimClock, Partieuhr, Wind, Bodenaufträge; Master-Bus stumm), bis der Bericht gespeichert (Enter/A) oder abgebrochen (Esc/B) ist. Der Dialog zeigt „Spiel pausiert“. Danach läuft alles exakt weiter (Zeit der Pause wird nicht aufsummiert); war das Spiel schon im Pausenmenü, bleibt es dort. Speichern unverändert (PNG/CSV im Hintergrund). Bildraten-Statistik und Spitzen ignorieren die Pause. Mehrspieler später: `Feedback.pause_enabled = false` (Standard true). Test `ui/test_feedback::test_feedback_pauses_game`.
+
 ## M4.3 Paket 2 „Bodenpersonal, Schlauch, Animation, Sound“ (Branch m4-3-boden, `docs/feedback_m4_2_analyse.md` K6–K10)
 
 - **K10 Funk-Ton wiederholt sich:** Ursache: jede Plot-Aktualisierung der Platzleitung (Kanal 7, alle paar Sekunden) schrieb über `RadioChannel.answer` ins Kanal-Log und löste den Empfangs-Ton aus (die Funkmeldungen im Feed waren gedrosselt, das Kanal-Log nicht). Jetzt: `answer(text, audible)` – neues Signal `logged` (jede Zeile, F8-Bericht) neben `answered` (hörbar); gleiche Zeile binnen 12 s bleibt still; Plot-Updates machen nur bei der ersten Meldung und der Eskalation (Priorität 2) ein Geräusch (`RadioRoleAdapter._plot_audible`); `RadioPanel` spielt je Art höchstens alle 0,6 s. Test `ui_ground/test_radio_sound_once_m4_3.gd`.

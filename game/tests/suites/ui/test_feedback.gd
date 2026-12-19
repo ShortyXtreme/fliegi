@@ -108,6 +108,69 @@ func test_feedback_saves_report() -> Array:
 		attached, typing, blocked, typed, restored, str(missing), rows.size(), csv_ok, log_ok, dir.get_file(), no_png, toast]]
 
 
+## M4.4: F8 hält das Spiel an (Position, Geschwindigkeit, Partieuhr stehen), Absenden/Abbrechen setzt fort;
+## Pausenmenü bleibt bestehen; ohne pause_enabled läuft das Spiel weiter.
+func test_feedback_pauses_game() -> Array:
+	InputBindings.setup()
+	var g: Game = (load("res://world/main.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(g)
+	await _step(40)
+	var fb := await _fb()
+	var a: Aircraft = g.player_aircraft
+	# in die Luft setzen: 1500 m, 90 m/s, Gas 0,7
+	a.place(Transform3D(a.global_transform.basis, Vector3(a.global_position.x, a.global_position.y + 1500.0, a.global_position.z)), 90.0, 0.7)
+	await _step(20)
+	fb.trigger()
+	await _step(1)
+	var paused := get_tree().paused and fb.is_pausing_game() and fb.state == Feedback.State.TYPING
+	var p1: Vector3 = a.global_position
+	var gt1 := fb.game_time
+	var tick1 := SimClock.now_tick()
+	var v1: float = a.telemetry().ias
+	await _step(60)
+	var frozen: bool = a.global_position == p1 and fb.game_time == gt1 and SimClock.now_tick() == tick1 \
+		and is_equal_approx(a.telemetry().ias, v1)
+	Input.parse_input_event(_key(KEY_ENTER))
+	await _step(2)
+	fb.wait_png()
+	var resumed := not get_tree().paused and fb.state == Feedback.State.IDLE and not fb.is_pausing_game()
+	await _step(30)
+	var moving: bool = a.global_position.distance_to(p1) > 0.01 and fb.game_time > gt1 and (SimClock.current == null or SimClock.now_tick() > tick1)
+	var md := _read(fb.last_dir.path_join("bericht.md"))
+	var note := md.contains("während der Eingabe ja")
+	# Esc bricht ebenfalls ab
+	fb.trigger()
+	await _step(1)
+	var again := get_tree().paused
+	Input.parse_input_event(_key(KEY_ESCAPE))
+	await _step(2)
+	var esc := not get_tree().paused
+	# Pausenmenü: bleibt danach bestehen
+	g.open_pause_menu()
+	await _step(1)
+	fb.trigger()
+	await _step(1)
+	var own := not fb.is_pausing_game() and get_tree().paused
+	Input.parse_input_event(_key(KEY_ESCAPE))
+	await _step(2)
+	var stays := get_tree().paused and g.pause_menu != null
+	g.close_pause_menu()
+	# Flag aus (Mehrspieler): kein Anhalten
+	Feedback.pause_enabled = false
+	fb.trigger()
+	await _step(1)
+	var no_pause := not get_tree().paused and fb.state == Feedback.State.TYPING
+	Input.parse_input_event(_key(KEY_ESCAPE))
+	await _step(2)
+	Feedback.pause_enabled = true
+	g.queue_free()
+	await _step(2)
+	fb.wait_png()
+	var ok: bool = paused and frozen and resumed and moving and note and again and esc and own and stays and no_pause
+	return [ok, "pausiert %s, steht %s, fortgesetzt %s, läuft %s, Bericht %s, Esc %s/%s, Pausenmenü %s/%s, Flag aus %s" % [
+		paused, frozen, resumed, moving, note, again, esc, own, stays, no_pause]]
+
+
 func test_feedback_binding_and_pad() -> Array:
 	InputBindings.setup()
 	KeyRebind.restore_defaults()
