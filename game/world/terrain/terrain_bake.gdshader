@@ -3,7 +3,7 @@ shader_type canvas_item;
 // Läuft EINMAL beim Laden in einem SubViewport (TerrainBake), ein Pixel je Höhenpunkt (samples²):
 //   R = Sonnen-Sichtbarkeit (weicher Schlagschatten von Hügeln/Kämmen, Halbschatten ≈ 2°)
 //   G = Himmels-Sichtbarkeit (Horizont-AO aus 8 Richtungen bis ≈ 1 km: Täler und Hangfüße dunkler)
-//   B, A = Geländenormale x, z (0,5 + 0,5 · n) aus der vollen Höhenkarte – auch für die groben LODs
+//   B, A = Geländenormale x, z (0,5 + 0,5 · n) aus der vollen Höhenkarte (im Gelände bis 1,5–3 km genutzt)
 // Kosten zur Laufzeit: eine Texturabfrage im Gelände-Shader.
 render_mode unshaded, blend_disabled;
 
