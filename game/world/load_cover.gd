@@ -23,6 +23,7 @@ var _fade := -1.0
 var _root: Control
 ## Diagnose: Dauer des Vegetationsaufbaus (ms) und Zeit bis zum Ausblenden (s).
 var warm_ms := 0.0
+var font_ms := 0.0
 var shown_s := 0.0
 
 
@@ -73,6 +74,10 @@ func _process(dt: float) -> void:
 		var t0 := Time.get_ticks_usec()
 		veg.warm_up()
 		warm_ms = (Time.get_ticks_usec() - t0) * 0.001
+		return
+	if _frame == 3:
+		# M4.2: HUD-Schriften in allen Größen einrichten (sonst 15–20 ms je Größe beim ersten Aussteigen)
+		font_ms = HudFontWarmup.run(HudStyle.ui_scale(get_viewport().get_visible_rect().size))
 		return
 	_calm = _calm + 1 if dt < CALM_DT else 0
 	var veg_ok := veg == null or not is_instance_valid(veg) or veg.settled()

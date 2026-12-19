@@ -9,6 +9,8 @@ var g: Game
 var _frame_us: Array[int] = []
 var _proc: Array = []
 var _last := 0
+var _hold: Node = null
+var _hold_child := ""
 
 
 func _initialize() -> void:
@@ -39,9 +41,36 @@ func _switch(label: String, f: Callable) -> Dictionary:
 		base = maxi(base, x)
 	_frame_us.clear()
 	_proc.clear()
+	var p0 := GroundNav.stat_paths
+	var pu0 := GroundNav.stat_path_us
+	GroundNav.stat_path_max_us = 0
 	var t0 := Time.get_ticks_usec()
 	var r: int = f.call()
 	var dt := Time.get_ticks_usec() - t0
+	if "teilzeiten" in OS.get_cmdline_user_args():
+		var gh: GroundHud = g.hud.ground_hud
+		var b := JobBoard.current
+		for pair in [["aircraft_status", func(): GroundHudData.aircraft_status(g.player_aircraft, b, g.crew)],
+				["interaction", func(): GroundHudData.interaction(g.crew, b, false)],
+				["crew_gather", func(): CrewPanel.gather(gh.crew_list(), gh.dispatch)],
+				["key_state", func(): KeyBar.entries_for(gh.key_state())],
+				["aircraft_status 2", func(): GroundHudData.aircraft_status(g.player_aircraft, b, g.crew)]]:
+			var u := Time.get_ticks_usec()
+			pair[1].call()
+			print("  %s %.2f ms" % [pair[0], (Time.get_ticks_usec() - u) / 1000.0])
+	if _hold_child != "":
+		var ch := g.hud.ground_hud.get(_hold_child) as Node
+		ch.process_mode = Node.PROCESS_MODE_DISABLED
+		ch.set("visible", false)
+		await process_frame
+		ch.process_mode = Node.PROCESS_MODE_INHERIT
+		ch.set("visible", true)
+		_hold_child = ""
+	if _hold != null:   # Ursachensuche: diesen Teilbaum ein Bild später laufen lassen
+		_hold.process_mode = Node.PROCESS_MODE_DISABLED
+		await process_frame
+		_hold.process_mode = Node.PROCESS_MODE_INHERIT
+		_hold = null
 	await _frames(10)
 	var mx := 0
 	var at := 0
@@ -50,6 +79,8 @@ func _switch(label: String, f: Callable) -> Dictionary:
 			mx = _frame_us[i]
 			at = i
 	var pp: Array = _proc[at] if at < _proc.size() else [0.0, 0.0]
+	print("  %s: Wegsuchen %d, zusammen %.1f ms, längste %.1f ms" % [label, GroundNav.stat_paths - p0,
+		(GroundNav.stat_path_us - pu0) / 1000.0, GroundNav.stat_path_max_us / 1000.0])
 	return {label = label, result = r, call_ms = dt / 1000.0, frame_ms = mx / 1000.0, base_ms = base / 1000.0,
 		at = at, proc = pp, marks = FrameProbe.take()}
 
@@ -71,30 +102,42 @@ func _run() -> void:
 	var lay: AirfieldLayout = ops.layout
 	var spot: int = g.spawn_manager.free_spot(lay, pl)
 	var xf := lay.parking_transform(maxi(spot, 0))
-	pl.place_on_ground(xf.origin, -xf.basis.z, false, ServiceState.make(0.15, 0.0))
+	pl.place_on_ground(xf.origin, -xf.basis.z, false, ServiceState.make(1.0, 1.0) if "voll" in ua else ServiceState.make(0.15, 0.0))
 	await _frames(60)
+	if "schriften" in ua:   # wie der Ladebildschirm (headless gibt es keinen)
+		print("  Schriften vorbereitet in %.1f ms" % HudFontWarmup.run())
+	if "fontzeit" in ua:
+		for args in [[false, 13.0], [true, 13.0], [false, 13.0], [true, 20.0]]:
+			var u := Time.get_ticks_usec()
+			HudStyle.text_width(GroundHud.radio_hint_text(), args[1], args[0])
+			print("  text_width fett=%s %.0f: %.2f ms" % [args[0], args[1], (Time.get_ticks_usec() - u) / 1000.0])
+	if "ohne_hinweis" in ua:
+		g.hud.ground_hud.radio_hint_shown = true
 	var svc := SeatService.current
 	var crew: CrewCharacter = g.crew
 	var truck: GroundVehicle = ops.truck
 	var rows: Array = []
-	if "teile" in ua:
-		var gh: Node = g.session.ground_hud
-		rows.append(await _switch("nur Boden-HUD sichtbar", func():
-			g.session._set_active(gh, true)
-			return 0))
-		g.session._set_active(gh, false)
-		rows.append(await _switch("nur Fußkamera aktiv", func():
-			g.session._set_active(g.crew_camera, true)
-			return 0))
-		g.session._set_active(g.crew_camera, false)
-		g.session._set_active(g.camera_rig, true)
-		rows.append(await _switch("nur Figur sichtbar", func():
-			crew.visible = true
-			crew.process_mode = Node.PROCESS_MODE_INHERIT
-			return 0))
-		crew.visible = false
-		crew.process_mode = Node.PROCESS_MODE_DISABLED
+	for a in ua:
+		if a.begins_with("warm="):   # Teil vorab einmal aktiv schalten (Ursachensuche)
+			var part := a.substr(5)
+			var n: Node = {"hud": g.session.ground_hud, "kamera": g.crew_camera, "figur": crew}.get(part)
+			g.session._set_active(n, true)
+			if part == "figur":
+				crew.visible = true
+			await _frames(5)
+			g.session._set_active(n, false)
+			if part == "figur":
+				crew.visible = false
+			if part == "kamera":
+				g.session._set_active(g.camera_rig, true)
+			await _frames(30)
 	for k in rounds:
+		for a in ua:
+			if a.begins_with("kind=") and k == 0:
+				_hold_child = a.substr(5)
+			if a.begins_with("halt=") and k == 0:
+				_hold = {"ops": g.blue_ops, "hud": g.hud, "m4": g.m4, "crew": crew, "session": g.session,
+					"ghud": g.hud.ground_hud, "combat": g.hud.combat}.get(a.substr(5))
 		rows.append(await _switch("Flugzeug → zu Fuß", func(): return svc.request_exit(1, pl.pilot_seat)))
 		crew.global_position = truck.driver_seat.entry_position()
 		rows.append(await _switch("zu Fuß → Tankwagen", func(): return svc.request_enter(1, crew, truck.driver_seat)))
