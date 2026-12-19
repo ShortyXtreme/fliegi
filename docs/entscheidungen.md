@@ -30,6 +30,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 05.12.2026 | **Reihenfolge:** M3.17 testen → Fehlerkorrekturen M3.18 → **M4 (Mechanik) zuerst**; parallel nur Grafik-Schritt 1 (Licht/Farbe/AA) und 1-Tag-Wolken-Prototyp. Großer Grafik-Durchgang (Wolken, Schatten, Gelände, Materialien) **nach M4**. |
 | 05.12.2026 | **Schadensmodell:** Bauteil-/System-Schadensmodell nach recherche_schadensmodell.md (Geschossarten, Kühler/Öl/Seile/Pilot, Löcher, Bauteil-Abtrennung). Arcade gleich hart wie Realistisch; Tier I: MGs, 12,7 mm und 20 mm per Forschung; drastische Darstellung erlaubt (abschaltbar). |
 | 05.12.2026 | **M4-Vertrag – Antworten:** Startwissen nur grobe Richtung des Gegners (auch Flugplatz entdecken, symmetrisch für KI); feindliche Kriegskraft am Planungstisch als grobe Schätzung aus Aufklärung; keine Maschine frei → KI-Piloten ablösen, sonst Rolle am Boden. |
+| 19.12.2026 | **Agenten-Modelle nach Aufgabe (PO-Wunsch, Limit sparen):** Recherche, Doku, Tests, Routine-Fehler, Build/Merge-Prüfung → Sonnet (mittlere Stufe); einfache Such-/Prüfaufgaben → Haiku; nur schwere Architektur/Physik/Integration → Opus. |
 
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
