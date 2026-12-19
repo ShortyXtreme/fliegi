@@ -1062,6 +1062,8 @@ func think(dt: float) -> void:
 		if j.worker == _worker_node():
 			b.release(j.id, _worker_node())
 		j = null
+	if j != null and j.hold_until > b.clock_s:
+		j = null        # M4.3 (K7): Hänger – Auftrag wurde entzogen, neuen suchen
 	if j == null or not j.is_open() or not _job_allowed(j):
 		_drop_focus()
 		j = _pick_job()
@@ -1137,6 +1139,8 @@ func _pick_job() -> GroundJob:
 			continue
 		if j.autonomous(j.current_step(), b.rules) and not (j is RefuelJob and b.rules.pump_watch):
 			continue
+		if j.hold_until > b.clock_s:
+			continue        # M4.3 (K7): nach einem Hänger kurz gesperrt
 		var a := j.aircraft()
 		var refill: bool = j is RefuelJob and j.dest_source != null
 		if not refill and (a == null or prop_danger(a) or (dispatch != null and not dispatch.is_parked(a))):

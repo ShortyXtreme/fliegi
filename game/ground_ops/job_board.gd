@@ -13,6 +13,12 @@ extends Node
 ## (rules.ai_work_mul), im Alarm ×rules.alarm_work_mul. Autonome Schritte (Pumpen) laufen in tick().
 
 const MAX_DT := 0.25
+## M4.3 (K7): Hängt ein KI-Auftrag STALL_S Sekunden ohne jede Veränderung (Schritt, Fortschritt, Sperrgrund,
+## Position von Arbeiter und Ziel), wird er dem Arbeiter entzogen und HOLD_S gesperrt (andere nehmen ihn,
+## dieser erst später wieder); Nachfüllaufträge für Wagen werden ganz abgebrochen (die Dispatch legt neu an).
+const STALL_S := 120.0
+const HOLD_S := 60.0
+signal job_stalled(job: GroundJob, worker: Node)
 
 static var current: JobBoard = null
 
@@ -22,6 +28,9 @@ var rules: GroundRules = null
 var alarm := false
 var _next_id := 1
 var _recheck_t := 0.0
+## Spielzeit des Boards in s (Sperrfristen)
+var clock_s := 0.0
+var _stall := {}   # Job-Id -> [Signatur, Zeitpunkt]
 
 
 func _enter_tree() -> void:
@@ -135,6 +144,8 @@ func request_step(peer: int, job_id: int, step_name: StringName, dt: float) -> b
 func tick(dt: float) -> void:
 	if not Authority.is_server() or rules == null:
 		return
+	clock_s += dt
+	_watch_stalls()
 	_recheck_t += dt
 	var do_recheck := _recheck_t >= 0.5
 	if do_recheck:
@@ -151,6 +162,38 @@ func tick(dt: float) -> void:
 				_flush(j)
 			GroundEvents.bus().job_progress.emit(j.id, s, j.progress, j.worker)
 			_check_done(j)
+
+
+## M4.3 (K7): Wächter für hängende KI-Aufträge (siehe STALL_S).
+func _watch_stalls() -> void:
+	for id in _stall.keys():
+		var j0: GroundJob = jobs.get(id)
+		if j0 == null or not j0.is_open() or j0.worker == null or not is_instance_valid(j0.worker):
+			_stall.erase(id)
+	for j: GroundJob in jobs.values():
+		if not j.is_open() or j.worker == null or not is_instance_valid(j.worker) or not is_ai_worker(j.worker):
+			continue
+		var sig := [j.step_index, snappedf(j.progress, 0.01), j.blocked_reason, _grid(j.worker), _grid(j.target)]
+		var st: Array = _stall.get(j.id, [])
+		if st.is_empty() or st[0] != sig:
+			_stall[j.id] = [sig, clock_s]
+			continue
+		if clock_s - float(st[1]) < STALL_S:
+			continue
+		var w := j.worker
+		j.worker = null
+		j.hold_until = clock_s + HOLD_S
+		_stall.erase(j.id)
+		job_stalled.emit(j, w)
+		if j is RefuelJob and j.dest_source != null:
+			cancel(j.id)
+
+
+static func _grid(n: Object) -> Vector2i:
+	if n is Node3D and (n as Node3D).is_inside_tree():
+		var p := (n as Node3D).global_position
+		return Vector2i(int(p.x / 2.0), int(p.z / 2.0))
+	return Vector2i.ZERO
 
 
 func cancel(job_id: int) -> void:

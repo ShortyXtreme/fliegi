@@ -313,6 +313,7 @@ func tick(_dt: float) -> void:
 	for a in _watched():
 		_check(a)
 	_check_refill()
+	_watch_board()
 	_radio_milestones()
 	_check_groups()
 	_check_returns()
@@ -321,6 +322,22 @@ func tick(_dt: float) -> void:
 
 ## Paket 14: „Wagen nachfüllen“ – fast leerer Tankwagen wird am Lager wieder befüllt
 ## (RefuelJob mit dest_source = Tank des Wagens, Priorität REFILL_VEHICLE, Mengen-Erhalt).
+## M4.3 (K7): Meldung bei hängendem Auftrag (JobBoard.job_stalled) – einmal je Board anschließen.
+var _watched_board: JobBoard = null
+
+
+func _watch_board() -> void:
+	if board == _watched_board or board == null:
+		return
+	_watched_board = board
+	board.job_stalled.connect(_on_job_stalled)
+
+
+func _on_job_stalled(j: GroundJob, _w: Node) -> void:
+	var what := "Tanklager" if j is RefuelJob and j.dest_source != null else "Auftrag"
+	report("%s hing fest – abgebrochen, versuche es neu." % what, null, _channel_of(j))
+
+
 const REFILL_BELOW := 0.35
 func _check_refill() -> void:
 	if fuel_truck == null or not is_instance_valid(fuel_truck) or depot == null:
@@ -784,6 +801,7 @@ static func _channel_of(j: GroundJob) -> StringName:
 
 
 ## Meldepunkte je Job, an dem KI-Personal arbeitet: Start, etwa halb, fertig, Problem.
+const WAIT_REMIND_S := 120.0
 var _milestones := {}
 func _radio_milestones() -> void:
 	if board == null:
@@ -796,15 +814,23 @@ func _radio_milestones() -> void:
 		var m: Dictionary = _milestones.get(j.id, {})
 		if ai:
 			m.ai = true
+		var ch := _channel_of(j)
+		# M4.3 (K7): fehlt der Vorrat, sagt das Personal es (statt stumm zu warten) – auch ohne Arbeiter,
+		# danach alle WAIT_REMIND_S eine Erinnerung.
+		if j.is_open() and GroundJob.WAIT_TEXT.has(j.blocked_reason) and board != null:
+			var wk := "wait_%s" % j.blocked_reason
+			if board.clock_s - float(m.get(wk, -INF)) >= WAIT_REMIND_S:
+				m[wk] = board.clock_s
+				report(GroundJob.wait_text(j.blocked_reason), null, ch)
+			_milestones[j.id] = m
 		if not m.get("ai", false):
 			continue
-		var ch := _channel_of(j)
 		var say := func(key: String, text: String):
 			if not m.has(key):
 				m[key] = true
 				report(text, null, ch)
-		if j.blocked_reason != &"" and j.is_open():
-			say.call("block_%s" % j.blocked_reason, "Problem: %s." % GroundJob.block_text(j.blocked_reason))
+		if j.blocked_reason != &"" and j.is_open() and not GroundJob.WAIT_TEXT.has(j.blocked_reason):
+			say.call("block_%s" % j.blocked_reason, GroundJob.wait_text(j.blocked_reason))
 		if j is RefuelJob and j.dest_source == null:
 			var f: float = a.damage.fuel.fraction() / maxf(j.target_fraction, 0.01)
 			if j.current_step() == &"pump" or j.step_index > j.steps.find(&"pump"):

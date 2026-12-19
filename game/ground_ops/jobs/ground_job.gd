@@ -28,9 +28,11 @@ var cancelled := false
 var reserved := false
 ## M3.5: Auftrag an genau einen Mechaniker (GroundCrewBrain); andere nehmen den Job nicht.
 var for_worker: Node = null
+## M4.3 (K7): bis zu dieser Board-Zeit (JobBoard.clock_s) nimmt niemand den Job (nach einem Hänger)
+var hold_until := 0.0
 
 const BLOCK_TEXT := {
-	&"depot_empty": "Lager leer",
+	&"depot_empty": "Lager leer",   # Funk-Text siehe wait_text()
 	&"store_empty": "Keine Munition im Vorrat",
 	&"item_missing": "Gegenstand fehlt",
 	&"toolbox_missing": "Werkzeugkiste fehlt",
@@ -52,6 +54,17 @@ func is_done() -> bool:
 
 func is_open() -> bool:
 	return not is_done() and not cancelled
+
+
+## M4.3 (K7): Funkmeldung statt stummem Warten, wenn der Vorrat fehlt.
+const WAIT_TEXT := {
+	&"store_empty": "Bunker leer – warte auf Nachschub",
+	&"depot_empty": "Tanklager leer – warte auf Nachschub",
+}
+
+
+static func wait_text(reason: StringName) -> String:
+	return WAIT_TEXT.get(reason, "Problem: %s." % block_text(reason))
 
 
 static func block_text(reason: StringName) -> String:
