@@ -175,7 +175,11 @@ func _services() -> void:
 	EconomyEvents.bus().radio_report.connect(_on_radio_report)
 	desk.alarm_ordered.connect(_on_alarm_ordered)
 	# M4.2 (Spielerlebnis): Lagebesprechung und Ende der Schutzphase als Funkmeldung
-	desk.briefing_ready.connect(func(n): radio.post(n, 8, &"briefing", {}, 0))
+	# Die erste Lagebesprechung ist eine echte Entscheidung (Schwerpunkt, Aufklärung) – Priorität 1, damit
+	# die ruhige Schutzphase nicht 5 min ohne Ereignis bleibt (Messung §12.2); die übrigen Routine.
+	desk.briefing_ready.connect(func(n):
+		radio.post(n, 8, &"briefing", {}, 0 if _briefed.has(n) else 1)
+		_briefed[n] = true)
 	clock.register(SimClock.Phase.MATCH, Nations.NONE, 20, _match_step)
 	print("Partie M4: Tempo %s, Zeitlimit %d min, Seed %d, Gebäude %d, Straßenknoten %d, Kolonnen %d" % [
 		MatchRules.tempo_name(), int(MatchRules.time_limit_min), MatchRules.match_seed, structure_count(),
@@ -421,6 +425,7 @@ func _feed(text: String, key: StringName = &"", priority := 0) -> void:
 
 
 var _protection_reported := false
+var _briefed := {}
 
 
 ## Platzleitung vor Ort (W3 Nr. 3): der Spieler hält die Rolle und ist zu Fuß oder im Wagen unterwegs.
