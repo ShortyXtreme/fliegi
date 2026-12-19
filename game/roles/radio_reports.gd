@@ -98,6 +98,8 @@ static func compass(deg: float) -> String:
 static func _type_name(t: StringName) -> String:
 	if t == &"":
 		return "Ziel"
+	if t == &"post":
+		return "Beobachtungsposten"
 	var d := Economy.load_def(t)
 	return d.display_name if d != null and d.display_name != "" else String(t)
 
@@ -122,6 +124,8 @@ static func text(r: RadioReport) -> String:
 			return "Kolonne %d verloren" % int(a.get("number", 0))
 		&"convoy_rerouted":
 			return "Kolonne %d fährt Umweg" % int(a.get("number", 0))
+		&"convoy_salvaged":
+			return "Kolonne %d birgt Kisten aus einem Wrack" % int(a.get("number", 0))
 		&"tier_reached":
 			return "%s hat den Übergang zu Stufe II geschafft" % Nations.display_name(int(a.get("nation", -1)))
 		&"structure_hit":
@@ -150,7 +154,23 @@ static func text(r: RadioReport) -> String:
 		&"status":
 			return status_text(a)
 		&"raid_seen":
-			return "Feind sammelt Maschinen – Angriff erwartet"
+			return "Horchdienst: Feind sammelt Maschinen – Angriff erwartet"
+		&"raid_planned":
+			var when := "in Kürze" if float(a.get("rally_s", 300.0)) < 180.0 else "in wenigen Minuten"
+			if bool(a.get("hunt", false)):
+				return "Jagd auf Feindkolonne befohlen – Sammeln über dem Platz %s" % when
+			return "Angriff auf %s %s befohlen – Sammeln über dem Platz %s" % [_type_name(StringName(a.get("type", &""))),
+				Nations.display_name(int(a.get("owner", -1))), when]
+		&"recon_planned":
+			return "Aufklärer startet Richtung %s" % compass(float(a.get("bearing", 0.0)))
+		&"post_lost":
+			return "Beobachtungsposten ausgefallen – dort sehen wir nichts mehr"
+		&"target_found":
+			return "Aufklärung: %s %s entdeckt" % [_type_name(StringName(a.get("type", &""))), Nations.display_name(int(a.get("owner", -1)))]
+		&"protection_over":
+			return "Schutzphase vorbei – ab jetzt wird angegriffen"
+		&"briefing":
+			return "Lagebesprechung: neue Vorschläge am Tisch"
 	return String(r.key)
 
 
@@ -188,6 +208,30 @@ func attach() -> void:
 	bus.research_done.connect(_on_research)
 	bus.plot_report.connect(_on_plot)
 	bus.request_posted.connect(_on_request)
+	bus.raid_announced.connect(_on_raid)
+	bus.entity_discovered.connect(_on_discovered)
+
+
+## M4.2 (Spielerlebnis): Neues Feindgebäude entdeckt (Aufklärung, Pilot, Kolonnenspur) – Einsatzleiter
+## meldet es mit Namen (Ziel für die Lagebesprechung). Lkw und Posten nicht (zu häufig).
+func _on_discovered(nation: int, entity_id: int, _source: int) -> void:
+	var eco := Economy.current
+	var s: Structure = eco.structure(entity_id) if eco != null else null
+	if s == null or s.def == null or s.nation_id == nation:
+		return
+	post(nation, 8, &"target_found", {type = s.def.id, owner = s.nation_id}, 1)
+
+
+## M4.2 (Spielerlebnis): Der Horchdienst bemerkt das Sammeln eines Feindangriffs (75 %, SimRng) – ein
+## Ereignis mit Frist für Platzleitung und Piloten (Alarmstart?), auch wenn kein Posten den Verband sieht.
+const RAID_SEEN_CHANCE := 0.75
+
+
+func _on_raid(nation: int, _target_hint: StringName, _eta_s: float) -> void:
+	var t := SimClock.now_tick()
+	for n in Nations.COUNT:
+		if n != nation and SimRng.unit(&"raid_seen", t, n) < RAID_SEEN_CHANCE:
+			post(n, 7, &"raid_seen", {}, 1)
 
 
 func _on_state(id: int, _old: int, new_state: int) -> void:
@@ -242,6 +286,8 @@ func _on_convoy(id: int, kind: StringName) -> void:
 			post(c.nation_id, 6, &"convoy_lost", {number = c.number}, 2)
 		&"rerouted":
 			post(c.nation_id, 6, &"convoy_rerouted", {number = c.number}, 1)
+		&"salvaged":
+			post(c.nation_id, 6, &"convoy_salvaged", {number = c.number}, 0)
 
 
 func _on_research(nation: int, node_id: StringName) -> void:
@@ -259,7 +305,7 @@ func _on_plot(nation: int, plot_id: int) -> void:
 	for p in IntelService.current.intel(nation).plots:
 		if p.id == plot_id:
 			post(nation, 7, &"plot", {count = p.count_text(), band = p.alt_band, heading = p.heading_deg,
-				circling = p.circling}, 2 if p.circling else 1)
+				circling = p.circling, plot_id = p.id}, 2 if p.circling else 1)
 			return
 
 

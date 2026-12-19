@@ -31,6 +31,14 @@ static func release_statics() -> void:
 	RoleService.current = null
 	RequestBus.current = null
 	RadioReports.current = null
+	# M4.2 (Notbehelf §11 Nr. 6 aufgelöst): auch die übrigen M4-Dienste und der Staffelplaner-Index
+	MatchSetup.current = null
+	StructureVisuals.current = null
+	RoleDesk.current = null
+	GroundFires.current = null
+	OrdnancePlanner.current = null
+	SquadronPlanner._by_nation.clear()
+	MapRelief.reset()
 	GroundCrewBrain.player_probe = Callable()
 	GroundCrewBrain.all.clear()
 	GroundCrewDispatch._live.clear()
@@ -66,11 +74,6 @@ static func reset_session() -> void:
 	released -= 1
 	Feedback.instance = fb if fb != null and is_instance_valid(fb) else null
 	FeedbackLog.instance = fl if fl != null and is_instance_valid(fl) else null
-	MatchSetup.current = null
-	StructureVisuals.current = null
-	RoleDesk.current = null
-	GroundFires.current = null
-	OrdnancePlanner.current = null
 	MatchSetup.zeitraffer = false
 	MatchSetup.config_override = {}
 	Game.menu_hook = Callable()

@@ -44,6 +44,10 @@ extends Resource
 @export var crew_replace_s := 300.0
 ## Bautrupp gilt als „am Ort“ innerhalb dieses Abstands vom Ziel (Weg vom Straßenknoten zu Fuß).
 @export var crew_work_radius_m := 400.0
+## M4.2: Platzleitung vor Ort (plan_m4 §6 Bautrupps): steht ein Mensch mit der Rolle Platzleitung zu Fuß
+## oder im Wagen in diesem Umkreis um die Baustelle, arbeitet der Trupp um diesen Anteil schneller.
+@export var field_onsite_bonus := 0.25
+@export var field_onsite_radius_m := 150.0
 
 
 static func load_default() -> EconomyRules:

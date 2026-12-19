@@ -35,6 +35,13 @@ const POST_DELAY_S := Vector2(20.0, 40.0)
 ## Posten fassen alle POST_SWEEP_S zusammen; derselbe Verband wird höchstens alle POST_REPEAT_S gemeldet.
 const POST_SWEEP_S := 5
 const POST_REPEAT_S := 30.0
+## M4.2 (Vertrag §10 R1 Nr. 3: „Posten nicht zerstörbar“): Posten sind weiche Bodenziele (Art CREW,
+## Sandsack-Stellung) – 12 MG-Treffer oder eine Bombe in der Nähe setzen sie außer Gefecht; danach
+## meldet der Posten nichts mehr, bis nach POST_REMAN_S eine neue Mannschaft da ist.
+const POST_HP := 120.0
+const POST_REMAN_S := 600.0
+const POST_HALF := Vector3(2.5, 1.2, 2.5)
+const POST_VISIBILITY := 0.5
 ## Flugzeuge in diesem Abstand bilden einen Verband (ein Plot).
 const GROUP_RADIUS_M := 2000.0
 ## Pilot sieht Feindflugzeuge (Plot, sofort).
@@ -69,6 +76,9 @@ var _cover: Array = []
 var _pending: Array = []
 ## Je Nation: Flugzeug-Id -> zuletzt gemeldet (s) bzw. gerade unterwegs.
 var _post_last: Array = []
+## M4.2: Posten als Bodenziel: Ziel-Id -> {site: StringName, nation, hp, down_s (−1 = besetzt)}.
+var posts := {}
+var _posts_registered := false
 ## Flugzeug-Id -> [letzter Kurs (Grad), aufsummierte Drehung]
 var _turn := {}
 var _rngs: Array[RandomNumberGenerator] = []
@@ -160,6 +170,8 @@ func observe_ex(nation: int, pos: Vector3, agl_m: float, source: int, quality: f
 				stock = stock_class(s)
 		elif t.kind == DamageEvent.TargetKind.TRUCK:
 			type = &"truck"
+		elif posts.has(id):
+			type = &"post"
 		if i.report(id, t.kind, t.nation, type, t.position, source, quality, now, st, stock):
 			found.append(id)
 			EconomyEvents.bus().entity_discovered.emit(nation, id, source)
@@ -307,6 +319,9 @@ func _on_damage(ev: DamageEvent) -> void:
 		type = (t.owner as Structure).def.id if (t.owner as Structure).def != null else &""
 	elif t.kind == DamageEvent.TargetKind.TRUCK:
 		type = &"truck"
+	elif posts.has(ev.target_id):
+		type = &"post"
+		st = Structure.State.DESTROYED if float(posts[ev.target_id].down_s) >= 0.0 else Structure.State.DAMAGED
 	var now := SimClock.now_s()
 	if intel(ev.attacker_nation).report(ev.target_id, t.kind, t.nation, type, t.position, Source.PILOT_SIGHT, 0.9, now, st):
 		EconomyEvents.bus().entity_discovered.emit(ev.attacker_nation, ev.target_id, Source.PILOT_SIGHT)
@@ -319,6 +334,10 @@ func tick(step_index: int) -> void:
 	if not Authority.is_server():
 		return
 	var now := float(step_index)
+	if not _posts_registered:
+		_register_posts()
+	elif step_index % 10 == 0:
+		_reman_posts(now)
 	var obs: Array = observer_provider.call() if observer_provider.is_valid() else aircraft_observers()
 	_track_turns(obs)
 	for o in obs:
@@ -351,13 +370,69 @@ func _air_sight(n: int, o: Dictionary, obs: Array, now: float) -> void:
 		_merge_plot(n, p)
 
 
+## Posten (post_slot) als Bodenziele anmelden (einmal, sobald Wirtschaft und Register da sind).
+func _register_posts() -> void:
+	var eco := _eco()
+	var reg := GroundTargetRegistry.current
+	if eco == null or reg == null:
+		return
+	_posts_registered = true
+	for n in Nations.COUNT:
+		for ps in eco.sites_of(&"post_slot", n):
+			var pos: Vector3 = ps.get("pos", Vector3.ZERO)
+			var t := reg.register_box(0, DamageEvent.TargetKind.CREW, n, GroundTargetRegistry.Armor.SOFT, pos,
+				float(ps.get("yaw", 0.0)), POST_HALF)
+			t.visibility = POST_VISIBILITY
+			t.receiver = _on_post_hit.bind(t.id)
+			posts[t.id] = {site = StringName(ps.id), nation = n, hp = POST_HP, down_s = -1.0}
+
+
+func _on_post_hit(ev: DamageEvent, id: int) -> void:
+	var p: Dictionary = posts.get(id, {})
+	if p.is_empty() or float(p.down_s) >= 0.0:
+		return
+	ev.applied = minf(ev.amount, float(p.hp))
+	p.hp = float(p.hp) - ev.applied
+	if float(p.hp) <= 0.0:
+		p.down_s = SimClock.now_s()
+		if GroundTargetRegistry.current != null:
+			GroundTargetRegistry.current.set_enabled(id, false)
+		if RadioReports.current != null:
+			RadioReports.current.post(int(p.nation), 7, &"post_lost", {}, 1)
+
+
+func _reman_posts(now: float) -> void:
+	for id in posts:
+		var p: Dictionary = posts[id]
+		if float(p.down_s) >= 0.0 and now - float(p.down_s) >= POST_REMAN_S:
+			p.down_s = -1.0
+			p.hp = POST_HP
+			if GroundTargetRegistry.current != null:
+				GroundTargetRegistry.current.set_enabled(id, true)
+
+
+## Besetzte Posten einer Nation (Standorte wie Economy.sites_of; ohne Ziel-Anmeldung alle).
+func manned_posts(n: int) -> Array:
+	var eco := _eco()
+	if eco == null:
+		return []
+	var all := eco.sites_of(&"post_slot", n)
+	if posts.is_empty():
+		return all
+	var down := {}
+	for id in posts:
+		if int(posts[id].nation) == n and float(posts[id].down_s) >= 0.0:
+			down[posts[id].site] = true
+	return all.filter(func(ps): return not down.has(StringName(ps.id)))
+
+
 ## Posten: Feindflugzeuge ≤ 8 km um die eigenen post_slot-Standorte; Meldung nach 20–40 s.
 func _post_sweep(obs: Array, now: float) -> void:
 	var eco := _eco()
 	if eco == null:
 		return
 	for n in Nations.COUNT:
-		var posts := eco.sites_of(&"post_slot", n)
+		var posts := manned_posts(n)
 		if posts.is_empty():
 			continue
 		var seen: Array = []

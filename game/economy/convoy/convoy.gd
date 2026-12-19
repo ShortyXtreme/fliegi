@@ -84,6 +84,9 @@ var wait_s := 0.0
 var forest := false
 ## Zustand vor dem Halt (zum Weiterfahren).
 var state_before_halt: int = State.IDLE
+## M4.2: Wald-Halt – Fahrstrecke (progress_m) des nächsten Waldrands auf der Route, bis zu dem die
+## Kolonne noch fährt, bevor sie hält (−1 = keiner gesucht).
+var seek_m := -1.0
 ## Kolonne verloren: Ersatz nach EconomyRules.convoy_replace_s.
 var lost_s := 0.0
 ## Letzter Schritt mit Ereignis „attacked“ (höchstens eines je Schritt).

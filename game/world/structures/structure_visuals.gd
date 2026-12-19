@@ -12,6 +12,8 @@ static var current: StructureVisuals = null
 var economy: Economy = null
 ## Structure-Id -> StructureVisual
 var visuals := {}
+## M4.2: Ziel-Id -> PostVisual (Beobachtungsposten aus IntelService.posts)
+var post_visuals := {}
 var _bus: EconomyEvents = null
 var _scan := 0.0
 
@@ -57,6 +59,19 @@ func sync() -> void:
 		if not seen.has(id):
 			(visuals[id] as Node).queue_free()
 			visuals.erase(id)
+	var intel := IntelService.current
+	var reg := GroundTargetRegistry.current
+	if intel != null and reg != null:
+		for id in intel.posts:
+			var pv: PostVisual = post_visuals.get(id)
+			if pv == null:
+				var t := reg.get_target(id)
+				if t == null:
+					continue
+				pv = PostVisual.create(id, t.position, t.yaw)
+				add_child(pv)
+				post_visuals[id] = pv
+			pv.set_down(float(intel.posts[id].down_s) >= 0.0)
 
 
 func visual_of(id: int) -> StructureVisual:

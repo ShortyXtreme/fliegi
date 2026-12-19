@@ -24,7 +24,8 @@ func think(_now_s: float) -> Array[Dictionary]:
 		for aid in s.aircraft_ids:
 			if int(_ordered.get(aid, -1)) == s.loadout:
 				continue
-			_ordered[aid] = s.loadout
+			if not BrainPreview.active(self):
+				_ordered[aid] = s.loadout
 			out.append(RoleCommand.make(RoleCommand.SET_LOADOUT, {aircraft_id = aid, loadout = s.loadout}))
 	return out
 

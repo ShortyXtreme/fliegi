@@ -227,7 +227,8 @@ func _schedule(ne: NationEconomy, cs: ConvoyService, now_s: float) -> Array[Dict
 		if not cands.has(cand) and free.size() <= FACTORY_RESERVE:
 			break
 		var c: Convoy = free.pop_front()
-		_last_departure[c.id] = now_s
+		if not BrainPreview.active(self):
+			_last_departure[c.id] = now_s
 		out.append(RoleCommand.make(RoleCommand.DISPATCH_CONVOY, {from_store = depot.id, to_store = cand[1],
 			cargo = cand[2], escort = false, _reason = "Lager bei Ankunft unter %d %%" % roundi(clampf(float(cand[0]), 0.0, 1.0) * 100.0)}))
 	return out
@@ -287,12 +288,14 @@ func _threats(cs: ConvoyService) -> Array[Dictionary]:
 			near = minf(near, Vector2(p.position.x - pos.x, p.position.z - pos.z).length())
 		if c.is_moving():
 			if near <= HIDE_M:
-				_hidden[c.id] = true
+				if not BrainPreview.active(self):
+					_hidden[c.id] = true
 				out.append(RoleCommand.make(RoleCommand.CONVOY_HALT, {convoy_id = c.id, forest = true}))
 			elif near <= ESCORT_M and c.escort_request == 0 and policy != RoleService.Policy.SPARING:
 				out.append(RoleCommand.make(RoleCommand.REQUEST_ESCORT, {convoy_id = c.id}))
 		elif c.state == Convoy.State.HALT and _hidden.get(c.id, false) and near > ESCORT_M:
-			_hidden.erase(c.id)
+			if not BrainPreview.active(self):
+				_hidden.erase(c.id)
 			out.append(RoleCommand.make(RoleCommand.CONVOY_RESUME, {convoy_id = c.id}))
 	return out
 

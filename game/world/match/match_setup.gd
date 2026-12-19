@@ -68,8 +68,15 @@ var _lost := {}
 var _no_aircraft_msg_t := -1.0
 const FEED_REPEAT_S := 90.0
 const PLOT_FEED_S := 45.0
+## M4.2: derselbe Verband (Plot-Id) höchstens alle PLOT_SAME_S im Meldungsfeld, außer er beginnt zu
+## kreisen oder wird größer (vorher: jede Kursänderung eines kreisenden Verbands = neue Zeile, ≈ 6/min).
+const PLOT_SAME_S := 120.0
+var _plot_fed := {}
 var _feed_seen := {}
 var _last_plot_feed := -INF
+## M4.2: was der Spieler (Blau) im Meldungsfeld sah: [Partie-s, Schlüssel, Priorität, Text]
+## (Spielerlebnis-Messung world/match/player_events.gd).
+var feed_log: Array = []
 ## Diagnose/Leistung: M4-Knoten, deren Bildkosten der Leistungstest misst.
 var frame_nodes: Array[Node] = []
 var _role_channels: Array[RadioChannel] = []
@@ -137,6 +144,7 @@ func _services() -> void:
 	dispatcher = _add(SortieDispatcher.new(), "SortieDispatcher")
 	eco.setup(td, clock)
 	convoys.setup(eco, RoadNet.from_terrain(td), clock)
+	convoys.set_forest_mask(td)
 	build.setup(eco, convoys, clock)
 	director.setup(eco, clock)
 	fires.setup(clock)
@@ -159,10 +167,16 @@ func _services() -> void:
 		sp.register(clock)
 		planners.append(sp)
 	dispatcher.register(clock)
+	build.onsite_provider = _field_onsite
+	if DisplayServer.get_name() != "headless":
+		MapRelief.prepare(td)     # Kartenhintergrund im Hintergrund rechnen
 	WeaponUpgrades.sync(eco)
 	EconomyEvents.bus().match_ended.connect(_on_match_ended)
 	EconomyEvents.bus().radio_report.connect(_on_radio_report)
 	desk.alarm_ordered.connect(_on_alarm_ordered)
+	# M4.2 (Spielerlebnis): Lagebesprechung und Ende der Schutzphase als Funkmeldung
+	desk.briefing_ready.connect(func(n): radio.post(n, 8, &"briefing", {}, 0))
+	clock.register(SimClock.Phase.MATCH, Nations.NONE, 20, _match_step)
 	print("Partie M4: Tempo %s, Zeitlimit %d min, Seed %d, Gebäude %d, Straßenknoten %d, Kolonnen %d" % [
 		MatchRules.tempo_name(), int(MatchRules.time_limit_min), MatchRules.match_seed, structure_count(),
 		(td.roads.get("nodes", PackedVector3Array()) as PackedVector3Array).size() if td != null else 0,
@@ -382,18 +396,49 @@ func _on_radio_report(nation: int, id: int) -> void:
 		return
 	if r.key == &"plot" and r.priority < 2 and now - _last_plot_feed < PLOT_FEED_S:
 		return
+	if r.key == &"plot" and r.args.has("plot_id"):
+		var last: Array = _plot_fed.get(int(r.args.plot_id), [])
+		var escalated := last.is_empty() or (bool(r.args.get("circling", false)) and not bool(last[1])) \
+			or String(r.args.get("count", "")) != String(last[2])
+		if not escalated and now - float(last[0]) < PLOT_SAME_S:
+			return
+		_plot_fed[int(r.args.plot_id)] = [now, bool(r.args.get("circling", false)), String(r.args.get("count", ""))]
 	_feed_seen[txt] = now
 	if r.key == &"plot":
 		_last_plot_feed = now
 	var who := {0: "Funk", 5: "Werkstatt", 6: "Nachschub", 7: "Platzleitung", 8: "Einsatzleiter"}
-	_feed("%s: %s" % [who.get(r.channel, "Funk"), txt])
+	_feed("%s: %s" % [who.get(r.channel, "Funk"), txt], r.key, r.priority)
 
 
-func _feed(text: String) -> void:
+func _feed(text: String, key: StringName = &"", priority := 0) -> void:
+	feed_log.append([SimClock.now_s(), key, priority, text])
+	if feed_log.size() > 400:
+		feed_log.pop_front()
 	var h = game.get("hud")
 	if h != null and is_instance_valid(h) and h.combat != null:
 		h.combat.kill_feed.add_text(null, text, game.get("player_aircraft"))
 	print("Partie: " + text)
+
+
+var _protection_reported := false
+
+
+## Platzleitung vor Ort (W3 Nr. 3): der Spieler hält die Rolle und ist zu Fuß oder im Wagen unterwegs.
+func _field_onsite(n: int) -> Array:
+	if n != BLUE or roles == null or roles.occupant(BLUE, RoleService.Role.FIELD) != peer:
+		return []
+	var s = game.get("session")
+	if s == null or s.context == InputBindings.Context.FLIGHT or s.seat == null or not is_instance_valid(s.seat.vehicle):
+		return []
+	return [WorldOrigin.to_abs((s.seat.vehicle as Node3D).global_position)]
+
+
+func _match_step(_step: int) -> void:
+	if not _protection_reported and director != null and director.phase != MatchDirector.Phase.PROTECTION:
+		_protection_reported = true
+		if director.phase == MatchDirector.Phase.RUNNING:
+			for n in Nations.COUNT:
+				radio.post(n, 0, &"protection_over", {}, 1)
 
 
 ## Alarmstart der Platzleitung (Mensch oder KI) ersetzt den M3-Zufallsalarm (F9 bleibt Debug).

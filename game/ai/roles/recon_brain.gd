@@ -40,5 +40,7 @@ func think(now_s: float) -> Array[Dictionary]:
 	if p == Vector3.INF:
 		return out
 	suggestion = {cmd = {kind = &"recon_flight", pos = p}, reason = "Feindbild lückenhaft oder veraltet"}
+	if BrainPreview.active(self):
+		return out
 	bus.post(nation_id, RoleService.Role.RECON, RoleService.Role.COMMAND, &"recon_flight", {pos = p}, 120.0, 0, &"accept")
 	return out

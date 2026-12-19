@@ -69,6 +69,7 @@ func build(parent: Node, td: TerrainData) -> void:
 	parent.add_child(md)
 	eco.setup(td, clock)
 	cs.setup(eco, RoadNet.from_terrain(td), clock)
+	cs.set_forest_mask(td)
 	bs.setup(eco, cs, clock)
 	md.setup(eco, clock)
 	clock.register(SimClock.Phase.BRAINS, Nations.NONE, 0, _rules_step)

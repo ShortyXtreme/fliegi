@@ -214,6 +214,9 @@ func _plan_raid(now: float) -> bool:
 	want[s.id] = n - esc
 	raid_times.append(now)
 	EconomyEvents.bus().raid_announced.emit(nation_id, rec.type, s.rally_s)
+	if RadioReports.current != null:   # M4.2: freie Piloten (Mensch) können mitfliegen
+		RadioReports.current.post(nation_id, 8, &"raid_planned", {type = rec.type, owner = rec.owner_nation,
+			rally_s = s.rally_s, hunt = s.kind == Sortie.Kind.CONVOY_HUNT}, 1)
 	if esc > 0:
 		var e := Sortie.new()
 		e.kind = Sortie.Kind.ESCORT
@@ -255,6 +258,10 @@ func request_recon(pos: Vector3, now: float) -> int:
 	if add(s) == 0:
 		return 0
 	want[s.id] = 1
+	if RadioReports.current != null:   # M4.2: Spieler kann den Aufklärungsflug übernehmen
+		var home := Briefing._home(view)
+		var dv := pos - home
+		RadioReports.current.post(nation_id, 8, &"recon_planned", {bearing = fposmod(rad_to_deg(atan2(dv.x, -dv.z)), 360.0)}, 1)
 	return s.id
 
 
