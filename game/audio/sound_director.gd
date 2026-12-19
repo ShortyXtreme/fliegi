@@ -36,6 +36,14 @@ var _ambient: AudioStreamPlayer
 var _siren: AudioStreamPlayer
 var _siren_t := 0.0
 var _cbus: CombatEvents
+## M4.3 (K9): Flak/Bomben/Gebäude – angeschlossene Systeme, Drosselung, Brandschleifen je Gebäude
+var _ps: ProjectileSystem
+var _os: OrdnanceSystem
+var _flak_t := {}               # FlakGun -> Zeit des letzten Schussklangs
+var _burst_t := 0.0
+var _hit_t := 0.0
+var _fires := {}                # Gebäude-Id -> AudioStreamPlayer3D (Brandschleife)
+var _fire_scan := 0.0
 var _gbus: GroundEvents
 ## Zähler (Tests/Diagnose): Klangname -> Anzahl gespielt
 var played := {}
@@ -195,6 +203,120 @@ func _connect_buses() -> void:
 		gb.alarm_ended.connect(func(_ok): _siren_t = minf(_siren_t, 1.5))
 
 
+const SOUND_MPS := 343.0
+const SOUND_DELAY_MAX := 8.0
+const FLAK_SHOT_GAP := 0.35
+const FLAK_HEARD_M := 2500.0
+
+
+## M4.3 (K9): Klang mit Schalllaufzeit (Entfernung zur Kamera / 343 m/s, höchstens 8 s; unter 150 m sofort).
+## Dämpfung mit der Entfernung übernimmt der 3D-Spieler (Tiefpass + Pegel).
+func play_3d_delayed(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit := 14.0) -> void:
+	var d := cam.global_position.distance_to(pos) if cam != null else 0.0
+	if d < 150.0:
+		play_3d(n, pos, bus, db, pitch, unit)
+		return
+	played[n + "_pending"] = int(played.get(n + "_pending", 0)) + 1
+	get_tree().create_timer(minf(d / SOUND_MPS, SOUND_DELAY_MAX)).timeout.connect(func():
+		play_3d(n, pos, bus, db, pitch, unit))
+
+
+## M4.3 (K9): ProjectileSystem (Flak-Schuss, Detonation in der Luft, Gebäudetreffer) und OrdnanceSystem
+## (Bombeneinschlag) anschließen.
+func _connect_weapons() -> void:
+	var ps := ProjectileSystem.current
+	if ps != _ps:
+		_ps = ps
+		if ps != null:
+			ps.spawned.connect(_on_projectile_spawned)
+			ps.impact.connect(_on_projectile_impact)
+			ps.ground_hit.connect(_on_ground_hit)
+	var os := OrdnanceSystem.current
+	if os != _os:
+		_os = os
+		if os != null:
+			os.detonated.connect(_on_bomb_detonated)
+
+
+func _on_projectile_spawned(slot: int) -> void:
+	var sh := _ps.shooter_of(slot) as FlakGun if _ps != null else null
+	if sh == null or not sh.is_inside_tree():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_flak_t.get(sh, -INF)) < FLAK_SHOT_GAP:
+		return
+	_flak_t[sh] = now
+	if _flak_t.size() > 64:
+		_flak_t.clear()
+	var pos := sh.muzzle()
+	if cam != null and cam.global_position.distance_to(pos) > FLAK_HEARD_M:
+		return
+	play_3d_delayed("flak_shot", pos, "Waffen", 2.0, randf_range(0.92, 1.08), 50.0)
+
+
+func _on_projectile_impact(slot: int, pos: Vector3, _vel: Vector3, kind: int, _target: Node, _zone: int) -> void:
+	var w := _ps.weapon_of(slot) if _ps != null else null
+	if w == null or not String(w.display_name).begins_with("Flak"):
+		return
+	# Flakgranate: Zerleger in der Luft (Lebensdauer um) bzw. Treffer am Flugzeug
+	var airburst := kind == ProjectileSystem.Impact.EXPIRED or kind == ProjectileSystem.Impact.TARGET
+	if not airburst:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _burst_t:
+		return
+	_burst_t = now + 0.2
+	if cam != null and cam.global_position.distance_to(pos) > FLAK_HEARD_M:
+		return
+	play_3d_delayed("flak_burst", pos, "Waffen", 0.0, randf_range(0.9, 1.1), 40.0)
+
+
+func _on_ground_hit(_shooter: Node, _tid: int, _ev: DamageEvent, point: Vector3) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _hit_t:
+		return
+	_hit_t = now + 0.15
+	if cam != null and cam.global_position.distance_to(point) > 1500.0:
+		return
+	play_3d_delayed("building_hit", point, "Waffen", -2.0, randf_range(0.9, 1.15), 25.0)
+
+
+func _on_bomb_detonated(_id: int, pos: Vector3, _def: OrdnanceDef, _hits: int) -> void:
+	play_3d_delayed("bomb_impact", pos, "Waffen", 4.0, randf_range(0.9, 1.05), 80.0)
+
+
+## M4.3 (K9): Brandschleife (fire) an jedem brennenden Gebäude in Hörweite, alle 0,5 s abgeglichen.
+func _update_fires(dt: float) -> void:
+	_fire_scan -= dt
+	if _fire_scan > 0.0:
+		return
+	_fire_scan = 0.5
+	var gf := GroundFires.current
+	var reg := GroundTargetRegistry.current
+	var ids: Array = gf.burning_ids() if gf != null else []
+	for id in _fires.keys():
+		if not ids.has(id) or not is_instance_valid(_fires[id]):
+			if is_instance_valid(_fires[id]):
+				_fires[id].queue_free()
+			_fires.erase(id)
+	if reg == null or GameAudio.stream("fire") == null:
+		return
+	for id in ids:
+		if _fires.has(id):
+			continue
+		var t := reg.get_target(int(id))
+		var st := t.owner as Structure if t != null and t.owner is Structure else null
+		if st == null:
+			continue
+		var p := _make_loop3d("fire", "Umgebung", -4.0, 18.0)
+		p.max_distance = 600.0
+		add_child(p)
+		p.global_position = WorldOrigin.to_local(st.position)
+		p.play(randf() * 2.0)
+		_fires[id] = p
+		played["fire_building"] = int(played.get("fire_building", 0)) + 1
+
+
 func _on_shot(shooter: Node, _g: int, _id: int) -> void:
 	var s: AircraftSound = aircraft.get(shooter)
 	if s != null:
@@ -277,6 +399,7 @@ func _on_job_progress(job_id: int, step: StringName, _progress: float, worker: N
 
 func _process(dt: float) -> void:
 	_connect_buses()
+	_connect_weapons()
 	cam = get_viewport().get_camera_3d()
 	if cam != null:
 		cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
@@ -285,6 +408,7 @@ func _process(dt: float) -> void:
 	_update_ambient()
 	_update_vehicles()
 	_update_steps()
+	_update_fires(dt)
 	for k in activity.keys():
 		var a: Array = activity[k]
 		a[1] -= dt

@@ -24,6 +24,8 @@ const SOUNDS := {
 	"mg_int": true, "mg_tail": false, "hit_metal": false, "hit_wood": false, "ricochet": false, "whiz": false,
 	"crash_impact": false, "engine_misfire": false, "engine_starve": false, "truck_start": false,
 	"truck_drive": true, "hatch_open": false,
+	# M4.3 (K9): Flak, Bomben, Gebäudetreffer (prozedural, tools/gen_audio_m4_3.py; real/<name>.ogg ersetzt sie)
+	"flak_shot": false, "flak_burst": false, "bomb_impact": false, "building_hit": false,
 }
 ## M3.14: fehlt die echte Aufnahme, gilt der prozedurale Klang dieses Namens ("" = kein Rückfall).
 const FALLBACK := {"mg_int": "mg_loop", "mg_tail": "", "hit_metal": "hit_enemy", "hit_wood": "hit_own",
