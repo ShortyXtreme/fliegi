@@ -35,6 +35,20 @@ static func entries_for(st: Dictionary) -> Array:
 	if st.get("radio_open", false):
 		return [["1–6 / Kreuz ↑↓ + A", "Funkspruch"], ["Rücktaste / B", "zurück"], [&"crew_wheel", "Funk zu"]]
 	match ctx:
+		InputBindings.Context.PLAN:
+			# M4.3 (K2): Planungstisch/Kartenansicht (Maus / Controller), nichts von den Flug-Tasten
+			if st.get("plan", true):
+				out.append(["Linksklick / Kreuz ↑↓", "Befehl wählen"])
+				out.append(["Linksklick / A", "Ausführen"])
+				out.append(["Klick / LB RB", "Reiter"])
+				out.append(["Klick / Y", "Übernehmen"])
+			else:
+				out.append(["Linksklick / A", "Ziel wählen"])
+				out.append(["Klick / LB RB", "Reiter"])
+			out.append(["Mausrad / LT RT", "Zoom"])
+			out.append(["RMT / linker Stick", "Karte schieben"])
+			out.append(["Esc / B", "Schließen"])
+			return out
 		InputBindings.Context.CREW:
 			if st.get("carrying", false):
 				out.append([&"crew_drop", "Ablegen"])
