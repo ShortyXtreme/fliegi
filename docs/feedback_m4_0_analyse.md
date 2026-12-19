@@ -9,3 +9,5 @@ Quelle: docs/tester_logs/feedback_m4_0/ (4 F8-Berichte, „Freies Spiel“ = Luf
 | H3 | Im „Freien Spiel“ steht oben links „Schutzphase · noch 75 min“ | M4-Partie-HUD (Partieuhr) erscheint auch außerhalb der Partie gegen Rot. |
 | H4 | Runde beenden → das ganze Spiel schließt sich | Partieende/„Beenden“ muss ins Hauptmenü zurückführen, nicht die Anwendung beenden. |
 | H5 | Im Hauptmenü funktioniert der Controller nicht | Fokus/Navigation im Hauptmenü per Pad fehlt (Regression; M3.15 hatte Pad A/B in Menüs). |
+
+**Offen (PO 19.12.2026, später):** Nach Grafik-Schritt 2 wirkt der Boden zum Kartenrand/Horizont hin kantig und fleckig (siehe docs/screens_grafik/g2_nachher_hoehe_1500.png/_3000.png). Erst auf dem PC des Testers ansehen, dann beheben.
