@@ -3,13 +3,16 @@ extends SubViewport
 ## Planungstisch 3D: die Papierkarte, die auf dem Tisch liegt. Einmal in diesen SubViewport gezeichnet (Zeitstil der
 ## späten 1930er): Papier mit Faser und Stockflecken, Gelände-Schummerung aus MapRelief (sepia), Flüsse, Straßen,
 ## Flugplätze, Planquadrate A–H / 1–8 am Rand, Doppelrahmen, Kartusche, Nordpfeil, Maßstab, Faltkanten.
-## Danach wird das Bild mit Mipmaps in eine ImageTexture kopiert (scharf auch im flachen Blick) und der Viewport
+## Danach wird das Bild (4096², Mipmaps, anisotroper Filter am Material) in eine ImageTexture kopiert (scharf auch im flachen Blick) und der Viewport
 ## abgeschaltet – kein Laufzeitaufwand. Ohne Grafik (headless) bleibt texture() null (Papierfarbe als Rückfall).
 ## Daten nur aus TerrainData (Gelände, Straßen, Flüsse, Flugplätze) – keine Feindinformation auf dem Papier.
 
 signal ready_texture(tex: Texture2D)
 
+## Zeichenraster (Entwurfskoordinaten, alle Maße darin) und Auflösung der fertigen Textur: 4096² (doppelt so fein,
+## damit Schrift, Gitter und Straßen auch im stärksten Zoom scharf bleiben; ca. 85 MB mit Mipmaps, einmal gezeichnet).
 const RES := 2048
+const TEX_RES := 4096
 ## Anteil der Papierkante, den die eigentliche Karte einnimmt (Rest = Rand mit Gitterbeschriftung).
 const MAP_FRAC := 0.9
 const GRID_N := 8
@@ -30,12 +33,13 @@ var _frames := -1
 
 func _init() -> void:
 	name = "PaperMap"
-	size = Vector2i(RES, RES)
+	size = Vector2i(TEX_RES, TEX_RES)
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	transparent_bg = false
 	disable_3d = true
 	_canvas = Control.new()
 	_canvas.size = Vector2(RES, RES)
+	_canvas.scale = Vector2.ONE * (float(TEX_RES) / RES)     # Entwurf 2048 → Textur 4096 (Vektoren/Schrift neu gerastert)
 	_canvas.draw.connect(_paint)
 	add_child(_canvas)
 
@@ -93,7 +97,7 @@ func _paint() -> void:
 	# Gelände: Schummerung (sepia), Wald/Wasser aus dem Relief
 	var relief := MapRelief.texture()
 	if relief != null:
-		c.draw_texture_rect(relief, inner, false, Color(1.0, 0.94, 0.82, 0.5))
+		c.draw_texture_rect(relief, inner, false, Color(0.96, 0.93, 0.87, 0.55))
 	# Planquadrate
 	var cell := inner.size.x / GRID_N
 	for i in GRID_N + 1:

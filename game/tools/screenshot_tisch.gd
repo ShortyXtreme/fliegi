@@ -15,14 +15,19 @@ func _initialize() -> void:
 		out_dir = a[0]
 	if a.size() > 1:
 		what = a[1]
+	if a.size() > 2:
+		prefix = a[2]     # z. B. „fix_vorher_“ / „fix_nachher_“
 	_run.call_deferred()
+
+
+var prefix := "tisch_"
 
 
 func _shot(name: String, frames := 4) -> void:
 	for i in frames:
 		await process_frame
 	var img := root.get_texture().get_image()
-	var p := out_dir.path_join("tisch_%s.png" % name)
+	var p := out_dir.path_join("%s%s.png" % [prefix, name])
 	img.save_png(p)
 	print("gespeichert: ", p)
 
@@ -45,6 +50,8 @@ func _run() -> void:
 	var td := _services()
 	if what == "vorher":
 		await _vorher()
+	elif what == "fix":
+		await _fix(td)
 	else:
 		await _tisch(td)
 	quit(0)
@@ -195,6 +202,42 @@ func _tisch(_td: TerrainData) -> void:
 	(t.map as TableView).set_tab(RoleService.Role.FIELD)
 	await _shot("6_tier2_plotting_board")
 	TableEpoch.override_tier = 0
+
+
+## Kurzer Lauf für die Korrekturen (Papier scharf, Licht, Warennamen): Übersicht, stärkster Zoom, Nachschub-Reiter.
+func _fix(_td: TerrainData) -> void:
+	_room()
+	var t := PlanningTable.new()
+	t.nation_id = B
+	t.mode_3d = 1
+	t.with_model = true
+	root.add_child(t)
+	t.position = Vector3(0, 1.0, 0)
+	var pc := Camera3D.new()
+	root.add_child(pc)
+	pc.position = Vector3(0.6, 1.7, 2.6)
+	pc.look_at(Vector3(0, 0.9, 0))
+	pc.make_current()
+	await _wait(1.0)
+	t.open_for(1, null)
+	await _wait(2.0)
+	var tv := t.map as TableView
+	tv.set_tab(RoleService.Role.COMMAND)
+	await _shot("a_uebersicht")
+	# stärkster Zoom auf den eigenen Platz (Schrift, Gitter, Straßen müssen scharf sein)
+	var keys := tv.figure_cycle()
+	for k in keys:
+		if String(k).begins_with("a"):
+			tv.select_figure(k)
+			break
+	tv.dist = PlanningTable3D.DIST_MIN
+	await _wait(1.5)
+	await _shot("b_zoom_nah")
+	tv.set_tab(RoleService.Role.SUPPLY)
+	tv.toggle_take()
+	tv.dist = PlanningTable3D.DIST_MAX * 0.7
+	await _wait(1.0)
+	await _shot("c_nachschub_lager")
 
 
 func _vorher() -> void:

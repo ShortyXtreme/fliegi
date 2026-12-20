@@ -209,7 +209,7 @@ func stock_lines() -> PackedStringArray:
 		for g in Goods.CARGO:
 			var cap := NationEconomy.capacity_of(st, g)
 			if cap > 0.0 and cap < INF:
-				bits.append("%s %d/%d %s" % [g, roundi(Goods.available(st, g)), roundi(cap), Goods.UNITS.get(g, "")])
+				bits.append("%s %d/%d %s" % [Goods.display_name(g), roundi(Goods.available(st, g)), roundi(cap), Goods.UNITS.get(g, "")])
 		out.append("%s: %s" % [s.def.display_name, ", ".join(bits)])
 	return out
 
