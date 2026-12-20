@@ -27,6 +27,13 @@ func _shot(name: String, frames := 4) -> void:
 	print("gespeichert: ", p)
 
 
+## Echtzeit warten (Software-Rendering ist langsam; Animationen laufen nach Zeit) und zwei Bilder.
+func _wait(s: float) -> void:
+	await create_timer(s).timeout
+	await process_frame
+	await process_frame
+
+
 func _node(n: Node, nm: String) -> Node:
 	n.name = nm
 	root.add_child(n)
@@ -136,13 +143,11 @@ func _tisch(_td: TerrainData) -> void:
 	pc.position = Vector3(0.6, 1.7, 2.6)
 	pc.look_at(Vector3(0, 0.9, 0))
 	pc.make_current()
-	for i in 30:      # Papierkarte zeichnen und kopieren
-		await process_frame
+	await _wait(0.5)      # Papierkarte zeichnen und kopieren
 	await _shot("0_halle_vor_dem_oeffnen", 1)
 	t.open_for(1, null)
-	await _shot("1_schwenk", 10)
-	for i in 60:
-		await process_frame
+	await _shot("1_schwenk", 1)
+	await _wait(1.5)
 	var tv := t.map as TableView
 	tv.set_tab(RoleService.Role.COMMAND)
 	await _shot("2_uebersicht")
@@ -157,8 +162,7 @@ func _tisch(_td: TerrainData) -> void:
 	if enemy != "":
 		tv.select_figure(enemy)
 	tv.zoom_by(0.45)
-	for i in 50:
-		await process_frame
+	await _wait(1.2)
 	await _shot("3_feindziel_gewaehlt")
 	# Feindverband (Plot) mit Zahl-Täfelchen von nah
 	var raid := ""
@@ -168,8 +172,7 @@ func _tisch(_td: TerrainData) -> void:
 	if raid != "":
 		tv.select_figure(raid)
 		tv.dist = PlanningTable3D.DIST_MIN * 1.15
-	for i in 50:
-		await process_frame
+	await _wait(1.2)
 	await _shot("4_feindverband_nah")
 	# Werkstatt: Vordrucke, Controller-Fokus, Stempel
 	KeyGlyphs.pad = true
@@ -179,18 +182,16 @@ func _tisch(_td: TerrainData) -> void:
 	tv.select_figure("a")
 	for i in 3:
 		tv.handle_pad(_pad(JOY_BUTTON_DPAD_DOWN))
-	for i in 30:
-		await process_frame
+	await _wait(0.8)
 	tv.handle_pad(_pad(JOY_BUTTON_A))
-	await _shot("5_werkstatt_stempel", 6)
+	await _shot("5_werkstatt_stempel", 1)
 	# Tier II: Plexiglas, Rechen, Telefon
 	KeyGlyphs.pad = false
 	TableEpoch.override_tier = 2
 	t.close()
 	pc.make_current()
 	t.open_for(1, null)
-	for i in 70:
-		await process_frame
+	await _wait(1.8)
 	(t.map as TableView).set_tab(RoleService.Role.FIELD)
 	await _shot("6_tier2_plotting_board")
 	TableEpoch.override_tier = 0
@@ -202,8 +203,7 @@ func _vorher() -> void:
 	t.mode_3d = 0
 	root.add_child(t)
 	t.open_for(1, null)
-	for i in 6:
-		await process_frame
+	await _wait(0.1)
 	await _shot("vorher_2d_karte")
 	t.map.set_tab(RoleService.Role.WORKSHOP)
 	t.map.toggle_take()

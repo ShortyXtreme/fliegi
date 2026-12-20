@@ -88,3 +88,18 @@ Das Einsatzleiter-Upgrade „Planungstisch“ (Entscheidungslog 22.11.2026) hän
 - Leistung (GTX 1660): < 15 Draw-Calls für Figuren, Karte 2048² einmal gerendert, ein SpotLight ohne Schatten, keine
   Transparenz außer Zetteln; Tisch-Szene nur sichtbar, solange der Tisch offen ist (Modell in der Halle bleibt sichtbar,
   Figuren werden nur bei offenem Tisch aktualisiert).
+
+## 5. Umsetzungsstand (Branch tisch-3d)
+
+| Teil | Stand |
+|---|---|
+| Tier I Kartentisch (Tisch, Papierkarte, Lampe, Requisiten, Figuren, Aktenmappe, Vordrucke, Stempel, Sektoruhr, Kreidetafel, Info-Kärtchen, Kamera-Schwenk) | gebaut |
+| Tier II Plotting-Board (Plexiglas, Rechen, Telefon, lackierte Figuren, kürzere Plotter-Animation) | Grundzüge gebaut, an Forschung `tier2` gekoppelt |
+| Tier III beleuchteter Lagetisch | nur Daten (`TableEpoch.TIERS[3]`) |
+| Einsatzleiter-Upgrade „Planungstisch“ als Forschungsknoten | offen (Name `planning_table_2` reserviert; Knoten anlegen = Balancing-Entscheidung) |
+| Sektorfarbe der Uhr auf Plot-Täfelchen | offen (Plots verblassen nach Alter; Farbsektor als nächster Schritt) |
+| Eigene Staffeln in der Luft als Figuren | offen (eigene Flugzeugpositionen sind am Tisch bisher nicht Teil von `NationView`) |
+| Beobachtungsposten als Figur | offen (es gibt noch keine Posten-Objekte in der Wirtschaft) |
+| Rückfall 2D-Karte (Einstellung) | gebaut |
+
+Bilder: `docs/screens_tisch/` (vorher: `tisch_vorher_*.png`, nachher: `tisch_0…6_*.png`), erzeugt mit `tools/screenshot_tisch.gd`.

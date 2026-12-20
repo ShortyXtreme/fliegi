@@ -278,7 +278,7 @@ func _build_lamp(st: Dictionary) -> void:
 	lamp.spot_angle = 52.0
 	lamp.spot_angle_attenuation = 0.8
 	lamp.spot_attenuation = 0.6
-	lamp.shadow_enabled = true
+	lamp.shadow_enabled = is_open
 	lamp.shadow_blur = 1.5
 	lamp.position = Vector3(PAPER_C.x, shade_y - 0.06, 0)
 	lamp.rotation = Vector3(-PI * 0.5, 0, 0)
@@ -361,12 +361,14 @@ func open() -> void:
 	camera.transform = _from if _open_t >= 0.0 else _want
 	camera.make_current()
 	if lamp != null:
-		lamp.visible = true
+		lamp.shadow_enabled = true       # Figurenschatten nur bei offenem Tisch (Leistung)
 
 
 func close() -> void:
 	is_open = false
 	_open_t = -1.0
+	if lamp != null:
+		lamp.shadow_enabled = false
 	if camera != null:
 		camera.clear_current(false)
 	if _prev_cam != null and is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():

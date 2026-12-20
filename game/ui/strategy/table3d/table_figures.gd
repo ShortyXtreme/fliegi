@@ -41,7 +41,6 @@ var _label_pool: Array[Label3D] = []
 var _ring: MeshInstance3D
 var selected_key := ""
 var _mat: StandardMaterial3D
-var _accum := 0.0
 var _spawn_index := 0
 
 
@@ -256,9 +255,9 @@ func _process(dt: float) -> void:
 				p.y += sin(PI * s.t) * LIFT
 			s.cur = p
 			moving = true
-	_accum += dt
-	if moving or _accum > 0.25:
-		_accum = 0.0
+	# offen: jedes Bild (Fähnchen wehen, Auswahlring pulsiert); zu: nur solange sich etwas bewegt
+	var open: bool = desk.get("is_open") == true
+	if moving or open:
 		_rebuild()
 
 
