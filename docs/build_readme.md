@@ -1,4 +1,4 @@
-# Flugkern M4.4 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.5 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.4“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.5“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -26,6 +26,13 @@
 - Oben links: **Partieuhr als Sektoruhr** (Farbsektoren wie im Lageraum), daneben die **Kreidetafel** mit Kriegskraft, grober Feindschätzung und Befehlspunkten.
 - Einstellungen › **„Planungstisch: 3D-Kartentisch / Einfach (2D-Karte)“** – „Einfach“ öffnet die bisherige flache Karte. Die Kniekarte im Flug ist unverändert.
 - Mit der Forschung „Übergang Tier II“ wird der Tisch moderner (Plexiglas-Platte, Plotter-Rechen, Telefon).
+
+## Neu in M4.5 – Planungstisch 3D
+
+- **Echter Kartentisch in der Halle:** Holztisch mit Lampe, Papierkarte mit Planquadraten; eigene (blau, eckig) und bekannte feindliche (rot, rund) Dinge als Figuren; Feindverbände als Holzblöcke mit Zahl-Täfelchen und Kurspfeil; veraltete Meldungen verblassen.
+- **Bedienung im Zeitstil:** Rollen als Aktenmappe mit Reitern (wer führt: KI/Sie), Befehle als Vordrucke mit Stempel, Widerruf-Zettel (30 s), KI-Vorschlag als Notizzettel, Sektoruhr und Kreidetafel.
+- Einstellung „Planungstisch: 3D-Kartentisch / Einfach (2D-Karte)“.
+- Karte scharf beim Zoom, neutraleres Licht, deutsche Warennamen.
 
 ## Neu in M4.3 Paket 1 (Bedienung, noch nicht gebaut)
 
