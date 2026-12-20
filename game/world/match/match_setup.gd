@@ -484,55 +484,11 @@ func _setup_table() -> void:
 	table.nation_id = BLUE
 	var p := lay.to_scene(lay.hangar) + Vector3(TABLE_OFFSET.x, 0.0, TABLE_OFFSET.z)
 	p.y = WorldGround.height_at(p.x, p.z)
+	table.with_model = true      # Planungstisch 3D: Holztisch, Papierkarte, Lampe, Figuren (PlanningTable3D)
 	game.add_child(table)
 	table.global_position = p + Vector3(0, 1.0, 0)
-	table.add_child(_table_model())
 	table.opened.connect(_on_table_opened)
 	table.closed.connect(_on_table_closed)
-
-
-## Einfaches Tischmodell (Platte, Karte, Beine) – bis der Grafik-Agent ein Modell liefert.
-static func _table_model() -> Node3D:
-	var root := Node3D.new()
-	root.name = "TableModel"
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.36, 0.25, 0.15)
-	wood.roughness = 0.8
-	var paper := StandardMaterial3D.new()
-	paper.albedo_color = Color(0.78, 0.74, 0.6)
-	paper.roughness = 0.95
-	var top := MeshInstance3D.new()
-	var tb := BoxMesh.new()
-	tb.size = Vector3(2.4, 0.08, 1.5)
-	top.mesh = tb
-	top.material_override = wood
-	top.position = Vector3(0, -0.12, 0)
-	root.add_child(top)
-	var map := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(2.1, 0.01, 1.25)
-	map.mesh = pm
-	map.material_override = paper
-	map.position = Vector3(0, -0.075, 0)
-	root.add_child(map)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var leg := MeshInstance3D.new()
-			var lb := BoxMesh.new()
-			lb.size = Vector3(0.08, 0.9, 0.08)
-			leg.mesh = lb
-			leg.material_override = wood
-			leg.position = Vector3(sx * 1.1, -0.6, sz * 0.65)
-			root.add_child(leg)
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.4, 1.0, 1.5)
-	cs.shape = shape
-	cs.position = Vector3(0, -0.55, 0)
-	body.add_child(cs)
-	root.add_child(body)
-	return root
 
 
 func _on_table_opened(_p: int, _character: Node) -> void:
@@ -540,6 +496,9 @@ func _on_table_opened(_p: int, _character: Node) -> void:
 		table.map.nation_ai = ais[BLUE] if BLUE < ais.size() else null
 		_add_handover_selector(table.map)
 	CrewPlayerController.input_blocked = true
+	var h = game.get("hud")
+	if table.map is TableView and h is CanvasLayer:
+		(h as CanvasLayer).visible = false      # 3D-Tisch: Flug-/Boden-HUD aus, die Mappe zeigt alles Nötige
 	var s = game.get("session")
 	if s != null:
 		s.context = InputBindings.Context.PLAN
@@ -550,6 +509,9 @@ func _on_table_opened(_p: int, _character: Node) -> void:
 
 func _on_table_closed(_p: int) -> void:
 	CrewPlayerController.input_blocked = false
+	var h = game.get("hud")
+	if h is CanvasLayer:
+		(h as CanvasLayer).visible = true
 	var s = game.get("session")
 	if s != null and s.seat != null:
 		s.apply_view(s.seat)

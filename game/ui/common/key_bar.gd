@@ -42,6 +42,8 @@ static func entries_for(st: Dictionary) -> Array:
 			# M4.3 (K2): Planungstisch/Kartenansicht (Maus / Controller), nichts von den Flug-Tasten
 			if st.get("plan", true):
 				out.append(["Linksklick / Kreuz ↑↓", "Befehl wählen"])
+				if st.get("figures", false):     # Planungstisch 3D: Figuren auf der Karte
+					out.append(["Linksklick / Kreuz ← →", "Figur wählen"])
 				out.append(["Linksklick / A", "Ausführen"])
 				out.append(["Klick / LB RB", "Reiter"])
 				out.append(["Klick / Y", "Übernehmen"])

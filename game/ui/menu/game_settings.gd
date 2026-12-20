@@ -28,6 +28,8 @@ const OPTIONS := [
 	["radar", "m3_2", "Radar (Kreiskarte, nur Arcade)", ["immer", "kampf"], ["Immer", "Nur im Kampf"], "immer"],
 	# M4.3 (K4): Kniekarte im Flug; im Arcade-Flug darf sie zusätzlich die eigene Position zeigen
 	["kniekarte_pos", "m4_3", "Kniekarte: eigene Position (nur Arcade)", ["aus", "an"], ["Aus", "An"], "aus"],
+	# Planungstisch 3D: echter Kartentisch mit Figuren (Standard) oder die einfache 2D-Strategiekarte (Rückfall)
+	["planungstisch", "tisch", "Planungstisch", ["3d", "einfach"], ["3D-Kartentisch", "Einfach (2D-Karte)"], "3d"],
 	# Schadensmodell (PO-Antwort 3): Blut am Kabinenglas bei Pilotentreffer, abschaltbar
 	["drastisch", "schaden", "Drastische Darstellung", ["an", "aus"], ["An", "Aus"], "an"],
 	["maus", "m3_2", "Maus-Empfindlichkeit", [0.5, 0.75, 1.0, 1.25, 1.5, 2.0],
