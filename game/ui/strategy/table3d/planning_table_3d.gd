@@ -17,6 +17,8 @@ const MAP_SIDE := PAPER_SIDE * PaperMap.MAP_FRAC
 const DIST_MIN := 0.42
 const DIST_MAX := 2.1
 const FOV := 42.0
+## Faktor auf die Papiertextur unter der Lampe: Papier hell, aber nicht ausgebrannt (Schrift/Gitter bleiben lesbar).
+const PAPER_TINT := Color(0.9, 0.9, 0.9)
 const OPEN_S := 0.9
 const WOOD_TEX := "res://assets/textures/polyhaven/bretter_col_1k.webp"
 const WOOD_NRM := "res://assets/textures/polyhaven/bretter_nrm_1k.webp"
@@ -87,7 +89,7 @@ func build(p_tier: int) -> void:
 func _on_paper(tex: Texture2D) -> void:
 	if _paper_mat != null:
 		_paper_mat.albedo_texture = tex
-		_paper_mat.albedo_color = Color.WHITE
+		_paper_mat.albedo_color = PAPER_TINT
 
 
 func _mat(col: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
@@ -176,7 +178,7 @@ func _build_table(st: Dictionary) -> void:
 	_paper_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if paper_map != null and paper_map.texture != null:
 		_paper_mat.albedo_texture = paper_map.texture
-		_paper_mat.albedo_color = Color.WHITE
+		_paper_mat.albedo_color = PAPER_TINT
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(PAPER_SIDE, PAPER_SIDE)
 	var paper := _mi(pm, _paper_mat, Vector3(PAPER_C.x, MAP_Y - 0.0002, 0), Vector3.ZERO, false)

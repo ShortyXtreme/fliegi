@@ -97,6 +97,23 @@ func test_map_hides_stocks_without_role() -> Array:
 		sup_lines.size(), view_lines, head_plan, head_view]]
 
 
+func test_stock_lines_german_names() -> Array:
+	_setup()
+	var m := _map()
+	m.set_tab(RoleService.Role.SUPPLY)
+	var all := "\n".join(m.stock_lines())
+	var raw := ["timber", "aviation", "ersatz", "7.92mm", "20mm", "bomb50", "bomb250"]
+	var leaked := ""
+	for r in raw:
+		if all.contains(r):
+			leaked += r + " "
+	var names_ok := true
+	for g in Goods.ALL:
+		names_ok = names_ok and Goods.NAMES.has(g) and Goods.display_name(g) != String(g)
+	var ok: bool = leaked == "" and names_ok and all.contains("Flugbenzin") and all.contains("Bauholz")
+	return [ok, "Rohnamen in Lagerzeilen: „%s“; Zeilen: %s" % [leaked, all.replace("\n", " | ")]]
+
+
 func test_enemy_fades_with_age() -> Array:
 	var a := StrategyMap.fade_for(0.0)
 	var b := StrategyMap.fade_for(900.0)

@@ -33,10 +33,19 @@ const AMMO: Array[StringName] = [AMMO_792, AMMO_20, BOMB50, BOMB250]
 const UNITS := {ROUNDWOOD: "t", TIMBER: "t", CRUDE: "l", AVGAS: "l", ERSATZ: "l",
 	AMMO_792: "Schuss", AMMO_20: "Schuss", BOMB50: "Stück", BOMB250: "Stück", AIRCRAFT: "Stück",
 	RESEARCH: "FP"}
+## Deutsche Anzeigenamen (zentral: Lagerzeilen am Tisch, 2D-Karte, Kniekarte, Meldungen).
+const NAMES := {ROUNDWOOD: "Rundholz", TIMBER: "Bauholz", CRUDE: "Rohöl", AVGAS: "Flugbenzin",
+	ERSATZ: "Ersatzbenzin", AMMO_792: "Munition 7,92", AMMO_20: "Munition 2 cm",
+	BOMB50: "Bomben 50 kg", BOMB250: "Bomben 250 kg", AIRCRAFT: "Flugzeuge", RESEARCH: "Forschungspunkte"}
 ## Menge je Palette (plan_m4 §6: Lkw 6 Paletten).
 const PALLET := {TIMBER: 1.0, AVGAS: 600.0, ERSATZ: 600.0, AMMO_792: 5000.0, AMMO_20: 600.0,
 	BOMB50: 4.0, BOMB250: 1.0}
 const TRUCK_PALLETS := 6
+
+
+## Anzeigename einer Ware (unbekannt: Rohname, nie leer).
+static func display_name(good: StringName) -> String:
+	return String(NAMES.get(good, String(good)))
 
 
 static func is_cargo(good: StringName) -> bool:
