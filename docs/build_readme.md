@@ -18,6 +18,15 @@
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu: Planungstisch 3D (Branch tisch-3d, noch nicht gebaut)
+
+- **Der Planungstisch ist ein echter Kartentisch:** In der Halle steht ein Holztisch mit Papierkarte, Lampe, Lineal und Aktenmappen. **E halten** (Controller **A**) – die Kamera schwenkt auf den Tisch. Eigene Anlagen, Kolonnen und der eigene Platz stehen als **blaue Figuren auf eckigem Sockel**, bekannte Feindziele als **rote Figuren auf rundem Sockel** (nur was eure Aufklärung kennt). Alte Meldungen verblassen und bekommen einen **„veraltet“-Zettel**; Feindverbände sind Holzblöcke mit **Zahl-Täfelchen** und Kurspfeil, Schwerpunkte **Fähnchen** mit roter Schnur vom Platz.
+- **Bedienung Maus:** Mausrad senkt/hebt die Kamera, rechte Taste zieht die Karte, Linksklick auf eine Figur öffnet ihr **Info-Kärtchen** (Name, Zustand, „gesehen vor … min“, Planquadrat). Rechts liegt die **Aktenmappe**: Karteireiter = Rollen (klein daneben: wer führt – KI oder Sie), oben „Übernehmen/Abgeben“ und was die Rolle hier tun kann. Befehle sind **Vordrucke** – anklicken, es erscheint der Stempel **„BEFEHL ERTEILT“** (oder „ABGELEHNT“ mit Grund). Erteilte Befehle liegen 30 s als rosa **Widerruf-Zettel** in der Mappe, der KI-Vorschlag als gelber Notizzettel.
+- **Bedienung Controller:** linker Stick Karte schwenken, LT/RT Kamera senken/heben, **LB/RB Mappe (Rolle)**, **Kreuz ←/→ Figur wählen** (Kamera fährt hin), **Kreuz ↑↓ Vordruck**, **A stempeln**, Y übernehmen/abgeben, B schließen.
+- Oben links: **Partieuhr als Sektoruhr** (Farbsektoren wie im Lageraum), daneben die **Kreidetafel** mit Kriegskraft, grober Feindschätzung und Befehlspunkten.
+- Einstellungen › **„Planungstisch: 3D-Kartentisch / Einfach (2D-Karte)“** – „Einfach“ öffnet die bisherige flache Karte. Die Kniekarte im Flug ist unverändert.
+- Mit der Forschung „Übergang Tier II“ wird der Tisch moderner (Plexiglas-Platte, Plotter-Rechen, Telefon).
+
 ## Neu in M4.3 Paket 1 (Bedienung, noch nicht gebaut)
 
 - **Planungstisch:** Karte, Reiter und Befehlsliste (Einsatzleiter, Nachschub, Platzleitung, Werkstatt › Ausrüstung/Bomben, Forschung) sind sichtbar – vorher fehlte das Aktionsfeld. Bedienung mit Maus **oder** Controller (siehe Tastenleiste unten am Tisch). Bomben: Werkstatt › „Jabo leicht / schwer“ oder Funk Kanal 5; das Bodenpanel zeigt die Ausrüstung („Jäger“, „Jabo leicht“).
@@ -58,7 +67,7 @@
 
 
 - **Start:** Hauptmenü › **Partie gegen Rot**. Die ersten 10 min sind Schutzphase (Uhr oben in der Mitte). Beide Seiten haben eine Wirtschaft mit 8 Gebäuden, Lkw-Kolonnen fahren sichtbar über die Straßen. „Freies Spiel“ ist der bisherige Luftkampf.
-- **Planungstisch:** in der ersten Halle neben deinem Abstellplatz. Hingehen, **E halten** (Controller A). Maus: Rad zoomt, rechte Taste verschiebt, linke wählt (Reiter und Befehle anklicken). Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Reiter, **Kreuz ↑↓** Befehl wählen, **A** ausführen, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Die Tastenleiste unten zeigt es. Links unter den Reitern wählst du den Übergabezettel (was die KI tut, während du fliegst).
+- **Planungstisch:** in der ersten Halle neben deinem Abstellplatz (Holztisch mit Lampe). Hingehen, **E halten** (Controller A) – die Kamera schwenkt auf die Karte. Maus: Rad senkt/hebt die Kamera, rechte Taste verschiebt, linke wählt (Figuren, Mappenreiter, Vordrucke). Controller: linker Stick verschieben, LT/RT zoomen, LB/RB Mappe (Rolle), **Kreuz ←/→** Figur wählen, **Kreuz ↑↓** Vordruck wählen, **A** stempeln, Y Rolle übernehmen/abgeben, B schließt (Tastatur Esc). Die Tastenleiste unten zeigt es. Links unter der Kreidetafel wählst du den Übergabezettel (was die KI tut, während du fliegst). Einstellungen › „Planungstisch: Einfach“ zeigt die flache 2D-Karte wie bisher.
 - **Rollen:** Reiter Einsatzleiter, Nachschub, Platzleitung, Werkstatt – „Übernehmen“ und dann Befehle; ohne dich führt die KI die Rolle. Zahlen siehst du nur am Tisch in deiner Rolle.
 - **Karte ansehen** (ohne Planen) zu Fuß oder im Wagen: **M** (Controller X).
 - **Bomben laden:** am Tisch Reiter **Werkstatt** › Ausrüstung deiner Maschine (Jabo leicht 2×50 kg / Jabo schwer 1×250 kg) oder per Funk Kanal 5. Das Bodenpersonal hängt die Bomben ein (oder du selbst mit E an der Aufhängung). Abwurf mit der Sekundärwaffe (V / mittlere Maustaste / LT), nur in der Luft.

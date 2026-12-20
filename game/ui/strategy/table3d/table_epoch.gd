@@ -8,12 +8,12 @@ extends RefCounted
 ## tier_for() liest NUR den Forschungsstand der eigenen Nation (keine neue Logik, kein neuer Forschungsknoten).
 
 const TIERS := {
-	1: {id = 1, name = "Kartentisch", wood = Color(0.40, 0.26, 0.15), paper = Color(0.90, 0.85, 0.70),
-		glass = false, lit_from_below = false, lamp_color = Color(1.0, 0.84, 0.62), lamp_energy = 2.2,
+	1: {id = 1, name = "Kartentisch", wood = Color(0.40, 0.26, 0.15), paper = Color(0.88, 0.85, 0.76),
+		glass = false, lit_from_below = false, lamp_color = Color(1.0, 0.90, 0.76), lamp_energy = 1.7,
 		figure_roughness = 0.62, figure_metallic = 0.0, phone = false, rake = false, slide_s = 0.55,
 		folder = Color(0.80, 0.69, 0.48), board = Color(0.13, 0.16, 0.13)},
 	2: {id = 2, name = "Plotting-Board", wood = Color(0.33, 0.20, 0.11), paper = Color(0.92, 0.89, 0.78),
-		glass = true, lit_from_below = false, lamp_color = Color(1.0, 0.90, 0.76), lamp_energy = 2.4,
+		glass = true, lit_from_below = false, lamp_color = Color(1.0, 0.93, 0.82), lamp_energy = 1.8,
 		figure_roughness = 0.32, figure_metallic = 0.15, phone = true, rake = true, slide_s = 0.38,
 		folder = Color(0.74, 0.70, 0.56), board = Color(0.12, 0.14, 0.13)},
 	3: {id = 3, name = "Lagetisch beleuchtet", wood = Color(0.22, 0.22, 0.22), paper = Color(0.80, 0.86, 0.82),

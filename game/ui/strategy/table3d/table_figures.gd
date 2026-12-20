@@ -14,7 +14,7 @@ const FADE_S := 1800.0
 const FADE_MIN := 0.3
 ## Sockelmaß (m) – auf der 1,17-m-Karte ≈ 750 m Gelände.
 const BASE := 0.026
-const MIN_GAP := 0.024
+const MIN_GAP := 0.03
 const LIFT := 0.016
 const OWN_COLOR := Color(0.20, 0.34, 0.62)
 const ENEMY_COLOR := Color(0.68, 0.15, 0.11)
@@ -109,8 +109,8 @@ static func figures_for(view: NationView, now_s: float, access: int = MapAccess.
 		out.append({key = "p%d" % p.id, kind = &"raid", own = false, pos = p.position, id = 0, plot_id = p.id,
 			name = "Feindverband %s" % p.count_text(), count_text = p.count_text(), heading_deg = p.heading_deg,
 			age_s = age, fade = fade_for(age * 8.0), stale = age >= 120.0, state = -1,
-			info = "Feindverband %s, %s%s – Meldung vor %d s" % [p.count_text(), Plot.ALT_BAND_NAMES[p.alt_band],
-				", kreist" if p.circling else "", int(age)]})
+			info = "Feind in der Luft · Höhe %s%s · Kurs %03d° · Meldung vor %d s" % [Plot.ALT_BAND_NAMES[p.alt_band],
+				" · kreist" if p.circling else "", posmod(roundi(p.heading_deg), 360), int(age)]})
 	if RoleDesk.current != null:
 		var d: RoleDesk.NationDesk = RoleDesk.current.desk(view.nation_id)
 		for i in d.focus.size():
@@ -210,7 +210,7 @@ func _declutter(figs: Array) -> Array:
 	var pts: Array = []
 	for f in figs:
 		pts.append(desk.map_to_local(f.pos) if desk != null else Vector3(f.pos.x, 0, f.pos.z) * 0.0001)
-	for it in 6:
+	for it in 12:
 		for i in pts.size():
 			if figs[i].kind == &"flag" or figs[i].kind == &"airfield":
 				continue
@@ -222,7 +222,7 @@ func _declutter(figs: Array) -> Array:
 				var l := d.length()
 				if l < MIN_GAP:
 					var dir := d / l if l > 0.0001 else Vector3(cos(i * 2.4), 0, sin(i * 2.4))
-					pts[i] += dir * (MIN_GAP - l) * 0.5
+					pts[i] += dir * (MIN_GAP - l) * 0.55
 	return pts
 
 
@@ -300,14 +300,12 @@ func _rebuild() -> void:
 			buckets[&"raid"].append([Transform3D(Basis(), p), col])
 			var dir := Vector3(sin(deg_to_rad(float(f.heading_deg))), 0, -cos(deg_to_rad(float(f.heading_deg))))
 			buckets[&"arrow"].append([Transform3D(Basis(Vector3.UP, yaw), p + dir * 0.03), col])
-			_label(used_labels, key, String(f.get("count_text", "?")), p + Vector3(0, 0.027, 0.004), 46, Color(0.95, 0.93, 0.85))
+			_label(used_labels, key, plate_text(String(f.get("count_text", "?"))), p + Vector3(0, 0.0236, 0.0029), 34, Color(0.96, 0.94, 0.86), false, -0.61)
 		else:
 			buckets[kind].append([Transform3D(basis, p), col])
 		if bool(f.get("stale", false)):
-			buckets[&"slip"].append([Transform3D(Basis(Vector3.UP, 0.25), p + Vector3(0.017, 0.0008, 0.012)), Color(0.94, 0.92, 0.86)])
-			_label(used_labels, key + "_alt", "veraltet", p + Vector3(0.017, 0.0024, 0.012), 20, Color(0.55, 0.1, 0.08), true)
-		if key == selected_key:
-			_label(used_labels, key + "_sel", String(f.name), p + Vector3(0, 0.05, 0), 34, Color(0.12, 0.08, 0.04))
+			buckets[&"slip"].append([Transform3D(Basis(Vector3.UP, 0.18), p + Vector3(0.02, 0.0008, 0.014)), Color(0.96, 0.94, 0.88)])
+			_label(used_labels, key + "_alt", "veraltet", p + Vector3(0.02, 0.0016, 0.014), 30, Color(0.6, 0.1, 0.08), true, 0.0, 0.18)
 	for k in KINDS:
 		var mm: MultiMesh = (_mm[k] as MultiMeshInstance3D).multimesh
 		var arr: Array = buckets[k]
@@ -353,7 +351,12 @@ func _add_string(buckets: Dictionary, flag_pos: Vector3) -> void:
 	buckets[&"string"].append([Transform3D(basis, a), Color(0.70, 0.10, 0.08)])
 
 
-func _label(used: Dictionary, key: String, text: String, pos: Vector3, size: int, col: Color, flat := false) -> void:
+## Zahl-Täfelchen: nur die Zahl („6–9“), das Wort „Maschinen“ steht im Kärtchen.
+static func plate_text(count_text: String) -> String:
+	return count_text.replace(" Maschinen", "").replace(" Maschine", "")
+
+
+func _label(used: Dictionary, key: String, text: String, pos: Vector3, size: int, col: Color, flat := false, tilt := 0.0, yaw := 0.0) -> void:
 	used[key] = true
 	var l: Label3D = _labels.get(key)
 	if l == null:
@@ -373,7 +376,7 @@ func _label(used: Dictionary, key: String, text: String, pos: Vector3, size: int
 	l.font_size = size
 	l.modulate = col
 	l.position = pos
-	l.rotation = Vector3(-PI * 0.5 if flat else -PI * 0.3, 0.0, 0.0)
+	l.rotation = Vector3(-PI * 0.5 if flat else (tilt if tilt != 0.0 else -PI * 0.3), yaw, 0.0)
 
 
 func _color(f: Dictionary) -> Color:

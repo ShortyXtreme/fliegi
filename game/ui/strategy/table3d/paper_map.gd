@@ -21,7 +21,7 @@ const ROAD := Color(0.45, 0.22, 0.10)
 var terrain: TerrainData = null
 ## Nur eigene (und neutrale) Flugplätze stehen gedruckt auf der Karte – der feindliche Platz muss erst entdeckt werden.
 var nation_id: int = Nations.BLUE
-var paper := Color(0.90, 0.85, 0.70)
+var paper := Color(0.88, 0.85, 0.76)
 var title := "LAGEKARTE"
 var texture: Texture2D = null
 var _canvas: Control
@@ -93,7 +93,7 @@ func _paint() -> void:
 	# Gelände: Schummerung (sepia), Wald/Wasser aus dem Relief
 	var relief := MapRelief.texture()
 	if relief != null:
-		c.draw_texture_rect(relief, inner, false, Color(1.0, 0.92, 0.74, 0.62))
+		c.draw_texture_rect(relief, inner, false, Color(1.0, 0.94, 0.82, 0.5))
 	# Planquadrate
 	var cell := inner.size.x / GRID_N
 	for i in GRID_N + 1:

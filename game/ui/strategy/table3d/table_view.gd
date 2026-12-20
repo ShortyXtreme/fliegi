@@ -818,7 +818,11 @@ class ClockFace:
 		draw_circle(c, 3.0, Color(0.1, 0.08, 0.06))
 		var f := font if font != null else get_theme_default_font()
 		var t := text if text != "" else "Partiezeit %d:%02d" % [int(now_s / 3600.0), int(fmod(now_s / 60.0, 60.0))]
-		draw_string(f, Vector2(-20, c.y + r + 22.0), t, HORIZONTAL_ALIGNMENT_CENTER, size.x + 40.0, 13, Color(0.96, 0.92, 0.82))
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+		var plate := Rect2(Vector2(size.x * 0.5 - tw * 0.5, c.y + r + 8.0), Vector2(tw, 20.0))
+		draw_rect(plate, Color(0.30, 0.20, 0.11))       # Messingschild unter der Uhr
+		draw_rect(plate.grow(-2.0), Color(0.72, 0.58, 0.32))
+		draw_string(f, Vector2(plate.position.x, plate.position.y + 15.0), t, HORIZONTAL_ALIGNMENT_CENTER, tw, 13, Color(0.12, 0.08, 0.04))
 
 
 ## Kreidetafel: eigene Kriegskraft (nur am Tisch), grobe Feindschätzung, Befehlspunkte als Kreidestriche.

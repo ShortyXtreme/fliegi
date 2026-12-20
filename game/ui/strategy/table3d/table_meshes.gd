@@ -186,7 +186,7 @@ static func figure(kind: StringName) -> Mesh:
 		&"string":
 			box(st, Vector3(0, 0, 0.5), Vector3(0.0009, 0.0009, 1.0))
 		&"slip":
-			box(st, Vector3(0, 0.0003, 0), Vector3(0.016, 0.0006, 0.009))
+			box(st, Vector3(0, 0.0003, 0), Vector3(0.024, 0.0006, 0.011))
 		_:
 			box(st, Vector3(0, 0.01, 0), Vector3(0.01, 0.01, 0.01))
 	var m := _commit(st)
