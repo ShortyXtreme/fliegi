@@ -227,6 +227,7 @@ static func inbox(parent: Node3D, pos: Vector3) -> Node3D:
 		var z := box(slips, Vector3(0.21, 0.004, 0.15), mat("laufzettel", Color(0.98, 0.86, 0.80), 0.9),
 			Vector3(0.01 * (i % 2), 0.014 + i * 0.008, -0.01 * (i % 3)), Vector3(0, 0.1 * (i % 3) - 0.1, 0))
 		z.visible = false
+		z.set_meta("keep", true)        # wechselt die Sichtbarkeit – nicht zusammenfassen
 	label(n, "EINGANG", Vector3(0, 0.05, 0.135), 0.0014, 36, Color(0.9, 0.9, 0.85))
 	return n
 
@@ -305,3 +306,54 @@ static func bench(parent: Node3D, pos: Vector3, yaw := 0.0, w := 2.0) -> Node3D:
 	for sx in [-w * 0.5 + 0.1, w * 0.5 - 0.1]:
 		box(n, Vector3(0.05, 0.45, 0.3), wm, Vector3(sx, 0.225, 0))
 	return n
+
+
+## Leistung: alle festen Requisiten unter root zu einem Mesh je Material (und Schattenart) zusammenfassen – aus einigen
+## hundert Kästen werden ≈ 30 Draw-Calls. Ausgenommen: Knoten mit Meta „keep“ (Laufzettel im Korb, Namensschilder) und
+## alles unter einem PlanningTable (Lagetisch mit eigener Darstellung). Danach sind die zusammengefassten Meshes nur bis
+## VIS_RANGE m sichtbar (von außen sieht man ohnehin nicht in die Halle). Rückgabe: Anzahl entfernter MeshInstances.
+const VIS_RANGE := 260.0
+
+
+static func merge_static(root: Node3D) -> int:
+	var groups := {}
+	var removed := 0
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("keep") or not (mi.mesh is PrimitiveMesh) or mi.material_override == null or not mi.visible:
+			continue
+		var skip := false
+		var xf := Transform3D()
+		var n: Node = mi
+		while n != root and n != null:
+			if n is PlanningTable:
+				skip = true
+				break
+			if n is Node3D:
+				xf = (n as Node3D).transform * xf
+			n = n.get_parent()
+		if skip or n == null:
+			continue
+		var key := "%d_%d" % [mi.material_override.get_instance_id(), mi.cast_shadow]
+		if not groups.has(key):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[key] = {st = st, mat = mi.material_override, shadow = mi.cast_shadow}
+		var arr := (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		(groups[key].st as SurfaceTool).append_from(am, 0, xf)
+		mi.get_parent().remove_child(mi)
+		mi.queue_free()
+		removed += 1
+	var keys := groups.keys()
+	keys.sort()
+	for k in keys:
+		var g: Dictionary = groups[k]
+		var out := MeshInstance3D.new()
+		out.name = "Zusammengefasst"
+		out.mesh = (g.st as SurfaceTool).commit()
+		out.material_override = g.mat
+		out.cast_shadow = g.shadow
+		out.visibility_range_end = VIS_RANGE
+		root.add_child(out)
+	return removed

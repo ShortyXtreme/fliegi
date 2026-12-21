@@ -457,6 +457,7 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var points := Interactable.all().filter(func(i): return g.is_ancestor_of(i)).size()
 	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
-	var ok: bool = front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
-	return [ok, "Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
-		front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
+	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
+	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
+	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
+		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]

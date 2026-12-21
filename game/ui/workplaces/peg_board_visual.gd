@@ -45,6 +45,7 @@ func _ready() -> void:
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		HallProps.cyl(self, 0.008, 0.008, 0.05, brass, Vector3(0.50, y + 0.07, 0.045), Vector3(PI * 0.5, 0, 0))
 		var plate := HallProps.box(self, Vector3(0.42, 0.13, 0.012), HallProps.mat("schild_ki", Color(0.92, 0.92, 0.90), 0.3), Vector3(0.62, y, 0.035))
+		plate.set_meta("keep", true)        # Material wechselt mit der Besetzung
 		var tx := HallProps.label(self, PegBoard.AI_PLATE, Vector3(0.62, y, 0.043), 0.0025, 44, Color(0.08, 0.08, 0.10))
 		var row := {plate = plate, text = tx, point = null}
 		if interactive:

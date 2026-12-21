@@ -59,6 +59,26 @@ func _ready() -> void:
 		w.position = Workplaces.DESK_POS[p]
 		w.rotation.y = atan2(-f.x, -f.z)
 		workplaces[p] = w
+	merged = HallProps.merge_static(self)
+	for l: Label3D in find_children("*", "Label3D", true, false):
+		if not _under_table(l):
+			l.visibility_range_end = 60.0
+	for o: OmniLight3D in find_children("*", "OmniLight3D", true, false):
+		o.distance_fade_enabled = true
+		o.distance_fade_begin = 60.0
+		o.distance_fade_length = 20.0
+
+
+## Anzahl zusammengefasster Requisiten-Kästen (Leistung, Tests).
+var merged := 0
+
+
+func _under_table(n: Node) -> bool:
+	while n != null and n != self:
+		if n is PlanningTable:
+			return true
+		n = n.get_parent()
+	return false
 
 
 func workplace(place: StringName) -> Workplace:
