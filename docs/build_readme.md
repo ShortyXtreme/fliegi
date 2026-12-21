@@ -1,4 +1,4 @@
-# Flugkern M4.5 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.6 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.5“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.6“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
