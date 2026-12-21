@@ -55,6 +55,12 @@ var convoy_visual: ConvoyVisual
 var roads_visual: RoadsVisual
 var flak: FlakBatteries
 var table: PlanningTable
+## Gefechtsstand (docs/arbeitsplaetze_konzept.md): Lagetisch + Arbeitsplätze in der ersten Halle beider Plätze.
+var post: Gefechtsstand
+var red_post: Gefechtsstand
+var council: Council
+var pins: ReconPins
+var slips: Laufzettel
 var hud: MatchHud
 var adapter: RadioRoleAdapter
 ## Lokaler Spieler (offline Peer 1).
@@ -159,6 +165,11 @@ func _services() -> void:
 	build.register_handlers(roles)
 	ordnance_planner.register_handlers(roles)
 	desk = RoleDesk.create(game, clock, roles)
+	# Gefechtsstand: Lagebesprechung mit Abstimmung (hüllt große Befehle außen ein), Aufklärung steckt, Laufzettel
+	var gs := Gefechtsstand.create_services(game, clock, roles, requests)
+	council = gs.council
+	pins = gs.pins
+	slips = gs.slips
 	for n in Nations.COUNT:
 		var ai := NationAI.create(n)
 		ai.register(clock)
@@ -474,21 +485,58 @@ func _setup_hud() -> void:
 	h.add_child(hud)
 
 
+## Gefechtsstand in der ersten Halle (Kind des Hallenmodells): Lagetisch in der Mitte, Arbeitsplätze ringsum,
+## Steckbrett am Durchgang. Blau mit Bedienung, Rot als Kulisse (gleiche Aufstellung, ohne Papierkarte).
+## Ohne Hallenmodell (Modelle fehlen): Lagetisch wie bisher an TABLE_OFFSET.
 func _setup_table() -> void:
 	var ops = game.get("blue_ops")
 	var lay: AirfieldLayout = ops.layout if ops != null else null
 	if lay == null:
 		return
-	table = PlanningTable.new()
-	table.name = "PlanningTable"
-	table.nation_id = BLUE
-	var p := lay.to_scene(lay.hangar) + Vector3(TABLE_OFFSET.x, 0.0, TABLE_OFFSET.z)
-	p.y = WorldGround.height_at(p.x, p.z)
-	table.with_model = true      # Planungstisch 3D: Holztisch, Papierkarte, Lampe, Figuren (PlanningTable3D)
-	game.add_child(table)
-	table.global_position = p + Vector3(0, 1.0, 0)
+	var hall: Node3D = ops.get_node_or_null("hangar")
+	if hall != null:
+		post = Gefechtsstand.new()
+		post.nation_id = BLUE
+		hall.add_child(post)
+		table = post.table
+		for w in post.workplaces.values():
+			(w as Workplace).nation_ai = ais[BLUE] if BLUE < ais.size() else null
+			(w as Workplace).opened.connect(_on_workplace_opened)
+			(w as Workplace).closed.connect(_on_table_closed)
+	else:
+		table = PlanningTable.new()
+		table.name = "PlanningTable"
+		table.nation_id = BLUE
+		var p := lay.to_scene(lay.hangar) + Vector3(TABLE_OFFSET.x, 0.0, TABLE_OFFSET.z)
+		p.y = WorldGround.height_at(p.x, p.z)
+		table.with_model = true      # Planungstisch 3D: Holztisch, Papierkarte, Lampe, Figuren (PlanningTable3D)
+		game.add_child(table)
+		table.global_position = p + Vector3(0, 1.0, 0)
 	table.opened.connect(_on_table_opened)
 	table.closed.connect(_on_table_closed)
+	var af = game.get("airfields")
+	if af is Dictionary:
+		for k in af:
+			var o = af[k]
+			if o is AirfieldOps and o.layout != null and o.layout.nation_id == RED and o.get_node_or_null("hangar") != null:
+				red_post = Gefechtsstand.new()
+				red_post.nation_id = RED
+				red_post.interactive = false
+				o.get_node("hangar").add_child(red_post)
+				break
+
+
+func _on_workplace_opened(_p: int, _character: Node) -> void:
+	CrewPlayerController.input_blocked = true
+	var h = game.get("hud")
+	if h is CanvasLayer:
+		(h as CanvasLayer).visible = false
+	var s = game.get("session")
+	if s != null:
+		s.context = InputBindings.Context.PLAN
+		s.context_changed.emit(InputBindings.Context.PLAN)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _on_table_opened(_p: int, _character: Node) -> void:
@@ -548,7 +596,7 @@ func on_context(ctx: int) -> void:
 
 func _held_roles() -> String:
 	var out := PackedStringArray()
-	for r in RoleService.HUMAN_ROLES:
+	for r in roles.human_roles():
 		if roles.occupant(BLUE, r) == peer:
 			out.append(RoleService.ROLE_NAMES[r])
 	return ", ".join(out)
@@ -556,4 +604,6 @@ func _held_roles() -> String:
 
 func to_array() -> Array:
 	return [clock.to_array(), eco.to_array(), convoys.to_array(), build.to_array(), intel.to_array(),
-		roles.to_array(), requests.to_array(), desk.to_array(), planners.map(func(p): return p.to_array())]
+		roles.to_array(), requests.to_array(), desk.to_array(), planners.map(func(p): return p.to_array()),
+		council.to_array() if council != null else [], pins.to_array() if pins != null else [],
+		slips.to_array() if slips != null else []]

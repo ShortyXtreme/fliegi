@@ -28,6 +28,8 @@ var with_model := false
 ## -1 = aus der Einstellung „planungstisch“, 0 = einfache 2D-Karte, 1 = 3D-Kartentisch.
 var mode_3d := -1
 var desk3d: PlanningTable3D = null
+## Gefechtsstand: Lagetisch (nur Lagebild + große Entscheidungen, Abstimmung). false = Planungstisch M4.5.
+var lagetisch := false
 
 
 func _ready() -> void:
@@ -81,6 +83,7 @@ func open_for(peer: int, character: Node = null) -> void:
 		else:
 			map = StrategyMap.new()
 		map.name = "StrategyMap"
+		map.lagetisch = lagetisch
 		map.setup(NationView.new(nation_id), MapAccess.Access.PLAN, peer)
 		if map is TableView:
 			(map as TableView).dist = PlanningTable3D.DIST_MAX * 0.8
@@ -88,12 +91,16 @@ func open_for(peer: int, character: Node = null) -> void:
 		map.close_requested.connect(close)
 		_layer.add_child(map)
 		map.grab_focus()
+	if Council.current != null:
+		Council.current.set_present(peer, nation_id, true)     # am Lagetisch = stimmberechtigt anwesend
 	opened.emit(peer, character)
 
 
 func close() -> void:
 	var p := user_peer
 	user_peer = 0
+	if Council.current != null and p != 0:
+		Council.current.set_present(p, nation_id, false)
 	if desk3d != null and desk3d.is_open:
 		desk3d.close()
 	if _character != null and is_instance_valid(_character):

@@ -171,6 +171,18 @@ static func text(r: RadioReport) -> String:
 			return "Schutzphase vorbei – ab jetzt wird angegriffen"
 		&"briefing":
 			return "Lagebesprechung: neue Vorschläge am Tisch"
+		&"council_called":
+			return "Glocke – Lagebesprechung am Lagetisch: Abstimmung über %s" % String(a.get("title", "eine Frage"))
+		&"council_result":
+			return "Lagebesprechung: %s %s%s" % [String(a.get("title", "Frage")), "angenommen" if bool(a.get("accepted", false)) else "abgelehnt",
+				" – der Einsatzleiter gab den Ausschlag" if bool(a.get("tie", false)) else ""]
+		&"slip_sent":
+			return "Laufzettel von %s an %s: %s" % [_role_word(int(a.get("from_role", -1))), _role_word(int(a.get("to_role", -1))),
+				Laufzettel.title(StringName(a.get("kind", &"")))]
+		&"slip_done":
+			return "%s hat den Laufzettel erledigt: %s" % [_role_word(int(a.get("to_role", -1))), Laufzettel.title(StringName(a.get("kind", &"")))]
+		&"slip_declined":
+			return "%s hat den Laufzettel nicht erledigt: %s" % [_role_word(int(a.get("to_role", -1))), Laufzettel.title(StringName(a.get("kind", &"")))]
 	return String(r.key)
 
 

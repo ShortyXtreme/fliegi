@@ -37,6 +37,10 @@ static func release_statics() -> void:
 	RoleDesk.current = null
 	GroundFires.current = null
 	OrdnancePlanner.current = null
+	Council.current = null          # Gefechtsstand (Lagebesprechung, Aufklärung steckt, Laufzettel)
+	ReconPins.current = null
+	Laufzettel.current = null
+	HallProps._mats.clear()
 	SquadronPlanner._by_nation.clear()
 	MapRelief.reset()
 	GroundCrewBrain.player_probe = Callable()

@@ -45,6 +45,9 @@ var selected_plot := 0
 var selected_pos := Vector3.INF
 ## Nations-KI der eigenen Nation (Vorschlagsleiste je Reiter; setzt die Integration).
 var nation_ai: NationAI = null
+## Gefechtsstand: Lagetisch zeigt nur Lagebild + große Entscheidungen (RoleTabs.lagetisch_actions); false = alter
+## Planungstisch mit allen Befehlen (Rückfall, alte Tests).
+var lagetisch := false
 var tab_panel: VBoxContainer
 var _tab_bar: HBoxContainer
 var _header: Label
@@ -141,7 +144,7 @@ func visible_entries(now_s: float) -> Array:
 	var out := []
 	if view == null or not MapAccess.can_view_map(access):
 		return out
-	for r in view.enemy_known():
+	for r in pinned_enemies():
 		out.append({id = r.entity_id, kind = r.kind, pos = r.position, age_s = r.age_s(now_s), own = false,
 			type = r.type, state = r.state, state_age_s = r.state_age_s(now_s), name = Knowledge.target_name(r)})
 	var ne := view.own()
@@ -151,6 +154,50 @@ func visible_entries(now_s: float) -> Array:
 				type = s.def.id if s.def != null else &"", state = s.state, bottleneck = ne.bottleneck(s.id),
 				name = s.def.display_name if s.def != null else ""})
 	return out
+
+
+## Lagebesprechung (Council) als Zeilen: offene Frage mit Stimmen, KI-Vorschlag, letzte Entscheidung.
+func council_lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	var co := Council.current
+	if co == null or view == null:
+		return out
+	var n := view.nation_id
+	var s: Council.Session = co.session(n)
+	if s != null:
+		out.append("LAGEBESPRECHUNG – Abstimmung: %s" % s.title())
+		var bits := PackedStringArray()
+		for r in Council.VOTERS:
+			var who: String = RoleService.ROLE_NAMES[r]
+			if s.votes.has(r):
+				var v: Dictionary = s.votes[r]
+				bits.append("%s %s%s" % [who, String(v.choice), " (KI: %s)" % v.reason if bool(v.ai) and String(v.reason) != "" else (" (KI)" if bool(v.ai) else "")])
+			else:
+				bits.append("%s: wartet auf Stimme" % who)
+		out.append(" · ".join(bits))
+		var rec := Council.ai_recommendation(view, s.topic, s.cmd)
+		out.append("Vorschlag der KI: %s – %s" % ["dafür" if rec.choice == Council.YES else "dagegen", rec.reason])
+		out.append("Frist: noch %d s (fehlende Stimmen vertritt die KI)" % maxi(0, ceili(s.deadline_s - SimClock.now_s())))
+	else:
+		var last: Council.Session = co.last_decided(n)
+		if last != null:
+			out.append("Letzte Lagebesprechung: %s – %s (Ja %d, Nein %d%s)" % [last.title(), String(last.result),
+				last.count(Council.YES), last.count(Council.NO), ", Einsatzleiter entschied" if last.by_tie else ""])
+	return out
+
+
+## Reiter (Mappen): am Lagetisch zusätzlich die Aufklärung (Stimme in der Lagebesprechung).
+func tabs() -> Array[int]:
+	var out: Array[int] = TABS.duplicate()
+	if lagetisch:
+		out.append(RoleService.Role.RECON)
+	return out
+
+
+## Feindziele, die auf dem Tisch stecken (ReconPins; ohne Dienst: alles Wissen der Nation).
+func pinned_enemies() -> Array:
+	var recs: Array = view.enemy_known() if view != null else []
+	return ReconPins.current.filter_records(view.nation_id, recs) if ReconPins.current != null and view != null else recs
 
 
 ## Eigene Kolonnen mit Lage und Ankunft (min): [{id, number, pos, eta_min, state}].
@@ -224,6 +271,13 @@ func is_occupant() -> bool:
 func request(role: int, cmd: Dictionary) -> int:
 	if not MapAccess.can_plan(access):
 		return RoleService.Result.NOT_ALLOWED
+	var k: StringName = StringName(cmd.get("kind", &""))
+	if k == Council.PROPOSE or k == Council.VOTE:
+		if Council.current == null or view == null:
+			return RoleService.Result.INVALID
+		if k == Council.PROPOSE:
+			return Council.current.propose(peer, view.nation_id, int(cmd.get("topic", -1)), cmd.get("cmd", {}))
+		return Council.current.vote(peer, view.nation_id, int(cmd.get("role", role)), StringName(cmd.get("choice", &"")))
 	command_requested.emit(role, cmd)
 	if RoleService.current == null:
 		return RoleService.Result.INVALID
@@ -233,22 +287,23 @@ func request(role: int, cmd: Dictionary) -> int:
 ## Rolle des aktiven Reiters übernehmen bzw. an die KI abgeben (nur am Tisch).
 func toggle_take() -> int:
 	var rs := RoleService.current
-	if rs == null or view == null or not MapAccess.can_plan(access):
-		return RoleService.Result.NOT_ALLOWED
+	if rs == null or view == null or not MapAccess.can_plan(access) or lagetisch:
+		return RoleService.Result.NOT_ALLOWED      # Gefechtsstand: Rollen nur am Steckbrett
 	var r := rs.release(peer, view.nation_id, tab) if is_occupant() else rs.request_take(peer, view.nation_id, tab)
 	refresh()
 	return r
 
 
 func set_tab(t: int) -> void:
-	if TABS.has(t):
+	if tabs().has(t):
 		tab = t
 		refresh()
 
 
 func next_tab(d: int) -> void:
-	var i := TABS.find(tab)
-	set_tab(TABS[posmod(i + d, TABS.size())])
+	var ts := tabs()
+	var i := ts.find(tab)
+	set_tab(ts[posmod(i + d, ts.size())])
 
 
 # --- Kartenausschnitt -------------------------------------------------------------------------
@@ -444,7 +499,7 @@ func refresh() -> void:
 		return
 	for c in _tab_bar.get_children():
 		c.queue_free()
-	for t in TABS:
+	for t in tabs():
 		var b := Button.new()
 		b.text = RoleService.ROLE_NAMES[t]
 		b.toggle_mode = true

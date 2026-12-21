@@ -14,6 +14,7 @@ const VERBS := {
 	&"queue_build": "Bauauftrag erteilt", &"reorder_build": "Bauliste umsortiert", &"cancel_build": "Bauauftrag gestrichen",
 	&"alarm_start": "Alarmstart ausgelöst", &"vector": "Jäger vektoriert", &"set_loadout": "Ausrüstung geändert",
 	&"preorder": "Vorbestellung aufgenommen", &"undo": "Befehl zurückgenommen", &"status": "Status gemeldet",
+	&"pin_target": "Ziel auf den Lagetisch gesteckt",
 }
 
 

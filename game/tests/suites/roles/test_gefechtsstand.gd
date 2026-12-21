@@ -1,0 +1,462 @@
+extends TestSuite
+## Gefechtsstand und Arbeitsplätze, Teil A (docs/arbeitsplaetze_konzept.md): Steckbrett ↔ RoleService, Sichtbarkeit je
+## Arbeitsplatz, Tagesarbeit am Platz / große Entscheidungen nur am Lagetisch, Abstimmung (Einzelspiel ohne Wartezeit,
+## Anwesenheit, Frist, Gleichstand, Kapitulation, KI-Routing), Aufklärung steckt (Mensch/Melder-KI), Laufzettel (KI und
+## Mensch), Server-Autorität, Determinismus, Aufbau in der Halle (freier Vorderteil, kurze Wege).
+
+const SUITE := "fast"
+
+var clock: SimClock
+var reg: GroundTargetRegistry
+var eco: Economy
+var rs: RoleService
+var bus: RequestBus
+var svc: IntelService
+var desk: RoleDesk
+var rr: RadioReports
+var cs: ConvoyService
+var bs: BuildService
+var md: MatchDirector
+var council: Council
+var pins: ReconPins
+var slips: Laufzettel
+
+const B := Nations.BLUE
+const R := Nations.RED
+const C := RoleService.Role.COMMAND
+const S := RoleService.Role.SUPPLY
+const F := RoleService.Role.FIELD
+const W := RoleService.Role.WORKSHOP
+const A := RoleService.Role.RECON
+
+
+func _node(n: Node, nm: String) -> Node:
+	n.name = nm
+	world.add_child(n)
+	return n
+
+
+func _setup(with_build := false) -> void:
+	clock = _node(SimClock.new(), "SimClock")
+	reg = _node(GroundTargetRegistry.new(), "GroundTargets")
+	eco = _node(Economy.new(), "Economy")
+	rs = _node(RoleService.new(), "Roles")
+	bus = _node(RequestBus.new(), "Requests")
+	svc = _node(IntelService.new(), "Intel")
+	rr = _node(RadioReports.new(), "Radio")
+	if with_build:
+		eco.add_structure(Economy.load_def(&"depot"), B, &"t_depot", Vector3(0, 0, 0))
+		eco.add_structure(Economy.load_def(&"fuel_store"), B, &"t_fuel", Vector3(4000, 0, 10))
+		eco.add_structure(Economy.load_def(&"creek_bridge"), B, &"t_bridge", Vector3(2015, 0, 0))
+		eco.add_structure(Economy.load_def(&"refinery"), R, &"r_ref", Vector3(9000, 0, 0))
+		eco.register(clock)
+		cs = _node(ConvoyService.new(), "Convoys")
+		cs.setup(eco, RoadNet.from_dict(load("res://tests/suites/economy/test_convoys.gd").graph()), clock)
+		bs = _node(BuildService.new(), "Build")
+		bs.setup(eco, cs, clock)
+		cs.register_handlers(rs)
+		bs.register_handlers(rs)
+	else:
+		eco.setup(null, clock)
+	md = _node(MatchDirector.new(), "MatchDirector")
+	md.setup(eco, clock)
+	svc.setup(eco, clock)
+	svc.observer_provider = func() -> Array: return []
+	eco.register_handlers(rs)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 0, rs.drain)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 1, bus.tick)
+	desk = RoleDesk.create(world, clock, rs)
+	var gs := Gefechtsstand.create_services(world, clock, rs, bus)
+	council = gs.council
+	pins = gs.pins
+	slips = gs.slips
+
+
+func _red(def_id: StringName) -> Structure:
+	return eco.nation(R).first_of(def_id)
+
+
+func _see(s: Structure) -> void:
+	svc.observe(B, s.position + Vector3(0, 800, 0), 800.0)
+
+
+func _last_ok(kind: StringName) -> Dictionary:
+	for i in range(rs.action_log.size() - 1, -1, -1):
+		if rs.action_log[i].kind == kind:
+			return rs.action_log[i]
+	return {}
+
+
+func _texts() -> Array:
+	var out: Array = []
+	for r in rr.reports:
+		out.append(RadioReports.text(r))
+	return out
+
+
+# --- Steckbrett ----------------------------------------------------------------------------------------------
+
+func test_peg_board_roleservice() -> Array:
+	_setup()
+	var p0 := PegBoard.plates(rs, B).map(func(p): return p.plate)
+	var h1 := PegBoard.hang(rs, 1, B, S)
+	var h2 := PegBoard.hang(rs, 2, B, S)                    # besetzt
+	var u2 := PegBoard.unhang(rs, 2, B, S)                  # nicht sein Schild
+	var p1: Dictionary = PegBoard.plates(rs, B)[1]
+	var recon := PegBoard.hang(rs, 3, B, A)                 # Aufklärung am Steckbrett übernehmbar
+	Authority.simulate_client = true
+	var client := PegBoard.hang(rs, 4, B, F)
+	var client_off := PegBoard.unhang(rs, 1, B, S)
+	Authority.simulate_client = false
+	var u1 := PegBoard.unhang(rs, 1, B, S)
+	var plain := RoleService.new()                          # Vertragsstand ohne Gefechtsstand: Aufklärung nur KI
+	var plain_recon := plain.request_take(1, B, A)
+	plain.free()
+	var R_ := RoleService.Result
+	var ok: bool = p0 == ["KI", "KI", "KI", "KI", "KI"] and h1 == R_.OK and h2 == R_.OCCUPIED and u2 == R_.NOT_OCCUPANT \
+		and p1.plate == "Spieler 1" and not p1.ai and recon == R_.OK and rs.occupant(B, A) == 3 \
+		and client == R_.NOT_SERVER and client_off == R_.NOT_SERVER and u1 == R_.OK and rs.is_ai(B, S) and plain_recon == R_.NOT_ALLOWED
+	return [ok, "Schilder %s, aufhängen %d/%d, fremd abnehmen %d, Schild „%s“, Aufklärung %d, Client %d/%d, abnehmen %d, ohne Gefechtsstand %d" % [
+		p0, h1, h2, u2, p1.plate, recon, client, client_off, u1, plain_recon]]
+
+
+func test_peg_board_visual_interaction() -> Array:
+	_setup()
+	var pb := PegBoardVisual.new()
+	pb.nation_id = B
+	world.add_child(pb)
+	var row: Dictionary = pb.rows[W]
+	var pt: Interactable = row.point
+	var before := pt.actions_for(null).map(func(a): return a.id)
+	pt.performed.emit(PegBoardVisual.ACT_HANG, null)
+	var taken := rs.occupant(B, W)
+	var plate := pb.plate_of(W)
+	var after := pt.actions_for(null).map(func(a): return a.id)
+	rs.release(1, B, W)                                     # auch über RoleService direkt: Schild folgt (role_changed)
+	var plate2 := pb.plate_of(W)
+	var ok: bool = before == [PegBoardVisual.ACT_HANG] and taken == 1 and plate == "Spieler 1" \
+		and after == [PegBoardVisual.ACT_TAKE_OFF] and plate2 == "KI" and pb.rows.size() == 5
+	return [ok, "Aktionen vorher %s, übernommen %d, Schild „%s“, nachher %s, nach Abgabe „%s“" % [before, taken, plate, after, plate2]]
+
+
+# --- Sichtbarkeit und Tagesarbeit ---------------------------------------------------------------------------
+
+func test_visibility_per_workplace() -> Array:
+	_setup()
+	_see(_red(&"refinery"))
+	var view := NationView.new(B)
+	var now := SimClock.now_s()
+	var t := {}
+	for p in Workplaces.PLACES:
+		t[p] = "\n".join(Workplaces.lines(p, view, now))
+	var supply_ok: bool = String(t[Workplaces.SUPPLY]).contains("Lager") and not String(t[Workplaces.SUPPLY]).contains("Feindziel")
+	var recon_ok: bool = String(t[Workplaces.RECON]).contains("Feindziel") and not String(t[Workplaces.RECON]).contains("Lager ")
+	var ws_ok: bool = String(t[Workplaces.WORKSHOP]).contains("Maschinen bereit") and not String(t[Workplaces.WORKSHOP]).contains("Betrieb") \
+		and not String(t[Workplaces.WORKSHOP]).contains("Feindziel")
+	var field_ok: bool = not String(t[Workplaces.FIELD]).contains("Lager ") and not String(t[Workplaces.FIELD]).contains("Feindziel")
+	var pilots_ok: bool = not String(t[Workplaces.PILOTS]).contains("Lager ")
+	var table_ok: bool = String(t[Workplaces.LAGETISCH]).contains("Lager") and String(t[Workplaces.LAGETISCH]).contains("Feindziel")
+	# Gesamtbild nur am Lagetisch: kein Arbeitsplatz sieht Lager UND Feindlage
+	var only_table := true
+	for p in Workplaces.DESKS:
+		if Workplaces.can_see(p, Workplaces.ENEMY) and (Workplaces.can_see(p, Workplaces.STOCKS) or Workplaces.can_see(p, Workplaces.FIELD_STOCKS)):
+			only_table = false
+	var ok := supply_ok and recon_ok and ws_ok and field_ok and pilots_ok and table_ok and only_table
+	return [ok, "Nachschub %s, Aufklärung %s, Werkstatt %s, Platzleitung %s, Piloten %s, Lagetisch %s, Gesamtbild nur am Tisch %s" % [
+		supply_ok, recon_ok, ws_ok, field_ok, pilots_ok, table_ok, only_table]]
+
+
+func _workplace(place: StringName) -> Workplace:
+	var w := Workplace.new()
+	w.place_id = place
+	w.nation_id = B
+	w.show_ui = false
+	world.add_child(w)
+	return w
+
+
+func test_workplace_daily_and_big_only_at_table() -> Array:
+	_setup(true)
+	var own := eco.nation(B).first_of(&"fuel_store")
+	own.state = Structure.State.DAMAGED
+	var wf := _workplace(Workplaces.FIELD)
+	var none: int = wf.content(1).actions.size()               # KI führt: keine Vordrucke
+	rs.request_take(1, B, F)
+	var acts: Array = wf.content(1).actions
+	var build := acts.filter(func(a): return a.cmd.kind == RoleCommand.QUEUE_BUILD)
+	var r1 := wf.request(1, build[0].cmd) if not build.is_empty() else -1
+	clock.advance_steps(1)
+	var applied := _last_ok(RoleCommand.QUEUE_BUILD)
+	var stranger := wf.request(2, build[0].cmd) if not build.is_empty() else -1
+	rs.request_take(1, B, W)
+	var ww := _workplace(Workplaces.WORKSHOP)
+	var wacts: Array = ww.content(1).actions
+	var no_research := wacts.filter(func(a): return a.cmd.kind == RoleCommand.CHOOSE_RESEARCH).is_empty()
+	var big := ww.request(1, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = &"tier2"}))
+	var ok: bool = none == 0 and not build.is_empty() and r1 == RoleService.Result.OK and not applied.is_empty() and bool(applied.ok) \
+		and int(applied.peer) == 1 and stranger == RoleService.Result.NOT_OCCUPANT and no_research and big == RoleService.Result.NOT_ALLOWED
+	return [ok, "ohne Rolle %d Vordrucke, Bau %d → %s, Fremder %d, Werkstatt ohne Forschung %s, Forschung am Platz %d" % [
+		none, r1, applied, stranger, no_research, big]]
+
+
+func test_lagetisch_shows_only_big_decisions() -> Array:
+	_setup()
+	var ref := _red(&"refinery")
+	_see(ref)
+	pins.pin_now(B, ref.id)
+	rs.request_take(1, B, C)
+	rs.request_take(1, B, S)
+	var m := StrategyMap.new()
+	m.lagetisch = true
+	m.setup(NationView.new(B), MapAccess.Access.PLAN, 1)
+	m.selected_id = ref.id
+	m.tab = C
+	var ca := RoleTabs.actions(m)
+	var kinds := ca.map(func(a): return StringName(a.cmd.kind))
+	var proposes := ca.filter(func(a): return a.cmd.kind == Council.PROPOSE).map(func(a): return int(a.cmd.topic))
+	m.tab = S
+	var sa := RoleTabs.actions(m)
+	var take := m.toggle_take()
+	m.free()
+	var ok: bool = not kinds.has(RoleCommand.ORDER_MAJOR_RAID) and not kinds.has(RoleCommand.CHOOSE_RESEARCH) \
+		and proposes.has(Council.Topic.MAJOR_RAID) and proposes.has(Council.Topic.FOCUS) and proposes.has(Council.Topic.RESEARCH) \
+		and proposes.has(Council.Topic.CAPITULATION) and proposes.has(Council.Topic.CEASEFIRE) and kinds.has(RoleCommand.POST_BOUNTY) \
+		and sa.filter(func(a): return a.cmd.kind == RoleCommand.DISPATCH_CONVOY or a.cmd.kind == RoleCommand.SET_MIN_STOCK).is_empty() \
+		and take == RoleService.Result.NOT_ALLOWED
+	return [ok, "Einsatzleiter: Fragen %s, Arten %s; Nachschub-Mappe %d Vordrucke; Übernehmen am Tisch %d" % [proposes, kinds, sa.size(), take]]
+
+
+# --- Abstimmung ---------------------------------------------------------------------------------------------------
+
+func test_council_single_player_no_wait() -> Array:
+	_setup()
+	rs.request_take(1, B, C)
+	council.set_present(1, B, true)
+	var node: StringName = eco.nation(B).research.choosable()[0]
+	var r := council.propose(1, B, Council.Topic.RESEARCH, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = node}))
+	var votes := council.session(B).votes.size()
+	var waiting := council.waiting_for(B)
+	clock.advance_steps(2)
+	var last := council.last_decided(B)
+	var chosen := _last_ok(RoleCommand.CHOOSE_RESEARCH)
+	var called := _texts().filter(func(t): return t.begins_with("Glocke")).size()
+	var ok: bool = r == RoleService.Result.OK and votes == 5 and waiting.is_empty() and council.session(B) == null \
+		and last != null and last.result == &"angenommen" and not chosen.is_empty() and bool(chosen.ok) and called == 1
+	return [ok, "Frage %d, Stimmen sofort %d (KI vertritt), wartet auf %s, Ergebnis %s, Forschung %s, Glocke %d" % [
+		r, votes, waiting, last.result if last != null else "-", chosen, called]]
+
+
+func test_council_presence_deadline_and_tie() -> Array:
+	_setup()
+	for i in 5:
+		rs.request_take(i + 1, B, Council.VOTERS[i])
+	for p in [1, 2, 3, 4]:
+		council.set_present(p, B, true)                     # Aufklärung (Peer 5) ist nicht am Tisch
+	council.propose(1, B, Council.Topic.CEASEFIRE)
+	var s := council.session(B)
+	var recon_ai: bool = s.votes.has(A) and bool(s.votes[A].ai)
+	var wait0 := council.waiting_for(B)
+	var not_present := council.vote(5, B, A, Council.YES)
+	var wrong_role := council.vote(2, B, F, Council.NO)
+	council.vote(2, B, S, Council.NO)
+	council.vote(3, B, F, Council.ABSTAIN)
+	clock.advance_steps(3)
+	var still_open := council.session(B) != null           # Werkstatt (anwesend) hat noch nicht gestimmt
+	council.vote(4, B, W, Council.NO)
+	# Aufklärung-KI stimmt beim Waffenstillstand mit Nein (Lage hält): Ja 1, Nein 3 → abgelehnt
+	clock.advance_steps(1)
+	var first := council.last_decided(B)
+	# Gleichstand: Ja (Einsatzleiter) + Ja (Werkstatt) gegen Nein (Nachschub) + Nein (Aufklärung-KI), Enthaltung
+	clock.advance_steps(1)
+	council.propose(1, B, Council.Topic.CEASEFIRE)
+	council.vote(2, B, S, Council.NO)
+	council.vote(3, B, F, Council.ABSTAIN)
+	council.vote(4, B, W, Council.YES)
+	clock.advance_steps(1)
+	var tie := council.last_decided(B)
+	# Frist: anwesender Mensch stimmt nicht – nach DEADLINE_S vertritt ihn die KI
+	council.propose(1, B, Council.Topic.CEASEFIRE)
+	clock.advance_steps(int(Council.DEADLINE_S) - 5)
+	var before_deadline := council.session(B) != null
+	clock.advance_steps(10)
+	var late := council.last_decided(B)
+	var late_ai: bool = late != null and bool(late.votes[S].ai)
+	var ok: bool = recon_ai and wait0 == [S, F, W] and not_present == RoleService.Result.NOT_ALLOWED \
+		and wrong_role == RoleService.Result.NOT_OCCUPANT and still_open and first != null and first.result == &"abgelehnt" \
+		and tie != null and tie.by_tie and tie.result == &"angenommen" and council.ceasefire_offered.has(B) \
+		and before_deadline and late != null and late.id != tie.id and late_ai
+	return [ok, "abwesend → KI %s, wartet %s, abwesend stimmt %d, fremde Rolle %d, offen %s, 1. %s, Gleichstand %s/%s, Frist %s → KI %s" % [
+		recon_ai, wait0, not_present, wrong_role, still_open, first.result if first else "-", tie.by_tie if tie else false,
+		tie.result if tie else "-", before_deadline, late_ai]]
+
+
+func test_council_capitulation_ends_match() -> Array:
+	_setup()
+	for i in 5:
+		rs.request_take(i + 1, B, Council.VOTERS[i])
+		council.set_present(i + 1, B, true)
+	council.propose(1, B, Council.Topic.CAPITULATION)
+	for i in range(1, 5):
+		council.vote(i + 1, B, Council.VOTERS[i], Council.YES)
+	clock.advance_steps(1)
+	var ok: bool = md.phase == MatchDirector.Phase.ENDED and md.winner == R and md.end_reason == &"capitulation"
+	return [ok, "Partie %d, Sieger %d, Grund %s" % [md.phase, md.winner, md.end_reason]]
+
+
+func test_council_server_only_and_routing() -> Array:
+	_setup()
+	rs.request_take(1, B, C)
+	Authority.simulate_client = true
+	var p := council.propose(1, B, Council.Topic.CEASEFIRE)
+	var v := council.vote(1, B, C, Council.YES)
+	Authority.simulate_client = false
+	# KI-Einsatzleiter einer Nation ohne Menschen entscheidet allein (wie M4) …
+	var node: StringName = eco.nation(R).research.choosable()[0]
+	rs.submit(0, R, C, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = node}))
+	clock.advance_steps(1)
+	var red_direct := _last_ok(RoleCommand.CHOOSE_RESEARCH)
+	var red_no_session := council.session(R) == null
+	# … hält ein Mensch eine Rolle, wird der KI-Befehl zur Frage an die Lagebesprechung
+	rs.release(1, B, C)
+	rs.request_take(1, B, S)
+	var bnode: StringName = eco.nation(B).research.choosable()[0]
+	rs.submit(0, B, C, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = bnode}))
+	clock.advance_steps(1)
+	var routed: bool = rs.action_log.back().kind == RoleCommand.CHOOSE_RESEARCH and not bool(rs.action_log.back().ok)
+	var opened: bool = council.session(B) != null or council.last_decided(B) != null
+	clock.advance_steps(2)
+	var dec := council.last_decided(B)
+	var executed := _last_ok(RoleCommand.CHOOSE_RESEARCH)
+	var ok: bool = p == RoleService.Result.NOT_SERVER and v == RoleService.Result.NOT_SERVER and bool(red_direct.get("ok", false)) \
+		and red_no_session and routed and opened and dec != null and dec.result == &"angenommen" and int(executed.nation) == B and bool(executed.ok)
+	return [ok, "Client %d/%d, Rot allein %s, umgeleitet %s, Beschluss %s, ausgeführt %s" % [p, v, red_direct.get("ok", false), routed,
+		dec.result if dec else "-", executed]]
+
+
+# --- Aufklärung steckt --------------------------------------------------------------------------------------------
+
+func test_recon_pins_table_display() -> Array:
+	_setup()
+	rs.request_take(1, B, A)
+	var ref := _red(&"refinery")
+	_see(ref)
+	var view := NationView.new(B)
+	var known := view.enemy_known().map(func(r): return r.entity_id).has(ref.id)
+	var m := StrategyMap.new()
+	m.lagetisch = true
+	m.setup(view, MapAccess.Access.PLAN, 1)
+	var shown := func() -> bool:
+		return m.visible_entries(SimClock.now_s()).any(func(e): return not e.own and e.id == ref.id)
+	var fig := func() -> bool:
+		return TableFigures.figures_for(view, SimClock.now_s()).any(func(f): return f.key == "e%d" % ref.id)
+	clock.advance_steps(int(ReconPins.MELDER_DELAY_S) * 2)
+	var hidden_human: bool = not shown.call() and not fig.call() and pins.pending(B).has(ref.id)
+	var wp := _workplace(Workplaces.RECON)
+	var pin_acts: Array = wp.content(1).actions.filter(func(a): return a.cmd.kind == RoleCommand.PIN_TARGET \
+		and int(a.cmd.get("target_id", 0)) == ref.id)
+	var r := wp.request(1, pin_acts[0].cmd) if not pin_acts.is_empty() else -1
+	clock.advance_steps(1)
+	var shown_after: bool = shown.call() and fig.call()
+	# Melder-KI: Rolle frei → neues Ziel steckt nach MELDER_DELAY_S
+	rs.release(1, B, A)
+	var mine: Structure = null
+	for st in eco.nation(R).structures:
+		if not svc.intel(B).knows(st.id) and st.position.distance_to(ref.position) > 4000.0:
+			mine = st
+			break
+	_see(mine)
+	clock.advance_steps(int(ReconPins.MELDER_DELAY_S) - 5)
+	var early := pins.is_pinned(B, mine.id)
+	clock.advance_steps(8)
+	var late := pins.is_pinned(B, mine.id)
+	var still_known := svc.intel(B).knows(mine.id) and svc.intel(B).knows(ref.id)
+	m.free()
+	var ok: bool = known and hidden_human and r == RoleService.Result.OK and shown_after and not early and late and still_known
+	return [ok, "Wissen %s, ungesteckt verborgen %s, stecken %d → sichtbar %s, Melder vor Frist %s, danach %s, Intel unverändert %s" % [
+		known, hidden_human, r, shown_after, early, late, still_known]]
+
+
+# --- Laufzettel ---------------------------------------------------------------------------------------------------
+
+func test_laufzettel_ai_and_human() -> Array:
+	_setup(true)
+	var fs := eco.nation(B).first_of(&"fuel_store")
+	fs.state = Structure.State.DAMAGED
+	rs.request_take(1, B, W)
+	var id := slips.send(1, B, W, Laufzettel.REPAIR)
+	var foreign := slips.send(2, B, W, Laufzettel.REPAIR)          # hält die Werkstatt nicht
+	var not_allowed := slips.send(1, B, W, Laufzettel.RECON)       # Werkstatt schickt keine Aufklärungszettel
+	var in_box := slips.inbox(B, F).size()
+	clock.advance_steps(int(Laufzettel.AI_DELAY_S) + 2)
+	var ai_done: bool = slips.done.size() == 1 and bool(slips.done[0].ok) and int(slips.done[0].by_peer) == 0
+	var queued := bs.queue_of(B).any(func(o): return o.target_id == fs.id)
+	# Mensch in der Platzleitung: Zettel bleibt im Korb, bis er ihn erledigt
+	rs.request_take(2, B, F)
+	bs.queue_of(B).clear()
+	var id2 := slips.send(1, B, W, Laufzettel.REPAIR)
+	clock.advance_steps(int(Laufzettel.AI_DELAY_S) + 5)
+	var waits := slips.inbox(B, F).size() == 1
+	var wf := _workplace(Workplaces.FIELD)
+	var box: Array = wf.content(2).inbox
+	var stranger := slips.answer(1, id2, &"accept")
+	var r := wf.request(2, box[0].choices[0].cmd) if not box.is_empty() and not (box[0].choices as Array).is_empty() else -1
+	clock.advance_steps(1)
+	var human_done: bool = slips.done.size() == 2 and bool(slips.done[1].ok) and int(slips.done[1].by_peer) == 2
+	var by_human := _last_ok(RoleCommand.QUEUE_BUILD)
+	var radio := _texts()
+	var radio_ok := radio.any(func(t): return t.begins_with("Laufzettel von Werkstatt an Platzleitung")) \
+		and radio.any(func(t): return t.begins_with("Platzleitung hat den Laufzettel erledigt"))
+	var ok: bool = id != 0 and foreign == 0 and not_allowed == 0 and in_box == 1 and ai_done and queued and waits \
+		and not box.is_empty() and not stranger and r == RoleService.Result.OK and human_done and int(by_human.peer) == 2 and radio_ok
+	return [ok, "Zettel %d, fremd %d, unerlaubt %d, im Korb %d, KI erledigt %s (Bau %s), Mensch: wartet %s, Fremder %s, erledigt %d → %s, Funk %s" % [
+		id, foreign, not_allowed, in_box, ai_done, queued, waits, stranger, r, human_done, radio_ok]]
+
+
+# --- Determinismus ------------------------------------------------------------------------------------------------
+
+func _run_once() -> Array:
+	_setup(true)
+	rs.request_take(1, B, C)
+	council.set_present(1, B, true)
+	_see(_red(&"refinery"))
+	eco.nation(B).first_of(&"fuel_store").state = Structure.State.DAMAGED
+	slips.send(1, B, C, Laufzettel.REPAIR)
+	slips.send(1, B, C, Laufzettel.RECON)
+	council.propose(1, B, Council.Topic.CEASEFIRE)
+	clock.advance_steps(150)
+	var out := [council.to_array(), pins.to_array(), slips.to_array(), rs.to_array(), bus.to_array()]
+	for n in world.get_children():
+		world.remove_child(n)
+		n.free()
+	EconomyEvents.reset()
+	EntityIds.reset()
+	return out
+
+
+func test_gefechtsstand_deterministic() -> Array:
+	var a := _run_once()
+	var b := _run_once()
+	var ok: bool = var_to_str(a) == var_to_str(b) and (a[1][B][0] as Array).size() >= 1 and (a[0][1] as Array).size() == 1
+	return [ok, "gleich %s, gesteckt %s, Beschlüsse %d" % [var_to_str(a) == var_to_str(b), a[1][B][0], (a[0][1] as Array).size()]]
+
+
+# --- Aufbau in der Halle ------------------------------------------------------------------------------------------
+
+func test_gefechtsstand_layout_in_hall() -> Array:
+	_setup()
+	var g := Gefechtsstand.new()
+	g.nation_id = B
+	world.add_child(g)
+	var front_free := g.front_is_free()
+	var in_area := Workplaces.in_area(Workplaces.TABLE_POS) and Workplaces.in_area(g.peg_board.position + Vector3(0, 0, 0.2))
+	var far := 0.0
+	for p in Workplaces.DESKS:
+		in_area = in_area and Workplaces.in_area(Workplaces.DESK_POS[p])
+		far = maxf(far, (Workplaces.DESK_POS[p] as Vector3).distance_to(Workplaces.TABLE_POS))
+	var inside_hall: bool = Workplaces.AREA_X + 0.5 <= AirfieldOps.HANGAR_HALF_W and Workplaces.AREA_Z.y <= AirfieldOps.HANGAR_BACK_Z
+	var points := Interactable.all().filter(func(i): return g.is_ancestor_of(i)).size()
+	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
+	var table_ok: bool = g.table != null and g.table.lagetisch
+	var ok: bool = front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
+	return [ok, "Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
+		front_free, front_depth, in_area, inside_hall, far, points, table_ok]]

@@ -13,6 +13,9 @@ const ROLE_KEYS: Array[StringName] = [&"command", &"supply", &"field", &"worksho
 const ROLE_NAMES := ["Einsatzleiter", "Nachschub", "Platzleitung", "Werkstatt", "Aufklärung", "Pilot"]
 ## In M4 von Menschen übernehmbar (plan_m4 §2.1); RECON nur KI, PILOT ist kein Tisch-Sitz.
 const HUMAN_ROLES: Array[int] = [Role.COMMAND, Role.SUPPLY, Role.FIELD, Role.WORKSHOP]
+## Gefechtsstand (docs/arbeitsplaetze_konzept.md): zusätzlich von Menschen übernehmbare Rollen (Steckbrett).
+## Leer = Vertragsstand M4 (nur HUMAN_ROLES); die Partie hängt hier RECON an (Aufklärung steckt Ziele).
+var extra_human_roles: Array[int] = []
 ## Automatik-Stufen, wenn ein Mensch die Rolle hält, aber gerade fliegt (GDD §5.2).
 enum Automation { SUGGEST, ROUTINE, FULL }
 ## Übergabezettel beim Einsteigen ins Cockpit (Recherche 3.0 D).
@@ -93,7 +96,7 @@ func request_take(peer: int, nation: int, role: int) -> int:
 	var v := _valid(nation, role)
 	if v != Result.OK:
 		return v
-	if peer <= 0 or not HUMAN_ROLES.has(role):
+	if peer <= 0 or not human_roles().has(role):
 		return Result.NOT_ALLOWED
 	var cur: int = _occupant[nation][role]
 	if cur != 0 and cur != peer:
@@ -101,6 +104,15 @@ func request_take(peer: int, nation: int, role: int) -> int:
 	_occupant[nation][role] = peer
 	EconomyEvents.bus().role_changed.emit(nation, role, peer)
 	return Result.OK
+
+
+## Von Menschen übernehmbare Rollen dieser Partie (HUMAN_ROLES + extra_human_roles).
+func human_roles() -> Array[int]:
+	var out: Array[int] = HUMAN_ROLES.duplicate()
+	for r in extra_human_roles:
+		if not out.has(r):
+			out.append(r)
+	return out
 
 
 ## Rolle an die KI zurückgeben.
