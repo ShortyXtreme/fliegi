@@ -11,6 +11,8 @@ extends Node3D
 
 const PEG_POS := Vector3(2.4, 0.0, 0.5)
 const SIGN_Y := 2.35
+## Oberkante der Bodenplatte im Hallenmodell (frame, y 0 … 0,06 m).
+const HALL_FLOOR_Y := 0.06
 
 var nation_id: int = Nations.BLUE
 var interactive := true
@@ -25,10 +27,9 @@ var solid_boxes: Array = []
 
 func _ready() -> void:
 	name = "Gefechtsstand"
-	# Hallenboden: Betonplatte der Halle (AirfieldOps.hangar_floor) liegt etwas über dem Modell-Ursprung
-	var cf := get_parent().get_node_or_null("concrete_floor") as Node3D if get_parent() != null else null
-	if cf != null:
-		position.y = cf.position.y
+	# Hallenboden: Bodenplatte von hangar.glb (Mesh „frame“) ist 6 cm dick – darauf stehen Dielen und Möbel.
+	if get_parent() != null and get_parent().get_node_or_null("concrete_floor") != null:
+		position.y = HALL_FLOOR_Y
 	_area()
 	if interactive:
 		table = PlanningTable.new()
