@@ -1,4 +1,12 @@
-# Konzept: Lagetisch + Arbeitsplätze der Rollen (PO-Entscheidung 20.12.2026)
+# Konzept: Lagetisch + Arbeitsplätze der Rollen (PO-Entscheidung 20.12.2026, Ortsänderung 21.12.2026)
+
+> **PO-Änderung 21.12.2026 (ersetzt die Orts-Aufteilung unten):** Kein eigenes Gefechtsstand-Gebäude und keine verteilten
+> Orte. **Alle Arbeitsplätze stehen in der ersten Halle** als Arbeitstische **rund um den Lagetisch** (Mitte). Die Halle
+> bleibt Flugzeughalle: der Gefechtsstand ist ein **abgegrenzter Bereich** (hinterer Teil mit Holzboden, Bretterwand mit
+> Durchgang und Regalen, Lampen); vorn bleibt Platz für eine Maschine, Wagen und Personal. Steckbrett am Durchgang.
+> Alle übrigen Regeln (Steckbrett, Sichtbarkeit je Platz, große Entscheidungen am Lagetisch mit Abstimmung, Aufklärung
+> steckt, Laufzettel) gelten unverändert. Die Tabelle „Aufteilung“ gilt nur noch für **Rolle ↔ Tätigkeit**; die Spalte
+> „Ort“ ist durch den Hallenplan unten ersetzt.
 
 ## Grundsatz
 - **Lagetisch** (3D-Planungstisch im Gefechtsstand) = gemeinsames Lagebild: jeder sieht dort alles, was die eigene Nation weiß. Dort finden nur **große Entscheidungen** statt.
@@ -14,6 +22,35 @@
 | Werkstatt & Bodenpersonal | Werkstattbüro: Wartungstafel je Maschine, Zeichenbrett | in der Halle | Ausrüstung (Jabo), Reparaturen, Personal, Entwicklung |
 | Piloten | Bereitschaftsraum: Einsatztafel | neben der Halle | Aufträge annehmen, Bericht nach Landung |
 
+## Hallenplan (ab 21.12.2026, umgesetzt in Teil A)
+
+Halle `hangar.glb`, Hallen-lokal: Breite x ±12 m, Tor vorn bei z = −9, Rückwand z = +9 (im Spiel öffnet das Tor nach Osten
+zum Rollweg). Daten: `roles/workplaces.gd` (`Workplaces`), Aufbau: `ui/workplaces/gefechtsstand.gd`.
+
+```
+            Rückwand (z = +9)
+  ┌────────────────────────────────────────────────┐
+  │  Auswertung       Einsatztafel   LAGE-Tafel  Werkstatt- │
+  │  Aufklärung       (Piloten, Bank)            büro       │
+  │  (Leuchttisch,                                (Wartungs-│
+  │   Empfänger)           ┌──────────┐           tafel,    │
+  │                        │ LAGETISCH│           Zeichen-  │
+  │  Schreibstube          └──────────┘           brett)    │
+  │  Nachschub                                   Flugleitung│
+  │  (Lagertafel,                                (Bauplan,  │
+  │   Fahrtenbrett,                               Telefone) │
+  │   Eingangskorb)                                         │
+  │  Regale ═══════════╗ GEFECHTSSTAND ╔═══ Steckbrett ═══ │  ← Bretterwand z = +0,6, Durchgang 2,8 m
+  │                                                         │
+  │        frei: Maschine / Wagen / Personal (≈ 9,6 m tief) │
+  └──────────────────────── Tor (z = −9) ──────────────────┘
+```
+
+- Lagetisch (2,4 × 1,5 m) in der Mitte (z = 4,7); kein Arbeitsplatz ist weiter als 9,5 m entfernt.
+- Kollision: Bretterwand (zwei Teile), Regale, Lagetisch, je Pult eine Box, Steckbrett. Personal und Wagen betreten die
+  Halle ohnehin nicht (die Halle ist als Ganzes Hindernis der Wegsuche); Abstellplätze liegen vor der Halle – unverändert.
+- Die rote Nation bekommt dieselbe Aufstellung als Kulisse (ohne Papierkarte und Interaktion).
+
 ## Rollenwahl
 **Steckbrett am Eingang des Gefechtsstands:** Namensschild zu einer Rolle hängen (übernehmen) bzw. abnehmen (abgeben). Freie Rollen tragen ein „KI“-Schild. Jeder sieht auf einen Blick, wer was macht.
 
@@ -25,3 +62,44 @@
 
 ## Epochen
 Laufzettel + Feldtelefon → Fernschreiber/Rohrpost → Funk + Radar-Plot am Lagetisch (Meldungen schneller, weniger Laufen). An Forschung/Einsatzleiter-Upgrade gekoppelt.
+
+## Umsetzungsstand Teil A (Branch gefechtsstand)
+
+| Regel | Umsetzung | Test (`tests/suites/roles/test_gefechtsstand.gd`) |
+|---|---|---|
+| Steckbrett | `PegBoard` (Logik, nur `RoleService.request_take/release`), `PegBoardVisual` (je Rolle Haken + Schild „KI“/„Spieler n“, Interaktion „Namensschild aufhängen/abnehmen“). Aufklärung ist in der Partie übernehmbar (`RoleService.extra_human_roles`, Vertragsstand ohne Gefechtsstand unverändert). Der Lagetisch hat kein „Übernehmen“ mehr. | `test_peg_board_roleservice`, `test_peg_board_visual_interaction` |
+| Rahmen Arbeitsplatz | `Workplace` (Pult/Tafel/Requisiten, Kollision, Interactable, Kamera-Schwenk, `content()`/`request()`), `WorkplacePanel` (Kreidetafel + Aktenmappe im Zeitstil `PeriodTheme`), `WorkplaceContext` (RoleTabs ohne Karte). | `test_workplace_daily_and_big_only_at_table` |
+| Sichtbarkeit je Platz | `Workplaces.CATEGORIES` + `lines()`: Nachschub Lager/Kolonnen/Betriebe; Aufklärung Feindziele/Luftlage; Platzleitung Schäden/Bauliste/Luftlage; Werkstatt Maschinen + Platz-Lager; Piloten Schwerpunkte/Luftlage; Lagetisch alles. | `test_visibility_per_workplace` |
+| Große Entscheidungen nur am Lagetisch | `Council` (Lagebesprechung): Großangriff, Forschungsrichtung, Schwerpunkt-Wechsel (Schwerpunkt 1), Waffenstillstand, Kapitulation. Glocke = Funk an alle. Anwesend = am Lagetisch (`set_present`); abwesende/freie Rollen vertritt die KI sofort (mit Begründung); Frist 90 s; Gleichstand → Stimme des Einsatzleiters. Einzelspiel: Entscheidung im nächsten Sim-Schritt. KI-Einsatzleiter/Werkstatt-KI stellen große Entscheidungen zur Abstimmung, sobald Menschen Rollen halten. Arbeitsplätze lehnen große Befehle ab. | `test_council_single_player_no_wait`, `test_council_presence_deadline_and_tie`, `test_council_capitulation_ends_match`, `test_council_server_only_and_routing`, `test_lagetisch_shows_only_big_decisions` |
+| Aufklärung steckt | `ReconPins`: Lagetisch-Figuren und 2D-Karte zeigen Feindziele erst gesteckt; Mensch steckt an der Auswertung (`RoleCommand.PIN_TARGET`), Melder-KI nach 60 s; Startwissen steckt sofort. `IntelService` bleibt Quelle (KI, Kniekarte, Funk unverändert). | `test_recon_pins_table_display` |
+| Laufzettel/Telefon | `Laufzettel` über `RequestBus`: Munition/Bomben, Flugbenzin (→ Nachschub), Instandsetzung (→ Platzleitung), Ziele stecken (→ Aufklärung); Korb am Pult (Zettel sichtbar), KI erledigt nach 20 s, Frist 180 s, Funkmeldung gesendet/erledigt/abgelehnt. | `test_laufzettel_ai_and_human` |
+| Determinismus | nur SimClock-Zeit, feste Reihenfolgen, `to_array()` je Dienst (auch in `MatchSetup.to_array`). | `test_gefechtsstand_deterministic` |
+| Aufbau in der Halle | freier Vorderteil, alles im Bereich, kurze Wege, 11 Interaktionspunkte. | `test_gefechtsstand_layout_in_hall` |
+
+Bilder: `docs/screens_gefechtsstand/` (vorher: `gefechtsstand_vorher_*.png`, nachher: `gefechtsstand_nachher_*.png`),
+erzeugt mit `tools/screenshot_gefechtsstand.gd`.
+
+## Teil B – Ausbau der Arbeitsplätze (Aufgabenliste)
+
+1. **Schreibstube Nachschub:** Kreidetafel „Lager“ mit echten Kreidezahlen (nur für Nachschub lesbar, sonst verwischt),
+   Fahrtenbrett mit Steckfähnchen je Kolonne (Abfahrt/Ankunft, Halt), Fahrplan ziehen statt Knopfliste, Prioritäten der
+   Lager per Steckreihenfolge (`SET_STORE_PRIORITY`), Mindestbestände je Ware.
+2. **Auswertung Aufklärung:** Leuchttisch mit Luftbildern der Aufklärungsflüge (Fotos aus `RECON_FLIGHT`), Lupe,
+   Bestätigen/Verwerfen unsicherer Meldungen, Horchfunk-Empfänger (Quelle `RADIO_INTERCEPT`: abgehörte Sammelmeldungen),
+   Zielkartei mit Alter/Zustand, Aufklärungsflug beim Einsatzleiter per Laufzettel anfordern.
+3. **Flugleitung (Platzleitung):** Bauplan-Brett mit Bauplätzen als Grundriss (Ziehen = Bauauftrag), Flak-Fernsprecher
+   (Feuerfreigabe/Sektoren), Postenmeldungen als Zettel, Alarmstart-Glocke.
+4. **Werkstattbüro:** Wartungstafel je Maschine (Zustand, Munition, Ausrüstung, Reparaturzeit), Zeichenbrett
+   (Entwicklung, Forschungsvorschlag an die Lagebesprechung), Personal ausbilden (Entscheidungslog 22.11.).
+5. **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
+   Kopfgelder, Begleitschutz-Anfragen.
+6. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
+   Stecknadeln/Fähnchen als eigene Figurenart für frisch gesteckte Ziele, Melder-Figur der KI.
+7. **Laufzettel/Telefon:** Feldtelefon klingelt am Pult (Ton), Epochen Fernschreiber/Rohrpost → Funk (Forschung),
+   weitere Zettelarten (Begleitschutz, Ersatzteile, Personal), Rückfrage-Zettel.
+8. **Mehrspieler:** `Council.vote`/`Laufzettel.answer`/Steckbrett als RPC (heute direkte Server-Aufrufe), Anwesenheit
+   je Peer am Tisch, Namensschilder mit Spielernamen (Steam).
+9. **Diplomatie:** Waffenstillstand ist heute nur ein Angebot (`Council.ceasefire_offered`); Annahme durch die
+   Gegennation und Wirkung (Angriffsruhe) fehlen.
+10. **Feinschliff Halle:** Licht/Atmosphäre (Fenster, Staub), Geräusche (Schreibmaschine, Funk), Figuren der KI-Rollen
+    an ihren Pulten (sitzen/arbeiten), Weg-Hinweise am Boden.

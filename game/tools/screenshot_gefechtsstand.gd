@@ -70,7 +70,7 @@ func _services() -> void:
 		if st != null:
 			svc.observe(B, st.position + Vector3(0, 600, 0), 700.0)
 	services = {clock = clock, eco = eco, rs = rs, bus = bus, intel = svc, td = td}
-	if what == "nachher":
+	if what != "vorher":
 		var w := Gefechtsstand.create_services(root, clock, rs, bus)
 		services.merge(w)
 
@@ -122,6 +122,8 @@ func _run() -> void:
 	_room()
 	if what == "vorher":
 		await _vorher()
+	elif what == "lagetisch":
+		await _lagetisch_only()
 	else:
 		await _nachher()
 	quit(0)
@@ -176,11 +178,29 @@ func _nachher() -> void:
 	await _wait(1.5)
 	await _shot("6_auswertung_aufklaerung")
 	rp.close()
-	# Lagetisch: Abstimmung (Lagebesprechung)
+	await _lagetisch(post)
+
+
+func _lagetisch_only() -> void:
+	var post := Gefechtsstand.new()
+	post.nation_id = B
+	hall.add_child(post)
+	_camera(Vector3(-1.5, 1.7, -1.5), Vector3(1.0, 1.0, 6.0))
+	await _wait(1.0)
+	await _lagetisch(post)
+
+
+## Lagetisch: Abstimmung (Lagebesprechung)
+func _lagetisch(post: Gefechtsstand) -> void:
+	print("Lagetisch öffnen")
 	(services.rs as RoleService).request_take(1, B, RoleService.Role.COMMAND)
+	(services.rs as RoleService).request_take(2, B, RoleService.Role.FIELD)     # Mitspieler am Tisch: Abstimmung wartet
+	Council.current.set_present(2, B, true)
 	var t: PlanningTable = post.table
 	t.open_for(1, null)
+	print("Lagetisch offen")
 	await _wait(1.8)
+	print("gewartet")
 	var red := (services.eco as Economy).nation(Nations.RED)
 	var ref = red.first_of(&"refinery")
 	if ref != null:

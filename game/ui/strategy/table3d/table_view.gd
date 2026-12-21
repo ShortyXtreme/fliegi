@@ -26,6 +26,9 @@ const ROLE_HINTS := {
 	RoleService.Role.FIELD: "Bauliste ordnen, Schäden instandsetzen, auf freien Bauplätzen bauen, Alarmstart und Jäger auf Feindverbände lenken.",
 	RoleService.Role.WORKSHOP: "Ausrüstung je Maschine wählen (Jäger, Jabo leicht/schwer) und die Forschung bestimmen.",
 }
+## Kurze Reiter, wenn fünf Mappen auf dem Lagetisch liegen (Aufklärung dazu).
+const SHORT_TABS := {RoleService.Role.COMMAND: "Einsatz", RoleService.Role.SUPPLY: "Nachsch.", RoleService.Role.FIELD: "Platz",
+	RoleService.Role.WORKSHOP: "Werkst.", RoleService.Role.RECON: "Aufkl."}
 ## Gefechtsstand: Am Lagetisch nur Lagebild und große Entscheidungen; Tagesarbeit am Arbeitsplatz der Rolle.
 const LAGETISCH_HINTS := {
 	RoleService.Role.COMMAND: "Lagebesprechung leiten: große Entscheidungen (Großangriff, Schwerpunkt 1, Forschung, Waffenstillstand, Kapitulation) zur Abstimmung stellen. Befehlstafel: Kopfgeld, Notreparatur, Sonderkonvoi, Schwerpunkt 2.",
@@ -109,9 +112,10 @@ func _build_ui() -> void:
 	_tabs_row.add_theme_constant_override("separation", 3)
 	desk_ui.add_child(_tabs_row)
 	_tab_bar = _tabs_row
-	for t in tabs():
+	var ts := tabs()
+	for t in ts:
 		var b := Button.new()
-		b.text = RoleService.ROLE_NAMES[t]
+		b.text = RoleService.ROLE_NAMES[t] if ts.size() <= 4 else String(SHORT_TABS.get(t, RoleService.ROLE_NAMES[t]))
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.theme_type_variation = &"FolderTab"
@@ -595,7 +599,7 @@ func _process(dt: float) -> void:
 		_clock_face.queue_redraw()
 	if keys != null:
 		keys.position = Vector2(size.x * 0.5, size.y - 28.0)
-		keys.set_entries(KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": MapAccess.can_plan(access), "figures": true}), KeyGlyphs.pad)
+		keys.set_entries(KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": MapAccess.can_plan(access), "figures": true, "take": not lagetisch}), KeyGlyphs.pad)
 	var ho := get_node_or_null("Handover")
 	if ho is Control:
 		(ho as Control).position = Vector2(14, 140) * ui_scale
