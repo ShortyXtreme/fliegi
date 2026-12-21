@@ -46,7 +46,8 @@ static func entries_for(st: Dictionary) -> Array:
 					out.append(["Linksklick / Kreuz ← →", "Figur wählen"])
 				out.append(["Linksklick / A", "Ausführen"])
 				out.append(["Klick / LB RB", "Reiter"])
-				out.append(["Klick / Y", "Übernehmen"])
+				if st.get("take", true):        # Gefechtsstand: Rollen nur noch am Steckbrett
+					out.append(["Klick / Y", "Übernehmen"])
 			else:
 				out.append(["Linksklick / A", "Ziel wählen"])
 				out.append(["Klick / LB RB", "Reiter"])

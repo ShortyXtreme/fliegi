@@ -12,6 +12,12 @@ extends RefCounted
 ##    Plot-Tisch mit Alarmstart und Vektor.
 ##  * Werkstatt: Ausrüstung je Maschine (Jäger / Jabo leicht / Jabo schwer), Forschung.
 ## Für alle: Rückgängig (30 s) der eigenen letzten Befehle.
+## Gefechtsstand (docs/arbeitsplaetze_konzept.md): Mit `map.lagetisch = true` zeigt der Lagetisch nur noch Lagebild und
+## große Entscheidungen (Abstimmung über Council) – die Mappe des Einsatzleiters behält seine Befehlstafel (Kopfgeld,
+## Notreparatur, Sonderkonvoi, Schwerpunkt 2); die Tagesarbeit der anderen Rollen liegt an deren Arbeitsplätzen
+## (`map.workplace = true`, WorkplaceContext): daily() ohne große Entscheidungen, dazu Aufklärung: Ziele stecken.
+## `map` ist eine StrategyMap/TableView oder ein WorkplaceContext (gleiche Felder: view, access, tab, peer, Auswahl,
+## nation_ai, is_occupant()).
 
 const STORES: Array[StringName] = [&"fuel_store", &"ammo_bunker", &"flak_store", &"timber_yard"]
 const NEW_BUILDS: Array[StringName] = [&"flak_position", &"reserve_store", &"decoy"]
@@ -21,13 +27,42 @@ static func _a(label: String, kind: StringName, args := {}, group := "") -> Dict
 	return {label = label, cmd = RoleCommand.make(kind, args), group = group}
 
 
+static func _flag(map, key: String) -> bool:
+	return map != null and bool(map.get(key)) if map.get(key) != null else false
+
+
 ## Befehle des aktiven Reiters (nur am Tisch und nur, wenn der Spieler die Rolle hält).
-static func actions(map: StrategyMap) -> Array:
+static func actions(map) -> Array:
 	var out: Array = []
 	if map.view == null or not MapAccess.can_plan(map.access) or not map.is_occupant():
 		return out
-	var n := map.view.nation_id
-	var ne := map.view.own()
+	var n: int = map.view.nation_id
+	var ne: NationEconomy = map.view.own()
+	if _flag(map, "lagetisch"):
+		out += lagetisch_actions(map, n, ne)
+	elif _flag(map, "workplace"):
+		out += daily(map, n, ne)
+	else:
+		out += _all_in_one(map, n, ne)
+	var sug := suggestion(map)
+	if not sug.is_empty() and RoleCommand.is_allowed(map.tab, StringName(sug.cmd.get("kind", &""))):
+		var big := Council.is_big(StringName(sug.cmd.kind), sug.cmd)
+		if _flag(map, "lagetisch") and big and map.tab == RoleService.Role.COMMAND:
+			out.push_front(_vote_propose("KI-Vorschlag zur Abstimmung: %s – %s" % [CommandText.verb(sug.cmd.kind), sug.reason],
+				Council.topic_of(StringName(sug.cmd.kind)), sug.cmd, "Vorschlag"))
+		elif not (big and (_flag(map, "lagetisch") or _flag(map, "workplace"))) and not (_flag(map, "lagetisch") and map.tab != RoleService.Role.COMMAND):
+			out.push_front(_a("KI-Vorschlag: %s – %s" % [CommandText.verb(sug.cmd.kind), sug.reason], sug.cmd.kind,
+				sug.cmd, "Vorschlag"))
+	if RoleDesk.current != null:
+		for u in RoleDesk.current.undoable_for(n, map.peer):
+			out.append(_a("Rückgängig: %s (%d s)" % [CommandText.verb(u.kind), ceili(float(u.left_s))],
+				RoleCommand.UNDO, {command_seq = u.seq}, "Rückgängig"))
+	return out
+
+
+## Alter Planungstisch (Rückfall/Tests): alle Befehle aller Rollen am Tisch.
+static func _all_in_one(map, n: int, ne: NationEconomy) -> Array:
+	var out: Array = []
 	match map.tab:
 		RoleService.Role.COMMAND:
 			out += _command(map, n, ne)
@@ -37,18 +72,107 @@ static func actions(map: StrategyMap) -> Array:
 			out += _field(map, n, ne)
 		RoleService.Role.WORKSHOP:
 			out += _workshop(map, n, ne)
-	var sug := suggestion(map)
-	if not sug.is_empty() and RoleCommand.is_allowed(map.tab, StringName(sug.cmd.get("kind", &""))):
-		out.push_front(_a("KI-Vorschlag: %s – %s" % [CommandText.verb(sug.cmd.kind), sug.reason], sug.cmd.kind,
-			sug.cmd, "Vorschlag"))
-	if RoleDesk.current != null:
-		for u in RoleDesk.current.undoable_for(n, map.peer):
-			out.append(_a("Rückgängig: %s (%d s)" % [CommandText.verb(u.kind), ceili(float(u.left_s))],
-				RoleCommand.UNDO, {command_seq = u.seq}, "Rückgängig"))
+			if ne != null:
+				out += _research(ne)
 	return out
 
 
-static func _command(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
+## Tagesarbeit einer Rolle am eigenen Arbeitsplatz (ohne große Entscheidungen).
+static func daily(map, n: int, ne: NationEconomy) -> Array:
+	match map.tab:
+		RoleService.Role.SUPPLY:
+			return _supply(map, n, ne)
+		RoleService.Role.FIELD:
+			return _field(map, n, ne)
+		RoleService.Role.WORKSHOP:
+			return _workshop(map, n, ne)
+		RoleService.Role.RECON:
+			return _recon(map, n)
+	return []
+
+
+## Aufklärung: bestätigte, noch nicht gesteckte Ziele auf den Lagetisch stecken.
+static func _recon(map, n: int) -> Array:
+	var out: Array = []
+	var rp := ReconPins.current
+	if rp == null:
+		return out
+	var pend := rp.pending(n)
+	var it: Intel = map.view.intel()
+	for id in pend:
+		var r := it.record(id) if it != null else null
+		if r == null:
+			continue
+		out.append(_a("Stecken: %s (Planquadrat %s)" % [Knowledge.target_name(r), TableView.grid_ref(r.position)],
+			RoleCommand.PIN_TARGET, {target_id = id}, "Bestätigte Ziele"))
+	if pend.size() > 1:
+		out.append(_a("Alle bestätigten Ziele stecken", RoleCommand.PIN_TARGET, {all = true}, "Bestätigte Ziele"))
+	return out
+
+
+static func _vote_propose(label: String, topic: int, cmd: Dictionary, group := "Zur Abstimmung") -> Dictionary:
+	return {label = label, cmd = {kind = Council.PROPOSE, topic = topic, cmd = Council._clean(cmd)}, group = group}
+
+
+## Lagetisch: Abstimmung (offene Frage), Lagebesprechung, große Entscheidungen als Frage, Befehlstafel des
+## Einsatzleiters. In den Mappen der anderen Rollen nur die eigene Stimme.
+static func lagetisch_actions(map, n: int, ne: NationEconomy) -> Array:
+	var out: Array = []
+	var co := Council.current
+	if co != null and co.session(n) != null:
+		var s: Council.Session = co.session(n)
+		if not s.votes.has(map.tab) and Council.VOTERS.has(map.tab):
+			for c in Council.CHOICES:
+				out.append({label = "Meine Stimme (%s): %s" % [RoleService.ROLE_NAMES[map.tab], String(c).capitalize()],
+					cmd = {kind = Council.VOTE, role = map.tab, choice = c}, group = "Abstimmung"})
+	if map.tab != RoleService.Role.COMMAND:
+		return out
+	var free := co == null or co.session(n) == null
+	var d: RoleDesk.NationDesk = RoleDesk.current.desk(n) if RoleDesk.current != null else null
+	if d != null:
+		for i in d.briefing.size():
+			var o: Dictionary = d.briefing[i]
+			var label := "%s – Wirkung %.0f %%, Risiko %s, %d Maschinen" % [o.title, float(o.effect_pct), o.risk, int(o.aircraft)]
+			var oc: Dictionary = o.cmd
+			if Council.is_big(StringName(oc.get("kind", &"")), oc):
+				if free:
+					out.append(_vote_propose("Zur Abstimmung: " + label, Council.topic_of(StringName(oc.kind)), oc, "Lagebesprechung"))
+			else:
+				out.append(_a(label, RoleCommand.ACCEPT_BRIEFING, {option = i}, "Lagebesprechung"))
+	var sel: int = map.selected_id
+	if sel != 0 and map.view.can_target(sel):
+		if free:
+			out.append(_vote_propose("Schwerpunkt 1 auf Auswahl (Abstimmung)", Council.Topic.FOCUS,
+				RoleCommand.make(RoleCommand.SET_FOCUS, {target_id = sel, slot = 0}), "Ziel"))
+			out.append(_vote_propose("Großangriff (Abstimmung, 3 Befehlspunkte)", Council.Topic.MAJOR_RAID,
+				RoleCommand.make(RoleCommand.ORDER_MAJOR_RAID, {target_id = sel}), "Ziel"))
+		out.append(_a("Schwerpunkt 2 auf Auswahl", RoleCommand.SET_FOCUS, {target_id = sel, slot = 1}, "Ziel"))
+		for b in [25, 50]:
+			out.append(_a("Kopfgeld +%d %%" % b, RoleCommand.POST_BOUNTY, {target_id = sel, bonus = b}, "Ziel"))
+	elif map.selected_pos != Vector3.INF and sel == 0:
+		out.append(_a("Schwerpunkt 2 auf Ort (Aufklärung/Schutz)", RoleCommand.SET_FOCUS, {pos = map.selected_pos, slot = 1}, "Ziel"))
+	if d != null:
+		for slot in 2:
+			if not (d.focus[slot] as Dictionary).is_empty():
+				out.append(_a("Schwerpunkt %d aufheben" % (slot + 1), RoleCommand.CLEAR_FOCUS, {slot = slot}, "Ziel"))
+	if ne != null:
+		if sel != 0 and ne.structure(sel) != null and ne.structure(sel).state != Structure.State.INTACT:
+			out.append(_a("Notreparatur (2 Befehlspunkte)", RoleCommand.ORDER_EMERGENCY_REPAIR, {structure_id = sel}, "Befehlstafel"))
+		for id in [&"fuel_store", &"ammo_bunker"]:
+			var s := ne.first_of(id)
+			if s != null:
+				out.append(_a("Sonderkonvoi → %s (2 Befehlspunkte)" % s.def.display_name, RoleCommand.ORDER_SPECIAL_CONVOY,
+					{to_store = s.id}, "Befehlstafel"))
+		if free:
+			for a in _research(ne):
+				out.append(_vote_propose(String(a.label) + " (Abstimmung)", Council.Topic.RESEARCH, a.cmd, "Forschungsrichtung"))
+	if free:
+		out.append(_vote_propose("Waffenstillstand anbieten (Abstimmung)", Council.Topic.CEASEFIRE, {}, "Lage"))
+		out.append(_vote_propose("Kapitulation (Abstimmung)", Council.Topic.CAPITULATION, {}, "Lage"))
+	return out
+
+
+static func _command(map, n: int, ne: NationEconomy) -> Array:
 	var out: Array = []
 	var d: RoleDesk.NationDesk = RoleDesk.current.desk(n) if RoleDesk.current != null else null
 	if d != null:
@@ -56,7 +180,7 @@ static func _command(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 			var o: Dictionary = d.briefing[i]
 			out.append(_a("%s – Wirkung %.0f %%, Risiko %s, %d Maschinen" % [o.title, float(o.effect_pct), o.risk, int(o.aircraft)],
 				RoleCommand.ACCEPT_BRIEFING, {option = i}, "Lagebesprechung"))
-	var sel := map.selected_id
+	var sel: int = map.selected_id
 	if sel != 0 and map.view.can_target(sel):
 		for slot in 2:
 			out.append(_a("Schwerpunkt %d auf Auswahl" % (slot + 1), RoleCommand.SET_FOCUS, {target_id = sel, slot = slot}, "Ziel"))
@@ -90,7 +214,7 @@ static func _research(ne: NationEconomy) -> Array:
 	return out
 
 
-static func _supply(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
+static func _supply(map, n: int, ne: NationEconomy) -> Array:
 	var out: Array = []
 	var cs := ConvoyService.current
 	if ne == null:
@@ -98,17 +222,9 @@ static func _supply(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 	var depot := ne.first_of(&"depot")
 	if cs != null and depot != null:
 		for id in STORES:
-			var s := ne.first_of(id)
-			if s == null:
-				continue
-			var cargo := cs.special_cargo(n, s.id)
-			for g in cargo.keys():
-				cargo[g] = minf(float(cargo[g]), Goods.available(ne.store(depot.id), g))
-				if float(cargo[g]) <= 0.0:
-					cargo.erase(g)
-			if not cargo.is_empty():
-				out.append(_a("Kolonne Depot → %s" % s.def.display_name, RoleCommand.DISPATCH_CONVOY,
-					{from_store = depot.id, to_store = s.id, cargo = cargo, escort = false}, "Fahrplan"))
+			var c := convoy_cmd(n, ne, id)
+			if not c.is_empty():
+				out.append({label = "Kolonne Depot → %s" % ne.first_of(id).def.display_name, cmd = c, group = "Fahrplan"})
 		for c in cs.convoys(n):
 			if c.kind != Convoy.Kind.TRUCKS:
 				continue
@@ -139,7 +255,7 @@ static func _supply(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 	return out
 
 
-static func _field(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
+static func _field(map, n: int, ne: NationEconomy) -> Array:
 	var out: Array = []
 	var bs := BuildService.current
 	if ne == null:
@@ -175,7 +291,7 @@ static func _field(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 			for def_id in NEW_BUILDS:
 				out.append(_a("Bauplatz %s: %s" % [site.id, Economy.load_def(def_id).display_name if Economy.load_def(def_id) != null else def_id],
 					RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.NEW_BUILD, site_id = site.id, def_id = def_id}}, "Neubau"))
-	var plots := map.view.plots()
+	var plots: Array = map.view.plots()
 	if not plots.is_empty():
 		out.append(_a("Alarmstart 2 Maschinen", RoleCommand.ALARM_START, {count = 2}, "Plot-Tisch"))
 		var own_air := _own_flying(n)
@@ -184,6 +300,23 @@ static func _field(map: StrategyMap, n: int, ne: NationEconomy) -> Array:
 				out.append(_a("Jäger %d auf Verband %s vektorieren" % [aid, p.count_text()], RoleCommand.VECTOR,
 					{aircraft_id = aid, plot_id = p.id}, "Plot-Tisch"))
 	return out
+
+
+## Kolonne Depot → erstes Lager der Art store_def (Ladung nach Bedarf, gekappt auf den Depotbestand); {} = nichts.
+static func convoy_cmd(n: int, ne: NationEconomy, store_def: StringName) -> Dictionary:
+	var cs := ConvoyService.current
+	var depot := ne.first_of(&"depot") if ne != null else null
+	var s := ne.first_of(store_def) if ne != null else null
+	if cs == null or depot == null or s == null:
+		return {}
+	var cargo := cs.special_cargo(n, s.id)
+	for g in cargo.keys():
+		cargo[g] = minf(float(cargo[g]), Goods.available(ne.store(depot.id), g))
+		if float(cargo[g]) <= 0.0:
+			cargo.erase(g)
+	if cargo.is_empty():
+		return {}
+	return RoleCommand.make(RoleCommand.DISPATCH_CONVOY, {from_store = depot.id, to_store = s.id, cargo = cargo, escort = false})
 
 
 ## Eigene Maschinen im Einsatz (AircraftPool.in_use), aufsteigend.
@@ -196,20 +329,18 @@ static func _own_flying(n: int) -> Array:
 	return out
 
 
-static func _workshop(_map: StrategyMap, n: int, ne: NationEconomy) -> Array:
+static func _workshop(_map, n: int, ne: NationEconomy) -> Array:
 	var out: Array = []
 	for aid in _own_flying(n):
 		for l in StoresState.Loadout.values():
 			out.append(_a("Maschine %d: %s" % [aid, StoresState.LOADOUT_NAMES[l]], RoleCommand.SET_LOADOUT,
 				{aircraft_id = aid, loadout = l}, "Ausrüstung"))
-	if ne != null:
-		out += _research(ne)
 	return out
 
 
 ## Letzter Vorschlag der Rollen-KI dieses Reiters ({cmd, reason} oder {}): Die KI denkt weiter mit,
 ## auch wenn ein Mensch die Rolle hält (Vorschlagsleiste, plan_m4 Paket 14).
-static func suggestion(map: StrategyMap) -> Dictionary:
+static func suggestion(map) -> Dictionary:
 	if map.nation_ai == null or not map.nation_ai.brains.has(map.tab):
 		return {}
 	var b: RoleBrain = map.nation_ai.brains[map.tab]
@@ -223,7 +354,7 @@ static func suggestion(map: StrategyMap) -> Dictionary:
 
 
 ## Vorschlag der Rollen-KI dieses Reiters jetzt neu berechnen (ohne zu handeln, BrainPreview).
-static func refresh_suggestion(map: StrategyMap) -> Dictionary:
+static func refresh_suggestion(map) -> Dictionary:
 	if map.nation_ai == null or not map.nation_ai.brains.has(map.tab):
 		return {}
 	BrainPreview.refresh(map.nation_ai.brains[map.tab], SimClock.now_s())
@@ -236,7 +367,7 @@ static func workshop_hint() -> String:
 
 
 ## Reiter füllen: Kurzinfo, Lagerzahlen (nur mit Recht), KI-Vorschlag, Knöpfe nach Gruppen.
-static func fill(map: StrategyMap, box: VBoxContainer) -> void:
+static func fill(map, box: VBoxContainer) -> void:
 	if map.view == null:
 		return
 	var info := Label.new()

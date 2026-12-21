@@ -116,23 +116,29 @@ func test_match_planning_table() -> Array:
 	var ctx_plan: bool = g.session.context == InputBindings.Context.PLAN and CrewPlayerController.input_blocked
 	var map := t.map
 	var has_ai := map != null and map.nation_ai != null
-	map.set_tab(RoleService.Role.SUPPLY)
-	var took := map.toggle_take()
-	var occ := m.roles.occupant(Nations.BLUE, RoleService.Role.SUPPLY)
-	# Befehl über die Karte (Nachschub: Mindestbestand Tanklager)
-	var fs := m.eco.nation(Nations.BLUE).first_of(&"fuel_store")
-	var r := map.request(RoleService.Role.SUPPLY, RoleCommand.make(RoleCommand.SET_MIN_STOCK,
-		{store_id = fs.id, good = Goods.AVGAS, amount = 3000.0}))
-	m.clock.advance_steps(1)
-	var applied := m.roles.action_log.any(func(e): return e.kind == RoleCommand.SET_MIN_STOCK and e.ok and e.peer == 1)
+	var is_lagetisch: bool = map != null and map.lagetisch and m.council.is_present(1, Nations.BLUE)
 	t.close()
 	await _step(2)
+	# Gefechtsstand: Rolle am Steckbrett übernehmen, Tagesarbeit an der Schreibstube (Nachschub)
+	var peg: Interactable = m.post.peg_board.rows[RoleService.Role.SUPPLY].point
+	peg.performed.emit(PegBoardVisual.ACT_HANG, null)
+	var occ := m.roles.occupant(Nations.BLUE, RoleService.Role.SUPPLY)
+	var wp: Workplace = m.post.workplace(Workplaces.SUPPLY)
+	wp.open_for(1, null)
+	await _step(2)
+	var ctx_wp: bool = g.session.context == InputBindings.Context.PLAN and CrewPlayerController.input_blocked
+	var fs := m.eco.nation(Nations.BLUE).first_of(&"fuel_store")
+	var r := wp.request(1, RoleCommand.make(RoleCommand.SET_MIN_STOCK, {store_id = fs.id, good = Goods.AVGAS, amount = 3000.0}))
+	m.clock.advance_steps(1)
+	var applied := m.roles.action_log.any(func(e): return e.kind == RoleCommand.SET_MIN_STOCK and e.ok and e.peer == 1)
+	wp.close()
+	await _step(2)
 	var back: bool = g.session.context == InputBindings.Context.FLIGHT and not CrewPlayerController.input_blocked
-	var ok := ctx_plan and has_ai and took == RoleService.Result.OK and occ == 1 and r == RoleService.Result.OK \
+	var ok := ctx_plan and has_ai and is_lagetisch and occ == 1 and ctx_wp and r == RoleService.Result.OK \
 		and applied and back and _errors() == ""
 	await _free(g)
-	return [ok, "PLAN %s, KI-Vorschlag %s, übernommen %s (Inhaber %d), Befehl %s/%s, zurück %s %s" % [
-		ctx_plan, has_ai, took, occ, r, applied, back, _errors()]]
+	return [ok, "PLAN %s, KI-Vorschlag %s, Lagetisch %s, Steckbrett → Inhaber %d, Arbeitsplatz PLAN %s, Befehl %s/%s, zurück %s %s" % [
+		ctx_plan, has_ai, is_lagetisch, occ, ctx_wp, r, applied, back, _errors()]]
 
 
 ## Sortie -> echte KI-Maschine: Einteilung, Startsperre fällt, Maschine rollt los; Verlust bucht ab.
@@ -248,18 +254,18 @@ func test_match_player_loadout_jobs() -> Array:
 	var g := await _game(60)
 	var m := g.m4
 	var pl := g.player_aircraft
-	m.table.open_for(1, null)
+	# Gefechtsstand: Werkstatt am Steckbrett übernehmen, Ausrüstung im Werkstattbüro
+	var took := PegBoard.hang(m.roles, 1, Nations.BLUE, RoleService.Role.WORKSHOP)
+	var wp: Workplace = m.post.workplace(Workplaces.WORKSHOP)
+	wp.open_for(1, null)
 	await _step(2)
-	var map := m.table.map
-	map.set_tab(RoleService.Role.WORKSHOP)
-	var took := map.toggle_take()
-	var acts := RoleTabs.actions(map)
+	var acts: Array = wp.content(1).actions
 	var offered := acts.any(func(x): return x.get("cmd", {}).get("kind", &"") == RoleCommand.SET_LOADOUT \
 		and int(x.cmd.get("aircraft_id", 0)) == pl.entity_id)
-	var r := map.request(RoleService.Role.WORKSHOP, RoleCommand.make(RoleCommand.SET_LOADOUT,
+	var r := wp.request(1, RoleCommand.make(RoleCommand.SET_LOADOUT,
 		{aircraft_id = pl.entity_id, loadout = StoresState.Loadout.JABO_LIGHT}))
 	m.clock.advance_steps(1)
-	m.table.close()
+	wp.close()
 	m.ordnance_planner.tick()
 	var jobs := JobBoard.current.open_jobs(pl).filter(func(j): return j is LoadOrdnanceJob)
 	var ok: bool = took == RoleService.Result.OK and offered and r == RoleService.Result.OK \

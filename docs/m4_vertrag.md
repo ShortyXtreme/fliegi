@@ -467,3 +467,17 @@ Offen bleiben (M5): Floating Origin für Sim-Positionen, Funk 5–8 im Flug, Spi
 
 ### 12.4 Einzelbild-Hänger beim Ein-/Aussteigen und F8
 Diagnose `tests/diag/seat_switch_diag.gd [partie] [runden]` (Hauptthread, headless = ohne GPU): Der Sitzwechsel selbst kostet 1–2 ms. Das erste Aussteigen hatte ein Bild von 45–75 ms (Grundlast 15–17 ms im 2-Kern-Container): Ursache waren die HUD-Schriften, die erst beim ersten Messen in einer neuen Größe eingerichtet werden (17,6 ms für Inter 13 px; der Funk-Hinweis „nur auf Funk“ und das Statuspanel brauchen mehrere neue Größen auf einmal). Abhilfe: `HudFontWarmup` im Ladebildschirm (Bild 3, ≈ 40–50 ms hinter der Abdeckung), Zeilenumbruch des Hinweises linear und zwischengespeichert. Ergebnis erstes Aussteigen 71,6 → 19,4 ms, alle weiteren Wechsel ≤ 23 ms (= Grundlast). GPU-seitige Anteile (neue Kamera, Schatten) lassen sich headless nicht messen: der F8-Bericht markiert deshalb die 4 Bilder nach einem Sitzwechsel („Sitzwechsel (Aus-/Einsteigen)“) und die 3 Bilder um das F8-Speichern („F8-Bericht“, `FrameProbe.note_for`). F8: Bildschirmbild über `RenderingDevice.texture_get_data_async` ohne Warten auf die GPU (Rückfall OpenGL: blockierend), PNG und Telemetrie-CSV im WorkerThreadPool.
+
+## 13. Gefechtsstand und Arbeitsplätze, Teil A (Branch gefechtsstand, `docs/arbeitsplaetze_konzept.md`)
+
+Ergänzungen an eingefrorenen Dateien (nur angehängt, keine Signatur geändert; Vertragstests unverändert grün):
+1. `RoleService.extra_human_roles` (Standard leer) und `human_roles()`: Die Partie hängt `RECON` an (Steckbrett);
+   ohne Gefechtsstand bleibt `request_take(…, RECON)` = `NOT_ALLOWED` (Vertragstest).
+2. `RoleCommand.PIN_TARGET` am Ende von `KINDS` (Funk-Code = letzter), erlaubt für `RECON` – Handler `ReconPins`.
+3. `AppShutdown.release_statics()` leert `Council/ReconPins/Laufzettel.current` und den Material-Cache `HallProps._mats`.
+4. Neue Dienste (Node, `current`, `to_array()`, Server-Prüfung): `Council` (COMMANDS Id 12, hüllt `ORDER_MAJOR_RAID`,
+   `CHOOSE_RESEARCH`, `SET_FOCUS` nach `RoleDesk` ein), `ReconPins` (COMMANDS Id 13), `Laufzettel` (COMMANDS Id 14,
+   hört `RequestBus.resolved`). Angelegt in `MatchSetup._services` über `Gefechtsstand.create_services` direkt nach
+   `RoleDesk.create`.
+5. Darstellung: `TableFigures.figures_for` und `StrategyMap.visible_entries` zeigen Feindziele nur gesteckt
+   (`ReconPins`, ohne Dienst wie bisher); `NationView`/`Intel` unverändert.

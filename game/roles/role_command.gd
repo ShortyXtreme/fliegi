@@ -35,13 +35,15 @@ const PREORDER := &"preorder"                   ## {aircraft_id, loadout, fuel, 
 ## Alle Rollen
 const UNDO := &"undo"                           ## {command_seq} innerhalb von 30 s
 const STATUS := &"status"                       ## {} Funk „Status?“
+## Aufklärung (Gefechtsstand, docs/arbeitsplaetze_konzept.md): bestätigtes Ziel auf den Lagetisch stecken.
+const PIN_TARGET := &"pin_target"               ## {target_id} | {all: true}
 
 ## Reihenfolge = Funk-Code (RADIO_BASE + Index). Nur anhängen!
 const KINDS: Array[StringName] = [SET_FOCUS, CLEAR_FOCUS, ORDER_MAJOR_RAID, ORDER_EMERGENCY_REPAIR,
 	ORDER_SPECIAL_CONVOY, POST_BOUNTY, CHOOSE_RESEARCH, ACCEPT_BRIEFING, DISPATCH_CONVOY,
 	SET_MIN_STOCK, SET_STORE_PRIORITY, REQUEST_ESCORT, CONVOY_HALT, CONVOY_RESUME, EXTRA_SHIFT,
 	SET_FACTORY_MODE, QUEUE_BUILD, REORDER_BUILD, CANCEL_BUILD, ALARM_START, VECTOR, SET_LOADOUT,
-	PREORDER, UNDO, STATUS]
+	PREORDER, UNDO, STATUS, PIN_TARGET]
 ## Funk-Codes liegen über GroundCrewBrain.Command (0..~20), damit RadioCommand.command eindeutig bleibt.
 const RADIO_BASE := 100
 
@@ -53,7 +55,7 @@ const ALLOWED := {
 		CONVOY_RESUME, EXTRA_SHIFT, SET_FACTORY_MODE, UNDO, STATUS],            # SUPPLY
 	2: [QUEUE_BUILD, REORDER_BUILD, CANCEL_BUILD, ALARM_START, VECTOR, UNDO, STATUS],  # FIELD
 	3: [SET_LOADOUT, PREORDER, CHOOSE_RESEARCH, UNDO, STATUS],               # WORKSHOP
-	4: [STATUS],                                                              # RECON (nur KI)
+	4: [STATUS, PIN_TARGET],                                                  # RECON (Steckbrett/Melder-KI)
 	5: [STATUS],                                                              # PILOT (Anfragen über RequestBus)
 }
 ## Mit 30 s Rückgängig (plan_m4 §2.1 Leitplanken).

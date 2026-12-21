@@ -86,8 +86,11 @@ static func figures_for(view: NationView, now_s: float, access: int = MapAccess.
 			out.append({key = "s%d" % s.id, kind = kind_for_type(type), own = true, pos = s.position, id = s.id,
 				name = s.def.display_name if s.def != null else "Anlage", age_s = 0.0, fade = 1.0, stale = false,
 				state = int(s.state), info = "Eigene Anlage – %s" % Bottleneck.text(b)})
-	for r in view.enemy_known():
-		var age := r.age_s(now_s)
+	var enemies: Array = view.enemy_known()
+	if ReconPins.current != null:
+		enemies = ReconPins.current.filter_records(view.nation_id, enemies)   # nur was die Aufklärung gesteckt hat
+	for r in enemies:
+		var age: float = r.age_s(now_s)
 		var info := "Feindziel – gesehen vor %d min" % int(age / 60.0) if age >= 60.0 else "Feindziel – eben gemeldet"
 		if r.state >= 0:
 			info += " · Zustand %s" % ["unversehrt", "beschädigt", "zerstört"][clampi(r.state, 0, 2)]

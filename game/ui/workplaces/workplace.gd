@@ -1,0 +1,315 @@
+class_name Workplace
+extends Node3D
+## Gefechtsstand: Rahmen für einen Arbeitsplatz einer Rolle (Schreibstube Nachschub, Auswertung Aufklärung, Flugleitung,
+## Werkstattbüro, Einsatztafel der Piloten). Gemeinsam für alle Plätze:
+##  * Pult/Tafel/Requisiten (HallProps, je Ort eigene), eine Kollisionsbox, ein Interactable „E halten: <Arbeitsplatz>“.
+##  * Öffnen: Kamera schwenkt vom Spielerblick auf das Pult (SWING_S), Mappe/Tafel-Oberfläche im Zeitstil
+##    (WorkplacePanel, PeriodTheme), Esc/B oder Weggehen schließt. Signale opened/closed wie PlanningTable (die Partie
+##    schaltet darüber Eingabe-Kontext und HUD).
+##  * Sichtbarkeitsregel: content() zeigt nur die Kategorien des Ortes (Workplaces.CATEGORIES) – Nachschub sieht Lager,
+##    keine Feindlage; Werkstatt sieht Maschinen, keine Fabriken; das Gesamtbild nur am Lagetisch.
+##  * Befehle: Tagesarbeit der Rolle (RoleTabs.daily über WorkplaceContext) über RoleService.submit als Peer des
+##    Bedieners; große Entscheidungen werden hier abgelehnt (nur am Lagetisch, Council). Laufzettel schreiben und den
+##    Eingangskorb bearbeiten (Laufzettel). Ursprung = Boden unter der Pultmitte, Bediener steht auf +Z.
+
+const ACTION_ID := &"workplace"
+const HOLD_S := 0.5
+const CLOSE_RANGE := 4.0
+const SWING_S := 0.7
+## Pseudo-Befehle der Oberfläche (nicht RoleService).
+const SLIP_SEND := &"slip_send"           ## {slip, payload}
+const SLIP_ANSWER := &"slip_answer"       ## {request_id, choice}
+const PILOT_ANSWER := &"pilot_answer"     ## {request_id, choice}
+
+signal opened(peer: int, character: Node)
+signal closed(peer: int)
+
+var place_id: StringName = Workplaces.SUPPLY
+var nation_id: int = Nations.BLUE
+## false = nur Kulisse (Nation ohne Spieler): kein Interactable, keine Oberfläche.
+var interactive := true
+var show_ui := true
+var point: Interactable
+var user_peer := 0
+var nation_ai: NationAI = null
+var camera: Camera3D
+var basket: Node3D
+var _layer: CanvasLayer
+var panel: Control
+var _character: Node3D
+var _char_was_visible := true
+var _prev_cam: Camera3D
+var _swing_t := -1.0
+var _from := Transform3D()
+var _basket_t := 0.0
+
+
+func role() -> int:
+	return Workplaces.role_of(place_id)
+
+
+func _ready() -> void:
+	name = "Arbeitsplatz_%s" % place_id
+	_build_props()
+	var body := StaticBody3D.new()
+	body.name = "Kollision"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.8, 1.0, 1.0) if place_id != Workplaces.PILOTS else Vector3(3.2, 1.0, 0.5)
+	cs.shape = bs
+	cs.position = Vector3(0, 0.5, -0.05 if place_id != Workplaces.PILOTS else -0.3)
+	body.add_child(cs)
+	add_child(body)
+	if not interactive:
+		return
+	point = Interactable.new()
+	point.name = "Use"
+	point.marker = "workplace_%s" % place_id
+	point.target = self
+	point.add_action(ACTION_ID, Workplaces.title(place_id), HOLD_S)
+	point.performed.connect(_on_performed)
+	point.position = Vector3(0, 1.0, 0.3)
+	add_child(point)
+	camera = Camera3D.new()
+	camera.name = "PultKamera"
+	camera.fov = 55.0
+	camera.near = 0.03
+	add_child(camera)
+	camera.transform = view_pose()
+
+
+## Blick des Bedieners auf Pult und Tafel (lokal).
+func view_pose() -> Transform3D:
+	var eye := Vector3(0, 1.62, 1.25)
+	var at := Vector3(0, 1.05, -0.35)
+	if place_id == Workplaces.PILOTS:
+		eye = Vector3(0, 1.6, 2.2)
+		at = Vector3(0, 1.45, -0.6)
+	return Transform3D(Basis.looking_at(at - eye, Vector3.UP), eye)
+
+
+func _on_performed(action_id: StringName, character: Node) -> void:
+	if action_id != ACTION_ID:
+		return
+	var peer: int = character.get("peer_id") if character != null and character.get("peer_id") is int else 1
+	open_for(peer, character)
+
+
+func is_open() -> bool:
+	return user_peer != 0
+
+
+func open_for(peer: int, character: Node = null) -> void:
+	if not interactive or (user_peer != 0 and user_peer != peer):
+		return
+	if character != null and character.get("nation_id") is int and int(character.get("nation_id")) != nation_id:
+		return
+	user_peer = peer
+	_character = character as Node3D
+	if show_ui and panel == null and is_inside_tree():
+		_layer = CanvasLayer.new()
+		_layer.name = "WorkplaceUI"
+		_layer.layer = 20
+		add_child(_layer)
+		var wp := WorkplacePanel.new()
+		wp.workplace = self
+		wp.peer = peer
+		wp.close_requested.connect(close)
+		panel = wp
+		_layer.add_child(wp)
+		wp.grab_focus()
+		_prev_cam = get_viewport().get_camera_3d() if get_viewport() != null else null
+		if _prev_cam != null and _prev_cam != camera:
+			_from = global_transform.affine_inverse() * _prev_cam.global_transform
+			camera.transform = _from
+			_swing_t = 0.0
+		else:
+			camera.transform = view_pose()
+		camera.make_current()
+		if _character != null:
+			_char_was_visible = _character.visible
+			_character.visible = false
+	opened.emit(peer, character)
+
+
+func close() -> void:
+	var p := user_peer
+	user_peer = 0
+	if _layer != null:
+		_layer.queue_free()
+	_layer = null
+	panel = null
+	_swing_t = -1.0
+	if _prev_cam != null and is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
+		_prev_cam.make_current()
+	_prev_cam = null
+	if _character != null and is_instance_valid(_character):
+		_character.visible = _char_was_visible
+	_character = null
+	if p != 0:
+		closed.emit(p)
+
+
+func _process(dt: float) -> void:
+	_basket_t += dt
+	if basket != null and _basket_t >= 0.5:
+		_basket_t = 0.0
+		HallProps.set_inbox_count(basket, inbox_count())
+	if _swing_t >= 0.0 and camera != null:
+		_swing_t += dt
+		var k := clampf(_swing_t / SWING_S, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		camera.transform = _from.interpolate_with(view_pose(), k)
+		if _swing_t >= SWING_S:
+			_swing_t = -1.0
+	if user_peer != 0 and _character != null and is_instance_valid(_character) \
+			and _character.global_position.distance_to(global_position) > CLOSE_RANGE + 1.5:
+		close()
+
+
+# --- Inhalt (headless prüfbar) ---------------------------------------------------------------------------------
+
+func context(peer: int) -> WorkplaceContext:
+	var c := WorkplaceContext.new(NationView.new(nation_id), role(), peer)
+	c.nation_ai = nation_ai
+	return c
+
+
+func is_holder(peer: int) -> bool:
+	var rs := RoleService.current
+	return rs != null and peer > 0 and rs.occupant(nation_id, role()) == peer
+
+
+func inbox_count() -> int:
+	return Laufzettel.current.inbox(nation_id, role()).size() if Laufzettel.current != null else 0
+
+
+func status_text(peer: int) -> String:
+	if place_id == Workplaces.PILOTS:
+		return "Einsatztafel der Piloten – jeder Flugzeugführer kann hier Aufträge annehmen."
+	var rs := RoleService.current
+	var o := rs.occupant(nation_id, role()) if rs != null else 0
+	if o == peer and peer > 0:
+		return "Ihr Arbeitsplatz – Sie führen %s." % PegBoard.role_title(role())
+	if o == 0:
+		return "Die KI führt %s. Namensschild am Steckbrett aufhängen, um hier selbst zu arbeiten." % PegBoard.role_title(role())
+	return "Spieler %d führt %s." % [o, PegBoard.role_title(role())]
+
+
+## Alles, was die Oberfläche zeigt: {title, status, hint, lines, actions, inbox, slips}. Nur Daten des Ortes.
+func content(peer: int) -> Dictionary:
+	var view := NationView.new(nation_id)
+	var now := SimClock.now_s()
+	var out := {title = Workplaces.title(place_id), status = status_text(peer), hint = String(Workplaces.HINTS.get(place_id, "")),
+		lines = Workplaces.lines(place_id, view, now), actions = [], inbox = [], slips = []}
+	var holder := is_holder(peer) or place_id == Workplaces.PILOTS
+	if place_id == Workplaces.PILOTS:
+		out.actions = _pilot_actions()
+	elif holder:
+		out.actions = RoleTabs.actions(context(peer))
+	if Laufzettel.current != null and place_id != Workplaces.PILOTS:
+		for r in Laufzettel.current.inbox(nation_id, role()):
+			var e := {id = r.id, label = "Laufzettel von %s: %s" % [RoleService.ROLE_NAMES[r.from_role], Laufzettel.title(r.kind)],
+				left_s = maxf(0.0, r.deadline_s - now), choices = []}
+			if is_holder(peer):
+				e.choices = [{label = "Erledigen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
+					{label = "Ablehnen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
+			out.inbox.append(e)
+	if holder:
+		for k in Laufzettel.FROM.get(role(), []):
+			var to: int = Laufzettel.TO_ROLE[k]
+			out.slips.append({label = "Laufzettel an %s: %s" % [RoleService.ROLE_NAMES[to], Laufzettel.title(k)],
+				cmd = {kind = SLIP_SEND, slip = k, payload = {}}, group = "Laufzettel schreiben"})
+	return out
+
+
+func _pilot_actions() -> Array:
+	var out: Array = []
+	var bus := RequestBus.current
+	if bus == null:
+		return out
+	for r in bus.open_for(nation_id, RoleService.Role.PILOT):
+		var what := String(r.payload.get("label", String(r.kind)))
+		out.append({label = "Annehmen: %s" % what, cmd = {kind = PILOT_ANSWER, request_id = r.id, choice = &"accept"}, group = "Aufträge"})
+		out.append({label = "Ablehnen: %s" % what, cmd = {kind = PILOT_ANSWER, request_id = r.id, choice = &"decline"}, group = "Aufträge"})
+	return out
+
+
+## Befehl vom Pult. Rückgabe RoleService.Result.
+func request(peer: int, cmd: Dictionary) -> int:
+	var k: StringName = StringName(cmd.get("kind", &""))
+	match k:
+		SLIP_SEND:
+			if Laufzettel.current == null:
+				return RoleService.Result.INVALID
+			if place_id != Workplaces.PILOTS and not is_holder(peer):
+				return RoleService.Result.NOT_OCCUPANT
+			var id := Laufzettel.current.send(peer, nation_id, role(), StringName(cmd.get("slip", &"")), cmd.get("payload", {}))
+			return RoleService.Result.OK if id != 0 else RoleService.Result.INVALID
+		SLIP_ANSWER:
+			if Laufzettel.current == null:
+				return RoleService.Result.INVALID
+			return RoleService.Result.OK if Laufzettel.current.answer(peer, int(cmd.get("request_id", 0)),
+				StringName(cmd.get("choice", &""))) else RoleService.Result.NOT_OCCUPANT
+		PILOT_ANSWER:
+			var bus := RequestBus.current
+			var r := bus.get_request(int(cmd.get("request_id", 0))) if bus != null else null
+			if r == null or r.to_role != RoleService.Role.PILOT or r.nation != nation_id:
+				return RoleService.Result.INVALID
+			return RoleService.Result.OK if bus.answer(r.id, StringName(cmd.get("choice", &"")), peer) else RoleService.Result.INVALID
+	if Council.is_big(k, cmd):
+		return RoleService.Result.NOT_ALLOWED     # große Entscheidungen nur am Lagetisch (Abstimmung)
+	var rs := RoleService.current
+	if rs == null:
+		return RoleService.Result.INVALID
+	return rs.submit(peer, nation_id, role(), cmd)
+
+
+# --- Requisiten je Ort -------------------------------------------------------------------------------------------
+
+func _build_props() -> void:
+	var props := Node3D.new()
+	props.name = "Requisiten"
+	add_child(props)
+	match place_id:
+		Workplaces.SUPPLY:
+			HallProps.desk(props)
+			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
+			var b := HallProps.board(props, 1.4, 0.9, Color(0.14, 0.20, 0.17), "LAGER", Vector3(-0.45, 1.75, -0.55))
+			HallProps.chalk_grid(b, 1.4, 0.9, 3, 4)
+			var f := HallProps.board(props, 0.9, 0.9, Color(0.62, 0.48, 0.30), "FAHRTENBRETT", Vector3(0.85, 1.75, -0.55))
+			for i in 4:
+				HallProps.cyl(f, 0.015, 0.015, 0.03, HallProps.mat("stift_%d" % i, [Color(0.7, 0.1, 0.1), Color(0.1, 0.3, 0.7), Color(0.1, 0.5, 0.2), Color(0.8, 0.7, 0.1)][i]),
+					Vector3(-0.3 + i * 0.2, 0.1 - 0.12 * (i % 2), 0.03), Vector3(PI * 0.5, 0, 0))
+			HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
+		Workplaces.RECON:
+			HallProps.light_table(props)
+			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			basket = HallProps.inbox(props, Vector3(0.62, 0.82, 0.18))
+			HallProps.receiver(props, Vector3(0.5, 0.82, -0.18))
+			var b := HallProps.board(props, 1.5, 0.95, Color(0.20, 0.24, 0.22), "ZIELKARTEI", Vector3(0, 1.8, -0.55))
+			HallProps.chalk_grid(b, 1.5, 0.95, 4, 3)
+		Workplaces.FIELD:
+			HallProps.desk(props)
+			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
+			HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
+			HallProps.phone(props, Vector3(0.2, 0.78, -0.25), 0.1)
+			var b := HallProps.board(props, 1.3, 0.9, Color(0.18, 0.30, 0.55), "BAUPLAN", Vector3(-0.4, 1.75, -0.55))
+			HallProps.chalk_grid(b, 1.3, 0.9, 2, 3)
+			HallProps.board(props, 0.8, 0.9, Color(0.14, 0.20, 0.17), "POSTEN", Vector3(0.75, 1.75, -0.55))
+		Workplaces.WORKSHOP:
+			HallProps.desk(props)
+			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
+			var b := HallProps.board(props, 1.5, 0.95, Color(0.14, 0.20, 0.17), "WARTUNG", Vector3(0, 1.8, -0.55))
+			HallProps.chalk_grid(b, 1.5, 0.95, 5, 4)
+			HallProps.drafting_board(props, Vector3(1.55, 0, 0.1), -0.4)
+		Workplaces.PILOTS:
+			var b := HallProps.board(props, 3.0, 1.3, Color(0.14, 0.20, 0.17), "EINSATZTAFEL", Vector3(0, 1.65, -0.45))
+			HallProps.chalk_grid(b, 3.0, 1.3, 4, 5)
+			HallProps.bench(props, Vector3(0, 0, 1.6), PI, 2.4)
+			HallProps.box(props, Vector3(3.2, 0.9, 0.35), HallProps.wood("pult", Color(0.62, 0.44, 0.28), 1.6), Vector3(0, 0.45, -0.3))
