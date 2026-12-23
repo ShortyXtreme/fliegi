@@ -133,3 +133,9 @@ Reihenfolge: 1 → 2 → 3. Paket 3 kann parallel laufen (andere Dateien).
 2. **Lagetisch-Mappe (L6):** zugeklappt mit Aufklappen bei Abstimmung – in Ordnung, oder ganz weg?
 3. **Partiestart und Rollenwechsel (L13/L23):** immer in der Halle beginnen? Und darf man eine Rolle auch direkt am Pult übernehmen?
 4. **Die drei Berichte ohne Text um 15:37:** ging es um das graubraune Band im Gelände oder um etwas anderes?
+
+## Antworten PO (23.12.2026)
+1. **Übergabefeld:** als Übergabezettel **ans Steckbrett** (nicht mehr im Bild).
+2. **Mappe rechts am Lagetisch:** startet **zugeklappt**, öffnet bei Abstimmung/Vorschlag oder auf Knopfdruck.
+3. **Partiestart zu Fuß in der Halle**; Rollen auch **am Arbeitsplatz holen** („Namensschild hierher holen“, Steckbrett zeigt es an).
+4. **Berichte 15:37 ohne Text:** zeigen das **graubraune Band im Gelände** (Fehler).
