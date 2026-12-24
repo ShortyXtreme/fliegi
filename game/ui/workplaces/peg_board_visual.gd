@@ -90,12 +90,13 @@ const SLIP_H := 0.26
 ## Übergabezettel: Papierzettel mit Reißzwecke unter den Haken, Interaktion „Übergabezettel: … → …“.
 func _build_handover() -> void:
 	var y := TOP - 0.18 - PegBoard.ROLES.size() * ROW_H - 0.06
-	handover_slip = HallProps.box(self, Vector3(1.05, 0.2, 0.006), HallProps.mat("zettel", Color(0.95, 0.92, 0.82), 0.95),
-		Vector3(0.18, y, 0.026), Vector3(0, 0, deg_to_rad(-1.5)))
+	handover_slip = HallProps.box(self, Vector3(1.5, 0.21, 0.006), HallProps.mat("zettel", Color(0.95, 0.92, 0.82), 0.95),
+		Vector3(0.0, y, 0.026), Vector3(0, 0, deg_to_rad(-1.2)))
 	handover_slip.set_meta("keep", true)
-	HallProps.cyl(self, 0.012, 0.012, 0.012, HallProps.mat("zwecke", Color(0.75, 0.12, 0.10), 0.4, 0.3),
-		Vector3(0.18, y + 0.075, 0.032), Vector3(PI * 0.5, 0, 0)).set_meta("keep", true)
-	handover_label = HallProps.label(self, "", Vector3(0.18, y - 0.005, 0.031), 0.0019, 40, Color(0.12, 0.09, 0.06))
+	for px in [-0.7, 0.7]:
+		HallProps.cyl(self, 0.012, 0.012, 0.012, HallProps.mat("zwecke", Color(0.75, 0.12, 0.10), 0.4, 0.3),
+			Vector3(px, y + 0.08 - px * 0.02, 0.032), Vector3(PI * 0.5, 0, 0)).set_meta("keep", true)
+	handover_label = HallProps.label(self, "", Vector3(0.0, y - 0.01, 0.031), 0.0016, 40, Color(0.12, 0.09, 0.06))
 	if not interactive:
 		return
 	var p := Interactable.new()

@@ -40,6 +40,11 @@ Rahmen: nur Darstellung und Bedienung neu. Alle Befehle laufen weiter über `Str
 | Befehl erteilen | Klick → Stempel | A → Stempel |
 | Rückgängig (30 s) | Zettel „Widerruf“ in der Mappe anklicken | Kreuz ↑↓ auf den Zettel, A |
 | Schließen | Esc / „Schließen“ | B |
+| Mappe auf/zu (Lagetisch, M4.7) | M / „Mappe aufklappen“ / Reiter anklicken | Y (LB/RB und Kreuz ↑↓ öffnen ebenfalls) |
+
+**M4.7 (PO 23.12.):** Am Lagetisch startet die Mappe **zugeklappt** (nur Reiter), die Karte nutzt die ganze Breite; sie
+geht von selbst auf, sobald eine Abstimmung läuft oder ein KI-Vorschlag neu vorliegt. Lagerzeilen stehen nur noch in der
+Schreibstube. Anlagen-Figuren stehen fest (rücken nur einander aus), nur Kolonnen und Feindverbände weichen aus.
 
 ## 2. Ablauf am Tisch (Rollen)
 1. Spieler geht an den Tisch, **E halten** (A). Die Kamera schwenkt vom Spielerblick auf den Tisch (0,8 s, weich),

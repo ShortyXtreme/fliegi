@@ -53,6 +53,9 @@ zum Rollweg). Daten: `roles/workplaces.gd` (`Workplaces`), Aufbau: `ui/workplace
 
 ## Rollenwahl
 **Steckbrett am Eingang des Gefechtsstands:** Namensschild zu einer Rolle hängen (übernehmen) bzw. abnehmen (abgeben). Freie Rollen tragen ein „KI“-Schild. Jeder sieht auf einen Blick, wer was macht.
+**M4.7 (PO 23.12.):** Die Partie beginnt zu Fuß vor dem Steckbrett. Eine freie Rolle lässt sich auch **am Arbeitsplatz holen**
+(„Namensschild hierher holen“ – das Schild wandert sichtbar ans Brett), zurückhängen ebenso. Unter den Haken hängt der
+**Übergabezettel** („Während ich fliege: wie bisher / sparsam / aggressiv“), nur für Rolleninhaber.
 
 ## Zusammenarbeit
 1. **Aufklärung steckt:** Bestätigte Ziele erscheinen erst auf dem Lagetisch, wenn sie gesteckt werden (Rolleninhaber oder Melder-KI).
@@ -89,7 +92,9 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
    Zielkartei mit Alter/Zustand, Aufklärungsflug beim Einsatzleiter per Laufzettel anfordern.
 3. **Flugleitung (Platzleitung):** Bauplan-Brett mit Bauplätzen als Grundriss (Ziehen = Bauauftrag), Flak-Fernsprecher
    (Feuerfreigabe/Sektoren), Postenmeldungen als Zettel, Alarmstart-Glocke.
-4. **Werkstattbüro:** Wartungstafel je Maschine (Zustand, Munition, Ausrüstung, Reparaturzeit), Zeichenbrett
+4. **Werkstattbüro:** ~~Wartungstafel je Maschine (Zustand, Munition, Ausrüstung)~~ – M4.7: Betriebsakte „Formblatt W 3“
+   (`OperationsFile`: Einsatzbereitschaft, Wartungskarte je Maschine mit Schadensriss, Platz-Lager als Säulen); offen:
+   Reparaturzeit je Maschine, Zeichenbrett
    (Entwicklung, Forschungsvorschlag an die Lagebesprechung), Personal ausbilden (Entscheidungslog 22.11.).
 5. **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
    Kopfgelder, Begleitschutz-Anfragen.
@@ -101,5 +106,9 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
    je Peer am Tisch, Namensschilder mit Spielernamen (Steam).
 9. **Diplomatie:** Waffenstillstand ist heute nur ein Angebot (`Council.ceasefire_offered`); Annahme durch die
    Gegennation und Wirkung (Angriffsruhe) fehlen.
+10a. **Betriebsakte für die übrigen Plätze (M4.7, nach Freigabe des Werkstatt-Musters):** Nachschub = Lagerbestand als
+    Säulen mit Mindestmarke und Verlaufskurve auf Millimeterpapier; Aufklärung = Zielkartei mit Foto und Datum;
+    Flugleitung = Schadens- und Bauliste als Formblatt; Piloten = Einsatzbefehl. Heute zeigen sie ihre Meldungen als
+    getipptes Formblatt (`OperationsFile`, Abschnitt `&"lines"`).
 10. **Feinschliff Halle:** Licht/Atmosphäre (Fenster, Staub), Geräusche (Schreibmaschine, Funk), Figuren der KI-Rollen
     an ihren Pulten (sitzen/arbeiten), Weg-Hinweise am Boden.
