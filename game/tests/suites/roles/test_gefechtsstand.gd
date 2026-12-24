@@ -461,3 +461,88 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
 	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
 		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
+
+
+# --- M4.7 (Feedback M4.6 L7): Pfeiltasten-/Controller-Navigation an allen Arbeitsplätzen -------------------
+
+func _key(code: int) -> void:
+	for p in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.physical_keycode = code
+		ev.pressed = p
+		Input.parse_input_event(ev)
+		await _step(1)
+
+
+func _pad(button: int) -> void:
+	for p in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button
+		ev.pressed = p
+		Input.parse_input_event(ev)
+		await _step(1)
+
+
+func _stick_y(v: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = JOY_AXIS_LEFT_Y
+	ev.axis_value = v
+	Input.parse_input_event(ev)
+	await _step(1)
+
+
+## Jeder Arbeitsplatz: beim Öffnen ist der erste Vordruck markiert; ↓/↑ (Pfeiltasten), Kreuz ↑↓ und linker
+## Stick gehen durch die Kette (rundum), der Fokus bleibt beim Neuaufbau, Enter/A führt aus (Schließen).
+func test_workplace_arrow_and_pad_focus_chain() -> Array:
+	_setup(true)
+	var lines := []
+	var ok := true
+	for place in Workplaces.DESKS:
+		var role: int = Workplaces.ROLE_OF[place]
+		if role != RoleService.Role.PILOT:
+			rs.request_take(1, B, role)
+		var w := Workplace.new()
+		w.place_id = place
+		w.nation_id = B
+		world.add_child(w)
+		await _step(2)
+		w.open_for(1)
+		await _step(2)
+		var p: WorkplacePanel = w.panel
+		var n := p.buttons().size()
+		var first := p.focused_label()
+		await _key(KEY_DOWN)
+		var down := p.focused_label()
+		await _key(KEY_UP)
+		var up := p.focused_label()
+		await _key(KEY_UP)
+		var wrap := p.focused_label()          # vom ersten nach oben = letzter (Schließen)
+		await _pad(JOY_BUTTON_DPAD_DOWN)
+		var pad_down := p.focused_label()
+		await _stick_y(0.9)
+		var stick1 := p.focused_label()
+		await _stick_y(0.95)                  # gehalten: kein zweiter Schritt
+		var stick_held := p.focused_label()
+		await _stick_y(0.0)
+		p.refresh(true)
+		await _step(2)
+		var kept := p.focused_label()
+		var names := p.buttons().map(func(b): return b.text)
+		var chain_ok: bool = first != "" and first == names[0] and wrap == names[n - 1] and up == first \
+			and (n < 2 or (down == names[1] and pad_down == first and stick1 == names[1 % n] and stick_held == stick1 and kept == stick1))
+		# Enter auf „Schließen“ schließt
+		while p.focused_label() != "Schließen":
+			await _key(KEY_DOWN)
+		await _key(KEY_ENTER)
+		await _step(1)
+		var closed := not w.is_open()
+		if role != RoleService.Role.PILOT:
+			rs.release(1, B, role)
+		ok = ok and chain_ok and closed
+		lines.append("%s: %d Knöpfe, erst „%s“, ↓ „%s“, rundum „%s“, Stick „%s“/„%s“, nach Neuaufbau „%s“, Enter schließt %s" % [
+			place, n, first, down, wrap, stick1, stick_held, kept, closed])
+		w.queue_free()
+		await _step(1)
+	# Lagetisch: Pfeiltasten wie Kreuz ↑↓ (Befehlsliste)
+	return [ok, "; ".join(lines)]

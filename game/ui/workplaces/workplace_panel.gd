@@ -20,6 +20,13 @@ var _stamp: Label
 var _stamp_t := -1.0
 var _sig := ""
 var _t := 0.0
+## M4.7 (Feedback M4.6 L7): Fokuskette wie am Lagetisch – Pfeiltasten ↑↓, Steuerkreuz ↑↓ und linker
+## Stick wählen den Vordruck, Enter/Leertaste/A führt aus, Esc/B schließt. Der Fokus bleibt beim
+## Neuaufbau (refresh) auf demselben Vordruck (gleiche Beschriftung, sonst gleiche Stelle).
+var _scroll: ScrollContainer
+var _stick_armed := true
+const STICK_ON := 0.6
+const STICK_OFF := 0.3
 
 
 func _ready() -> void:
@@ -48,6 +55,7 @@ func _ready() -> void:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	folder.add_child(sc)
+	_scroll = sc
 	_folder_box = VBoxContainer.new()
 	_folder_box.custom_minimum_size = Vector2(FOLDER_W - 44.0, 0)
 	_folder_box.add_theme_constant_override("separation", 5)
@@ -100,9 +108,15 @@ func refresh(force := false) -> void:
 	if not force and sig == _sig:
 		return
 	_sig = sig
+	# Fokus merken (Beschriftung und Stelle), nach dem Neuaufbau wiederherstellen
+	var old := buttons()
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	var keep_i := old.find(fo)
+	var keep_text: String = (fo as Button).text if keep_i >= 0 else ""
 	for n in _board_box.get_children():
 		n.queue_free()
 	for n in _folder_box.get_children():
+		_folder_box.remove_child(n)
 		n.queue_free()
 	var head := Label.new()
 	head.theme_type_variation = &"ChalkHead"
@@ -153,6 +167,78 @@ func refresh(force := false) -> void:
 	close.theme_type_variation = &"StampButton"
 	close.pressed.connect(func(): close_requested.emit())
 	_folder_box.add_child(close)
+	_restore_focus(keep_i, keep_text)
+
+
+## Ersten Vordruck markieren (beim Öffnen); ohne Knöpfe das Pult selbst (Esc/B).
+func focus_first() -> void:
+	var list := buttons()
+	if list.is_empty():
+		grab_focus()
+	else:
+		_focus(list[0])
+
+
+## Bedienbare Knöpfe der Mappe von oben nach unten (Fokuskette, Tests).
+func buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if _folder_box == null:
+		return out
+	for n in _folder_box.get_children():
+		if n is Button and not n.is_queued_for_deletion() and (n as Button).visible and not (n as Button).disabled:
+			out.append(n)
+	return out
+
+
+func _restore_focus(keep_i: int, keep_text: String) -> void:
+	var list := buttons()
+	if list.is_empty() or not is_inside_tree():
+		return
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo != null and fo != self and list.has(fo):
+		return
+	if keep_i < 0 and fo != null and fo != self and fo.is_inside_tree() and not is_ancestor_of(fo):
+		return                                      # Fokus liegt woanders (fremde Oberfläche)
+	var pick := 0
+	if keep_i >= 0:
+		pick = clampi(keep_i, 0, list.size() - 1)
+		for i in list.size():
+			if list[i].text == keep_text:
+				pick = i
+				break
+	_focus(list[pick])
+
+
+func _focus(b: Control) -> void:
+	b.grab_focus()
+	if _scroll != null:
+		_scroll.ensure_control_visible(b)
+
+
+## ↑↓: nächsten/vorherigen Vordruck markieren (rundum).
+func focus_step(d: int) -> void:
+	var list := buttons()
+	if list.is_empty():
+		return
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	var i := list.find(fo)
+	i = (0 if d > 0 else list.size() - 1) if i < 0 else posmod(i + d, list.size())
+	_focus(list[i])
+
+
+## Enter/A: markierten Vordruck ausführen.
+func press_focused() -> bool:
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	if fo is BaseButton and is_ancestor_of(fo):
+		(fo as BaseButton).pressed.emit()
+		return true
+	return false
+
+
+## Name des markierten Vordrucks ("" = keiner), für Tests und Tastenleiste.
+func focused_label() -> String:
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	return (fo as Button).text if fo is Button and is_ancestor_of(fo) else ""
 
 
 func _group(text: String) -> void:
@@ -206,6 +292,42 @@ func _process(dt: float) -> void:
 		if _stamp_t > 1.5:
 			_stamp.visible = false
 			_stamp_t = -1.0
+
+
+## Vor der GUI: eigene Fokuskette (rundum, mit Rollen), damit Pfeiltasten und Steuerkreuz immer
+## gehen – auch wenn noch kein Knopf den Fokus hat (vorher lag er auf dem Vollbild-Control).
+func _input(ev: InputEvent) -> void:
+	if not is_visible_in_tree() or workplace == null:
+		return
+	var d := 0
+	var press := false
+	if ev is InputEventKey and (ev as InputEventKey).pressed:
+		match (ev as InputEventKey).keycode:
+			KEY_UP: d = -1
+			KEY_DOWN: d = 1
+			KEY_TAB: d = -1 if (ev as InputEventKey).shift_pressed else 1
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: press = not (ev as InputEventKey).echo
+	elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
+		match (ev as InputEventJoypadButton).button_index:
+			JOY_BUTTON_DPAD_UP: d = -1
+			JOY_BUTTON_DPAD_DOWN: d = 1
+			JOY_BUTTON_A: press = true
+	elif ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_LEFT_Y:
+		var v := (ev as InputEventJoypadMotion).axis_value
+		if _stick_armed and absf(v) >= STICK_ON:
+			d = 1 if v > 0.0 else -1
+			_stick_armed = false
+		elif absf(v) <= STICK_OFF:
+			_stick_armed = true
+		if d == 0:
+			get_viewport().set_input_as_handled()
+			return
+	if d != 0:
+		focus_step(d)
+		get_viewport().set_input_as_handled()
+	elif press:
+		if press_focused():
+			get_viewport().set_input_as_handled()
 
 
 func _gui_input(ev: InputEvent) -> void:

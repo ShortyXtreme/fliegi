@@ -381,6 +381,24 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventJoypadMotion or ev is InputEventJoypadButton:
 		if handle_pad(ev):
 			get_viewport().set_input_as_handled()
+	elif ev is InputEventKey and (ev as InputEventKey).pressed:
+		# M4.7 (Feedback M4.6 L7): Pfeiltasten ↑↓ wie Kreuz ↑↓, Enter wie A
+		match (ev as InputEventKey).keycode:
+			KEY_UP:
+				focus_step(-1)
+				get_viewport().set_input_as_handled()
+			KEY_DOWN:
+				focus_step(1)
+				get_viewport().set_input_as_handled()
+			KEY_ENTER, KEY_KP_ENTER:
+				if not (ev as InputEventKey).echo and _focus_in_panel():
+					press_focused()
+					get_viewport().set_input_as_handled()
+
+
+func _focus_in_panel() -> bool:
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	return fo != null and panel_buttons().has(fo)
 
 
 func _unhandled_input(ev: InputEvent) -> void:

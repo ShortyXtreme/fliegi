@@ -119,7 +119,7 @@ func open_for(peer: int, character: Node = null) -> void:
 		wp.close_requested.connect(close)
 		panel = wp
 		_layer.add_child(wp)
-		wp.grab_focus()
+		wp.focus_first()           # M4.7 (L7): erster Vordruck markiert (Pfeiltasten/Kreuz/A)
 		_prev_cam = get_viewport().get_camera_3d() if get_viewport() != null else null
 		if _prev_cam != null and _prev_cam != camera:
 			_from = global_transform.affine_inverse() * _prev_cam.global_transform

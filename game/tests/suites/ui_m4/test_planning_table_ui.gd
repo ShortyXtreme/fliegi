@@ -231,3 +231,34 @@ func test_ground_panel_shows_loadout_line() -> Array:
 	var h_without := panel.panel_height()
 	var ok: bool = fighter == "Jäger" and light == "Jabo leicht" and h_with > h_without
 	return [ok, "leer „%s“, 2 Bomben „%s“, Panel %.0f → %.0f" % [fighter, light, h_without, h_with]]
+
+
+## M4.7 (Feedback M4.6 L7): Pfeiltasten ↑↓ wie Kreuz ↑↓ (Befehl wählen), Enter führt aus.
+func test_arrow_keys_operate_table() -> Array:
+	var m := _open()
+	await _frames()
+	m.handle_pad(_pad(JOY_BUTTON_RIGHT_SHOULDER))
+	m.handle_pad(_pad(JOY_BUTTON_RIGHT_SHOULDER))
+	m.handle_pad(_pad(JOY_BUTTON_RIGHT_SHOULDER))
+	m.handle_pad(_pad(JOY_BUTTON_Y))
+	await _frames(2)
+	var cmds := []
+	m.command_requested.connect(func(_r, c): cmds.append(c))
+	for code in [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_UP, KEY_DOWN]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.pressed = true
+		m._input(ev)
+	await _frames(1)
+	var list := m.panel_buttons()
+	var fo := m.get_viewport().gui_get_focus_owner()
+	var at := list.find(fo)
+	var ev2 := InputEventKey.new()
+	ev2.keycode = KEY_ENTER
+	ev2.pressed = true
+	m._input(ev2)
+	var ok: bool = at == 2 and cmds.size() == 1
+	var res := "Fokus an Stelle %d von %d („%s“), Enter → %d Befehl(e)" % [at, list.size(),
+		(fo as Button).text if fo is Button else "-", cmds.size()]
+	table.close()
+	return [ok, res]
