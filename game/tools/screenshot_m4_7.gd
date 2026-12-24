@@ -226,6 +226,23 @@ func _post() -> Gefechtsstand:
 
 func _akte() -> void:
 	var post := _post()
+	# drei Maschinen am Platz für die Wartungskarten: eine heil, eine beschädigt, eine fast leer
+	var data: AircraftData = load(Game.FIGHTER)
+	for i in 3:
+		var a := Aircraft.create(data)
+		a.nation_id = B
+		a.set_meta("display_name", "Blau %d" % (i + 1))
+		root.add_child(a)
+		a.global_position = Vector3(30.0 + i * 15.0, -50.0, 40.0)
+		a.freeze = true
+		var dm = a.damage
+		if dm != null:
+			dm.fuel.set_fraction([0.5, 0.82, 0.12][i])
+			if i == 1:
+				dm.hp[DamageModel.Zone.WING_L] *= 0.35
+				dm.hp[DamageModel.Zone.TAIL] *= 0.6
+			if i == 2:
+				dm.hp[DamageModel.Zone.ENGINE] *= 0.2
 	_camera(Vector3(0, 1.7, -3), Vector3(0, 1.2, 4))
 	await _wait(0.5)
 	var wp: Workplace = post.workplace(Workplaces.WORKSHOP)

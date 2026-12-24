@@ -3,6 +3,8 @@ extends Control
 ## Gefechtsstand: Oberfläche eines offenen Arbeitsplatzes im Zeitstil (PeriodTheme, wie die Aktenmappe am Lagetisch):
 ## links die Kreidetafel mit den Daten des Ortes (nur seine Kategorien), rechts die Aktenmappe mit Rollenkarte,
 ## Eingangskorb (Laufzettel), Vordrucken der Tagesarbeit und „Laufzettel schreiben“. Befehl = Stempel. Esc / B schließt.
+## M4.7 (Feedback M4.6 L3): Links liegt statt der Kreidetafel die Betriebsakte (OperationsFile) – Formblätter mit
+## Diagrammen und Zahlen; Muster Werkstattbüro, die übrigen Plätze zeigen ihre Meldungen als getipptes Formblatt.
 
 signal close_requested
 
@@ -15,6 +17,8 @@ var peer := 1
 var ui_scale := 1.0
 var root_ui: Control
 var _board_box: VBoxContainer
+## M4.7 (L3): Betriebsakte links (ersetzt die Kreidetafel).
+var akte: OperationsFile
 var _folder_box: VBoxContainer
 var _stamp: Label
 var _stamp_t := -1.0
@@ -39,15 +43,13 @@ func _ready() -> void:
 	root_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ui.theme = PeriodTheme.make(font)
 	add_child(root_ui)
-	var slate := PanelContainer.new()
-	slate.name = "Tafel"
-	slate.theme_type_variation = &"Slate"
-	slate.position = Vector2(18, 18)
-	slate.size = Vector2(BOARD_W, 300)
-	root_ui.add_child(slate)
-	_board_box = VBoxContainer.new()
-	_board_box.add_theme_constant_override("separation", 4)
-	slate.add_child(_board_box)
+	akte = OperationsFile.new()
+	akte.place = workplace.place_id if workplace != null else Workplaces.WORKSHOP
+	akte.position = Vector2(18, 44)
+	root_ui.add_child(akte)
+	_board_box = VBoxContainer.new()          # Zeilen der Tafel (unsichtbar; Text für Tests/Bericht)
+	_board_box.visible = false
+	root_ui.add_child(_board_box)
 	var folder := PanelContainer.new()
 	folder.name = "Mappe"
 	folder.theme_type_variation = &"Folder"
@@ -87,6 +89,8 @@ func _fit() -> void:
 	var folder := root_ui.get_node("Mappe") as Control
 	folder.position = Vector2(w - FOLDER_W - 14.0, 14.0)
 	folder.size = Vector2(FOLDER_W, h - 28.0)
+	if akte != null:
+		akte.size = Vector2(minf(OperationsFile.PAGE_W, folder.position.x - 40.0), h - 44.0 - 14.0)
 
 
 func _shown_signature(c: Dictionary) -> String:
@@ -104,6 +108,8 @@ func refresh(force := false) -> void:
 	if workplace == null or _board_box == null:
 		return
 	var c := workplace.content(peer)
+	if akte != null:
+		akte.set_sheet(OperationsFile.data(workplace.place_id, NationView.new(workplace.nation_id), SimClock.now_s()))
 	var sig := _shown_signature(c)
 	if not force and sig == _sig:
 		return

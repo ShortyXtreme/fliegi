@@ -712,3 +712,53 @@ func test_take_role_at_workplace_m4_7() -> Array:
 	var ok := offered and r == RoleService.Result.OK and held and daily and r2 == RoleService.Result.OK and back and other and pilots
 	return [ok, "angeboten %s, geholt %d → Brett „%s“ %s, Tagesarbeit %s, zurück %d/%s, Mitspieler %s, Piloten %s" % [
 		offered, r, pb.plate_of(F), held, daily, r2, back, other, pilots]]
+
+
+## M4.7 (Feedback M4.6 L3 „Menü wie eine Akte mit Auflistungen, Diagrammen und Zahlen“): Werkstattbüro als Muster der
+## Betriebsakte – Formblatt mit Einsatzbereitschaft (Kontingent), Wartungskarte je eigener Maschine (Sprit, Munition,
+## Zonen) und Lagersäulen des Platz-Lagers (mit Mindestmarke); keine Feindlage, keine Fabriken. Andere Plätze: getippte
+## Meldeliste nur ihrer Kategorien. Das Pult zeigt die Akte statt der Kreidetafel und zeichnet ohne Fehler.
+func test_operations_file_workshop_m4_7() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var ref := _red(&"refinery")
+	_see(ref)
+	var fs := eco.nation(B).first_of(&"fuel_store")
+	eco.nation(B).set_min_stock(fs.id, Goods.AVGAS, 2000.0)
+	var a := Aircraft.create(load(Game.FIGHTER))
+	a.nation_id = B
+	a.set_meta("display_name", "Blau 7")
+	world.add_child(a)
+	a.damage.hp[DamageModel.Zone.TAIL] *= 0.4
+	var view := NationView.new(B)
+	var d := OperationsFile.data(Workplaces.WORKSHOP, view, 125.0)
+	var kinds: Array = d.sections.map(func(sec): return sec.kind)
+	var tally: Dictionary = d.sections[0]
+	var cards: Array = d.sections[1].cards
+	var mine: Array = cards.filter(func(c): return int(c.id) == a.entity_id)
+	var card_ok := mine.size() == 1 and float(mine[0].zones[DamageModel.Zone.TAIL]) < 0.5 and float(mine[0].health) < 1.0 \
+		and float(mine[0].fuel) > 0.0
+	var cols: Array = d.sections[2].cols
+	var avgas: Array = cols.filter(func(c): return c.label == Goods.display_name(Goods.AVGAS))
+	var stock_ok := not avgas.is_empty() and float(avgas[0].cap) > 0.0 and is_equal_approx(float(avgas[0].min), 2000.0)
+	var text := var_to_str(d)
+	var no_enemy := not text.contains("Raffinerie") and not text.contains("Feindziel")
+	var sup := OperationsFile.data(Workplaces.SUPPLY, view, 125.0)
+	var sup_ok: bool = sup.sections.size() == 1 and sup.sections[0].kind == &"lines" and not var_to_str(sup).contains("Feindziel")
+	var w := Workplace.new()
+	w.place_id = Workplaces.WORKSHOP
+	w.nation_id = B
+	world.add_child(w)
+	w.open_for(1, null)
+	await _step(3)
+	var p: WorkplacePanel = w.panel
+	var shown: bool = p != null and p.akte != null and p.akte.is_visible_in_tree() and p.akte.size.x > 300.0 \
+		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() == 3
+	w.close()
+	a.queue_free()
+	get_tree().root.size = old
+	var ok: bool = kinds == [&"tally", &"aircraft", &"stocks"] and int(tally.ready) >= 0 and card_ok and stock_ok \
+		and no_enemy and sup_ok and shown and d.form == "W 3"
+	return [ok, "Abschnitte %s, Karte %s (%s), Säulen %d (Flugbenzin Mindest %s), ohne Feind %s, Schreibstube Liste %s, am Pult %s" % [
+		kinds, card_ok, cards.map(func(c): return [c.name, c.fuel, c.health]), cols.size(), stock_ok, no_enemy, sup_ok, shown]]
