@@ -30,6 +30,16 @@ var _shake_amp := 0.0
 var crash_view := false
 var _crash_dir := Vector3.FORWARD
 var _crash_orbit := 0.0
+## M4.7 (Feedback M4.6 L1 „kamera kann in den boden“): Verfolger und Orbit (auch mit Umsehen) bleiben über
+## dem Gelände und vor Gebäuden. Kugel (ARM_RADIUS) vom Flugzeug zur Wunschposition gegen WORLD (Boden,
+## Hallen, Gebäude) und Wracks – die Kamera rückt vor den Treffer; dazu Mindesthöhe über WorldGround.
+const GROUND_CLEAR := 0.6
+const ARM_RADIUS := 0.3
+const ARM_MIN := 2.0
+const MASK_ARM := Layers.WORLD | Layers.WRECK
+## Wurde die Kamera im letzten Bild vor Gelände/Gebäude gezogen (Tests)?
+var arm_pulled := false
+var _arm_shape := SphereShape3D.new()
 
 
 func _ready() -> void:
@@ -106,6 +116,8 @@ func _process(dt: float) -> void:
 			var b := Basis(Vector3.UP, orbit_yaw) * Basis(Vector3.RIGHT, orbit_pitch)
 			global_transform = Transform3D(b, xf.origin + b * Vector3(0, 0, orbit_dist))
 			camera.fov = 65.0
+	if mode != Mode.COCKPIT:
+		global_position = clear_view(xf.origin, global_position)
 	camera.near = 0.05 if mode == Mode.COCKPIT else 0.3
 	# Buffet: proportional zur Telemetrie, 9–13 Hz, im Cockpit stärker
 	var want := target.telemetry().buffet * shake_mul
@@ -117,6 +129,32 @@ func _process(dt: float) -> void:
 		var sy := sin(_shake_t * TAU * 9.1 + 1.3) * 0.6 + sin(_shake_t * TAU * 13.7) * 0.4
 		var b := global_transform.basis * Basis(Vector3.RIGHT, sx * a) * Basis(Vector3.UP, sy * a * 0.6)
 		global_transform = Transform3D(b.orthonormalized(), global_position + b.y * sx * a * 0.4)
+
+
+## Kameraposition `to` (Blick auf `pivot`) vor Gelände und Gebäuden halten: Spring-Arm vom Flugzeug aus,
+## danach mindestens GROUND_CLEAR über dem Gelände an der Stelle.
+func clear_view(pivot: Vector3, to: Vector3) -> Vector3:
+	arm_pulled = false
+	var pos := to
+	if is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null:
+		_arm_shape.radius = ARM_RADIUS
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = _arm_shape
+		q.transform = Transform3D(Basis(), pivot)
+		q.motion = to - pivot
+		q.collision_mask = MASK_ARM
+		if target != null and is_instance_valid(target):
+			q.exclude = [target.get_rid()]
+		var r := get_world_3d().direct_space_state.cast_motion(q)
+		if r.size() >= 2 and r[0] < 1.0:
+			var d := (to - pivot).length()
+			pos = pivot + (to - pivot).normalized() * maxf(r[0] * d, minf(ARM_MIN, d))
+			arm_pulled = true
+	var g := WorldGround.height_at(pos.x, pos.z) + GROUND_CLEAR
+	if pos.y < g:
+		pos.y = g
+		arm_pulled = true
+	return pos
 
 
 func _set_crash_view(on: bool, xf: Transform3D) -> void:
