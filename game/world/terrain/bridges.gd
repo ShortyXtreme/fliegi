@@ -91,6 +91,12 @@ static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 			mi.visibility_range_end = 9000.0
 			root.add_child(mi)
 	tw.terrain_root.add_child(root)
+	# M4.7: Fahrbahn für die Kolonnen (sonst fuhren die Lkw durchs Flussbett)
+	var x0 := half_span + 1.0
+	RoadBridge.register_deck(root, DECK_W * 0.5, PackedVector2Array([
+		Vector2(-x0 - RAMP_LEN, _ground_local(tw, root, Vector3(-x0 - RAMP_LEN, 0, 0)) + 0.15),
+		Vector2(-x0 - 5.0, deck_y), Vector2(x0 + 5.0, deck_y),
+		Vector2(x0 + RAMP_LEN, _ground_local(tw, root, Vector3(x0 + RAMP_LEN, 0, 0)) + 0.15)]), false)
 	return root
 
 

@@ -42,11 +42,11 @@ void fragment() {
 	} else if (cell < 0.25) {
 		fcol = mix(vec3(0.175, 0.150, 0.090), soil, 0.2);
 	} else if (cell < 0.40) {
-		fcol = mix(vec3(0.045, 0.090, 0.024), soil, 0.3);
+		fcol = mix(vec3(0.045, 0.090, 0.024), soil, 0.12);
 	} else if (cell < 0.50) {
 		fcol = vec3(0.040, 0.085, 0.022);
 	} else if (cell < 0.57) {
-		fcol = mix(vec3(0.03, 0.07, 0.02), soil, 0.45);
+		fcol = mix(vec3(0.03, 0.07, 0.02), soil, 0.10);
 	} else if (cell < 0.67) {
 		fcol = soil * vec3(1.08, 1.0, 0.80);
 	} else if (cell < 0.685) {

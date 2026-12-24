@@ -107,6 +107,11 @@ float detail(sampler2D t, vec2 p, float scale, float macro) {
 	return mix(a, b, clamp(0.25 + 0.5 * macro, 0.0, 1.0));
 }
 
+// 1 = Streifenmuster auflösbar, 0 = feiner als das Pixelraster (dphase = Phasenschritt je Pixel)
+float stripe_aa(float dphase) {
+	return 1.0 - smoothstep(0.7, 2.0, dphase);
+}
+
 void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// G3: Normale, Hügelschatten und Horizont-AO aus der vorberechneten Karte – gleich in allen LODs (kein
@@ -182,6 +187,9 @@ void fragment() {
 	float sang = vc.w * 3.14159;
 	vec2 sdir = vec2(cos(sang), sin(sang));
 	float row = dot(fq, sdir);
+	// M4.7 (Feedback M4.6 „graubraunes Band“): Reihenmuster nur so weit zeichnen, wie sie im Pixel auflösbar
+	// sind (Phase je Pixel = fwidth(row) · Frequenz) – sonst Moiré (wellige, graubraune Streifen quer im Feld)
+	float fw_row = fwidth(row);
 	vec3 fcol;
 	float furrow = 0.0;   // Stärke der Reihen/Furchen
 	float fdirt = 0.0;    // M3.13: Anteil Erde (dirt_floor) statt Wiese in der Detail-Ebene
@@ -198,7 +206,7 @@ void fragment() {
 		furrow = 0.4;
 		fdirt = 0.55;
 	} else if (cell < 0.40) {    // junge Saat (Reihen auf Erde) bzw. Grünland
-		float srow = 0.15 + 0.35 * close * (0.5 + 0.5 * sin(row * 4.2));
+		float srow = 0.12 + 0.24 * close * stripe_aa(fw_row * 4.2) * (0.5 + 0.5 * sin(row * 4.2));
 		fcol = mix(vec3(0.045, 0.090, 0.024), soil, srow);
 		furrow = 0.3;
 		fdirt = 0.3 + srow;
@@ -206,7 +214,8 @@ void fragment() {
 		fcol = vec3(0.040, 0.085, 0.022) * (0.85 + 0.3 * d1);
 		furrow = 0.1;
 	} else if (cell < 0.57) {    // Rüben/Kartoffeln (dunkelgrüne Reihen)
-		float srow = 0.3 + 0.4 * close * smoothstep(0.2, 0.9, sin(row * 2.1));
+		// M4.7: das Laub deckt den Boden – Grundanteil Erde klein, sonst wirkt der Schlag aus der Luft graubraun
+		float srow = 0.10 + 0.32 * close * stripe_aa(fw_row * 2.1) * smoothstep(0.2, 0.9, sin(row * 2.1));
 		fcol = mix(vec3(0.03, 0.07, 0.02), soil, srow);
 		furrow = 0.35;
 		fdirt = srow;
@@ -227,8 +236,8 @@ void fragment() {
 	fcol *= 0.9 + 0.2 * n3;
 	// Bearbeitungsstreifen (mittlere Entfernung) und Furchen (nah)
 	float stripe = sin(row * 0.8);
-	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70);
-	fcol *= 1.0 - furrow * 0.25 * close * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 2.0));
+	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70) * stripe_aa(fw_row * 0.8);
+	fcol *= 1.0 - furrow * 0.25 * close * stripe_aa(fw_row * 6.0) * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 2.0));
 	// Feldraine/Hecken an Schlag- und Flurgrenzen, lückig, mit der Entfernung dünner
 	float hw = mix(0.05, 0.02, mid);
 	float fw_h = fwidth(vc.y);
@@ -350,7 +359,9 @@ void fragment() {
 	wb = mix(wb, ZA, max(mud_k, bk));
 	// Flussbett unter Wasser: Schlick und Steine, tiefer dunkler
 	float under = smoothstep(-0.05, 0.12, wdepth) * step(sr, 250.0);
-	vec3 bed = mix(vec3(0.09, 0.08, 0.06), vec3(0.04, 0.045, 0.035), smoothstep(0.3, 2.5, wdepth));
+	// M4.7: Bachbett nach Uferabstand statt nach Gittertiefe abgedunkelt (sonst Rauten im Wasser)
+	float bed_d = mix(wdepth, clamp(-edge * 0.15, 0.0, 1.2), is_stream);
+	vec3 bed = mix(vec3(0.09, 0.08, 0.06), vec3(0.04, 0.045, 0.035), smoothstep(0.3, 2.5, bed_d));
 	bed *= 0.75 + 0.5 * smoothstep(0.3, 0.7, d2);
 	col = mix(col, bed, under);
 	wa = mix(wa, MA, under);

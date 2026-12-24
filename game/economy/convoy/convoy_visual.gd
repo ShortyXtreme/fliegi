@@ -72,7 +72,8 @@ func update(dt: float) -> void:
 					continue
 				seen[t.id] = true
 				var n: Node3D = trucks.get(t.id)
-				var target := Vector3(p.x, WorldGround.height_at(p.x, p.z), p.z)
+				# M4.7: auf Brücken fährt der Lkw auf der Fahrbahn, nicht im Bachbett
+				var target := Vector3(p.x, maxf(WorldGround.height_at(p.x, p.z), RoadBridge.surface_y(p.x, p.z)), p.z)
 				if n == null:
 					n = truck_mesh() if not _headless else Node3D.new()
 					n.name = "Truck_%d" % t.id

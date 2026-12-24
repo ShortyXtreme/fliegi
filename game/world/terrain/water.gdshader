@@ -30,6 +30,15 @@ varying float level;
 varying vec2 flow;
 varying float fade;
 varying float far_k;
+varying float stream;   // 1 = Bach (COLOR.g)
+varying float across;   // Lage quer zum Lauf in halben Wasserbreiten (UV.x)
+
+// M4.7 (Feedback M4.6 „Zickzack im Fluss“): die 19,5-m-Höhenkarte kann ein ~25 m breites Bachbett nicht
+// abbilden – Tiefe und Uferlinie folgten den Geländedreiecken (dunkle Rauten, gezackte Einschnürungen).
+// Beim Bach kommen deshalb Uferlinie und Färbung aus dem Querprofil (Lage quer zum Lauf), der Spiegel
+// liegt optisch etwas höher und über Gitterbuckeln (RiverWater). Physik/Abfragen bleiben unverändert.
+const float STREAM_DEPTH_VIS = 1.5;
+const float STREAM_WIDTH = 0.88;   // sichtbare halbe Breite in halben Wasserbreiten
 
 float H(ivec2 p) {
 	p = clamp(p, ivec2(0), ivec2(samples - 1));
@@ -53,9 +62,11 @@ float ground(vec2 t) {
 
 void vertex() {
 	tpos = VERTEX.xz;
-	level = VERTEX.y;
 	flow = UV2;
 	fade = COLOR.r;
+	stream = COLOR.g;
+	across = UV.x;
+	level = VERTEX.y;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float d = distance(wp, INV_VIEW_MATRIX[3].xyz);
 	// grobe Gelände-LODs (ab 3,2 km bzw. 9 km) liegen im Tal höher als das Bett
@@ -69,7 +80,11 @@ vec2 nrm2(vec2 uv) {
 
 void fragment() {
 	float depth = level - ground(tpos);
-	if (depth <= 0.0 || fade <= 0.001) {
+	// Bach: Uferlinie quer zum Lauf, leicht unregelmäßig
+	float shore = STREAM_WIDTH + (texture(foam_tex, tpos / 37.0 + 0.71).r - 0.5) * 0.28;
+	float bank = 1.0 - abs(across) / shore;   // > 0 im Wasser
+	bool outside = stream > 0.5 ? (bank <= 0.0 || depth <= -0.3) : depth <= 0.0;
+	if (outside || fade <= 0.001) {
 		discard;
 	}
 	float spd = length(flow);
@@ -94,7 +109,9 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 
 	// Tiefe: flach schlammig-hell, tief dunkel-grün
-	float dk = smoothstep(0.15, 2.6, depth);
+	float profile = STREAM_DEPTH_VIS * max(1.0 - across * across, 0.0) + 0.12;
+	float depth_c = mix(depth, profile + clamp(depth, 0.0, 1.5) * 0.1, stream);
+	float dk = smoothstep(0.15, 2.6, depth_c);
 	vec3 body = mix(shallow_col, deep_col, dk);
 	// großflächige Tönung (Schwebstoffe, Wasserpflanzen): bricht das gleichmäßige Band auf
 	float tone = texture(foam_tex, tpos / 380.0 + 0.13).r;
@@ -107,9 +124,12 @@ void fragment() {
 	vec3 sky = mix(sky_horizon, sky_top, smoothstep(0.0, 0.55, r.y));
 	// Uferschaum: schmaler Saum, wandert mit der Strömung
 	float fn = texture(foam_tex, (tpos - o0 * 0.6) / 1.6).r * (1.0 - bl) + texture(foam_tex, (tpos - o1 * 0.6) / 1.6 + 0.5).r * bl;
-	float foam = (1.0 - smoothstep(0.01, 0.06 + 0.1 * fn, depth)) * smoothstep(0.45, 0.7, fn) * 0.7 * (1.0 - far_k);
+	float edge_d = mix(depth, bank * 1.2, stream);
+	float foam = (1.0 - smoothstep(0.01, 0.06 + 0.1 * fn, edge_d)) * smoothstep(0.45, 0.7, fn) * 0.7 * (1.0 - far_k);
 	// Strömungsstreifen in der Mitte (schwach, nur nah)
-	float streak = smoothstep(0.62, 0.8, texture(foam_tex, vec2(tpos.x, tpos.y) / 11.0 - flow * TIME * 0.09).r) * 0.25 * (1.0 - far_k) * dk;
+	// M4.7: zwei Phasen wie die Wellen – mit „Strömung · TIME“ zogen sich die Flecken nach Minuten zu Strichen
+	float st_tex = mix(texture(foam_tex, (tpos - o0) / 11.0).r, texture(foam_tex, (tpos - o1) / 11.0 + 0.5).r, bl);
+	float streak = smoothstep(0.62, 0.8, st_tex) * 0.25 * (1.0 - far_k) * dk;
 	foam = clamp(foam + streak * clamp(spd - 0.6, 0.0, 1.0), 0.0, 1.0);
 
 	ALBEDO = mix(body * (1.0 - fres), vec3(0.75, 0.77, 0.75), foam);
@@ -118,8 +138,8 @@ void fragment() {
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
 	// Rand: weich auslaufen (keine harte Kante am Ufer)
-	float edge = smoothstep(0.0, 0.12, depth);
-	float a = mix(0.5, 0.96, dk);
+	float edge = smoothstep(0.0, 0.12, edge_d);
+	float a = mix(mix(0.5, 0.72, stream), 0.96, dk);
 	ALPHA = clamp(max(a, fres) + foam * 0.6, 0.0, 1.0) * edge * fade;
 	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
 	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
