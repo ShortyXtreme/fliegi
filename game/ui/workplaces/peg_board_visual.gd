@@ -10,18 +10,30 @@ const ROW_H := 0.3
 const TOP := 2.05
 const ACT_HANG := &"peg_hang"
 const ACT_TAKE_OFF := &"peg_take_off"
+## M4.7 (L5): Übergabezettel unter den Haken (nur wer eine Rolle hält): „Während ich fliege: wie bisher“.
+const ACT_HANDOVER := &"peg_handover"
+
+## Übergabezettel geändert (MatchSetup übernimmt die Anweisung für das nächste Einsteigen).
+signal handover_changed(peer: int, policy: int)
 
 var nation_id: int = Nations.BLUE
 var interactive := true
 ## role -> {plate: MeshInstance3D, text: Label3D, point: Interactable}
 var rows := {}
+## Peer -> RoleService.Policy (Übergabezettel; ohne Eintrag „wie bisher“).
+var handover := {}
+var handover_slip: MeshInstance3D
+var handover_label: Label3D
+var handover_point: Interactable
+## Lokaler Peer (wessen Zettel das Brett zeigt).
+var local_peer := 1
 
 
 func _ready() -> void:
 	name = "Steckbrett"
 	var wm := HallProps.mat("steckbrett_farbe", Color(0.17, 0.24, 0.20), 0.9)      # dunkelgrün gestrichen, helle Schrift
 	var post := HallProps.wood("pfosten", Color(0.42, 0.29, 0.17), 2.0)
-	var h := PegBoard.ROLES.size() * ROW_H + 0.45
+	var h := PegBoard.ROLES.size() * ROW_H + 0.45 + SLIP_H
 	HallProps.box(self, Vector3(W, h, 0.04), wm, Vector3(0, TOP - h * 0.5 + 0.2, 0), Vector3.ZERO, true)
 	for sx in [-W * 0.5 - 0.04, W * 0.5 + 0.04]:
 		HallProps.box(self, Vector3(0.08, TOP + 0.3, 0.08), post, Vector3(sx, (TOP + 0.3) * 0.5, 0))
@@ -65,10 +77,64 @@ func _ready() -> void:
 			add_child(p)
 			row.point = p
 		rows[r] = row
+	_build_handover()
 	var bus := EconomyEvents.bus()
 	if not bus.role_changed.is_connected(_on_role_changed):
 		bus.role_changed.connect(_on_role_changed)
 	refresh()
+
+
+const SLIP_H := 0.26
+
+
+## Übergabezettel: Papierzettel mit Reißzwecke unter den Haken, Interaktion „Übergabezettel: … → …“.
+func _build_handover() -> void:
+	var y := TOP - 0.18 - PegBoard.ROLES.size() * ROW_H - 0.06
+	handover_slip = HallProps.box(self, Vector3(1.05, 0.2, 0.006), HallProps.mat("zettel", Color(0.95, 0.92, 0.82), 0.95),
+		Vector3(0.18, y, 0.026), Vector3(0, 0, deg_to_rad(-1.5)))
+	handover_slip.set_meta("keep", true)
+	HallProps.cyl(self, 0.012, 0.012, 0.012, HallProps.mat("zwecke", Color(0.75, 0.12, 0.10), 0.4, 0.3),
+		Vector3(0.18, y + 0.075, 0.032), Vector3(PI * 0.5, 0, 0)).set_meta("keep", true)
+	handover_label = HallProps.label(self, "", Vector3(0.18, y - 0.005, 0.031), 0.0019, 40, Color(0.12, 0.09, 0.06))
+	if not interactive:
+		return
+	var p := Interactable.new()
+	p.name = "Uebergabezettel"
+	p.marker = "peg_handover"
+	p.target = self
+	p.add_action(ACT_HANDOVER, "Übergabezettel", 0.3)
+	p.get_action(ACT_HANDOVER)["can"] = func(ch: Node) -> bool: return PegBoard.holds_any(RoleService.current, _peer_of(ch), nation_id)
+	p.position = Vector3(0.2, y, 0.25)
+	p.front = Vector3.BACK
+	p.performed.connect(_on_handover)
+	add_child(p)
+	handover_point = p
+
+
+func handover_of(peer: int) -> int:
+	return int(handover.get(peer, RoleService.Policy.AS_BEFORE))
+
+
+## Übergabezettel auf die nächste Anweisung umschreiben (rundum). Rückgabe RoleService.Result.
+func cycle_handover(peer: int) -> int:
+	var nxt := PegBoard.next_handover(handover_of(peer))
+	var r := PegBoard.set_handover(RoleService.current, peer, nation_id, nxt)
+	if r == RoleService.Result.OK:
+		handover[peer] = nxt
+		handover_changed.emit(peer, nxt)
+	refresh()
+	return r
+
+
+func _on_handover(action_id: StringName, character: Node) -> void:
+	if action_id == ACT_HANDOVER:
+		cycle_handover(_peer_of(character))
+
+
+## Text des Zettels (für alle lesbar, zeigt den lokalen Spieler).
+func handover_slip_text(peer: int) -> String:
+	return "ÜBERGABE · Während ich fliege: %s\n%s" % [PegBoard.handover_text(handover_of(peer)),
+		PegBoard.HANDOVER_HINT[clampi(handover_of(peer), 0, 2)]]
 
 
 func _exit_tree() -> void:
@@ -104,6 +170,16 @@ func refresh() -> void:
 		(row.text as Label3D).text = p.plate
 		(row.plate as MeshInstance3D).material_override = HallProps.mat("schild_ki", Color(0.92, 0.92, 0.90), 0.3) if p.ai \
 			else HallProps.mat("schild_name", Color(0.80, 0.64, 0.30), 0.35, 0.6)
+	# Übergabezettel: nur sichtbar, wenn der lokale Spieler eine Rolle hält
+	var holds := PegBoard.holds_any(RoleService.current, local_peer, nation_id)
+	if handover_slip != null:
+		handover_slip.visible = holds
+		handover_label.visible = holds
+		handover_label.text = handover_slip_text(local_peer)
+	if handover_point != null:
+		var nxt := PegBoard.handover_text(PegBoard.next_handover(handover_of(local_peer)))
+		handover_point.get_action(ACT_HANDOVER)["label"] = "Übergabezettel: „%s“ → „%s“" % [
+			PegBoard.handover_text(handover_of(local_peer)), nxt]
 
 
 ## Text des Schildes einer Rolle (Tests).

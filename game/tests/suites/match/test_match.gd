@@ -117,12 +117,15 @@ func test_match_planning_table() -> Array:
 	var map := t.map
 	var has_ai := map != null and map.nation_ai != null
 	var is_lagetisch: bool = map != null and map.lagetisch and m.council.is_present(1, Nations.BLUE)
+	var no_selector: bool = map != null and map.get_node_or_null("Handover") == null   # M4.7 (L5): Zettel am Steckbrett
 	t.close()
 	await _step(2)
 	# Gefechtsstand: Rolle am Steckbrett übernehmen, Tagesarbeit an der Schreibstube (Nachschub)
 	var peg: Interactable = m.post.peg_board.rows[RoleService.Role.SUPPLY].point
 	peg.performed.emit(PegBoardVisual.ACT_HANG, null)
 	var occ := m.roles.occupant(Nations.BLUE, RoleService.Role.SUPPLY)
+	m.post.peg_board.cycle_handover(1)
+	var slip_ok := m.handover_policy == RoleService.Policy.SPARING and no_selector
 	var wp: Workplace = m.post.workplace(Workplaces.SUPPLY)
 	wp.open_for(1, null)
 	await _step(2)
@@ -135,10 +138,10 @@ func test_match_planning_table() -> Array:
 	await _step(2)
 	var back: bool = g.session.context == InputBindings.Context.FLIGHT and not CrewPlayerController.input_blocked
 	var ok := ctx_plan and has_ai and is_lagetisch and occ == 1 and ctx_wp and r == RoleService.Result.OK \
-		and applied and back and _errors() == ""
+		and applied and back and slip_ok and _errors() == ""
 	await _free(g)
-	return [ok, "PLAN %s, KI-Vorschlag %s, Lagetisch %s, Steckbrett → Inhaber %d, Arbeitsplatz PLAN %s, Befehl %s/%s, zurück %s %s" % [
-		ctx_plan, has_ai, is_lagetisch, occ, ctx_wp, r, applied, back, _errors()]]
+	return [ok, "PLAN %s, KI-Vorschlag %s, Lagetisch %s, Übergabezettel %s, Steckbrett → Inhaber %d, Arbeitsplatz PLAN %s, Befehl %s/%s, zurück %s %s" % [
+		ctx_plan, has_ai, is_lagetisch, slip_ok, occ, ctx_wp, r, applied, back, _errors()]]
 
 
 ## Sortie -> echte KI-Maschine: Einteilung, Startsperre fällt, Maschine rollt los; Verlust bucht ab.

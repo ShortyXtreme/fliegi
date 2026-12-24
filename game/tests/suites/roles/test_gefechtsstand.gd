@@ -458,7 +458,7 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
-	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
+	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
 	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
 		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
 
@@ -597,3 +597,33 @@ func test_bench_has_collision() -> Array:
 		hit = w.get_world_3d().direct_space_state.intersect_ray(q)
 	var on_bench: bool = not hit.is_empty() and (hit.collider as Node).get_parent() == bench
 	return [bench != null and on_bench, "Bank %s, Strahl trifft %s" % [bench != null, (hit.collider as Node).get_path() if not hit.is_empty() else "nichts"]]
+
+
+## M4.7 (Feedback M4.6 L5, PO 23.12. „Übergabezettel ans Steckbrett“): Zettel nur mit eigener Rolle sichtbar und
+## bedienbar; Umschreiben geht über RoleService.handover (gilt sofort für alle Rollen des Peers), Signal an die
+## Partie (nächstes Einsteigen), rundum wie bisher → sparsam → aggressiv → wie bisher; fremde Peers ohne Rolle abgelehnt.
+func test_handover_slip_on_peg_board_m4_7() -> Array:
+	_setup()
+	var pb := PegBoardVisual.new()
+	pb.nation_id = B
+	world.add_child(pb)
+	var pt: Interactable = pb.handover_point
+	var got := []
+	pb.handover_changed.connect(func(p, pol): got.append([p, pol]))
+	var hidden_without := not pb.handover_slip.visible and pt.actions_for(null).is_empty()
+	var refused := pb.cycle_handover(1) == RoleService.Result.NOT_OCCUPANT
+	pb.rows[S].point.performed.emit(PegBoardVisual.ACT_HANG, null)
+	pb.rows[W].point.performed.emit(PegBoardVisual.ACT_HANG, null)
+	var shown := pb.handover_slip.visible and pt.actions_for(null).size() == 1 and pb.handover_label.text.contains("wie bisher")
+	var lbl0 := String(pt.get_action(PegBoardVisual.ACT_HANDOVER).label)
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var sparing := rs.policy(B, S) == RoleService.Policy.SPARING and rs.policy(B, W) == RoleService.Policy.SPARING \
+		and rs.policy(B, F) == RoleService.Policy.AS_BEFORE and pb.handover_label.text.contains("sparsam")
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var aggressive := rs.policy(B, S) == RoleService.Policy.AGGRESSIVE
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var wrapped := rs.policy(B, S) == RoleService.Policy.AS_BEFORE
+	var sig_ok := got == [[1, 1], [1, 2], [1, 0]]
+	var ok := hidden_without and refused and shown and lbl0.contains("„wie bisher“ → „sparsam“") and sparing and aggressive and wrapped and sig_ok
+	return [ok, "ohne Rolle verborgen %s/abgelehnt %s, sichtbar %s („%s“), sparsam %s, aggressiv %s, rundum %s, Signal %s" % [
+		hidden_without, refused, shown, lbl0, sparing, aggressive, wrapped, got]]
