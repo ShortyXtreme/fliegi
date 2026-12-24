@@ -470,6 +470,13 @@ func command(cmd: int, target: Node, crew: Node = null) -> int:
 			var who := _name_of(busy) if busy is Aircraft else "einer anderen Maschine"
 			report("Tanke gerade %s – komme danach." % who, null, &"fuel")
 			return 1
+	# M4.7 (L9): „Kompletter Ablauf“/„Schnellabfertigung“ bei belegtem Tankwagen: Munition, Reparatur
+	# beginnen sofort (freies Personal), das Tanken folgt, sobald der Wagen frei ist – das wird gesagt.
+	if cmd in [C.FULL_SERVICE, C.QUICK_SERVICE] and t is Aircraft:
+		var busy2 := truck_busy_with(t)
+		if busy2 != null and (t as Aircraft).damage.fuel.fraction() < fuel_target - TOP_UP_MARGIN:
+			report("Tanke gerade %s – Tanken komme danach, der Rest fängt an." % (
+				_name_of(busy2) if busy2 is Aircraft else "eine andere Maschine"), null, &"fuel")
 	if cmd == C.AUTO and t is Aircraft:
 		set_self_service(t, false)
 	var list: Array = crews
@@ -509,6 +516,12 @@ func truck_busy_with(t: Node) -> Node:
 	var hose: FuelHose = tr.get("hose")
 	if hose != null and hose.is_coupled() and hose.coupled_to != t:
 		return hose.coupled_to
+	# M4.7 (L9): belegt, bis der Halter des Schlauchs abgekoppelt UND eingerollt hat
+	for b in crews:
+		if is_instance_valid(b) and b.holds_hose() and b._hose_truck == tr:
+			var ha: Node = b._hose_aircraft
+			if ha != null and is_instance_valid(ha) and ha != t:
+				return ha
 	if board != null:
 		for j in board.open_jobs():
 			if j is RefuelJob and j.source_node == tr and j.dest_source == null:
@@ -566,7 +579,8 @@ func free_crews(ref: Vector3) -> Array:
 	var C := GroundCrewBrain.Command
 	var list: Array = crews.filter(func(b): return is_instance_valid(b))
 	var is_free := func(b) -> bool:
-		return b.job_id == 0 and not b.ordered and b._leg_for != "cmd" and b.command_kind not in [C.PAUSE, C.FOLLOW]
+		return b.job_id == 0 and not b.ordered and b._leg_for not in ["cmd", "hose"] and not b.holds_hose() \
+			and b.command_kind not in [C.PAUSE, C.FOLLOW]
 	list.sort_custom(func(a, b):
 		var fa: bool = is_free.call(a)
 		var fb: bool = is_free.call(b)
@@ -584,6 +598,8 @@ func free_crews(ref: Vector3) -> Array:
 
 ## Arbeitet br an einem Tank-Job, dessen Schlauch angekoppelt ist (ankoppeln … abkoppeln)?
 func _holds_coupled_hose(br) -> bool:
+	if br.holds_hose():
+		return true                       # M4.7: vom Ankoppeln bis eingerollt
 	if board == null or br.job_id == 0:
 		return false
 	var j := board.get_job(br.job_id)
@@ -592,6 +608,19 @@ func _holds_coupled_hose(br) -> bool:
 	var tr = j.source_node
 	var hose = tr.get("hose") if tr != null and is_instance_valid(tr) else null
 	return hose is FuelHose and (hose as FuelHose).is_coupled()
+
+
+## M4.7 (L9): vorgemerkter Befehl eines Mechanikers nach Abkoppeln und Einrollen ausführen (Tankwagen-
+## Warteschlange und Gesamtablauf wie bei einem frischen Funkbefehl).
+func run_deferred(br: GroundCrewBrain, cmd: int, t: Node, exclusive: bool) -> void:
+	if cmd in TRUCK_QUEUE_COMMANDS and t != null and truck_busy_with(t) != null:
+		command(cmd, t, br)
+		return
+	if not br.command(cmd, t, exclusive):
+		return
+	if cmd in GroundCrewBrain.JOB_COMMANDS and t is Aircraft and br.ordered and br.command_target == t:
+		_await_radio.erase(t)
+		_join_group(t, br, cmd)
 
 
 # --- M3.18 (Feedback G1/G2/G3): Gesamtablauf, Abbruch, Aufräumen, Neue Maschine --------------

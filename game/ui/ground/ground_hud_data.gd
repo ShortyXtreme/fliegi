@@ -151,7 +151,7 @@ static func jobs_of(board: JobBoard, a: Node, me: Node = null) -> Array:
 		var e := {"text": text, "step": STEP_TEXT.get(st, String(st)), "progress": job.progress,
 			"worker": RADIO_WAIT if waits else worker_name(job.worker, me), "reserved": waits,
 			"mine": me != null and job.worker == me,
-			"blocked": GroundJob.block_text(job.blocked_reason) if job.blocked_reason != &"" else ""}
+			"blocked": GroundJob.block_text(job.blocked_reason) if job.blocked_reason != &"" else job.wait_note}
 		out.append(e)
 	return out
 

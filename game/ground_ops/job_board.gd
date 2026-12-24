@@ -173,6 +173,9 @@ func _watch_stalls() -> void:
 	for j: GroundJob in jobs.values():
 		if not j.is_open() or j.worker == null or not is_instance_valid(j.worker) or not is_ai_worker(j.worker):
 			continue
+		if j.wait_note != "":
+			_stall.erase(j.id)             # M4.7: gewolltes Warten (Propeller läuft) ist kein Hänger
+			continue
 		var sig := [j.step_index, snappedf(j.progress, 0.01), j.blocked_reason, _grid(j.worker), _grid(j.target)]
 		var st: Array = _stall.get(j.id, [])
 		if st.is_empty() or st[0] != sig:

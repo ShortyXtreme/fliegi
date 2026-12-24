@@ -30,6 +30,9 @@ var reserved := false
 var for_worker: Node = null
 ## M4.3 (K7): bis zu dieser Board-Zeit (JobBoard.clock_s) nimmt niemand den Job (nach einem Hänger)
 var hold_until := 0.0
+## M4.7 (L10): gewolltes Warten mit Grund (z. B. „wartet: Propeller läuft“) – kein Sperrgrund, der
+## Schritt bleibt machbar; Panel zeigt den Text, der Hänger-Wächter lässt den Auftrag in Ruhe.
+var wait_note := ""
 
 const BLOCK_TEXT := {
 	&"depot_empty": "Lager leer",   # Funk-Text siehe wait_text()

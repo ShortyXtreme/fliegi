@@ -144,6 +144,20 @@ const IDLE_HOME_R := 12.0
 var _idle_t := 0.0
 ## Meldung beim Abschluss schon gegeben (z. B. „Munition ist schon voll – nichts zu tun“).
 var _finish_said := false
+## M4.7 (Feedback M4.4/M4.6 L9–L11, Tankwart endgültig): Tank-Auftrag mit Tankwagen-Schlauch, den dieses
+## Personal ab dem Ankoppeln hält – bis abgekoppelt UND eingerollt. Solange ist es belegt (nie „frei“ für
+## Funkaufträge), bleibt an der Maschine (beim Pumpen höchstens andere Arbeit an derselben Maschine),
+## und neue Befehle für anderes werden vorgemerkt (_after_hose) und erst danach ausgeführt.
+## Vorher galt der Mechaniker beim Pumpen als frei (job_id 0) und wurde vom nächsten Funkauftrag
+## abgezogen; sein Anspruch am Auftrag blieb stehen, niemand koppelte ab (siehe feedback_m4_6_analyse §4).
+var hose_job := 0
+var _hose_truck: Node = null
+var _hose_aircraft: Node = null
+var _after_hose: Array = []
+## Wartet am Schritt Abkoppeln, weil der Propeller der Maschine dreht (Meldung einmal je Wartezeit).
+var prop_wait := false
+var _prop_said := false
+var _hose_wait_said := false
 
 var _intent := CrewIntent.new()
 var _goal := Vector3.ZERO
@@ -260,6 +274,10 @@ func status() -> Dictionary:
 		return {text = "folgt dir", progress = -1.0}
 	if command_kind == Command.STANDBY and _leg_for != "cmd":
 		return {text = "wartet an der Maschine", progress = -1.0}
+	if _leg_for == "hose":
+		return {text = "rollt Schlauch ein", progress = -1.0}
+	if prop_wait:
+		return {text = "wartet: Propeller läuft", progress = -1.0}
 	if _leg_for == "cmd" and not _legs.is_empty():
 		var leg: Dictionary = _legs[0]
 		if leg.has("drive"):
@@ -337,8 +355,8 @@ static func issue(cmd: int, target: Node, crew: Array = []) -> int:
 				return a.position_now().distance_to(ref) < b.position_now().distance_to(ref))
 			return 1 if list[0].command(cmd, target) else 0
 		list.sort_custom(func(a, b):
-			var fa: bool = a.job_id == 0 and not a.ordered and a._leg_for != "cmd"
-			var fb: bool = b.job_id == 0 and not b.ordered and b._leg_for != "cmd"
+			var fa: bool = a.job_id == 0 and not a.ordered and a._leg_for != "cmd" and not a.holds_hose()
+			var fb: bool = b.job_id == 0 and not b.ordered and b._leg_for != "cmd" and not b.holds_hose()
 			if fa != fb:
 				return fa
 			return a.position_now().distance_to(ref) < b.position_now().distance_to(ref))
@@ -362,6 +380,8 @@ func command(cmd: int, target: Node, exclusive := false) -> bool:
 		return false
 	if cmd == Command.TRUCK_TO_ME and (dispatch == null or dispatch.fuel_truck == null):
 		return false
+	if _defer_for_hose(cmd, target, exclusive):
+		return true
 	channel = CHANNEL_OF.get(cmd, &"crew")
 	if cmd in VEHICLE_COMMANDS:
 		return _vehicle_command(cmd, target)
@@ -421,6 +441,37 @@ func command(cmd: int, target: Node, exclusive := false) -> bool:
 	return true
 
 
+## M4.7 (L9): Hält dieses Personal einen Schlauch an einer Maschine, gilt ein Befehl für etwas anderes
+## erst nach Abkoppeln und Einrollen (vorgemerkt, Funk „komme danach“). Gleiche Maschine, „Automatik“,
+## „Tankwagen wegschicken“ (koppelt selbst ab) und Abfragen gehen sofort. Rückgabe: vorgemerkt.
+func holds_hose() -> bool:
+	return hose_job != 0
+
+
+## Maschine, an der dieses Personal den Schlauch hält (null = keine).
+func hose_aircraft() -> Node:
+	return _hose_aircraft if hose_job != 0 and is_instance_valid(_hose_aircraft) else null
+
+
+func _defer_for_hose(cmd: int, target: Node, exclusive: bool) -> bool:
+	if hose_job == 0 or cmd in [Command.AUTO, Command.TRUCK_HOME, Command.STATUS, Command.WEATHER]:
+		return false
+	var ha := hose_aircraft()
+	if ha == null:
+		return false
+	if cmd in JOB_COMMANDS and target == ha:
+		return false
+	_after_hose = [cmd, target, exclusive]
+	channel = &"fuel"
+	_report("koppele erst bei %s ab und rolle ein, dann %s" % [_name_of(ha),
+		"komme ich" if cmd in JOB_COMMANDS or cmd in [Command.CALL_MECH, Command.CALL_TRUCK, Command.CALL_CART] else "mache ich das"])
+	return true
+
+
+static func _name_of(a: Node) -> String:
+	return GroundHudData.aircraft_name(a) if a != null and is_instance_valid(a) else "der Maschine"
+
+
 ## M3.5: Fahrzeug rufen (zur Maschine target; danach bedient der Spieler selbst) bzw. zurück zum
 ## Stellplatz schicken (vorher Schlauch einrollen). Rückgabe: angenommen.
 func _vehicle_command(cmd: int, target: Node) -> bool:
@@ -459,6 +510,7 @@ func _vehicle_command(cmd: int, target: Node) -> bool:
 			_new_command()
 			_release_mine()
 			_drop_focus()
+			_clear_hose()                      # M4.7: die Wege koppeln selbst ab und rollen ein
 			ordered = false
 			command_kind = Command.FULL_SERVICE
 			command_target = null
@@ -1037,9 +1089,21 @@ func think(dt: float) -> void:
 		else:
 			_run_legs(dt)
 			return
+	if _leg_for == "hose":
+		if _legs.is_empty():
+			_leg_for = ""
+			_end_hose()
+		else:
+			_run_legs(dt)
+			return
 	if in_vehicle() != null and (_legs.is_empty() or not _legs[0].has("drive")) and _legs_need_exit():
 		_exit_vehicle()
 		return
+	if hose_job != 0 and _hose_job_obj() == null:
+		# Auftrag zu (fertig oder abgebrochen): erst einrollen, dann frei
+		if _start_stow():
+			return
+		_end_hose()
 	match command_kind:
 		Command.PAUSE:
 			state = State.IDLE
@@ -1053,6 +1117,8 @@ func think(dt: float) -> void:
 			state = State.IDLE
 			return
 	if _avoid_props(dt):
+		return
+	if hose_job != 0 and _hose_think(dt):
 		return
 	var j := b.get_job(job_id)
 	if j != null and j.blocked_reason != &"" and not _fixable(j):
@@ -1087,6 +1153,10 @@ func _work_on(j: GroundJob, dt: float) -> void:
 	var b := _board()
 	var r := b.rules
 	var s := j.current_step()
+	if _is_truck_hose_job(j) and j.step_index >= j.steps.find(&"attach") and hose_job != j.id:
+		hose_job = j.id                       # M4.7: ab Ankoppeln belegt bis eingerollt
+		_hose_truck = j.source_node
+		_hose_aircraft = j.target
 	if j.autonomous(s, r):
 		if j is RefuelJob and j.dest_source != null:
 			if r.pump_watch and j.fill_reached():
@@ -1099,9 +1169,14 @@ func _work_on(j: GroundJob, dt: float) -> void:
 				b.request_step(peer_id, j.id, j.steps[j.step_index + 1], dt)
 			return
 		_drop_focus(false)       # Pumpe läuft allein: nächsten Job nehmen, Anspruch bleibt
-		var nxt := _pick_job()
+		# M4.7 (L9): mit Schlauch an der Maschine nur Arbeit an derselben Maschine, sonst dort warten
+		var nxt := _pick_job(j.target if hose_job == j.id else null)
 		if nxt != null and nxt != j:
 			_work_on(nxt, dt)
+			return
+		if hose_job == j.id:
+			job_id = j.id
+			_watch_pump(j, dt)
 		return
 	var key := "%d:%s" % [j.id, s]
 	if key != _leg_for:
@@ -1124,12 +1199,12 @@ func _work_on(j: GroundJob, dt: float) -> void:
 			_drop_focus()
 
 
-func _pick_job() -> GroundJob:
+func _pick_job(only: Node = null) -> GroundJob:
 	var b := _board()
 	var best: GroundJob = null
 	var best_score := -INF
 	var here := position_now()
-	for j: GroundJob in b.open_jobs():
+	for j: GroundJob in b.open_jobs(only):
 		if (j.blocked_reason != &"" and not _fixable(j)) or not _job_allowed(j) or j.reserved:
 			continue
 		if j.for_worker != null and is_instance_valid(j.for_worker) and j.for_worker != self:
@@ -1807,8 +1882,8 @@ func _avoid_props(dt: float) -> bool:
 	if j != null and prop_danger(j.aircraft()):
 		_drop_focus()
 		for oj: GroundJob in b.open_jobs(j.aircraft()):
-			if oj.worker == _worker_node():
-				b.release(oj.id, _worker_node())
+			if oj.worker == _worker_node() and oj.id != hose_job:
+				b.release(oj.id, _worker_node())     # M4.7: den Schlauch-Auftrag behält er (wartet)
 	var here := position_now()
 	for a in _danger_aircraft():
 		var e: Vector3 = a.service_point(ServiceMarkers.SVC_ENGINE)
@@ -1908,6 +1983,20 @@ func _run_drive(leg: Dictionary, dt: float) -> void:
 		if v.driver_seat.controller != null and v.driver_seat.controller != self:
 			_step_aside(dt)                            # jemand anderes fährt: warten (nicht im Fahrweg)
 			return
+		# M4.7 (Feedback 20-37-52): nie mit angekoppeltem oder ausgelegtem Schlauch losfahren – erst
+		# einrollen; hängt er noch an einer Maschine, warten (dort koppelt der Halter ab)
+		var vh = v.get("hose")
+		if vh is FuelHose and not vh.stowed:
+			if vh.is_coupled():
+				if not _hose_wait_said:
+					_hose_wait_said = true
+					_report("Schlauch hängt noch an %s – warte aufs Abkoppeln" % _name_of(vh.coupled_to))
+				_step_aside(dt)
+				return
+			_legs.push_front({pos = vh.reel_position(), wait = 0.0, teleport = false, stow = v})
+			_leg_left = -1.0
+			return
+		_hose_wait_said = false
 		var entry := v.driver_seat.entry_position()
 		if not abstract_mode and body() != null and not _go_to(entry, dt):
 			return
@@ -2044,6 +2133,135 @@ func _follow(dt: float) -> void:
 		_go_to(tp + d.normalized() * (FOLLOW_DIST - 0.5), dt)
 	else:
 		state = State.IDLE
+
+
+# --- M4.7: Schlauch-Auftrag (Tankwart endgültig) ----------------------------------
+
+static func _is_truck_hose_job(j: GroundJob) -> bool:
+	return j is RefuelJob and j.dest_source == null and j.source_node != null \
+		and is_instance_valid(j.source_node) and j.source_node.get("hose") is FuelHose
+
+
+## Offener Schlauch-Auftrag dieses Personals (null = keiner bzw. schon fertig/abgebrochen).
+func _hose_job_obj() -> RefuelJob:
+	var b := _board()
+	if b == null or hose_job == 0:
+		return null
+	var j = b.get_job(hose_job)
+	return j as RefuelJob if j is RefuelJob and (j as RefuelJob).is_open() else null
+
+
+## Schlauch-Auftrag treibt das Denken: Arbeit an derselben Maschine darf vorgehen, sonst zurück zum
+## Auftrag (Anspruch neu nehmen); bei drehendem Propeller sicher warten und einmal funken.
+## Rückgabe: true = in diesem Takt erledigt (Warten).
+func _hose_think(dt: float) -> bool:
+	var hj := _hose_job_obj()
+	if hj == null:
+		return false
+	var b := _board()
+	var a := hj.aircraft()
+	var st := hj.current_step()
+	var needs_me := not hj.autonomous(st, b.rules) or b.rules.pump_watch
+	if needs_me and a != null and prop_danger(a) and not _cap_safe(a):
+		if not prop_wait:
+			prop_wait = true
+			hj.wait_note = "wartet: Propeller läuft"
+			if not _prop_said:
+				_prop_said = true
+				channel = &"fuel"
+				_report("%s – Motor aus zum Abkoppeln, Propeller läuft" % (
+					"Tank voll" if hj.fill_reached() else "Tanken unterbrochen"))
+		if hj.worker == null or not is_instance_valid(hj.worker):
+			b.claim(peer_id, hj.id, _worker_node())
+		state = State.IDLE
+		if a != null:
+			_help_move(a, dt)              # Helferplatz am Hauptfahrwerk, außerhalb der Propellerzone
+		return true
+	if prop_wait:
+		prop_wait = false
+		_prop_said = false
+		hj.wait_note = ""
+		_help_goal = null
+	var cur := b.get_job(job_id)
+	if cur != null and cur != hj and cur.is_open() and cur.target == hj.target and cur.worker == _worker_node():
+		return false                     # andere Arbeit an derselben Maschine läuft weiter
+	if hj.worker != _worker_node():
+		if hj.worker != null and is_instance_valid(hj.worker):
+			return false                 # (z. B. Spieler koppelt selbst ab)
+		if not b.claim(peer_id, hj.id, _worker_node()):
+			return false
+	if job_id != hj.id:
+		_drop_focus(false)
+		job_id = hj.id
+	hj.hold_until = 0.0
+	_idle_t = 0.0
+	_work_on(hj, dt)
+	return true
+
+
+## „Sicheres Abkoppeln“: Stutzen klar außerhalb der Propellerzone, Maschine steht, Motor im Leerlauf.
+func _cap_safe(a: Aircraft) -> bool:
+	var cap := a.service_point(ServiceMarkers.SVC_FUEL_CAP)
+	var e := a.service_point(ServiceMarkers.SVC_ENGINE)
+	return _flat_dist(cap, e) >= PROP_ZONE + 1.0 and a.seat_speed() < 0.3 \
+		and a.flight.engine.throttle_actual <= PROP_THROTTLE
+
+
+## Beim Pumpen an der Maschine bleiben (Helferplatz am Stutzen), Blick zur Maschine.
+func _watch_pump(j: GroundJob, dt: float) -> void:
+	var a := j.aircraft()
+	if a == null:
+		return
+	if helping:
+		_help_goal = null
+	_help_move(a, dt)
+
+
+## Auftrag fertig/abgebrochen: Schlauch einrollen (falls ausgelegt und nicht schon jemand dran).
+## Der Wagen gehört danach zum Stellplatz (vorgemerkter Auftrag fährt ihn direkt weiter).
+func _start_stow() -> bool:
+	var tr = _hose_truck
+	if tr == null or not is_instance_valid(tr):
+		return false
+	if dispatch != null and dispatch.has_method("mark_return"):
+		dispatch.mark_return(tr)
+	var h = tr.get("hose")
+	if not (h is FuelHose) or h.stowed or h.is_coupled():
+		return false
+	if tr.driver_seat.controller != null and tr.driver_seat.controller != self:
+		return false
+	if _tidy_claimed(tr):
+		return false
+	_drop_focus(false)
+	_legs = [{pos = h.reel_position(), wait = 0.0, teleport = false, stow = tr}]
+	_leg_for = "hose"
+	_leg_left = -1.0
+	return true
+
+
+## Schlauch-Auftrag beendet: frei; vorgemerkten Befehl jetzt ausführen.
+func _end_hose() -> void:
+	var after := _after_hose
+	_clear_hose()
+	if not after.is_empty() and Authority.is_server():
+		var t = after[1]
+		if t == null or is_instance_valid(t):
+			if dispatch != null and dispatch.has_method("run_deferred"):
+				dispatch.run_deferred(self, after[0], t, after[2])
+			else:
+				command(after[0], t, after[2])
+
+
+func _clear_hose() -> void:
+	var hj := _hose_job_obj()
+	if hj != null:
+		hj.wait_note = ""
+	hose_job = 0
+	_hose_truck = null
+	_hose_aircraft = null
+	_after_hose = []
+	prop_wait = false
+	_prop_said = false
 
 
 ## Eigene Ansprüche freigeben (Befehl, Pause); laufendes Pumpen bleibt beim Job.
