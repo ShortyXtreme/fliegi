@@ -305,6 +305,18 @@ static func bench(parent: Node3D, pos: Vector3, yaw := 0.0, w := 2.0) -> Node3D:
 	box(n, Vector3(w, 0.05, 0.35), wm, Vector3(0, 0.45, 0))
 	for sx in [-w * 0.5 + 0.1, w * 0.5 - 0.1]:
 		box(n, Vector3(0.05, 0.45, 0.3), wm, Vector3(sx, 0.225, 0))
+	# M4.7 (Feedback M4.6 L8 „bank“): die Figur stand mitten in der Bank – Kollision (WORLD) wie die Pulte
+	var body := StaticBody3D.new()
+	body.name = "Kollision"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(w, 0.5, 0.38)
+	cs.shape = bs
+	cs.position = Vector3(0, 0.25, 0)
+	body.add_child(cs)
+	n.add_child(body)
 	return n
 
 

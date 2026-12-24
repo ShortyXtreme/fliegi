@@ -582,3 +582,18 @@ func test_peg_board_only_from_front() -> Array:
 	ok = ok and desk_front and not desk_back
 	out.append("Pult vorn %s, hinten %s" % [desk_front, desk_back])
 	return [ok, "; ".join(out)]
+
+
+## M4.7 (Feedback M4.6 L8 „bank“): die Bank an der Einsatztafel hat eine Kollision – ein Strahl in Kniehöhe trifft sie.
+func test_bench_has_collision() -> Array:
+	var w := _workplace(Workplaces.PILOTS)
+	await _step(2)
+	var bench: Node3D = w.find_child("Bank", true, false)
+	var hit := {}
+	if bench != null:
+		var c := bench.global_position + Vector3.UP * 0.3
+		var q := PhysicsRayQueryParameters3D.create(c + bench.global_transform.basis.z * 2.0, c - bench.global_transform.basis.z * 2.0)
+		q.collision_mask = Layers.WORLD
+		hit = w.get_world_3d().direct_space_state.intersect_ray(q)
+	var on_bench: bool = not hit.is_empty() and (hit.collider as Node).get_parent() == bench
+	return [bench != null and on_bench, "Bank %s, Strahl trifft %s" % [bench != null, (hit.collider as Node).get_path() if not hit.is_empty() else "nichts"]]

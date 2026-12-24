@@ -100,6 +100,7 @@ static func aircraft_status(a: Node, board: JobBoard = null, me: Node = null) ->
 		d.zones = z
 		d.health = dm.health_fraction()
 	d["loadout"] = loadout_text(a)
+	d["state"] = wait_text(a)
 	var w = a.get("weapons")
 	if w != null:
 		var n: int = w.gun_count()
@@ -111,6 +112,15 @@ static func aircraft_status(a: Node, board: JobBoard = null, me: Node = null) ->
 	if board != null and is_instance_valid(board):
 		d.jobs = jobs_of(board, a, me)
 	return d
+
+
+## M4.7 (L12): warum eine KI-Maschine steht („wartet auf Auftrag (Staffelplaner)“), "" = nichts.
+static func wait_text(a: Node) -> String:
+	var seat = a.get("pilot_seat") if a != null else null
+	var br = seat.controller if seat != null else null
+	if br is AIPilotBrain and br.airfield != null:
+		return br.airfield.wait_reason()
+	return ""
 
 
 ## M4.3 (K20): Ausrüstungszeile des Bodenpanels – „Jäger“, „Jabo leicht (2×50 kg)“; mit offenem Auftrag der

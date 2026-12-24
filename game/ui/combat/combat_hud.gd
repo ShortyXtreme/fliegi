@@ -39,6 +39,10 @@ var g_effect: GEffectOverlay
 var wound: WoundOverlay
 var engine_msg := ""
 var _engine_msg_t := 0.0
+## M4.7 (L21): Tafel oben Mitte nach Verlust der eigenen Maschine („Bruchlandung – zu schnell … · neue
+## Maschine in 12 s“), zählt bis zum Neustart herunter.
+var loss_note := ""
+var _loss_t := -1.0
 var _ec: EngineControl
 ## M3.2: Kampflage (erkannter Feind in COMBAT_RANGE oder eigenes Feuer) – blendet Waffen/Schaden ein.
 var in_combat := false
@@ -89,6 +93,18 @@ func _ready() -> void:
 	theme = HudStyle.theme()
 
 
+## M4.7 (L21): Verlust melden; seconds = Zeit bis zur neuen Maschine.
+func show_loss(text: String, seconds: float) -> void:
+	loss_note = text
+	_loss_t = maxf(seconds, 0.0)
+
+
+func loss_text() -> String:
+	if loss_note == "":
+		return ""
+	return "%s · neue Maschine in %d s" % [loss_note, ceili(maxf(_loss_t, 0.0))] if _loss_t > 0.5 else loss_note
+
+
 func aircraft() -> Aircraft:
 	if hud == null or hud.aircraft == null or not is_instance_valid(hud.aircraft):
 		return null
@@ -109,12 +125,16 @@ func _process(dt: float) -> void:
 	parachute_view = CameraRig.parachute_of(a) != null
 	for c in [flight_panel, weapon_panel, switch_panel, compass, radar, overlay, alerts]:
 		(c as CanvasItem).visible = not parachute_view
+	if _loss_t >= 0.0:
+		_loss_t -= dt
+		if _loss_t < 0.0:
+			loss_note = ""
 	if parachute_view:
 		kill_feed.tick(dt)
 		return
 	flight_panel.set_data(FlightPanel.gather(a, hud.player, hud.camera_rig, hud.debug_visible))
 	# M3.5: Warnungen als Lampen am Flug-Panel – keine großen Texte mehr in der Bildmitte
-	alerts.set_warnings([], dt)
+	alerts.set_warnings([[loss_text(), 2, false]] if loss_note != "" else [], dt)
 	_update_switches(a, dt)
 	var wd := WeaponPanel.gather(a, hud.player != null and hud.player.assist_mode == FlightAssist.Mode.REALISTIC)
 	weapon_panel.set_data(wd, dt)

@@ -55,7 +55,10 @@ func _draw() -> void:
 		return
 	var h := panel_height()
 	HudStyle.draw_panel(self, Rect2(0, 0, W, h), 12)
-	HudStyle.text(self, Vector2(PAD, 22), String(data.get("name", "")).to_upper(), 13, HudStyle.LABEL, true)
+	var nw := HudStyle.text(self, Vector2(PAD, 22), String(data.get("name", "")).to_upper(), 13, HudStyle.LABEL, true)
+	var st := String(data.get("state", ""))
+	if st != "":
+		HudStyle.text(self, Vector2(PAD + nw + 10, 22), st, 11, HudStyle.CAUTION)   # M4.7 (L12)
 	var hl: float = data.get("health", 1.0)
 	if hl < 0.999:
 		HudStyle.text(self, Vector2(W - PAD, 22), "Schaden %d %%" % int(round((1.0 - hl) * 100)), 12,

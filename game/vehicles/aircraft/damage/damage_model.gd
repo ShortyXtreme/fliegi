@@ -71,6 +71,9 @@ var last_hit_time := -1.0
 var elapsed := 0.0
 var pilot_state: int = PilotState.OK
 var outcome: int = Outcome.FLYING
+## M4.7 (Feedback M4.6 L21 „mich hat es einfach zurückgesetzt“): Grund des letzten Bodenkontakts als Absturz,
+## z. B. „zu schnell (260 km/h, Bauchlandung bis 180 km/h)“ – für die Meldung an den Spieler. "" = keiner.
+var crash_reason := ""
 ## Brennzeit je Zone (s), -1 = kein Brand.
 var fire_time: PackedFloat32Array = []
 ## Festfress-Timer Motor (s bis Stillstand), -1 = inaktiv.
@@ -167,6 +170,7 @@ func reset() -> void:
 	elapsed = 0.0
 	pilot_state = PilotState.OK
 	outcome = Outcome.FLYING
+	crash_reason = ""
 	fire_time.fill(-1.0)
 	_fire_acc.fill(0.0)
 	seize_timer = -1.0
@@ -1361,6 +1365,7 @@ func _evaluate_ground_contact(velocity: Vector3) -> void:
 			_destroy(CombatEvents.Cause.CRASH)
 	else:
 		outcome = Outcome.CRASHED
+		crash_reason = _crash_reason_of(speed, -velocity.y, bank)
 		if pilot_aboard():
 			pilot_state = PilotState.DEAD
 			_set_pilot_alive(false)
@@ -1371,6 +1376,19 @@ func _evaluate_ground_contact(velocity: Vector3) -> void:
 
 
 # --- Hilfen -------------------------------------------------------------------
+
+## Warum war die Bodenberührung ein Absturz? (Grenzen der sanften Bauchlandung aus dem Profil)
+func _crash_reason_of(speed: float, sink: float, bank: float) -> String:
+	if hp[Zone.WING_L] <= 0.0 or hp[Zone.WING_R] <= 0.0:
+		return "Tragfläche verloren"
+	if speed >= profile.belly_max_speed:
+		return "zu schnell (%d km/h, Bauchlandung bis %d km/h)" % [roundi(speed * 3.6), roundi(profile.belly_max_speed * 3.6)]
+	if sink >= profile.belly_max_sink:
+		return "zu hart (Sinken %.0f m/s, bis %.0f m/s)" % [sink, profile.belly_max_sink]
+	if bank >= profile.belly_max_bank_deg:
+		return "Querlage %d° (bis %d°)" % [roundi(bank), roundi(profile.belly_max_bank_deg)]
+	return "Bodenberührung"
+
 
 func _telemetry():
 	var f = aircraft.get("flight")

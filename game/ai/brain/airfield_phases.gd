@@ -101,6 +101,21 @@ func phase_name() -> String:
 	return PHASE_NAMES[phase]
 
 
+## M4.7 (Feedback M4.4 L12 „2tes KI-Flugzeug startet nicht, ergründen warum“): warum steht die Maschine?
+## "" = kein Grund zum Anzeigen. Gewollt: ohne Auftrag des Staffelplaners (Schutzphase: nur Aufklärung mit
+## einer Maschine) bleibt sie abgestellt – das sagt jetzt Panel und F8-Bericht.
+func wait_reason() -> String:
+	if phase != Phase.PARKED:
+		return ""
+	if start_gave_up != "":
+		return "Motor springt nicht an (%s)" % start_gave_up
+	if launch_hold:
+		return "wartet auf Auftrag (Staffelplaner)"
+	if _sub == 1:
+		return "abgestellt nach der Landung"
+	return ""
+
+
 ## Für einen Abstellplatz einrichten (Maschine steht dort).
 func setup(a_layout: AirfieldLayout, a_runway: RunwayControl, spot: int,
 		start: Phase = Phase.PARKED) -> void:

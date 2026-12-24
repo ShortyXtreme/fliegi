@@ -166,6 +166,7 @@ func _ready() -> void:
 		spawn_manager.set_wait_for_impact(player_aircraft, true)
 		_board_player_seat()
 		spawn_manager.respawned.connect(_on_respawned)
+		spawn_manager.respawn_scheduled.connect(_on_respawn_scheduled)
 
 	cam = CameraRig.new()
 	cam.name = "CameraRig"
@@ -610,6 +611,28 @@ func _update_parking_guide() -> void:
 		gh.has_parking_target = false
 
 
+## M4.7 (Feedback M4.6 L21): eigene Maschine verloren – Grund und Wartezeit sichtbar (vorher ohne Hinweis).
+func _on_respawn_scheduled(a: Node3D, delay: float) -> void:
+	if a != player_aircraft or hud == null or hud.combat == null:
+		return
+	var t := loss_text(a)
+	hud.combat.show_loss(t, delay)
+	hud.combat.kill_feed.add_text(null, "%s – neue Maschine in %d s." % [t, ceili(delay)], a)
+
+
+static func loss_text(a: Node) -> String:
+	var d = a.get("damage") if a != null else null
+	if d is DamageModel:
+		var dm := d as DamageModel
+		if dm.outcome == DamageModel.Outcome.CRASHED and dm.crash_reason != "" and dm.killer == null:
+			return "Bruchlandung – %s" % dm.crash_reason
+		if dm.killer != null and is_instance_valid(dm.killer) and dm.killer != a:
+			return "Abgeschossen"
+		if dm.outcome == DamageModel.Outcome.CRASHED:
+			return "Absturz"
+	return "Maschine verloren"
+
+
 func _on_respawned(a: Node3D) -> void:
 	# M3.18 (Feedback G3): alte Aufträge der Maschine löschen, Personal räumt auf; eigene Maschine
 	# „Nur auf Funk“: klare Meldung statt wartender Aufträge ohne Hinweis
@@ -619,6 +642,13 @@ func _on_respawned(a: Node3D) -> void:
 			hud.combat.kill_feed.add_text(null, "Bodenpersonal: %s." % msg, a)
 	if a != player_aircraft:
 		return
+	if hud != null and hud.combat != null:
+		hud.combat.show_loss("", 0.0)
+		# M4.7 (L21): Ersatzmaschine unversorgt? sagen, was zu tun ist
+		var pa := player_aircraft as Aircraft
+		if pa != null and (pa.damage.fuel.fraction() < 0.5 or pa.weapons.ammo() < pa.weapons.ammo_max() / 2):
+			hud.combat.kill_feed.add_text(null, "Neue Maschine: Tank %d %%, MG %d %% – Bodenpersonal per Funk anfordern (Kanal 4)." % [
+				roundi(pa.damage.fuel.fraction() * 100.0), roundi(100.0 * pa.weapons.ammo() / maxf(pa.weapons.ammo_max(), 1.0))], a)
 	_was_airborne = false
 	if session.seat == player_aircraft.pilot_seat or session.context == InputBindings.Context.FLIGHT:
 		if player_aircraft.pilot_seat.controller != player:

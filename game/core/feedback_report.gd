@@ -385,6 +385,9 @@ static func _ai_aircraft_text(a: Node, dist: float) -> String:
 		phase = br.state_name()
 		if ap != null and int(ap.phase) != AirfieldPhases.Phase.COMBAT:
 			phase = String(AirfieldPhases.PHASE_NAMES[int(ap.phase)])
+			var why: String = ap.wait_reason()
+			if why != "":
+				phase += " · " + why          # M4.7 (L12)
 		elif ap != null:
 			phase = "Kampf · " + phase
 	elif br != null:

@@ -86,3 +86,22 @@ func test_healthy_engine_starts_once() -> Array:
 	await _run(s, 10.0)
 	var ok: bool = s.ec.starter_count == 1 and s.ec.is_running() and s.said.is_empty()
 	return [ok, "Anlassversuche %d, läuft %s, Funk %s" % [s.ec.starter_count, s.ec.is_running(), str(s.said)]]
+
+
+## M4.4 L12 („2tes ki flugzeug startet nicht von alleine, ergründen warum“): ohne Auftrag des Staffelplaners
+## bleibt die KI-Maschine gewollt stehen – Panel (GroundHudData) und F8-Bericht nennen jetzt den Grund.
+func test_waiting_ai_tells_why() -> Array:
+	var s := _setup()
+	var a: Aircraft = s.a
+	var br := AIPilotBrain.new()
+	br.airfield = s.ph
+	a.add_child(br)
+	a.pilot_seat.possess(br)
+	s.ph.launch_hold = true
+	await _run(s, 3.0)
+	var panel: String = GroundHudData.aircraft_status(a).get("state", "")
+	var f8 := FeedbackReport._ai_aircraft_text(a, 10.0)
+	s.ph.launch_hold = false
+	var after: String = s.ph.wait_reason()
+	var ok: bool = panel.contains("wartet auf Auftrag") and f8.contains("Abgestellt · wartet auf Auftrag") and after == ""
+	return [ok, "Panel „%s“, F8 „%s“, ohne Sperre „%s“" % [panel, f8, after]]
