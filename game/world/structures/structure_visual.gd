@@ -2,8 +2,8 @@ class_name StructureVisual
 extends Node3D
 ## M4 Paket A6 (docs/m4_vertrag.md §3.1/§6 A6): Darstellung eines Gebäudes der Wirtschaft.
 ## Liest nur den Sim-Zustand (Structure, GroundFires, BuildService); Treffer hängen nie hieran.
-## - Modell: def.model_path (Grafik-Agent) oder Platzhalter aus der Grundfläche (Farbe je Art,
-##   Brücke als Deck mit Geländer).
+## - Modell: def.model_path (Grafik-Agent) oder Platzhalter aus der Grundfläche (Farbe je Art);
+##   Bachbrücke als Holzjochbrücke mit Rampen (RoadBridge), Flussbrücke steht im Gelände (Bridges).
 ## - Zustand INTACT: sauber. DAMAGED: grauer Rauch, Brand 60 s, dunkle Flecken. DESTROYED:
 ##   eingestürzt (Rumpf flach, Trümmer), schwarzer Rauch, Brand 120 s; Brücke mit Lücke im Deck.
 ## - Brand zusätzlich, solange GroundFires das Gebäude brennen lässt (Fässer).
@@ -43,6 +43,7 @@ var _smoke_p: GPUParticles3D
 var _fire_p: GPUParticles3D
 var _scaffold: Node3D
 var _gap: Node3D
+var _road_bridge: RoadBridge
 var _headless := true
 ## Kollision/Wegsuche (nur am Platz), Höhenfaktor des aktuellen Körpers.
 var solid: StaticBody3D = null
@@ -63,6 +64,12 @@ func _ready() -> void:
 	position = Vector3(structure.position.x, WorldGround.height_at(structure.position.x, structure.position.z),
 		structure.position.z)
 	rotation.y = structure.yaw
+	if structure.def != null and structure.def.category == StructureDef.Category.BRIDGE \
+			and structure.def.id != &"river_bridge":
+		# M4.7: auch headless (Fahrbahnhöhe für die Kolonnen)
+		_road_bridge = RoadBridge.new()
+		add_child(_road_bridge)
+		_road_bridge.build(structure.site_id, structure.def.footprint.z, not _headless)
 	if not _headless:
 		_build_model()
 	refresh()
@@ -225,15 +232,11 @@ func _build_model() -> void:
 			_model.add_child(mi)
 			return
 	if is_bridge():
-		# Deck längs Z, Geländer, zwei Pfeiler
-		var deck_y := fp.y
-		_box(Vector3(fp.x, 0.5, fp.z), Vector3(0, deck_y, 0), col, _model)
-		for sx in [-1.0, 1.0]:
-			_box(Vector3(0.15, 1.0, fp.z), Vector3(sx * fp.x * 0.5, deck_y + 0.75, 0), col.darkened(0.3), _model)
-		for sz in [-0.3, 0.3]:
-			_box(Vector3(fp.x * 0.6, deck_y, 1.2), Vector3(0, deck_y * 0.5, sz * fp.z), col.darkened(0.2), _model)
-		_gap = _box(Vector3(fp.x * 1.02, 0.55, fp.z * 0.3), Vector3(0, deck_y, 0), Color(0.1, 0.09, 0.08), _model)
-		_gap.visible = false
+		if d.id == &"river_bridge":
+			# Die Flussbrücke steht als Bauwerk im Gelände (Bridges); hier nur die Lücke bei Zerstörung.
+			# (M4.7: der frühere Platzhalter – Platte 12 × 120 m – steckte sichtbar in der Brücke.)
+			_gap = _box(Vector3(7.6, 0.8, fp.z * 0.2), Vector3(0, _river_deck_y(), 0), Color(0.1, 0.09, 0.08), _model)
+			_gap.visible = false
 		return
 	# Gebäude: Halle + Dach, bei Produktion ein Schornstein
 	var hall := _box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
@@ -246,6 +249,16 @@ func _build_model() -> void:
 		_box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25), col.darkened(0.2), _model)
 
 
+## Höhe der Fahrbahn der Flussbrücke über dem Gebäude-Ursprung (Bauwerk aus Bridges).
+func _river_deck_y() -> float:
+	var tw := WorldGround.provider as TerrainWorld
+	if tw != null:
+		for b in tw.bridges:
+			if Vector2(b.global_position.x - position.x, b.global_position.z - position.z).length() < 30.0:
+				return b.global_position.y + Bridges.DECK_CLEAR - position.y
+	return structure.def.footprint.y
+
+
 func _apply_model() -> void:
 	if _headless or _model == null:
 		return
@@ -253,6 +266,9 @@ func _apply_model() -> void:
 	if is_bridge():
 		if _gap != null:
 			_gap.visible = destroyed
+		if _road_bridge != null and _road_bridge.mid != null:
+			_road_bridge.mid.visible = not destroyed
+			_road_bridge.wreck.visible = destroyed
 		return
 	_model.scale = Vector3(1.0, 0.3 if destroyed else 1.0, 1.0)
 	for c in _model.get_children():

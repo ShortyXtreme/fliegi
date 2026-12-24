@@ -122,8 +122,45 @@ func test_roads_visual() -> Array:
 	var on_ground := verts.size() > 0
 	for v in verts:
 		on_ground = on_ground and absf(v.y - (WorldGround.height_at(v.x, v.z) + RoadsVisual.LIFT)) < 0.01
-	var ok: bool = rv.quads == 13 + 11 and on_ground
-	return [ok, "Bänder %d, Punkte %d auf dem Gelände %s" % [rv.quads, verts.size(), on_ground]]
+	# Straße 100 m + Feldweg 86 m in 5-m-Abschnitten; die Brückenkante zeichnet die Brücke
+	var ok: bool = rv.quads == 20 + 18 and on_ground
+	return [ok, "Abschnitte %d, Punkte %d auf dem Gelände %s" % [rv.quads, verts.size(), on_ground]]
+
+
+## M4.7: Bachbrücke verbindet die Straßenenden; die Kolonnen fahren auf der Fahrbahn.
+func test_road_bridge_deck() -> Array:
+	var rb := RoadBridge.new()
+	world.add_child(rb)
+	rb.position = Vector3(5000, 0, 5000)
+	rb.build(&"keine", 60.0, false)
+	var y0 := RoadBridge.surface_y(5000, 4970.5)
+	var ym := RoadBridge.surface_y(5000, 5000)
+	var side := RoadBridge.surface_y(5010, 5000)
+	var ok: bool = absf(y0 - RoadsVisual.LIFT) < 0.3 and ym > 0.8 and ym > y0 and side < -1e6
+	rb.free()
+	var gone := RoadBridge.surface_y(5000, 5000) < -1e6
+	return [ok and gone, "Rampenfuß %.2f m, Fahrbahn %.2f m, daneben keine %s, abgebaut %s" % [y0, ym, side < -1e6, gone]]
+
+
+## M4.7: Zickzack-Weg wird glatt; Enden bleiben, Kolonnen-Netz und Darstellung nutzen dieselben Punkte.
+func test_roads_smoothed() -> Array:
+	var nodes := PackedVector3Array()
+	var edges := []
+	for i in 11:
+		nodes.append(Vector3(i * 50.0, 0, 50.0 * (i % 2)))
+		if i > 0:
+			edges.append({a = i - 1, b = i, kind = RoadNet.EdgeKind.ROAD, width = 5.0})
+	var roads := {nodes = nodes, edges = edges}
+	var sm := RoadShape.smooth_nodes(roads)
+	var ends := sm[0] == nodes[0] and sm[10] == nodes[10]
+	var line := RoadShape.spline(RoadShape.chains(roads)[0].pts, 5.0)
+	var worst := 0.0
+	for i in range(2, line.size()):
+		var a := Vector2(line[i - 1].x - line[i - 2].x, line[i - 1].z - line[i - 2].z)
+		var b := Vector2(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)
+		worst = maxf(worst, absf(rad_to_deg(a.angle_to(b))))
+	var ok: bool = ends and worst < 20.0 and line[0].distance_to(nodes[0]) < 0.1 and line[line.size() - 1].distance_to(nodes[10]) < 0.1
+	return [ok, "Enden fest %s, größter Knick je 5 m %.1f° (vorher 90°)" % [ends, worst]]
 
 
 ## Jabo-Anflug (300 m, 120 m/s, gerade) über zwei 2-cm-Geschütze, 4 Seeds: im Mittel 1–3 Treffer,

@@ -31,8 +31,13 @@ static func from_dict(d: Dictionary) -> RoadNet:
 	return r
 
 
+## M4.7: mit geglättetem Verlauf (RoadShape) – Kolonnen fahren dort, wo die Straße gezeichnet ist.
 static func from_terrain(td: TerrainData) -> RoadNet:
-	return from_dict(td.roads if td != null else {})
+	if td == null or td.roads.is_empty():
+		return from_dict({})
+	var d := td.roads.duplicate()
+	d["nodes"] = RoadShape.smooth_nodes(td.roads)
+	return from_dict(d)
 
 
 func _build_adj() -> void:

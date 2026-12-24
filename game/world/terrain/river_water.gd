@@ -10,7 +10,12 @@ const CHUNK_PTS := 60
 ## Querschnitt als Vielfaches der halben Wasserbreite (über die Kante hinaus; die echte
 ## Uferlinie schneidet der Shader per Höhenkarte).
 const ACROSS_RIVER := [-1.4, -1.15, -0.9, -0.55, 0.0, 0.55, 0.9, 1.15, 1.4]
-const ACROSS_STREAM := [-1.7, -1.0, -0.4, 0.4, 1.0, 1.7]
+const ACROSS_STREAM := [-1.5, -1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
+## M4.7 (Feedback M4.6 „Zickzack im Fluss“): Bäche werden feiner abgetastet (Spline, Meter) und die
+## sichtbare Fläche legt sich über Buckel des groben Geländegitters (nur Optik).
+const STREAM_STEP := 4.0
+const STREAM_LIFT := 0.3
+const STREAM_COVER := 0.2
 
 var material: ShaderMaterial
 var chunk_count := 0
@@ -47,7 +52,7 @@ func _build(tw: TerrainWorld) -> void:
 			var end := mini(start + CHUNK_PTS, pts.size() - 1)
 			var mi := MeshInstance3D.new()
 			mi.name = "%s_%d" % [String(c.name).validate_node_name(), start / CHUNK_PTS]
-			mi.mesh = _chunk_mesh(net, ci, start, end)
+			mi.mesh = _chunk_mesh(tw, net, ci, start, end)
 			mi.material_override = material
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = TerrainWorld.VIEW_DISTANCE
@@ -56,11 +61,35 @@ func _build(tw: TerrainWorld) -> void:
 			start = end
 
 
-func _chunk_mesh(net: RiverNet, ci: int, i0: int, i1: int) -> ArrayMesh:
-	var c: Dictionary = net.courses[ci]
+## Querschnitte eines Abschnitts: [Mitte, Richtung, Spiegel, halbe Breite, Laufmeter].
+static func _rows(c: Dictionary, i0: int, i1: int) -> Array:
 	var pts: PackedVector2Array = c.pts
 	var lv: PackedFloat32Array = c.level
 	var hw: PackedFloat32Array = c.hw
+	var cum: PackedFloat32Array = c.cum
+	var last := pts.size() - 1
+	var rows := []
+	if int(c.kind) != RiverNet.KIND_STREAM:
+		for i in range(i0, i1 + 1):
+			rows.append([pts[i], (pts[mini(i + 1, last)] - pts[maxi(i - 1, 0)]).normalized(), lv[i], hw[i], cum[i]])
+		return rows
+	for i in range(i0, i1):
+		var p0 := pts[maxi(i - 1, 0)]
+		var p3 := pts[mini(i + 2, last)]
+		var n := maxi(int(ceil(pts[i].distance_to(pts[i + 1]) / STREAM_STEP)), 1)
+		for k in n + (1 if i == i1 - 1 else 0):
+			var t := float(k) / n
+			var p := pts[i].cubic_interpolate(pts[i + 1], p0, p3, t)
+			var q := pts[i].cubic_interpolate(pts[i + 1], p0, p3, t + 0.05)
+			var r := pts[i].cubic_interpolate(pts[i + 1], p0, p3, t - 0.05)
+			rows.append([p, (q - r).normalized(), lerpf(lv[i], lv[i + 1], t), lerpf(hw[i], hw[i + 1], t),
+				lerpf(cum[i], cum[i + 1], t)])
+	return rows
+
+
+func _chunk_mesh(tw: TerrainWorld, net: RiverNet, ci: int, i0: int, i1: int) -> ArrayMesh:
+	var c: Dictionary = net.courses[ci]
+	var pts: PackedVector2Array = c.pts
 	var cum: PackedFloat32Array = c.cum
 	var stream := int(c.kind) == RiverNet.KIND_STREAM
 	var across: Array = ACROSS_STREAM if stream else ACROSS_RIVER
@@ -72,26 +101,35 @@ func _chunk_mesh(net: RiverNet, ci: int, i0: int, i1: int) -> ArrayMesh:
 	var col := PackedColorArray()
 	var idx := PackedInt32Array()
 	var total := cum[cum.size() - 1]
-	for i in range(i0, i1 + 1):
-		var a := pts[maxi(i - 1, 0)]
-		var b := pts[mini(i + 1, pts.size() - 1)]
-		var t := (b - a).normalized()
+	var rows := _rows(c, i0, i1)
+	for row in rows:
+		var t: Vector2 = row[1]
 		var nrm := Vector2(-t.y, t.x)
+		var level: float = row[2]
+		var s: float = row[4]
 		for k in w:
-			var o: float = across[k] * hw[i]
-			var p := pts[i] + nrm * o
-			verts.append(Vector3(p.x, lv[i], p.y))
-			uv.append(Vector2(across[k], cum[i]))
+			var o: float = across[k] * float(row[3])
+			var p: Vector2 = row[0] + nrm * o
+			var y := level
+			if stream and absf(across[k]) <= 1.0:
+				# höchster Boden im Umkreis des Punkts, sonst stechen Gitterkanten zwischen den Reihen durch
+				var g := tw.height_at_terrain(p.x, p.y)
+				for d: float in [-3.0, -1.5, 1.5, 3.0]:
+					var a := p + t * d
+					g = maxf(g, tw.height_at_terrain(a.x, a.y))
+				y = maxf(level + STREAM_LIFT, g + STREAM_COVER)
+			verts.append(Vector3(p.x, y, p.y))
+			uv.append(Vector2(across[k], s))
 			# Strömung zur Mitte stärker, am Rand schwächer
-			uv2.append(t * speed * (1.0 - 0.45 * absf(across[k]) / 1.4))
+			uv2.append(t * speed * (1.0 - 0.45 * minf(absf(across[k]), 1.4) / 1.4))
 			var fade := 1.0
 			if stream:
-				fade = smoothstep(20.0, 160.0, cum[i]) * smoothstep(0.0, 60.0, total - cum[i] + 10.0)
+				fade = smoothstep(20.0, 160.0, s) * smoothstep(0.0, 60.0, total - s + 10.0)
 				var mq := net.query(p.x, p.y, 0)
 				if not mq.is_empty():
 					fade *= smoothstep(-8.0, 4.0, float(mq.edge))
 			col.append(Color(fade, 1.0 if stream else 0.0, 0.0, 1.0))
-	for r in i1 - i0:
+	for r in rows.size() - 1:
 		for k in w - 1:
 			var a0 := r * w + k
 			var b0 := a0 + 1
