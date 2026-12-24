@@ -1,4 +1,4 @@
-# Flugkern M4.6 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.7 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.6“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.7“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -18,7 +18,13 @@
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
-## Neu in M4.7 Paket 2 – Lagetisch, Akte, HUD (Branch m4-7-tisch, noch nicht gebaut)
+## Neu in M4.7 (dein Test vom 23.12.)
+
+- **Tankwart repariert:** bleibt an der Maschine bis abgekoppelt und eingerollt, merkt neue Aufträge vor („komme danach“), fährt nie mit Schlauch los; bei laufendem Motor „Motor aus zum Abkoppeln“.
+- **Arbeitsplätze mit Pfeiltasten/Steuerkreuz**, Steckbrett und Pulte nur von vorn, Kamera nicht mehr im Boden, kein Dauer-Anlasser, Bank mit Kollision, Bruchlandung mit Grund.
+- **Straßen mit runden Kurven, neue Holzbrücke mit Rampen, Bach ohne Zickzack**, graubraunes Band weg.
+
+### Lagetisch, Akte, Anzeigen
 
 - **Start in der Halle:** Die Partie beginnt zu Fuß vor dem **Steckbrett** im Gefechtsstand. Rolle wählen, dann raus zur Maschine (sie steht wie bisher am Platz, halb betankt – Abfertigung per Funk).
 - **Rolle am Pult holen:** An jedem Arbeitsplatz einer KI-Rolle steht oben „Namensschild hierher holen“ – das Schild wandert sichtbar ans Steckbrett. „Namensschild zurück ans Steckbrett“ gibt die Rolle wieder an die KI.
