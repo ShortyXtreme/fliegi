@@ -226,25 +226,30 @@ void fragment() {
 	}
 
 	if (burn > 0.0) {
-		vec4 big = surf_noise(p, n, 2.3);
-		vec4 fine = surf_noise(p, n, 0.7);
-		float heat = clamp(burn * 1.5 - 0.5 + (big.r - 0.5) * 1.8 + burn * 0.35, 0.0, 1.0);
+		vec4 big = surf_noise(p, n, 4.6);
+		vec4 mid = surf_noise(p.zxy, n.zxy, 8.5);
+		vec4 fine = surf_noise(p, n, 2.6);
+		float heat = clamp(burn * 1.5 - 0.5 + (big.r - 0.5) * 2.2 + burn * 0.3, 0.0, 1.0);
 		float soot = max(heat, burn * 0.55 * smoothstep(0.3, 0.6, big.g));
 		// verkohlter, blasiger Lack
-		alb = mix(alb, vec3(0.011, 0.01, 0.009) * (0.6 + fine.b), clamp(soot * 1.15, 0.0, 0.96));
-		rough = mix(rough, 0.95, soot);
+		alb = mix(alb, vec3(0.018, 0.015, 0.013) * (0.5 + fine.g), clamp(soot * 1.1, 0.0, 0.94));
+		rough = mix(rough, 0.92, soot);
 		metal *= 1.0 - soot;
-		// Lack abgeplatzt: blankes, angelaufenes Blech und Rost
-		float flake = smoothstep(0.56, 0.58, fine.g * 0.7 + fine.b * 0.3) * smoothstep(0.3, 0.75, heat);
-		vec3 sheet = mix(vec3(0.17, 0.165, 0.16), vec3(0.19, 0.075, 0.028), smoothstep(0.42, 0.62, big.g));
-		alb = mix(alb, sheet * (0.7 + 0.6 * fine.r), flake);
-		metal = mix(metal, 0.55, flake);
-		rough = mix(rough, 0.55 + 0.35 * big.g, flake);
+		// ausgeglüht: große Flächen Rost und angelaufenes Blech, scharf begrenzt
+		float rust = smoothstep(0.52, 0.66, mid.r + (fine.g - 0.5) * 0.12) * smoothstep(0.55, 0.85, burn);
+		vec3 rc = mix(vec3(0.085, 0.032, 0.014), vec3(0.25, 0.11, 0.035), smoothstep(0.35, 0.65, fine.r));
+		alb = mix(alb, rc, rust * 0.92);
+		metal = mix(metal, 0.3, rust);
+		rough = mix(rough, 0.82, rust);
+		float flake = smoothstep(0.63, 0.7, mid.g + (fine.b - 0.5) * 0.08) * smoothstep(0.3, 0.75, heat);
+		alb = mix(alb, vec3(0.13, 0.125, 0.12) * (0.7 + 0.6 * fine.r), flake);
+		metal = mix(metal, 0.45, flake);
+		rough = mix(rough, 0.5, flake);
 		// helle Asche
-		float ash = smoothstep(0.66, 0.74, big.a * 0.5 + fine.b * 0.5) * heat * (1.0 - flake);
-		alb = mix(alb, vec3(0.27, 0.255, 0.235), ash);
-		height += (fine.r - 0.5) * 0.012 * heat + flake * -0.001;
-		spec = mix(spec, 0.2, soot * (1.0 - flake));
+		float ash = smoothstep(0.63, 0.82, big.a * 0.75 + fine.r * 0.25) * heat * (1.0 - flake);
+		alb = mix(alb, vec3(0.34, 0.32, 0.3), ash * 0.85);
+		height += (mid.b - 0.5) * 0.006 * heat - flake * 0.001;
+		spec = mix(spec, 0.25, soot * (1.0 - flake));
 	}
 
 #ifdef HOLES

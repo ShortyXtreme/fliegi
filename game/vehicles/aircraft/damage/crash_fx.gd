@@ -1,7 +1,7 @@
 class_name CrashFx
 extends Node3D
 ## M3.5: Aufschlagstelle eines abgestürzten Flugzeugs: Explosion (Feuerball, Blitz, Erdbrocken),
-## Krater-Decal und Rauchsäule; Ton „explosion“ + „crash“ (SoundDirector). Bleibt lifetime
+## Brandfleck mit Blechfetzen und Rauchsäule; Ton „explosion“ + „crash“ (SoundDirector). Bleibt lifetime
 ## Sekunden, dann verschwindet sie (Rauch klingt vorher aus). Höchstens MAX_ACTIVE Stellen.
 ## Headless nur der Knoten (Zählung/Lebensdauer), keine Effekte.
 ## M3.8: Aufschlag im Fluss/Bach: Wasserfontäne und Gischt statt Feuerball/Krater, kein Brand,
@@ -10,13 +10,13 @@ extends Node3D
 const MAX_ACTIVE := 8
 const DEFAULT_LIFE := 75.0
 static var active: Array = []
-static var _crater_tex: GradientTexture2D
 
 var lifetime := DEFAULT_LIFE
 var age := 0.0
 ## M3.8: Aufschlag im Wasser
 var in_water := false
 var _column: GPUParticles3D
+var _glow: OmniLight3D
 var _flash: OmniLight3D
 var _fire_snd: AudioStreamPlayer3D
 
@@ -62,15 +62,10 @@ func _exit_tree() -> void:
 
 
 func _build(burning: bool) -> void:
-	# Krater (dunkler verbrannter Fleck, auf den Boden projiziert)
-	var dec := Decal.new()
-	dec.size = Vector3(14.0, 6.0, 14.0)
-	dec.texture_albedo = _crater()
-	dec.modulate = Color(0.16, 0.12, 0.09)
-	dec.albedo_mix = 0.95
-	dec.position = Vector3(0, 1.0, 0)
-	dec.rotation.y = randf() * TAU
-	add_child(dec)
+	# Grafik G9: Brandfleck am Gelände und Blechfetzen
+	var seed_v := int(absf(global_position.x * 3.0 + global_position.z * 11.0)) + 1
+	add_child(ScorchMark.build(global_position, 15.0 if burning else 11.0, float(seed_v % 628) * 0.01))
+	WreckLook.scatter(self, global_position, burning, seed_v)
 	# Feuerball + Erdbrocken (einmalig)
 	var ball := DamageFx._particles(48, 1.1, Color(1.0, 0.55, 0.15, 1.0), 4.5, Vector2(6.0, 16.0),
 		Vector3(0, 3.0, 0), 3.0, true)
@@ -94,22 +89,25 @@ func _build(burning: bool) -> void:
 	_flash.omni_range = 60.0
 	_flash.position = Vector3(0, 4, 0)
 	add_child(_flash)
-	# Rauchsäule (lang, steigt hoch)
-	var col := Color(0.04, 0.04, 0.04, 0.8) if burning else Color(0.3, 0.29, 0.27, 0.6)
-	_column = DamageFx._particles(120, 9.0, col, 5.0, Vector2(2.0, 4.0), Vector3(0.0, 2.2, 0.0), 4.0)
-	(_column.process_material as ParticleProcessMaterial).spread = 12.0
+	# Rauchsäule (Grafik G9, K11): wachsende Ballen, Turbulenz, Wind-Drift
+	var col := Color(0.035, 0.033, 0.032, 0.9) if burning else Color(0.33, 0.29, 0.23, 0.6)
+	_column = SmokeFx.column(col, 130 if burning else 60, 16.0 if burning else 9.0,
+			9.0 if burning else 6.0, 3.2 if burning else 1.8)
 	_column.emitting = true
 	add_child(_column)
-	# M3.8: Rauchsäule treibt mit dem Wind (ohne Wind leicht nach Osten wie bisher)
-	WindDrift.attach(_column, 0.3, Vector3(0.6, 0.0, 0.0))
-	_column.position = Vector3(0, 1.0, 0)
+	_column.position = Vector3(0, 1.2, 0)
 	if burning:
 		var fl := DamageFx.make_flame()
 		fl.emitting = true
-		fl.amount = 48
+		fl.amount = 40
 		fl.name = "Flame"
 		add_child(fl)
 		fl.position = Vector3(0, 0.8, 0)
+		_glow = OmniLight3D.new()
+		_glow.light_color = Color(1.0, 0.45, 0.15)
+		_glow.omni_range = 14.0
+		_glow.position = Vector3(0, 1.6, 0)
+		add_child(_glow)
 		var s := GameAudio.stream("fire")
 		if s != null:
 			_fire_snd = AudioStreamPlayer3D.new()
@@ -167,22 +165,6 @@ func _build_water() -> void:
 	add_child(mi)
 
 
-static func _crater() -> GradientTexture2D:
-	if _crater_tex == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1.0))
-		g.set_color(1, Color(1, 1, 1, 0.0))
-		g.add_point(0.45, Color(1, 1, 1, 0.85))
-		_crater_tex = GradientTexture2D.new()
-		_crater_tex.gradient = g
-		_crater_tex.fill = GradientTexture2D.FILL_RADIAL
-		_crater_tex.fill_from = Vector2(0.5, 0.5)
-		_crater_tex.fill_to = Vector2(1.0, 0.5)
-		_crater_tex.width = 128
-		_crater_tex.height = 128
-	return _crater_tex
-
-
 func _process(dt: float) -> void:
 	age += dt
 	var rp := get_node_or_null("Ripple") as MeshInstance3D
@@ -203,6 +185,9 @@ func _process(dt: float) -> void:
 		var fl := get_node_or_null("Flame") as GPUParticles3D
 		if fl != null:
 			fl.emitting = age < 30.0
+		if _glow != null:
+			# flackernder Feuerschein
+			_glow.light_energy = 2.2 * (1.0 + 0.25 * sin(age * 11.0) + 0.2 * sin(age * 23.7)) if age < 30.0 else 0.0
 		if _fire_snd != null and age > 30.0:
 			_fire_snd.queue_free()
 			_fire_snd = null

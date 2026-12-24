@@ -153,6 +153,7 @@ static func make_smoke(dark: bool) -> GPUParticles3D:
 	var c := Color(0.05, 0.05, 0.05, 0.85) if dark else Color(0.5, 0.5, 0.5, 0.55)
 	var p := _particles(96 if dark else 64, 4.0 if dark else 3.0, c, 1.6, Vector2(0.5, 2.0),
 		Vector3(0, 0.8, 0), 4.0 if dark else 3.0)
+	SmokeFx.puffify(p, 1.9)   # Grafik G9: verrauschte Ballen statt runder Punkte
 	WindDrift.attach(p, 0.35)   # M3.8: Rauch treibt mit dem Wind
 	return p
 
@@ -174,8 +175,26 @@ static func make_glycol() -> GPUParticles3D:
 
 
 static func make_flame() -> GPUParticles3D:
-	return _particles(64, 0.4, Color(1.0, 0.45, 0.08, 1.0), 1.3, Vector2(0.5, 1.5),
-		Vector3.ZERO, 1.6, true)
+	# Grafik G9: züngelnde Flammen (Ballen, gelb -> rot) statt eines weißen Balls
+	var p := _particles(40, 0.55, Color(1.0, 0.5, 0.1, 0.6), 1.1, Vector2(0.8, 2.6),
+		Vector3(0, 2.0, 0), 1.6, true)
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.45
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.78, 0.32, 0.55))
+	g.set_color(1, Color(0.35, 0.03, 0.0, 0.0))
+	g.add_point(0.4, Color(1.0, 0.36, 0.04, 0.5))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	(p.draw_pass_1.surface_get_material(0) as StandardMaterial3D).albedo_texture = SmokeFx.atlas()
+	(p.draw_pass_1.surface_get_material(0) as StandardMaterial3D).particles_anim_h_frames = 2
+	(p.draw_pass_1.surface_get_material(0) as StandardMaterial3D).particles_anim_v_frames = 2
+	pm.anim_offset_max = 1.0
+	return p
 
 
 static func make_vapor() -> GPUParticles3D:

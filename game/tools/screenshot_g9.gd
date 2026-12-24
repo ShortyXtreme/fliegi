@@ -196,9 +196,16 @@ func _view_rauch() -> void:
 	_ground()
 	Weather.set_steady(270.0, 6.0)
 	CrashFx.impact(scene, Vector3.ZERO, true, 600.0)
-	Engine.time_scale = 4.0
-	await create_timer(22.0).timeout
-	Engine.time_scale = 1.0
+	await process_frame
+	# Säule vorab rechnen (Software-Renderer: sonst zu wenige Bilder)
+	for p in scene.find_children("*", "GPUParticles3D", true, false):
+		var g := p as GPUParticles3D
+		if not g.one_shot:
+			g.preprocess = g.lifetime
+			g.restart()
+	for d in scene.find_children("WindDrift", "", true, false):
+		d.call("update")
+	await create_timer(1.0).timeout
 	_look(Vector3(8, 12.0, -62.0), Vector3(8, 14.0, 0), 55.0)
 
 

@@ -299,12 +299,11 @@ func _update_fx() -> void:
 	var fp: Vector3 = structure.def.footprint if structure.def != null else Vector3(10, 5, 10)
 	if smoke and _smoke_p == null:
 		var col := Color(0.05, 0.05, 0.05, 0.75) if smoke_black else Color(0.35, 0.34, 0.32, 0.55)
-		_smoke_p = DamageFx._particles(90, 10.0, col, clampf(fp.x * 0.25, 3.0, 9.0), Vector2(2.0, 4.0),
-			Vector3(0, 2.0, 0), 4.0)
-		(_smoke_p.process_material as ParticleProcessMaterial).spread = 14.0
+		# Grafik G9: wachsende Ballen mit Turbulenz und Wind-Drift
+		_smoke_p = SmokeFx.column(col, 80, 13.0, clampf(fp.x * 0.45, 5.0, 14.0), 3.0, 0.11,
+				Vector3(0.12, 0.0, 0.0))
 		_smoke_p.position = Vector3(0, fp.y, 0)
 		add_child(_smoke_p)
-		WindDrift.attach(_smoke_p, 0.3, Vector3(0.6, 0.0, 0.0))
 	if _smoke_p != null:
 		_smoke_p.emitting = smoke
 	if fire and _fire_p == null:
