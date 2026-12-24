@@ -627,3 +627,57 @@ func test_handover_slip_on_peg_board_m4_7() -> Array:
 	var ok := hidden_without and refused and shown and lbl0.contains("„wie bisher“ → „sparsam“") and sparing and aggressive and wrapped and sig_ok
 	return [ok, "ohne Rolle verborgen %s/abgelehnt %s, sichtbar %s („%s“), sparsam %s, aggressiv %s, rundum %s, Signal %s" % [
 		hidden_without, refused, shown, lbl0, sparing, aggressive, wrapped, got]]
+
+
+## M4.7 (Feedback M4.6 L6, PO 23.12. „Mappe rechts startet zugeklappt“): Lagetisch öffnet mit zugeklappter Mappe
+## (Karte über die ganze Breite, Mitte = Bildmitte, Reiter bleiben); M / Y klappt auf und zu, ↑↓ und Reiterklick öffnen;
+## eine neue Abstimmung klappt sie von selbst auf, danach bleibt sie zu, bis eine neue kommt.
+func test_lagetisch_folder_starts_closed_m4_7() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var g := Gefechtsstand.new()
+	g.nation_id = B
+	world.add_child(g)
+	await _step(2)
+	rs.request_take(1, B, C)
+	rs.request_take(2, B, F)                 # Mitspieler: Abstimmung bleibt offen (wartet auf Stimme)
+	council.set_present(2, B, true)
+	g.table.open_for(1, null)
+	await _step(4)
+	var tv := g.table.map as TableView
+	var ok := tv != null
+	var out := []
+	if tv != null:
+		var closed0 := not tv.folder_open and not tv.panel_box.visible and tv._tabs_row.visible
+		var centered := absf(tv.focus_point().x - tv.size.x * 0.5) < 1.0
+		var key := InputEventKey.new()
+		key.keycode = KEY_M
+		key.pressed = true
+		tv._input(key)
+		var m_open := tv.folder_open and tv.panel_box.visible and tv.focus_point().x < tv.size.x * 0.5 - 50.0
+		var y := InputEventJoypadButton.new()
+		y.button_index = JOY_BUTTON_Y
+		y.pressed = true
+		tv.handle_pad(y)
+		var y_closed := not tv.folder_open
+		tv.focus_step(1)
+		var arrow_open := tv.folder_open
+		tv.set_folder_open(false)
+		(tv._tabs_row.get_child(1) as Button).pressed.emit()
+		var tab_open := tv.folder_open and tv.tab == tv.tabs()[1]
+		tv.set_folder_open(false)
+		var node: StringName = eco.nation(B).research.choosable()[0]
+		council.propose(1, B, Council.Topic.RESEARCH, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = node}))
+		tv.refresh()
+		var vote_open := tv.folder_open
+		tv.set_folder_open(false)
+		tv.refresh()
+		var stays_closed := not tv.folder_open
+		ok = closed0 and centered and m_open and y_closed and arrow_open and tab_open and vote_open and stays_closed
+		out = [closed0, centered, m_open, y_closed, arrow_open, tab_open, vote_open, stays_closed]
+	g.table.close()
+	g.queue_free()
+	await _step(1)
+	get_tree().root.size = old
+	return [ok, "zu beim Öffnen/Mitte %s/%s, M auf %s, Y zu %s, ↓ auf %s, Reiter auf %s, Abstimmung auf %s, bleibt zu %s" % out if out.size() == 8 else "kein TableView"]
