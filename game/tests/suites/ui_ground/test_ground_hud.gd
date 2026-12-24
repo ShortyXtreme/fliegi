@@ -373,6 +373,7 @@ func test_no_panel_overlap_two_resolutions_m4_7() -> Array:
 		get_tree().root.size = res
 		for ctx in [InputBindings.Context.CREW, InputBindings.Context.FLIGHT]:
 			g.set_context(ctx)
+			g.knee_open = ctx == InputBindings.Context.FLIGHT
 			if not g.radio.is_open:
 				g.radio.toggle()
 			GroundHud.radio_hint_shown = false
@@ -394,6 +395,10 @@ func test_no_panel_overlap_two_resolutions_m4_7() -> Array:
 				var nr := g.timer.notice_rect(0.0)
 				rects["Funk-Zettel"] = Rect2(g.timer.notice_slip.position + nr.position * s, nr.size * s)
 				rects["Abfertigung"] = Rect2(g.timer.position, Vector2(TurnaroundDisplay.W, 84.0) * s)
+			else:
+				# M4.7 (L19): Kniekarte mit Lederbändern (ragen seitlich/oben/unten über das Brett)
+				var kr := Rect2(-KneeMap.STRAP_OUT, -KneeMap.STRAP_H, KneeMap.W + 2.0 * KneeMap.STRAP_OUT, KneeMap.H + 2.0 * KneeMap.STRAP_H)
+				rects["Kniekarte"] = Rect2(g.knee.position + kr.position * s, kr.size * s).grow(4.0 * s)    # + Schräglage
 			var vp := Rect2(Vector2.ZERO, Vector2(res))
 			var names := rects.keys()
 			for i in names.size():

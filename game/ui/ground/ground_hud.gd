@@ -658,7 +658,11 @@ func _layout() -> void:
 	radio.position = Vector2(vs.x - (MARGIN + RadioPanel.W) * s, vs.y - (MARGIN + radio_lift + radio.panel_height()) * s)
 	key_bar.position = Vector2(vs.x * 0.5, vs.y - (MARGIN + KeyBar.H * 0.5) * s)
 	knee.scale = sv
-	knee.position = Vector2(vs.x - (MARGIN + KneeMap.W) * s, maxf(vs.y * 0.5 - KneeMap.H * 0.5 * s - 40.0 * s, 150.0 * s))
+	var ky := maxf(vs.y * 0.5 - KneeMap.H * 0.5 * s - 40.0 * s, 150.0 * s)
+	if radio.is_open:
+		# M4.7 (L19): Kniekarte (mit Lederband) über dem offenen Funkgerät, nicht darin
+		ky = minf(ky, radio.position.y - (KneeMap.H + KneeMap.STRAP_H + 12.0) * s)
+	knee.position = Vector2(vs.x - (MARGIN + KneeMap.W) * s, maxf(ky, (MARGIN + KneeMap.STRAP_H) * s))
 	var sy := vs.y - (MARGIN + status.panel_height()) * s
 	status.position = Vector2(MARGIN * s, sy)
 	if not on_ground_context():
