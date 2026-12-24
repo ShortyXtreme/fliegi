@@ -193,3 +193,28 @@ func test_match_end_screen_and_clock() -> Array:
 	var ok: bool = t0.begins_with("Schutzphase") and t0.contains("noch 19 min") and md.phase == MatchDirector.Phase.ENDED \
 		and scr.visible and ls[0].contains("Zeitlimit") and aw.has("Stratege") and MatchEndScreen.time_text(1300.0) == "Partie beendet"
 	return [ok, "Uhr „%s“, Ende: %s" % [t0, " | ".join(ls)]]
+
+
+## M4.7 (Feedback M4.6 L17 „stimmen die Anzeigen oben rechts … steht Südwest, aber nicht bei der Basis“): Die Werte
+## stimmten (Kurs = Flugrichtung des Verbands), wurden aber als Ort gelesen. Jetzt meldet die Platzleitung den Ort vom
+## eigenen Platz aus (Entfernung, Richtung, Planquadrat) und ob der Verband anfliegt; kreisend ohne Kurs.
+func test_plot_report_names_place_m4_7() -> Array:
+	var field := Vector3(1000, 0, 2000)
+	# 8 km südwestlich vom Platz (−X, +Z), fliegt nach Nordost = auf den Platz zu
+	var sw := field + Vector3(-5657, 0, 5657)
+	var a := {count = "2 Maschinen", band = Plot.AltBand.LOW, heading = 45.0, circling = false}
+	a.merge(RadioReports.plot_place(sw, 45.0, field))
+	var t1 := RadioReports.plot_text(a)
+	a.merge(RadioReports.plot_place(sw, 225.0, field), true)
+	a.heading = 225.0
+	var t2 := RadioReports.plot_text(a)
+	a.circling = true
+	var t3 := RadioReports.plot_text(a)
+	var over := {count = "1 Maschine", band = 0, heading = 0.0, circling = false}
+	over.merge(RadioReports.plot_place(field + Vector3(300, 0, 0), 0.0, field))
+	var t4 := RadioReports.plot_text(over)
+	var old := RadioReports.plot_text({count = "1 Maschine", band = 0, heading = 270.0, circling = true})
+	var ok := t1.contains("etwa 8 km südwestlich vom Platz") and t1.ends_with("Richtung Platz") and not t1.contains("Kurs") \
+		and t2.ends_with("fliegt nach Südwest") and t3.ends_with("kreist") and not t3.contains("fliegt") \
+		and t4.contains("über dem Platz") and old.contains("Kurs West")
+	return [ok, "„%s“ · „%s“ · „%s“ · „%s“ · alt „%s“" % [t1, t2, t3, t4, old]]
