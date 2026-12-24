@@ -34,6 +34,7 @@ varying float vh;
 varying float vwear;
 varying float vtone;
 varying float vmown;
+varying float vpatch;
 
 float H(ivec2 p) {
 	p = clamp(p, ivec2(0), ivec2(samples - 1));
@@ -91,14 +92,18 @@ void vertex() {
 	// zum Rand dünner und kleiner
 	float fade = 1.0 - smoothstep(radius * 0.45, radius, d);
 	float keep = step(h2.y, fade * 1.15) * step(0.05, dens * hgt) * step(h2.x, dens);
-	float s = (0.6 + 0.8 * h.x) * hgt * keep * mix(0.35, 1.0, fade);
+	// Grafik G8: fleckenweise höher/niedriger und trockener (8–20 m) – weicher als gleichförmige Büschel
+	float patch_n = textureLod(noise_tex, t / 37.0 + 0.19, 0.0).r;
+	float tall = 0.55 + 0.9 * smoothstep(0.25, 0.75, patch_n);
+	float s = (0.6 + 0.6 * h.x) * tall * hgt * keep * mix(0.35, 1.0, fade);
 	float yaw = h.y * 6.2832;
 	float c = cos(yaw);
 	float sn = sin(yaw);
 	vec3 v = VERTEX;
 	float up = UV.y;   // 0 unten, 1 Spitze
 	v = vec3(c * v.x + sn * v.z, v.y * blade_h * s, -sn * v.x + c * v.z);
-	v.xz *= mix(0.6, 1.0, s);
+	// nach außen breiter: ferne Halme flimmern sonst (unter einem Pixel)
+	v.xz *= mix(0.6, 1.0, min(s, 1.0)) * (1.0 + 1.1 * clamp(d / radius, 0.0, 1.0));
 	// Wind (M3.8: echte Richtung/Stärke aus dem Wetter): Grundneigung mit dem Wind, Böen wandern
 	// in Windrichtung übers Feld, Spitzen biegen am stärksten; bei Flaute nur leichtes Zittern
 	vec2 wdir = wind_state.xz;
@@ -112,7 +117,8 @@ void vertex() {
 	v *= step(0.0001, s);
 	vec3 world = vec3(wxz.x, ground(t) + terrain_origin.y, wxz.y) + v;
 	VERTEX = world - base;
-	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.65));
+	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.88));
+	vpatch = patch_n;
 	vh = up;
 	vwear = wear;
 	vtone = h2.x;
@@ -122,16 +128,19 @@ void vertex() {
 void fragment() {
 	// Rückseiten nicht abdunkeln (Halme sind beidseitig)
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	vec3 lo = vec3(0.045, 0.075, 0.018);
-	vec3 hi = mix(vec3(0.095, 0.14, 0.036), vec3(0.13, 0.145, 0.045), vtone);
+	// Grafik G8: Farbe nah am Gelände darunter (weicher Übergang), trockene Flecken gelblicher
+	vec3 lo = vec3(0.045, 0.072, 0.020);
+	vec3 hi = mix(vec3(0.078, 0.115, 0.034), vec3(0.115, 0.128, 0.046), vtone);
+	hi = mix(hi, vec3(0.150, 0.132, 0.062), smoothstep(0.58, 0.78, vpatch) * (0.4 + 0.6 * vtone));
 	vec3 col = mix(lo, hi, vh);
 	// kurz gemäht: helle, abgeschnittene Spitzen (passt zur Piste)
 	col = mix(col, vec3(0.12, 0.15, 0.045), vmown * 0.75);
 	// platt gefahren: gelblich, matter
 	col = mix(col, mix(vec3(0.07, 0.065, 0.025), vec3(0.14, 0.125, 0.05), vh), vwear * 0.8);
 	ALBEDO = col * albedo_gain;
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.2;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.1;
+	BACKLIGHT = ALBEDO * 0.4;
 	// G6: Wolkenschatten (ohne eigenes light(): Albedo ≈ Anteil Himmelslicht + Sonne · Sichtbarkeit)
 	{
 		vec3 cwp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

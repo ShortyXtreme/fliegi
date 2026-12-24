@@ -516,9 +516,8 @@ static func _worn_grass(node: Node3D, l: AirfieldLayout, rng: RandomNumberGenera
 
 ## Hecke (West, Nord, Süd), Holzzaun (Ost) aus Pfosten und Latten.
 ## M3.16 (Durchsicht S10): Hecke nicht mehr aus glatten Quadern, sondern aus einzelnen Büschen
-## (Modell busch_1 aus vegetation.glb, Baum-Shader wie die Vegetation, Wind und Farbton je Busch):
-## unregelmäßige Höhe, Breite und Lage, überlappend zu einer Blätterhülle, mit Lücken. Ohne Modell
-## (Paket fehlt) bleibt der alte Quader-Ersatz.
+## (Busch der Vegetation, VegetationMeshes; Baum-Shader, Wind und Farbton je Busch):
+## unregelmäßige Höhe, Breite und Lage, überlappend zu einer Blätterhülle, mit Lücken.
 ## M3.16 Nachtrag (PO-Entscheid): Die Hecke ist FEST wie die Bäume. Je durchgehendem Abschnitt
 ## (Büsche ohne Lücke > HEDGE_RUN_GAP) eine Kollisionsbox auf WORLD (Flugzeug, Figur, Wagen; auch auf
 ## dem Server ohne Optik), bei GroundNav angemeldet (Personal/Wagen planen außen herum). Ein eigener
@@ -527,8 +526,7 @@ static func _worn_grass(node: Node3D, l: AirfieldLayout, rng: RandomNumberGenera
 ## Südhecke 120 m hinter den Pistenenden haben über der verlängerten Mittellinie eine Lücke
 ## (± Pistenbreite/2 + HEDGE_CORRIDOR m).
 const HEDGE_SPACING := 1.7
-const HEDGE_BUSH := "busch_1"
-## Maße von busch_1 (vegetation.glb) – fest, damit die Lagen auch ohne Modell (Server) gleich sind.
+## Maße des Buschs – fest, damit die Lagen auch ohne Optik (Server) gleich sind.
 const HEDGE_BUSH_AABB := AABB(Vector3(-1.5711, -0.2665, -1.3885), Vector3(3.1183, 2.4860, 2.9782))
 const HEDGE_RUN_GAP := 3.2
 const HEDGE_CORRIDOR := 60.0
@@ -538,12 +536,8 @@ static var _hedge_mesh: Mesh = null
 
 
 static func hedge_mesh() -> Mesh:
-	if _hedge_mesh == null and ResourceLoader.exists(Vegetation.MODEL):
-		var sc: Node = (load(Vegetation.MODEL) as PackedScene).instantiate()
-		var mi := sc.find_child(HEDGE_BUSH, true, false) as MeshInstance3D
-		if mi != null:
-			_hedge_mesh = mi.mesh
-		sc.free()
+	if _hedge_mesh == null:
+		_hedge_mesh = VegetationMeshes.mesh(VegetationGen.BUSCH, 0)
 	return _hedge_mesh
 
 
@@ -644,45 +638,15 @@ static func hedge_solid(node: Node3D, l: AirfieldLayout) -> Node3D:
 
 
 static func _boundary(node: Node3D, l: AirfieldLayout = null) -> void:
-	var bm := hedge_mesh()
-	if bm != null:
-		var tm := ShaderMaterial.new()
-		tm.shader = load("res://world/vegetation/tree.gdshader")
-		tm.set_shader_parameter("mode", 0)
-		var mmi := _multi(node, bm, tm, hedge_transforms(HEDGE_BUSH_AABB, corridor_half(l)))
-		mmi.name = "Hecke"
-	else:
-		_boundary_boxes(node)
+	var tm := ShaderMaterial.new()
+	tm.shader = load("res://world/vegetation/tree.gdshader")
+	# Grafik G8: „Mittelstufe ohne Ferngrenze“ – mit mode 0 ohne Nahring war die Hecke seit M3.18 unsichtbar
+	tm.set_shader_parameter("mode", 1)
+	tm.set_shader_parameter("lod_r", 1e7)
+	tm.set_shader_parameter("leaf_tex", load(VegetationMeshes.LEAF_TEX))
+	var mmi := _multi(node, hedge_mesh(), tm, hedge_transforms(HEDGE_BUSH_AABB, corridor_half(l)))
+	mmi.name = "Hecke"
 	_fence(node)
-
-
-## Ersatz ohne Vegetationsmodell (alter Stand bis M3.15): Quader je 12-m-Abschnitt.
-static func _boundary_boxes(node: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1938
-	var seg := 12.0
-	var xfs := []
-	var cols := []
-	var lines := [[Vector2(HEDGE_X.x, -HEDGE_Z), Vector2(HEDGE_X.x, HEDGE_Z)],
-		[Vector2(HEDGE_X.x, HEDGE_Z), Vector2(HEDGE_X.y, HEDGE_Z)],
-		[Vector2(HEDGE_X.x, -HEDGE_Z), Vector2(HEDGE_X.y, -HEDGE_Z)]]
-	for ln in lines:
-		var a: Vector2 = ln[0]
-		var b: Vector2 = ln[1]
-		var cnt := int(a.distance_to(b) / seg)
-		var dir := (b - a).normalized()
-		var yaw := atan2(dir.x, dir.y)
-		for k in cnt:
-			if rng.randf() < 0.06:
-				continue   # Lücken
-			var c := a + dir * (k + 0.5) * seg
-			var h := rng.randf_range(1.5, 2.6)
-			var bs := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(rng.randf_range(2.0, 3.0), h, seg * rng.randf_range(1.0, 1.15)))
-			xfs.append(Transform3D(bs, Vector3(c.x, h * 0.5 - 0.1, c.y)))
-			cols.append(Color(0.16, 0.24, 0.09).lerp(Color(0.24, 0.31, 0.12), rng.randf()))
-	var hm := mat("hecke", Color(1, 1, 1))
-	hm.vertex_color_use_as_albedo = true
-	_multi(node, _box(Vector3.ONE), hm, xfs, cols).name = "Hecke"
 
 
 static func _fence(node: Node3D) -> void:

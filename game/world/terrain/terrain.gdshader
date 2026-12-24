@@ -289,7 +289,10 @@ void fragment() {
 
 	// Wald: dunkle, fleckige Kronen, ausgefranster Rand. Im Baum-Radius Waldboden
 	// (Laub, Nadelstreu, Moos) – die Bäume stehen dann als Modelle darauf.
-	float fedge = smoothstep(0.4, 0.6, m.r + (nz(tpos / 140.0 + 0.4) - 0.5) * 0.4);
+	// Grafik G8: Maske kurzwellig verzogen (wie VegetationGen.forest_at) – Waldrand mit Buchten statt Lineal
+	vec2 fwarp = vec2(nz(tpos / 53.0 + 0.31), nz(tpos / 53.0 + 0.67)) - 0.5;
+	float fmask = texture(mask_tex, muv + fwarp * 56.0 / (2.0 * half_size)).r;
+	float fedge = smoothstep(0.34, 0.6, fmask + (nz(tpos / 140.0 + 0.4) - 0.5) * 0.4);
 	float crowns = mix(0.5, mix(nz(tpos / 31.0 + 0.6), nz(tpos / 8.0 + 0.2), near * 0.6), mid);
 	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), crowns * 0.6 + n3 * 0.4);
 	forest *= 0.8 + 0.4 * n2;

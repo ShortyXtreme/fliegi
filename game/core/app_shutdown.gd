@@ -41,6 +41,8 @@ static func release_statics() -> void:
 	ReconPins.current = null
 	Laufzettel.current = null
 	HallProps._mats.clear()
+	VegetationMeshes.release_statics()
+	AirfieldDressing._hedge_mesh = null
 	SquadronPlanner._by_nation.clear()
 	MapRelief.reset()
 	GroundCrewBrain.player_probe = Callable()

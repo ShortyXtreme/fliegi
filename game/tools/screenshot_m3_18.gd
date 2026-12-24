@@ -55,7 +55,7 @@ func _run() -> void:
 				break
 		if found:
 			break
-	var cp := target - dir * (Vegetation.LOD_R + 10.0)
+	var cp := target - dir * (float(GraphicsQuality.VEG[2].lod_r) + 10.0)
 	var tgh := veg.gen.height(target.x, target.z)
 	cam.global_position = Vector3(cp.x, veg.gen.height(cp.x, cp.z) + 30.0, cp.z) + o
 	cam.look_at(Vector3(target.x, tgh + 6.0, target.z) + o, Vector3.UP)
@@ -74,14 +74,14 @@ func _run() -> void:
 		var tag := "blende" if fade else "hart"
 		# LOD1 ↔ LOD2: Wechselradius rückt um SHIFT
 		for m in veg.mats:
-			m.set_shader_parameter("lod_r", Vegetation.LOD_R)
+			m.set_shader_parameter("lod_r", float(GraphicsQuality.VEG[2].lod_r))
 		var a := await _grab()
 		for m in veg.mats:
-			m.set_shader_parameter("lod_r", Vegetation.LOD_R + SHIFT)
+			m.set_shader_parameter("lod_r", float(GraphicsQuality.VEG[2].lod_r) + SHIFT)
 		var b := await _grab()
 		res.append(_compare(a, b, "lod12_" + tag))
 		for m in veg.mats:
-			m.set_shader_parameter("lod_r", Vegetation.LOD_R)
+			m.set_shader_parameter("lod_r", float(GraphicsQuality.VEG[2].lod_r))
 	# Nahring LOD0 ↔ LOD1: Kamera 25 m über dem Wald, Blick 25° abwärts; die CPU-Auswahl wird einmal um
 	# die Kamera und einmal 20 m versetzt gerechnet (wie kurz vor der nächsten Neuauswahl im Flug).
 	var np := cp   # dort steht Wald rundum (das Ziel selbst kann eine Lichtung sein)

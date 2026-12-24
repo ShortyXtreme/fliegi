@@ -74,6 +74,16 @@ const SSAO_POWER := 1.5
 const SCALE_77 := 0.77
 const FSR_SHARPNESS := 0.25
 
+## --- Vegetation (Grafik G8), je Stufe der Einstellung „Vegetation“ (Aus/Niedrig/Mittel/Hoch) ---
+## sight Baum-Sichtweite (m), grass_r/grass_grid Gras-Radius und -Raster (m), lod_r Blattkarten → Bildkarten (m),
+## near_r volles Modell (m), shadow_mid werfen auch die Mittelmodelle Schatten.
+const VEG := [
+	{"sight": 0.0, "grass_r": 0.0, "grass_grid": 0.0, "lod_r": 330.0, "near_r": 95.0, "shadow_mid": false},
+	{"sight": 1300.0, "grass_r": 26.0, "grass_grid": 0.72, "lod_r": 210.0, "near_r": 55.0, "shadow_mid": false},
+	{"sight": 2200.0, "grass_r": 42.0, "grass_grid": 0.54, "lod_r": 320.0, "near_r": 90.0, "shadow_mid": false},
+	{"sight": 3200.0, "grass_r": 62.0, "grass_grid": 0.46, "lod_r": 440.0, "near_r": 130.0, "shadow_mid": true},
+]
+
 ## Aktuelle Werte (GameSettings.apply_runtime → configure)
 static var aa := "fsr2_77"
 static var ao := "niedrig"
