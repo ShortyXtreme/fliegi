@@ -60,6 +60,7 @@ func _ready() -> void:
 			var at := p.get_action(ACT_TAKE_OFF)
 			at["can"] = func(ch: Node) -> bool: return PegBoard.is_mine(RoleService.current, _peer_of(ch), nation_id, r)
 			p.position = Vector3(0.2, y, 0.25)
+			p.front = Vector3.BACK               # M4.7 (L4): nur von der Vorderseite (+Z, Schrift)
 			p.performed.connect(_on_performed.bind(r))
 			add_child(p)
 			row.point = p

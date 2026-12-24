@@ -26,6 +26,8 @@ static func pick(from: Vector3, forward: Vector3, candidates: Array) -> Interact
 		var to := it.global_position - from
 		if absf(to.y) > MAX_DY:
 			continue
+		if it.front != Vector3.ZERO and not on_front_side(it, from):
+			continue                      # M4.7 (L4): nur von vorn (nicht von hinten durch das Brett)
 		var flat := Vector3(to.x, 0.0, to.z)
 		var d := flat.length()
 		if d > RANGE:
@@ -41,6 +43,18 @@ static func pick(from: Vector3, forward: Vector3, candidates: Array) -> Interact
 			best = it
 			best_score = score
 	return best
+
+
+## Steht from auf der Vorderseite von it (waagerecht, mindestens FRONT_MIN m vor dem Punkt)?
+const FRONT_MIN := 0.05
+static func on_front_side(it: Interactable, from: Vector3) -> bool:
+	var n := it.global_transform.basis * it.front
+	n.y = 0.0
+	if n.length_squared() < 1e-6:
+		return true
+	var d := from - it.global_position
+	d.y = 0.0
+	return d.dot(n.normalized()) > FRONT_MIN
 
 
 ## Bequem: alle registrierten Punkte (Interactable.all()).

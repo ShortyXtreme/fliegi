@@ -24,6 +24,10 @@ var actions: Array[Dictionary] = []
 var seat: Seat = null
 ## Ausgeschaltete Punkte findet die Abfrage nicht.
 var enabled := true
+## M4.7 (Feedback M4.6 L4 „hinter der tafel drauf zugreifen“): Vorderseite (lokale Richtung, z. B. +Z beim
+## Steckbrett). Gesetzt: nur bedienbar, wenn die Figur auf dieser Seite steht (nicht durch Brett/Wand hindurch).
+## ZERO = von allen Seiten (Flugzeug, Wagen).
+var front := Vector3.ZERO
 
 static var _all: Array[Interactable] = []
 

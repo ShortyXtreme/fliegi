@@ -546,3 +546,39 @@ func test_workplace_arrow_and_pad_focus_chain() -> Array:
 		await _step(1)
 	# Lagetisch: Pfeiltasten wie Kreuz ↑↓ (Befehlsliste)
 	return [ok, "; ".join(lines)]
+
+
+## M4.7 (Feedback M4.6 L4, 15-19-18 „hinter der tafel drauf zugreifen“): Steckbrett und Pulte nur von vorn
+## bedienbar – auch bei gedrehtem Brett; von hinten (durch das Brett) findet die Abfrage keinen Punkt.
+func test_peg_board_only_from_front() -> Array:
+	_setup()
+	var out := []
+	var ok := true
+	for rot in [0.0, PI * 0.5, PI]:
+		var pb := PegBoardVisual.new()
+		pb.nation_id = B
+		world.add_child(pb)
+		pb.global_transform = Transform3D(Basis(Vector3.UP, rot), Vector3(10.0 * rot, 0.0, 0.0))
+		var pt: Interactable = pb.rows[C].point
+		var n := pb.global_transform.basis.z
+		var front_pos := pt.global_position + n * 0.9
+		var back_pos := pt.global_position - n * 0.7
+		front_pos.y = pt.global_position.y - 0.2
+		back_pos.y = front_pos.y
+		var f := InteractionQuery.pick(front_pos, -n, [pt])
+		var bk := InteractionQuery.pick(back_pos, n, [pt])
+		ok = ok and f == pt and bk == null
+		out.append("%.0f°: vorn %s, hinten %s" % [rad_to_deg(rot), f != null, bk != null])
+		pb.queue_free()
+	var wp := Workplace.new()
+	wp.place_id = Workplaces.WORKSHOP
+	wp.nation_id = B
+	wp.show_ui = false
+	world.add_child(wp)
+	var p2: Interactable = wp.point
+	var nz := wp.global_transform.basis.z
+	var desk_front := InteractionQuery.pick(p2.global_position + nz * 0.8, -nz, [p2]) == p2
+	var desk_back := InteractionQuery.pick(p2.global_position - nz * 1.2, nz, [p2]) == p2
+	ok = ok and desk_front and not desk_back
+	out.append("Pult vorn %s, hinten %s" % [desk_front, desk_back])
+	return [ok, "; ".join(out)]

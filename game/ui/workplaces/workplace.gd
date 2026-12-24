@@ -71,6 +71,7 @@ func _ready() -> void:
 	point.add_action(ACTION_ID, Workplaces.title(place_id), HOLD_S)
 	point.performed.connect(_on_performed)
 	point.position = Vector3(0, 1.0, 0.3)
+	point.front = Vector3.BACK                 # M4.7 (L4): nur von der Bedienerseite des Pults
 	add_child(point)
 	camera = Camera3D.new()
 	camera.name = "PultKamera"
