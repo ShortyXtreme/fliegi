@@ -20,6 +20,12 @@ const SWING_S := 0.7
 const SLIP_SEND := &"slip_send"           ## {slip, payload}
 const SLIP_ANSWER := &"slip_answer"       ## {request_id, choice}
 const PILOT_ANSWER := &"pilot_answer"     ## {request_id, choice}
+## M4.7 (Feedback M4.6 L23, PO 23.12.): Rolle direkt am Pult holen bzw. abgeben – dasselbe wie am Steckbrett
+## (PegBoard.hang/unhang → RoleService), das Schild wandert sichtbar ans bzw. vom Brett.
+const TAKE_ROLE := &"take_role"
+const RELEASE_ROLE := &"release_role"
+const TAKE_LABEL := "Namensschild hierher holen (Rolle übernehmen)"
+const RELEASE_LABEL := "Namensschild zurück ans Steckbrett (Rolle an die KI)"
 
 signal opened(peer: int, character: Node)
 signal closed(peer: int)
@@ -195,7 +201,7 @@ func status_text(peer: int) -> String:
 	if o == peer and peer > 0:
 		return "Ihr Arbeitsplatz – Sie führen %s." % PegBoard.role_title(role())
 	if o == 0:
-		return "Die KI führt %s. Namensschild am Steckbrett aufhängen, um hier selbst zu arbeiten." % PegBoard.role_title(role())
+		return "Die KI führt %s. „Namensschild hierher holen“, um hier selbst zu arbeiten (oder am Steckbrett aufhängen)." % PegBoard.role_title(role())
 	return "Spieler %d führt %s." % [o, PegBoard.role_title(role())]
 
 
@@ -210,6 +216,7 @@ func content(peer: int) -> Dictionary:
 		out.actions = _pilot_actions()
 	elif holder:
 		out.actions = RoleTabs.actions(context(peer))
+	out.actions.append_array(_role_actions(peer))
 	if Laufzettel.current != null and place_id != Workplaces.PILOTS:
 		for r in Laufzettel.current.inbox(nation_id, role()):
 			var e := {id = r.id, label = "Laufzettel von %s: %s" % [RoleService.ROLE_NAMES[r.from_role], Laufzettel.title(r.kind)],
@@ -224,6 +231,19 @@ func content(peer: int) -> Dictionary:
 			out.slips.append({label = "Laufzettel an %s: %s" % [RoleService.ROLE_NAMES[to], Laufzettel.title(k)],
 				cmd = {kind = SLIP_SEND, slip = k, payload = {}}, group = "Laufzettel schreiben"})
 	return out
+
+
+## Rolle am Pult holen/abgeben (nur frei = KI bzw. eigene Rolle; Mitspieler-Rollen nur am Steckbrett sichtbar).
+func _role_actions(peer: int) -> Array:
+	var rs := RoleService.current
+	if place_id == Workplaces.PILOTS or rs == null or peer <= 0:
+		return []
+	var o := rs.occupant(nation_id, role())
+	if o == 0:
+		return [{label = TAKE_LABEL, cmd = {kind = TAKE_ROLE}, group = "Rolle"}]
+	if o == peer:
+		return [{label = RELEASE_LABEL, cmd = {kind = RELEASE_ROLE}, group = "Rolle"}]
+	return []
 
 
 func _pilot_actions() -> Array:
@@ -254,6 +274,14 @@ func request(peer: int, cmd: Dictionary) -> int:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if Laufzettel.current.answer(peer, int(cmd.get("request_id", 0)),
 				StringName(cmd.get("choice", &""))) else RoleService.Result.NOT_OCCUPANT
+		TAKE_ROLE:
+			if place_id == Workplaces.PILOTS:
+				return RoleService.Result.BAD_ROLE
+			return PegBoard.hang(RoleService.current, peer, nation_id, role())
+		RELEASE_ROLE:
+			if place_id == Workplaces.PILOTS:
+				return RoleService.Result.BAD_ROLE
+			return PegBoard.unhang(RoleService.current, peer, nation_id, role())
 		PILOT_ANSWER:
 			var bus := RequestBus.current
 			var r := bus.get_request(int(cmd.get("request_id", 0))) if bus != null else null

@@ -180,7 +180,8 @@ func test_workplace_daily_and_big_only_at_table() -> Array:
 	var own := eco.nation(B).first_of(&"fuel_store")
 	own.state = Structure.State.DAMAGED
 	var wf := _workplace(Workplaces.FIELD)
-	var none: int = wf.content(1).actions.size()               # KI führt: keine Vordrucke
+	# KI führt: keine Vordrucke der Tagesarbeit – nur „Namensschild hierher holen“ (M4.7 L23)
+	var none: int = (wf.content(1).actions as Array).filter(func(a): return a.group != "Rolle").size()
 	rs.request_take(1, B, F)
 	var acts: Array = wf.content(1).actions
 	var build := acts.filter(func(a): return a.cmd.kind == RoleCommand.QUEUE_BUILD)
@@ -681,3 +682,33 @@ func test_lagetisch_folder_starts_closed_m4_7() -> Array:
 	await _step(1)
 	get_tree().root.size = old
 	return [ok, "zu beim Öffnen/Mitte %s/%s, M auf %s, Y zu %s, ↓ auf %s, Reiter auf %s, Abstimmung auf %s, bleibt zu %s" % out if out.size() == 8 else "kein TableView"]
+
+
+## M4.7 (Feedback M4.6 L23 „würde gerne Rollen wechseln“, PO 23.12.): Am Pult einer KI-Rolle liegt „Namensschild
+## hierher holen“ (erster Vordruck) – geht über RoleService wie das Steckbrett, das Brett zeigt danach „Spieler 1“;
+## zurückhängen gibt die Rolle an die KI. Rolle eines Mitspielers: kein Knopf; Einsatztafel der Piloten: keiner.
+func test_take_role_at_workplace_m4_7() -> Array:
+	_setup(true)
+	eco.nation(B).first_of(&"fuel_store").state = Structure.State.DAMAGED     # Tagesarbeit: Instandsetzung
+	var pb := PegBoardVisual.new()
+	pb.nation_id = B
+	world.add_child(pb)
+	var w := _workplace(Workplaces.FIELD)
+	var c0 := w.content(1)
+	var first: Dictionary = c0.actions[0] if not (c0.actions as Array).is_empty() else {}
+	var offered: bool = String(first.get("label", "")) == Workplace.TAKE_LABEL and String(c0.status).contains("hierher holen")
+	var r := w.request(1, first.cmd)
+	var held := rs.occupant(B, F) == 1 and pb.plate_of(F) == "Spieler 1" and w.is_holder(1)
+	var c1 := w.content(1)
+	var rel := (c1.actions as Array).filter(func(a): return a.label == Workplace.RELEASE_LABEL)
+	var daily := (c1.actions as Array).size() > 1
+	var r2 := w.request(1, rel[0].cmd) if not rel.is_empty() else -1
+	var back := rs.occupant(B, F) == 0 and pb.plate_of(F) == "KI"
+	rs.request_take(2, B, F)
+	var other := (w.content(1).actions as Array).filter(func(a): return a.group == "Rolle").is_empty() \
+		and w.request(1, {kind = Workplace.TAKE_ROLE}) == RoleService.Result.OCCUPIED
+	var p := _workplace(Workplaces.PILOTS)
+	var pilots := (p.content(1).actions as Array).filter(func(a): return a.group == "Rolle").is_empty()
+	var ok := offered and r == RoleService.Result.OK and held and daily and r2 == RoleService.Result.OK and back and other and pilots
+	return [ok, "angeboten %s, geholt %d → Brett „%s“ %s, Tagesarbeit %s, zurück %d/%s, Mitspieler %s, Piloten %s" % [
+		offered, r, pb.plate_of(F), held, daily, r2, back, other, pilots]]

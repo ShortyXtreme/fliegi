@@ -307,7 +307,7 @@ func role_status_text() -> String:
 	if o == peer:
 		return "Ihre Rolle – Sie führen. Vordruck wählen und stempeln."
 	if o == 0:
-		return "Die KI führt diese Rolle. Namensschild am Steckbrett aufhängen, um sie zu übernehmen." if lagetisch \
+		return "Die KI führt diese Rolle. Übernehmen: Namensschild am Steckbrett aufhängen oder am Arbeitsplatz der Rolle holen." if lagetisch \
 			else "Die KI führt diese Rolle. „Übernehmen“ (Y), um selbst zu planen."
 	return "Mitspieler %d führt diese Rolle." % o
 
@@ -336,12 +336,13 @@ func _fill_forms() -> void:
 	if view == null:
 		return
 	var lines := PackedStringArray()
-	if MapAccess.can_plan(access) and not is_occupant():
-		lines.append("Die Vordrucke dieser Mappe liegen bereit, sobald Sie die Rolle übernehmen." if not lagetisch
-			else "Rolle übernehmen: Namensschild am Steckbrett (Eingang Gefechtsstand) aufhängen.")
+	if MapAccess.can_plan(access) and not is_occupant() and not lagetisch:
+		lines.append("Die Vordrucke dieser Mappe liegen bereit, sobald Sie die Rolle übernehmen.")
 	if lagetisch:
+		# M4.7 (L6, Kürzungen aus Variante C): am Lagetisch nur Abstimmung/Beschluss; Lagerzeilen in der Schreibstube
 		lines.append_array(council_lines())
-	lines.append_array(stock_lines())
+	else:
+		lines.append_array(stock_lines())
 	if tab == RoleService.Role.WORKSHOP:
 		lines.append(RoleTabs.workshop_hint())
 	if not lines.is_empty():
