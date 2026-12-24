@@ -179,10 +179,16 @@ func set_style(st: Dictionary) -> void:
 
 
 ## Neue Daten übernehmen (Ziele der Animation setzen).
+## M4.7 (Feedback M4.6 L22 „warum springen die Figuren für die Raffinerie“): Gebäude/Anlagen stehen fest – sie
+## weichen nur einander aus (unabhängig von Kolonnen und Verbänden); nur Kolonnen und Feindverbände weichen aus.
+## Angehoben („Plotter schiebt“) wird eine Figur nur bei echtem Ortswechsel, nicht beim Ausweichen.
 func set_figures(figs: Array) -> void:
 	figures = figs
 	var seen := {}
-	var placed := _declutter(figs)
+	var raw: Array = []
+	for f in figs:
+		raw.append(desk.map_to_local(f.pos) if desk != null else Vector3(f.pos.x, 0, f.pos.z) * 0.0001)
+	var placed := declutter(raw, figs)
 	for i in figs.size():
 		var f: Dictionary = figs[i]
 		var key: String = f.key
@@ -191,41 +197,75 @@ func set_figures(figs: Array) -> void:
 		if not _state.has(key):
 			# neu: von oben gesetzt, nacheinander
 			_state[key] = {cur = to + Vector3(0, 0.08, 0), from = to + Vector3(0, 0.08, 0), to = to, t = 0.0, dur = slide_s,
-				delay = minf(_spawn_index * 0.035, 1.2)}
+				delay = minf(_spawn_index * 0.035, 1.2), raw = raw[i], lift = true}
 			_spawn_index += 1
 		else:
 			var s: Dictionary = _state[key]
 			if (s.to as Vector3).distance_to(to) > 0.002:
+				var moved: bool = (s.get("raw", raw[i]) as Vector3).distance_to(raw[i]) > MOVE_LIFT
 				s.from = s.cur
 				s.to = to
 				s.t = 0.0
-				s.dur = slide_s
+				s.dur = slide_s if moved else slide_s * 0.6
 				s.delay = 0.0
+				s.lift = moved
+			s.raw = raw[i]
 	for k in _state.keys():
 		if not seen.has(k):
 			_state.erase(k)
 	_spawn_index = 0
 
 
-## Überlappende Figuren auseinanderrücken (wie ein Plotter sie nebeneinanderstellt). Rückgabe: Tischpunkte.
-func _declutter(figs: Array) -> Array:
-	var pts: Array = []
-	for f in figs:
-		pts.append(desk.map_to_local(f.pos) if desk != null else Vector3(f.pos.x, 0, f.pos.z) * 0.0001)
+## Ab dieser Ortsänderung (Tisch-m) gilt eine Bewegung als echter Ortswechsel (Figur hebt an).
+const MOVE_LIFT := 0.004
+
+
+## Figur bewegt sich in der Welt (weicht aus): Kolonnen und Feindverbände. Alles andere steht fest.
+static func is_mobile(f: Dictionary) -> bool:
+	return f.kind == &"convoy" or f.kind == &"raid"
+
+
+## Überlappende Figuren auseinanderrücken (wie ein Plotter sie nebeneinanderstellt). pts = Tischpunkte (roh).
+## 1. Feste Figuren (Anlagen, Feindziele) rücken nur untereinander – ihr Platz hängt nicht von Kolonnen/Verbänden
+##    ab und bleibt gleich, solange sich die festen Figuren nicht ändern. Platz und Fähnchen rücken nie.
+## 2. Kolonnen und Verbände weichen den festen Figuren und einander aus.
+static func declutter(pts_in: Array, figs: Array) -> Array:
+	var pts: Array = pts_in.duplicate()
+	var fixed := func(i: int) -> bool: return figs[i].kind == &"flag" or figs[i].kind == &"airfield"
+	var statics: Array[int] = []
+	var mobiles: Array[int] = []
+	for i in figs.size():
+		if is_mobile(figs[i]):
+			mobiles.append(i)
+		else:
+			statics.append(i)
 	for it in 12:
-		for i in pts.size():
-			if figs[i].kind == &"flag" or figs[i].kind == &"airfield":
+		for i in statics:
+			if fixed.call(i):
 				continue
-			for j in pts.size():
+			for j in statics:
 				if i == j or figs[j].kind == &"airfield":
 					continue
-				var d: Vector3 = pts[i] - pts[j]
-				d.y = 0.0
-				var l := d.length()
-				if l < MIN_GAP:
-					var dir := d / l if l > 0.0001 else Vector3(cos(i * 2.4), 0, sin(i * 2.4))
-					pts[i] += dir * (MIN_GAP - l) * 0.55
+				pts[i] = _push(pts[i], pts[j], i)
+	for it in 12:
+		for i in mobiles:
+			for j in figs.size():
+				if i == j or figs[j].kind == &"airfield":
+					continue
+				if is_mobile(figs[j]) and j > i:
+					continue                   # Verband/Kolonne gegeneinander: nur der spätere weicht (stabil)
+				pts[i] = _push(pts[i], pts[j], i, 1.0 if not is_mobile(figs[j]) else 0.55)
 	return pts
+
+
+static func _push(a: Vector3, b: Vector3, i: int, k := 0.55) -> Vector3:
+	var d: Vector3 = a - b
+	d.y = 0.0
+	var l := d.length()
+	if l >= MIN_GAP:
+		return a
+	var dir := d / l if l > 0.0001 else Vector3(cos(i * 2.4), 0, sin(i * 2.4))
+	return a + dir * (MIN_GAP - l) * k
 
 
 func local_position(key: String) -> Vector3:
@@ -254,7 +294,7 @@ func _process(dt: float) -> void:
 			var e: float = tt * tt * (3.0 - 2.0 * tt)
 			var p: Vector3 = (s.from as Vector3).lerp(s.to, e)
 			var dropping: bool = (s.from as Vector3).y > (s.to as Vector3).y + 0.01
-			if not dropping:
+			if not dropping and bool(s.get("lift", true)):
 				p.y += sin(PI * s.t) * LIFT
 			s.cur = p
 			moving = true
