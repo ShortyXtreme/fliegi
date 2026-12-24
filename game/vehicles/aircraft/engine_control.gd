@@ -49,6 +49,11 @@ var _prev := {}
 var _pad_hold := 0.0
 ## Seit cold() nie angelassen.
 var _cold_spawn := false
+## M4.7 (Feedback M4.6 L24): Anlassversuche (Hochlauf begonnen) – Diagnose/Tests, auch ohne Ton (headless).
+var starter_count := 0
+## Laufender Anlasser-Klang: endet mit dem Anlassvorgang (Hochlauf/Durchdrehen), nicht erst nach 4 s.
+var _whine: AudioStreamPlayer3D = null
+var _whine_stream: AudioStream = null
 
 
 static func find(a: Node) -> EngineControl:
@@ -126,6 +131,19 @@ func start_problem() -> String:
 	return ""
 
 
+## M4.7 (L24): Grund, den kein Schalter behebt (kein Kraftstoff, Motor defekt) – "" = keiner. Die KI lässt
+## dann gar nicht erst an (vorher alle 2 s ein neuer Versuch samt Anlasser-Klang).
+func hard_start_problem() -> String:
+	var dm = aircraft.get("damage") if aircraft != null else null
+	if dm == null:
+		return ""
+	if dm.fuel.is_empty():
+		return "kein Kraftstoff"
+	if dm.is_destroyed or dm.engine_dead or dm.hp[DamageModel.Zone.ENGINE] <= 0.0:
+		return "Motor defekt"
+	return ""
+
+
 ## Arcade: eine Taste „Motor an/aus“ – Schritte automatisch.
 func toggle() -> void:
 	if phase == Phase.RUNNING or phase == Phase.SPINUP or phase == Phase.CRANK:
@@ -139,7 +157,7 @@ func toggle() -> void:
 	flywheel = 0.0
 	_set_phase(Phase.SPINUP)
 	_sound("switch")
-	_sound("starter_whine")
+	_start_whine()
 
 
 ## KI: anlassen, falls aus (Arcade-Ablauf).
@@ -196,7 +214,7 @@ func set_starter(held: bool) -> void:
 			message.emit("Anlasser: keine Spannung – Hauptschalter an", true)
 		else:
 			_set_phase(Phase.SPINUP)
-			_sound("starter_whine")
+			_start_whine()
 	starter_held = held
 
 
@@ -285,7 +303,32 @@ func _set_phase(p: int) -> void:
 	if p != phase:
 		phase = p
 		_t = 0.0
+		if p != Phase.SPINUP and p != Phase.CRANK:
+			_stop_whine()
 		phase_changed.emit(p)
+
+
+func _start_whine() -> void:
+	starter_count += 1
+	_stop_whine()
+	if DisplayServer.get_name() == "headless" or aircraft == null or not aircraft.is_inside_tree():
+		return
+	var d := SoundDirector.instance
+	if d != null and is_instance_valid(d):
+		_whine = d.play_3d("starter_whine", aircraft.global_position, "Motor", -2.0, 1.0, 12.0)
+		_whine_stream = _whine.stream if _whine != null else null
+
+
+## Anlasser-Klang nur während des Anlassvorgangs (Pool-Stimme: nur anhalten, wenn sie noch den Anlasser spielt).
+func _stop_whine() -> void:
+	if _whine != null and is_instance_valid(_whine) and _whine.playing and _whine.stream == _whine_stream:
+		_whine.stop()
+	_whine = null
+
+
+## Läuft gerade ein Anlasser-Klang dieses Motors? (Tests: Ton nur während des Anlassens.)
+func whine_playing() -> bool:
+	return _whine != null and is_instance_valid(_whine) and _whine.playing and _whine.stream == _whine_stream
 
 
 func _physics_process(dt: float) -> void:

@@ -2175,7 +2175,8 @@ func _hose_think(dt: float) -> bool:
 			b.claim(peer_id, hj.id, _worker_node())
 		state = State.IDLE
 		if a != null:
-			_help_move(a, dt)              # Helferplatz am Hauptfahrwerk, außerhalb der Propellerzone
+			_help_goal = _watch_spot(a)    # neben der Maschine, außerhalb der Propellerzone
+			_help_move(a, dt)
 		return true
 	if prop_wait:
 		prop_wait = false
@@ -2212,9 +2213,23 @@ func _watch_pump(j: GroundJob, dt: float) -> void:
 	var a := j.aircraft()
 	if a == null:
 		return
-	if helping:
-		_help_goal = null
+	_help_goal = _watch_spot(a)
 	_help_move(a, dt)
+
+
+## Wartestelle neben der Maschine auf der Stutzenseite, sicher außerhalb der Propellerzone (sonst hielte
+## sie die KI-Maschine am Boden fest: GroundCrewBrain.zone_clear).
+func _watch_spot(a: Aircraft) -> Vector3:
+	var p := _help_spot(a)
+	var e := a.service_point(ServiceMarkers.SVC_ENGINE)
+	var d := Vector3(p.x - e.x, 0.0, p.z - e.z)
+	if d.length() < PROP_ZONE + 1.5:
+		if d.length_squared() < 0.01:
+			d = a.global_transform.basis.z
+		d.y = 0.0
+		p = e + d.normalized() * (PROP_ZONE + 1.5)
+		p.y = WorldGround.height_at(p.x, p.z)
+	return p
 
 
 ## Auftrag fertig/abgebrochen: Schlauch einrollen (falls ausgelegt und nicht schon jemand dran).

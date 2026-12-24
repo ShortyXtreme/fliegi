@@ -104,14 +104,15 @@ func play_2d(n: String, bus: String, db := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
-## Einmal-Klang an einer Weltposition (älteste Stimme wird ersetzt).
-func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit := 14.0) -> void:
+## Einmal-Klang an einer Weltposition (älteste Stimme wird ersetzt). Rückgabe: der Spieler (zum vorzeitigen
+## Anhalten, M4.7: Anlasser) oder null.
+func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit := 14.0) -> AudioStreamPlayer3D:
 	played[n] = int(played.get(n, 0)) + 1
 	var s := GameAudio.stream(n)
 	if s == null:
-		return
+		return null
 	if cam != null and cam.global_position.distance_to(pos) > 3000.0:
-		return
+		return null
 	var p := _pool3[_i3]
 	_i3 = (_i3 + 1) % _pool3.size()
 	p.stream = s
@@ -121,6 +122,7 @@ func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit
 	p.unit_size = unit
 	p.global_position = pos
 	p.play()
+	return p
 
 
 func voices() -> int:

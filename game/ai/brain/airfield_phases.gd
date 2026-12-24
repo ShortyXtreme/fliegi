@@ -73,6 +73,17 @@ var _path_i := 0
 var _sub := 0
 var _ticks := 0
 var _wait := 0.0
+## M4.7 (Feedback M4.6 L24 „anlasser sound die ganze zeit“): Anlassversuche am Abstellplatz. Ursache war
+## _parked → EngineControl.auto_start() in jedem Takt, solange der Motor nicht lief: bei defektem Motor
+## (oder leerem Tank) fiel er nach dem Durchdrehen auf AUS zurück und wurde sofort neu angelassen –
+## Anlasser-Klang alle 2 s, endlos. Jetzt: kein Versuch bei Grund, den kein Schalter behebt; nach
+## MAX_START_TRIES Fehlversuchen aufgeben (Funkmeldung) und erst nach START_RETRY_S wieder versuchen.
+const MAX_START_TRIES := 3
+const START_RETRY_S := 120.0
+var start_tries := 0
+var start_gave_up := ""          ## Grund der Aufgabe ("" = keiner)
+var _start_retry_t := 0.0
+var _was_cranking := false
 
 
 func set_phase(p: Phase) -> void:
@@ -183,14 +194,45 @@ func _parked(a: Aircraft, i: PilotIntent, _dt: float) -> bool:
 		# M3.5: erst den Motor anlassen (Arcade-Ablauf), dann losrollen
 		var ec := EngineControl.find(a)
 		if ec != null and not ec.is_running():
-			ec.auto_start()
+			_try_start(a, ec, _dt)
 			return true
+		start_tries = 0
+		start_gave_up = ""
 		scrambled = not ready
 		set_phase(Phase.TAXI_OUT)
 		var spot := parking_index
 		_path = PackedVector3Array([layout.parking_positions[spot]])
 		_path.append_array(layout.path_points(layout.taxi_path(layout.parking_nodes[spot], layout.hold_node)))
 	return true
+
+
+## Motor anlassen mit Aufgeben (siehe MAX_START_TRIES).
+func _try_start(a: Aircraft, ec: EngineControl, dt: float) -> void:
+	var cranking := ec.phase == EngineControl.Phase.SPINUP or ec.phase == EngineControl.Phase.CRANK
+	if _was_cranking and not cranking and not ec.is_running():
+		start_tries += 1                           # Versuch fehlgeschlagen
+	_was_cranking = cranking
+	if cranking:
+		return
+	var hard := ec.hard_start_problem()
+	if start_gave_up != "":
+		_start_retry_t += dt
+		if _start_retry_t < START_RETRY_S and (hard != "" or start_tries >= MAX_START_TRIES):
+			return
+		if hard != "" and hard == start_gave_up:
+			_start_retry_t = 0.0
+			return                                 # Grund besteht weiter: still warten
+		start_gave_up = ""                         # repariert/aufgetankt oder Frist um: neu versuchen
+		start_tries = 0
+	if hard != "" or start_tries >= MAX_START_TRIES:
+		start_gave_up = hard if hard != "" else ec.start_problem()
+		if start_gave_up == "":
+			start_gave_up = "springt nicht an"
+		_start_retry_t = 0.0
+		GroundCrewDispatch.report_near(a.global_position, a.nation_id, "%s: Motor springt nicht an (%s) – bleibe am Boden." % [
+			GroundHudData.aircraft_name(a), start_gave_up], &"crew")
+		return
+	ec.auto_start()
 
 
 func _taxi_out(a: Aircraft, i: PilotIntent, dt: float) -> bool:

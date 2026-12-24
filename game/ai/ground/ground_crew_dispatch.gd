@@ -791,6 +791,19 @@ static func _flat(p: Vector3, q: Vector3) -> float:
 	return Vector2(p.x - q.x, p.z - q.z).length()
 
 
+## M4.7: Meldung über die Dispatch des Platzes bei pos (eigene Nation, im Umkreis), z. B. KI-Pilot am
+## Abstellplatz („Motor springt nicht an“). Rückgabe: gesendet.
+static func report_near(pos: Vector3, nation: int, text: String, channel: StringName = &"crew") -> bool:
+	for d in _live:
+		if not is_instance_valid(d) or d.nation_id != nation:
+			continue
+		if d.radius > 0.0 and _flat(pos, d.center) > d.radius:
+			continue
+		d.report(text, null, channel)
+		return true
+	return false
+
+
 ## Meldung des Personals (Funk), Signal crew_report.
 func report(text: String, brain: Node, channel: StringName = &"crew") -> void:
 	var who: String = brain.crew_name() if brain != null and brain.has_method("crew_name") else "Funk"
