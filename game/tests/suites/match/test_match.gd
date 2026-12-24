@@ -230,6 +230,13 @@ func test_match_live_strike() -> Array:
 	var id := sp.add(s)
 	s.state = Sortie.State.EN_ROUTE
 	sp.want[id] = 1
+	# M4.7: Abwurf-Kette prüfen, nicht das Flak-Würfelglück – ob die Flak den Angreifer kurz vor dem Abwurf
+	# trifft (Zelle 25 % → Rückflug), hing nur vom Startzeitpunkt ab (Bodenabfertigung). Eigene Flak ruht.
+	var quiet := 0
+	for fg in get_tree().root.find_children("*", "", true, false):
+		if fg is FlakGun and (fg as FlakGun).nation_id == Nations.BLUE:
+			fg.process_mode = Node.PROCESS_MODE_DISABLED
+			quiet += 1
 	var released := [false]
 	m.ordnance.released.connect(func(_b, _d, _sh): released[0] = true)
 	var t := 0.0
@@ -245,7 +252,7 @@ func test_match_live_strike() -> Array:
 	var ok: bool = loaded and released[0] and _errors() == ""
 	var st: String = ["intakt", "beschädigt", "zerstört"][ref.state]
 	await _free(g)
-	return [ok, "geladen %s, abgeworfen %s, Raffinerie %s nach %.0f s %s" % [loaded, released[0], st, t, _errors()]]
+	return [ok, "geladen %s, abgeworfen %s, Raffinerie %s nach %.0f s (Flak Blau ruht: %d) %s" % [loaded, released[0], st, t, quiet, _errors()]]
 
 
 ## Bomben für die eigene Maschine: Werkstatt am Tisch übernehmen, SET_LOADOUT (Jabo leicht) über die
