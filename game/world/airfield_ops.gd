@@ -89,6 +89,7 @@ func setup_decor(l: AirfieldLayout, parked := 3) -> void:
 			break
 		if l.nation_id != Nations.BLUE:
 			AircraftVisual._apply_enemy_skin(m)
+		AircraftPaint.apply(m, l.nation_id != Nations.BLUE)
 		var holder := Node3D.new()
 		holder.name = "parked_%d" % i
 		add_child(holder)
