@@ -61,6 +61,9 @@ void fragment() {
 	float fm = nz(tpos / 5200.0 + 0.21) * 0.9 - alt * 0.25;
 	float fields = smoothstep(0.5, 0.56, fm + (vc.w - 0.5) * 0.5 + (n2 - 0.5) * 0.15);
 	vec3 col = mix(grass, fcol, fields);
+	// M4.7: wie terrain.gdshader – kleine Schläge in der Ferne zur mittleren Feldfarbe
+	float foot = length(fwidth(tpos));
+	col = mix(col, grass * vec3(1.35, 1.18, 1.0) + vec3(0.012, 0.006, 0.0), smoothstep(10.0, 60.0, foot) * 0.65);
 	float wood = smoothstep(0.58, 0.66, nz(tpos / 4100.0 + 0.77) * 0.8 + nz(tpos / 900.0 + 0.4) * 0.3);
 	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), 0.5 + 0.3 * (n1 - 0.5)) * (0.8 + 0.4 * n2);
 	col = mix(col, forest, wood);

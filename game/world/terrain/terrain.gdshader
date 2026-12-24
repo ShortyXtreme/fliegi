@@ -272,6 +272,11 @@ void fragment() {
 	wa = mix(wa, vec4(0.0, 0.0, 1.0, 0.0), hk);
 	wb = mix(wb, ZA, hk);
 
+	// M4.7 (Kartenrand/Horizont „kantig und fleckig“): Schläge, die nur noch wenige Pixel groß sind, laufen in
+	// die mittlere Feldfarbe aus – sonst grieselt die Ferne aus harten hellen und rötlich-grauen Flecken
+	float foot = length(fwidth(tpos));   // Meter je Pixel
+	col = mix(col, grass * vec3(1.35, 1.18, 1.0) + vec3(0.012, 0.006, 0.0), smoothstep(10.0, 60.0, foot) * 0.65);
+
 	// Offene Erde: Viehtritt/Gatter auf Weiden, Hangabbrüche an mittleren Neigungen
 	float bare = smoothstep(0.74, 0.86, nz(tpos / 55.0 + 0.13) * 0.7 + n2 * 0.3) * (1.0 - fields) * 0.7;
 	bare = max(bare, smoothstep(0.17, 0.30, slope + (d1 - 0.5) * 0.08 * close + (n3 - 0.5) * 0.1) * 0.8);
