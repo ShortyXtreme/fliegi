@@ -82,6 +82,15 @@ func _under_table(n: Node) -> bool:
 	return false
 
 
+## M4.7 (L13): Startplatz der Spielerfigur (global): 1,7 m vor dem Steckbrett (Vorderseite), Blick (−Z der Basis) aufs Brett.
+func start_spot() -> Transform3D:
+	var pb := peg_board as Node3D
+	var front := pb.global_transform.basis.z.normalized()
+	var pos := pb.to_global(Vector3(0.2, 0.0, 1.7))
+	pos.y = pb.global_position.y + 0.05
+	return Transform3D(Basis.looking_at(-front, Vector3.UP), pos)
+
+
 func workplace(place: StringName) -> Workplace:
 	return workplaces.get(place, null)
 

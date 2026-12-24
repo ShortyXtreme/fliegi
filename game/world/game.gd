@@ -19,6 +19,9 @@ static var tutorial_mode := false
 ## Luftkampf (Tests laden main.tscn direkt); das Hauptmenü und der Direktstart setzen &"partie".
 ## Startoption `--szenario=partie|luftkampf` gewinnt.
 static var scenario_kind: StringName = &""
+## M4.7 (Feedback M4.4 L13, PO 23.12.): Partie beginnt zu Fuß im Gefechtsstand vor dem Steckbrett (die eigene Maschine
+## steht versorgt vor der Halle). Der Testläufer schaltet das ab (Tests erwarten das Cockpit), Zeitraffer ebenso.
+static var match_start_in_hall := true
 const SCENARIO_MATCH := &"partie"
 const SCENARIO_COMBAT := &"luftkampf"
 ## M4: Dienste der Partie (null im Luftkampf, Tutorial und in der Testwelt).
@@ -201,6 +204,8 @@ func _ready() -> void:
 	origin_shifter.name = "OriginShifter"
 	origin_shifter.focus = player_aircraft   # (zu Fuß bleibt die Maschine in der Nähe)
 	add_child(origin_shifter)
+	if m4 != null and match_start_in_hall and not MatchSetup.zeitraffer:
+		start_in_hall()      # M4.7 (L13): zu Fuß im Gefechtsstand beginnen
 
 	player.camera_next_requested.connect(cam.next_mode)
 	player.debug_toggle_requested.connect(hud.toggle_debug)
@@ -377,6 +382,35 @@ func _spawn_crew() -> void:
 	if ResourceLoader.exists(AirfieldOps.CREW_MODEL):
 		crew.apply_model((load(AirfieldOps.CREW_MODEL) as PackedScene).instantiate())
 	crew.global_position = player_aircraft.global_position
+
+
+## M4.7 (L13): Spielerfigur aus dem Cockpit in den Gefechtsstand (vor das Steckbrett, Blick auf das Brett) stellen.
+## Wie SeatService.request_exit, aber ohne Rad-/Tempoprüfung (Spielstart, die Physik lief noch nicht).
+## Rückgabe: zu Fuß in der Halle.
+func start_in_hall() -> bool:
+	if m4 == null or m4.post == null or crew == null or not Authority.is_server():
+		return false
+	var s := player_aircraft.pilot_seat
+	var crew_seat: Seat = crew.crew_seat
+	if s.controller == null or crew_seat == null:
+		return false
+	var spot: Transform3D = m4.post.start_spot()
+	s.release()
+	seat_service.riders.erase(s)
+	crew_seat.possess(session.crew)
+	crew.on_exited_seat(s, spot.origin)
+	var f := -spot.basis.z
+	var yaw := atan2(-f.x, -f.z)
+	crew.heading = yaw
+	crew.look_yaw = yaw
+	if session.crew is CrewPlayerController:
+		(session.crew as CrewPlayerController).look_yaw = yaw
+	GroundEvents.bus().seat_changed.emit(session.peer_id, s, crew_seat)
+	if crew_camera != null and crew_camera.has_method("update_now"):
+		crew_camera.call("update_now")
+	if hud != null and hud.combat != null:
+		hud.combat.kill_feed.add_text(null, "Gefechtsstand: Rollen am Steckbrett wählen – Blau 1 steht vor der Halle bereit.", player_aircraft)
+	return true
 
 
 ## Figur sitzt im Pilotensitz (Rider), der FlightController steuert.
