@@ -85,7 +85,7 @@ static func _aircraft_cards(view: NationView) -> Dictionary:
 		var where := "in der Luft" if air else "am Platz"
 		var hl: float = st.health
 		cards.append({name = String(st.name), id = (a as Aircraft).entity_id, where = where,
-			state = "Instandsetzung nötig" if hl < 0.85 else ("leichte Schäden" if hl < 0.999 else "klar"),
+			state = "Reparatur nötig" if hl < 0.85 else ("leichte Schäden" if hl < 0.999 else "klar"),
 			fuel = float(st.fuel_frac), ammo = ammo / cap if cap > 0.0 else 0.0, health = hl, zones = st.zones,
 			loadout = String(st.get("loadout", "")), wait = String(st.get("state", ""))})
 	return {kind = &"aircraft", title = "Wartungskarten je Maschine", cards = cards}
@@ -168,8 +168,8 @@ func _draw() -> void:
 	# Stempel „GEPRÜFT“ unten rechts (Zeitstil)
 	var sp := Vector2(page.end.x - 150, page.end.y - 34)
 	draw_set_transform(sp, deg_to_rad(-8.0))
-	draw_rect(Rect2(Vector2(-6, -20), Vector2(124, 28)), Color(RED, 0.55), false, 2.0)
-	draw_string(font_head, Vector2(0, 0), "GEPRÜFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(RED, 0.55))
+	draw_rect(Rect2(Vector2(-6, -20), Vector2(132, 28)), Color(RED, 0.55), false, 2.0)
+	draw_string(font_head, Vector2(0, 0), "DIENSTSACHE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(RED, 0.55))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -245,9 +245,9 @@ func _card(c: Dictionary, r: Rect2) -> void:
 		var ly := r.position.y + 44 + k * 18
 		draw_line(Vector2(r.position.x + 4, ly), Vector2(r.end.x - 4, ly), Color(BLUE_PENCIL, 0.15), 1.0)
 	draw_rect(r, INK_SOFT, false, 1.0)
-	draw_string(font_head, r.position + Vector2(8, 19), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 120, 16, INK)
+	draw_string(font_head, r.position + Vector2(8, 19), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 110, 16, INK)
 	var stc := RED if float(c.health) < 0.85 else (INK if float(c.health) < 0.999 else GREEN_OK)
-	draw_string(font_type, r.position + Vector2(8, 19), "%s · %s" % [String(c.where), String(c.state)], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16, 11, stc)
+	draw_string(font_type, r.position + Vector2(8, 19), String(c.where), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16, 11, INK_SOFT)
 	# Draufsicht mit Schäden (links)
 	_plane(Rect2(r.position + Vector2(6, 30), Vector2(78, 80)), c.zones)
 	# Balken rechts
@@ -259,7 +259,8 @@ func _card(c: Dictionary, r: Rect2) -> void:
 	var lo := String(c.loadout) if String(c.loadout) != "" else "Jäger"
 	if String(c.wait) != "":
 		lo += " · " + String(c.wait)
-	draw_string(font_type, Vector2(bx, r.end.y - 6), lo, HORIZONTAL_ALIGNMENT_LEFT, bw, 11, INK_SOFT)
+	draw_string(font_type, Vector2(bx, r.end.y - 6), lo, HORIZONTAL_ALIGNMENT_LEFT, bw * 0.45, 11, INK_SOFT)
+	draw_string(font_type, Vector2(bx, r.end.y - 6), String(c.state), HORIZONTAL_ALIGNMENT_RIGHT, bw, 11, stc)
 
 
 ## Balken mit Beschriftung und Prozentzahl (getippt), Füllung schraffiert (Bleistift).

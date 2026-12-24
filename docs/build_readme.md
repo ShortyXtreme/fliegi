@@ -18,6 +18,15 @@
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu in M4.7 Paket 2 – Lagetisch, Akte, HUD (Branch m4-7-tisch, noch nicht gebaut)
+
+- **Start in der Halle:** Die Partie beginnt zu Fuß vor dem **Steckbrett** im Gefechtsstand. Rolle wählen, dann raus zur Maschine (sie steht wie bisher am Platz, halb betankt – Abfertigung per Funk).
+- **Rolle am Pult holen:** An jedem Arbeitsplatz einer KI-Rolle steht oben „Namensschild hierher holen“ – das Schild wandert sichtbar ans Steckbrett. „Namensschild zurück ans Steckbrett“ gibt die Rolle wieder an die KI.
+- **Übergabezettel am Steckbrett:** Wer eine Rolle hält, sieht unter den Haken einen Zettel „Während ich fliege: wie bisher / sparsam / aggressiv“ – E halten schreibt ihn um. Das Feld oben links am Lagetisch ist weg.
+- **Lagetisch:** Die Mappe rechts ist anfangs **zugeklappt**, die Karte nutzt die ganze Breite. **M** (Controller **Y**) oder ein Klick auf einen Reiter klappt sie auf; bei einer Abstimmung oder einem neuen KI-Vorschlag geht sie von selbst auf. Gebäude-Figuren springen nicht mehr, wenn eine Kolonne vorbeifährt.
+- **Betriebsakte:** Am Werkstattbüro liegt links statt der Kreidetafel eine Akte mit Formblatt: Einsatzbereitschaft als Balken, Wartungskarte je Maschine (Schäden rot schraffiert, Sprit/Munition/Zelle), Platz-Lager als Säulen. Die anderen Plätze zeigen ihre Meldungen in derselben Mappe (Diagramme folgen).
+- **HUD:** Das Feld „Abfertigung“ oben rechts kommt nur noch, wenn eine Abfertigung läuft (und kurz mit dem Ergebnis) – nicht mehr im Wartezustand. Der Funk-Hinweis liegt einmalig als Zettel unten. Feindmeldungen nennen jetzt den **Ort vom Platz aus** („etwa 8 km südwestlich vom Platz (D6), Richtung Platz“) statt nur den Kurs. Die **Kniekarte** ist ein Kartenbrett in Klarsichthülle mit Lederband.
+
 ## Neu: Gefechtsstand in der Halle (Branch gefechtsstand, noch nicht gebaut)
 
 - **Hinten in der ersten Halle ist jetzt der Gefechtsstand:** eine Bretterwand mit Durchgang und Schild „GEFECHTSSTAND“, Holzboden, Lampen. In der Mitte steht der **Lagetisch** (der Kartentisch von bisher), ringsum die **Arbeitsplätze**: links Schreibstube Nachschub und Auswertung Aufklärung, rechts Flugleitung (Platzleitung) und Werkstattbüro, hinten die Einsatztafel der Piloten. Vorn bleibt die Halle frei.
