@@ -7,6 +7,9 @@ extends Control
 ## Gelände orientieren. Nur im Arcade-Flug darf die Lobby-Option MatchRules.knee_map_position die
 ## eigene Position zusätzlich zeigen (Einstellung „Kniekarte: eigene Position“, Standard aus).
 ## Papier-Optik, halbtransparent; Taste O (frei belegbar) bzw. Pad B halten + Y (GroundHud).
+## M4.7 (Feedback M4.6 L19 „wie Kniekarten in echt, Klarsichthülle mit Lederband“): Kartenbrett mit Holz-/Blechrücken,
+## Karte in einer Zelluloidhülle (Glanzstreifen, feine Kratzer, Hüllenrand), oben und unten ein Lederband mit Naht und
+## Messingschnalle, Schwerpunkte als Fettstift-Kreise; leicht schräg „auf dem Oberschenkel“. Inhalt unverändert.
 ## Daten (view_rect, entries, …) sind von der Zeichnung getrennt und headless prüfbar.
 
 const W := 440.0
@@ -21,6 +24,14 @@ const RED_INK := Color(0.66, 0.14, 0.10)
 const BLUE_INK := Color(0.16, 0.30, 0.55)
 const FADE_S := 1800.0
 const FADE_MIN := 0.35
+## M4.7 (L19): Lederband und Hülle
+const STRAP_H := 20.0
+const STRAP_OUT := 14.0
+const LEATHER := Color(0.36, 0.22, 0.12)
+const LEATHER_DARK := Color(0.22, 0.13, 0.07)
+const BRASS := Color(0.78, 0.62, 0.30)
+const GREASE := Color(0.80, 0.18, 0.10, 0.9)
+const TILT_DEG := -1.6
 
 var nation_id: int = Nations.BLUE
 var view: NationView = null
@@ -30,6 +41,8 @@ var aircraft: Node3D = null
 var now_s := 0.0
 
 var _land: Control
+## Zelluloidhülle, Lederbänder, Schnalle (über der Karte gezeichnet).
+var sleeve: Control
 var _roads: Array = []       # [[Vector2 a, Vector2 b, Art], …] (Sim x/z)
 var _roads_for: TerrainData = null
 
@@ -48,6 +61,15 @@ func _init() -> void:
 	_land.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_land.draw.connect(_draw_land)
 	add_child(_land)
+	sleeve = Control.new()
+	sleeve.name = "Huelle"
+	sleeve.position = Vector2.ZERO
+	sleeve.size = Vector2(W, H)
+	sleeve.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sleeve.draw.connect(_draw_sleeve)
+	add_child(sleeve)
+	pivot_offset = Vector2(W, H) * 0.5
+	rotation = deg_to_rad(TILT_DEG)
 
 
 # --- Daten ----------------------------------------------------------------------------------------
@@ -168,12 +190,15 @@ func _process(_dt: float) -> void:
 		now_s = SimClock.now_s()
 		queue_redraw()
 		_land.queue_redraw()
+		sleeve.queue_redraw()
 
 
 func _draw() -> void:
-	# Papier: halbtransparent, Rand und leichte Alterung
-	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	draw_rect(Rect2(Vector2.ZERO, size), PAPER_EDGE, false, 2.0)
+	# Kartenbrett: Schatten, Rücken (dunkles Sperrholz mit Blechkante), Papier in der Hülle
+	draw_rect(Rect2(Vector2(4, 6), size), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(Vector2(-4, -4), size + Vector2(8, 8)), Color(0.24, 0.20, 0.15, 0.97))
+	draw_rect(Rect2(Vector2(-4, -4), size + Vector2(8, 8)), Color(0.55, 0.52, 0.46, 0.9), false, 2.0)
+	draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(PAPER, 0.97))
 	draw_rect(Rect2(Vector2(PAD - 1, HEAD_H - 1), _land.size + Vector2(2, 2)), Color(PAPER_EDGE, 0.8), false, 1.0)
 	var f := get_theme_default_font()
 	draw_string(f, Vector2(PAD, 18), "KNIEKARTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
@@ -181,6 +206,75 @@ func _draw() -> void:
 	if shows_own_position():
 		sub += " · eigene Position (Arcade)"
 	draw_string(f, Vector2(PAD, 18), sub, HORIZONTAL_ALIGNMENT_RIGHT, W - 2.0 * PAD, 11, Color(INK, 0.8))
+
+
+## Lederbänder (oben und unten, ragen seitlich über das Brett hinaus – „ums Bein“). Rechtecke lokal.
+static func strap_rects() -> Array[Rect2]:
+	return [Rect2(-STRAP_OUT, -STRAP_H + 1.0, W + 2.0 * STRAP_OUT, STRAP_H),
+		Rect2(-STRAP_OUT, H - STRAP_H * 0.5 + 2.0, W + 2.0 * STRAP_OUT, STRAP_H)]
+
+
+## Messingschnalle am unteren Band (lokal).
+static func buckle_rect() -> Rect2:
+	var b: Rect2 = strap_rects()[1]
+	return Rect2(W - 70.0, b.position.y - 4.0, 32.0, b.size.y + 8.0)
+
+
+## Hülle (Glanz, Kratzer, Rand), dann Bänder und Schnalle – über der Karte.
+func _draw_sleeve() -> void:
+	var c := sleeve
+	var r := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+	c.draw_rect(r, Color(0.80, 0.88, 0.95, 0.06))                       # leichter Blaustich der Hülle
+	# Glanzstreifen schräg (Zelluloid)
+	for g in [[0.18, 46.0, 0.10], [0.30, 14.0, 0.07], [0.72, 30.0, 0.05]]:
+		var x0: float = r.position.x + r.size.x * float(g[0])
+		var w: float = g[1]
+		var pts := PackedVector2Array([Vector2(x0, r.position.y), Vector2(x0 + w, r.position.y),
+			Vector2(x0 + w - r.size.y * 0.35, r.end.y), Vector2(x0 - r.size.y * 0.35, r.end.y)])
+		var box := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for part in Geometry2D.intersect_polygons(pts, box):      # Glanz nur auf der Hülle
+			c.draw_colored_polygon(part, Color(1, 1, 1, float(g[2])))
+	# feine Kratzer (fest, nicht zufällig je Bild)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741
+	for i in 14:
+		var p := Vector2(rng.randf_range(r.position.x + 8, r.end.x - 8), rng.randf_range(r.position.y + 8, r.end.y - 8))
+		var d := Vector2.from_angle(rng.randf_range(-0.5, 0.5) + (PI if i % 3 == 0 else 0.0)) * rng.randf_range(10.0, 38.0)
+		c.draw_line(p, p + d, Color(1, 1, 1, 0.10), 1.0, true)
+	# Hüllenrand (geschweißte Kante) und Lichtkante oben
+	c.draw_rect(r.grow(-1.0), Color(0.92, 0.96, 1.0, 0.35), false, 1.5)
+	c.draw_line(r.position + Vector2(4, 3), Vector2(r.end.x - 4, r.position.y + 3), Color(1, 1, 1, 0.25), 1.0)
+	# Lederbänder mit Naht
+	for sr in strap_rects():
+		c.draw_rect(Rect2(sr.position + Vector2(0, 3), sr.size), Color(0, 0, 0, 0.30))
+		c.draw_rect(sr, LEATHER)
+		c.draw_rect(Rect2(sr.position, Vector2(sr.size.x, 3)), Color(LEATHER.lightened(0.2), 0.9))
+		c.draw_rect(Rect2(Vector2(sr.position.x, sr.end.y - 3), Vector2(sr.size.x, 3)), LEATHER_DARK)
+		for yy in [sr.position.y + 5.0, sr.end.y - 5.0]:
+			var x := sr.position.x + 4.0
+			while x < sr.end.x - 8.0:
+				c.draw_line(Vector2(x, yy), Vector2(x + 5.0, yy), Color(0.86, 0.78, 0.60, 0.65), 1.0)
+				x += 9.0
+	# Schnalle: Messingrahmen mit Dorn, Bandende mit Löchern
+	var b := buckle_rect()
+	c.draw_rect(b, BRASS, false, 3.5)
+	c.draw_rect(b.grow(-2.5), Color(BRASS.lightened(0.3), 0.6), false, 1.0)
+	c.draw_line(Vector2(b.position.x + 4.0, b.get_center().y), Vector2(b.end.x + 10.0, b.get_center().y), BRASS.darkened(0.2), 2.5)
+	var tip := Rect2(Vector2(b.end.x + 2.0, b.position.y + 5.0), Vector2(40.0, b.size.y - 10.0))
+	c.draw_rect(tip, LEATHER.darkened(0.1))
+	for k in 3:
+		c.draw_circle(Vector2(tip.position.x + 12.0 + k * 10.0, tip.get_center().y), 1.8, LEATHER_DARK)
+
+
+## Handgezogener Fettstift-Kreis: leicht unrund, Anfang und Ende überlappen.
+static func grease_circle(c: Vector2, rad: float, seed_i: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := 30
+	for i in n + 4:
+		var a := -0.6 + TAU * float(i) / n
+		var rr := rad * (1.0 + 0.07 * sin(a * 2.0 + seed_i) + 0.04 * sin(a * 5.0 + seed_i * 1.7))
+		pts.append(c + Vector2(cos(a), sin(a) * 0.92) * rr)
+	return pts
 
 
 func _w2m(p: Vector2, r: Rect2) -> Vector2:
@@ -269,8 +363,8 @@ func _draw_land() -> void:
 	# Schwerpunkte
 	for fm in focus_marks():
 		var p := _w2m(Vector2(fm.pos.x, fm.pos.z), r)
-		_land.draw_arc(p, 14.0, 0.0, TAU, 28, Color(0.75, 0.45, 0.05), 2.5, true)
-		_land.draw_string(f, p + Vector2(-5, -18), "S%d" % (int(fm.slot) + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.32, 0.02))
+		_land.draw_polyline(grease_circle(p, 14.0, int(fm.slot)), GREASE, 2.8, true)    # Fettstift (M4.7 L19)
+		_land.draw_string(f, p + Vector2(-6, -19), "S%d" % (int(fm.slot) + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GREASE.darkened(0.2))
 	# Eigene Position: nur wenn erlaubt (Arcade + Lobby-Option)
 	if shows_own_position():
 		var ap := aircraft.global_position

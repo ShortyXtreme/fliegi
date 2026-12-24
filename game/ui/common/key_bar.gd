@@ -48,6 +48,8 @@ static func entries_for(st: Dictionary) -> Array:
 				out.append(["Klick / LB RB", "Reiter"])
 				if st.get("take", true):        # Gefechtsstand: Rollen nur noch am Steckbrett
 					out.append(["Klick / Y", "Übernehmen"])
+				if st.get("folder", false):     # M4.7 (L6): Lagetisch-Mappe auf-/zuklappen
+					out.append(["M / Y", "Mappe zu" if st.get("folder_open", false) else "Mappe auf"])
 			else:
 				out.append(["Linksklick / A", "Ziel wählen"])
 				out.append(["Klick / LB RB", "Reiter"])

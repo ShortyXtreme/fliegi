@@ -499,6 +499,11 @@ func _setup_table() -> void:
 		post.nation_id = BLUE
 		hall.add_child(post)
 		table = post.table
+		# M4.7 (L5): Übergabezettel am Steckbrett (statt Auswahlliste am Lagetisch)
+		post.peg_board.local_peer = peer
+		post.peg_board.handover_changed.connect(func(p: int, pol: int):
+			if p == peer:
+				handover_policy = pol)
 		for w in post.workplaces.values():
 			(w as Workplace).nation_ai = ais[BLUE] if BLUE < ais.size() else null
 			(w as Workplace).opened.connect(_on_workplace_opened)
@@ -542,7 +547,8 @@ func _on_workplace_opened(_p: int, _character: Node) -> void:
 func _on_table_opened(_p: int, _character: Node) -> void:
 	if table.map != null:
 		table.map.nation_ai = ais[BLUE] if BLUE < ais.size() else null
-		_add_handover_selector(table.map)
+		if post == null:
+			_add_handover_selector(table.map)    # ohne Gefechtsstand (Hallenmodell fehlt): wie bisher am Tisch
 	CrewPlayerController.input_blocked = true
 	var h = game.get("hud")
 	if table.map is TableView and h is CanvasLayer:
@@ -565,7 +571,8 @@ func _on_table_closed(_p: int) -> void:
 		s.apply_view(s.seat)
 
 
-## Übergabezettel: Was soll die KI in meinen Rollen tun, während ich fliege?
+## Übergabezettel: Was soll die KI in meinen Rollen tun, während ich fliege? Mit Gefechtsstand hängt er am
+## Steckbrett (PegBoardVisual, M4.7 L5); diese Auswahlliste nur noch ohne Hallenmodell.
 func _add_handover_selector(map: StrategyMap) -> void:
 	var ob := OptionButton.new()
 	ob.name = "Handover"
@@ -585,7 +592,7 @@ func on_context(ctx: int) -> void:
 		if not desk.is_flying(peer):
 			desk.begin_flight(peer, handover_policy)
 			if _held_roles() != "":
-				_feed("Übergabezettel: KI führt %s (%s)." % [_held_roles(), ["wie bisher", "sparsam", "aggressiv"][handover_policy]])
+				_feed("Übergabezettel: KI führt %s (%s)." % [_held_roles(), PegBoard.handover_text(handover_policy)])
 	elif ctx == InputBindings.Context.CREW or ctx == InputBindings.Context.DRIVE:
 		if desk.is_flying(peer):
 			var lines := desk.end_flight(peer)

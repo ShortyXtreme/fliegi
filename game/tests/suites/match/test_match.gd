@@ -117,12 +117,15 @@ func test_match_planning_table() -> Array:
 	var map := t.map
 	var has_ai := map != null and map.nation_ai != null
 	var is_lagetisch: bool = map != null and map.lagetisch and m.council.is_present(1, Nations.BLUE)
+	var no_selector: bool = map != null and map.get_node_or_null("Handover") == null   # M4.7 (L5): Zettel am Steckbrett
 	t.close()
 	await _step(2)
 	# Gefechtsstand: Rolle am Steckbrett übernehmen, Tagesarbeit an der Schreibstube (Nachschub)
 	var peg: Interactable = m.post.peg_board.rows[RoleService.Role.SUPPLY].point
 	peg.performed.emit(PegBoardVisual.ACT_HANG, null)
 	var occ := m.roles.occupant(Nations.BLUE, RoleService.Role.SUPPLY)
+	m.post.peg_board.cycle_handover(1)
+	var slip_ok := m.handover_policy == RoleService.Policy.SPARING and no_selector
 	var wp: Workplace = m.post.workplace(Workplaces.SUPPLY)
 	wp.open_for(1, null)
 	await _step(2)
@@ -135,10 +138,10 @@ func test_match_planning_table() -> Array:
 	await _step(2)
 	var back: bool = g.session.context == InputBindings.Context.FLIGHT and not CrewPlayerController.input_blocked
 	var ok := ctx_plan and has_ai and is_lagetisch and occ == 1 and ctx_wp and r == RoleService.Result.OK \
-		and applied and back and _errors() == ""
+		and applied and back and slip_ok and _errors() == ""
 	await _free(g)
-	return [ok, "PLAN %s, KI-Vorschlag %s, Lagetisch %s, Steckbrett → Inhaber %d, Arbeitsplatz PLAN %s, Befehl %s/%s, zurück %s %s" % [
-		ctx_plan, has_ai, is_lagetisch, occ, ctx_wp, r, applied, back, _errors()]]
+	return [ok, "PLAN %s, KI-Vorschlag %s, Lagetisch %s, Übergabezettel %s, Steckbrett → Inhaber %d, Arbeitsplatz PLAN %s, Befehl %s/%s, zurück %s %s" % [
+		ctx_plan, has_ai, is_lagetisch, slip_ok, occ, ctx_wp, r, applied, back, _errors()]]
 
 
 ## Sortie -> echte KI-Maschine: Einteilung, Startsperre fällt, Maschine rollt los; Verlust bucht ab.
@@ -279,3 +282,39 @@ func test_match_player_loadout_jobs() -> Array:
 		and not m.ordnance_planner.order_of(pl.entity_id).is_empty() and jobs.size() >= 2 and _errors() == ""
 	await _free(g)
 	return [ok, "übernommen %s, angeboten %s, Befehl %s, Jobs %d %s" % [took, offered, r, jobs.size(), _errors()]]
+
+
+## M4.7 (Feedback M4.4 L13 „Runde im Hangar starten, nicht im Flieger“, PO 23.12.): Die Partie beginnt zu Fuß im
+## Gefechtsstand – Figur vor dem Steckbrett (Vorderseite, Blick aufs Brett), in der ersten Halle; Cockpit leer,
+## Kontext CREW, Boden-HUD an; die eigene Maschine steht am Platz (Startbetankung PO-Entscheidung 6) und lässt sich besteigen.
+func test_match_starts_on_foot_in_hall_m4_7() -> Array:
+	Game.match_start_in_hall = true
+	var g := await _game(40)
+	Game.match_start_in_hall = false
+	var m := g.m4
+	if m == null or m.post == null:
+		await _free(g)
+		return [false, "kein Gefechtsstand"]
+	var crew: CrewCharacter = g.crew
+	var pb: Node3D = m.post.peg_board
+	var ctx_ok := g.session.context == InputBindings.Context.CREW and g.session.seat == crew.crew_seat
+	var cockpit_empty := g.player_aircraft.pilot_seat.controller == null
+	var local := pb.to_local(crew.global_position)
+	var in_front := local.z > 0.8 and local.z < 2.6 and absf(local.x) < 1.2
+	var hall: Node3D = g.blue_ops.get_node("hangar")
+	var hl := hall.to_local(crew.global_position)
+	var in_hall := absf(hl.x) < AirfieldOps.HANGAR_HALF_W and hl.z > AirfieldOps.HANGAR_FRONT_Z and hl.z < AirfieldOps.HANGAR_BACK_Z
+	var look := CrewCharacter.yaw_forward(crew.look_yaw)
+	var faces := look.dot(-pb.global_transform.basis.z) > 0.9
+	var fuel := g.player_aircraft.damage.fuel.fraction() if g.player_aircraft.damage != null and g.player_aircraft.damage.fuel != null else 0.0
+	var visible := crew.visible and g.hud.ground_hud.visible
+	crew.global_position = g.player_aircraft.pilot_seat.entry_position()
+	await _step(2)
+	var enter := g.seat_service.request_enter(g.session.peer_id, crew, g.player_aircraft.pilot_seat)
+	await _step(3)
+	var flies := g.session.context == InputBindings.Context.FLIGHT
+	var ok := ctx_ok and cockpit_empty and in_front and in_hall and faces and fuel >= MatchRules.first_fuel - 0.01 and visible \
+		and enter == SeatService.Result.OK and flies and _errors() == ""
+	await _free(g)
+	return [ok, "zu Fuß %s, Cockpit leer %s, vor dem Brett %s (%s), in der Halle %s, Blick aufs Brett %s, Tank %.2f, sichtbar %s, Einsteigen %d → Flug %s %s" % [
+		ctx_ok, cockpit_empty, in_front, local, in_hall, faces, fuel, visible, enter, flies, _errors()]]

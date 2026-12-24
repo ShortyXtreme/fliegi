@@ -269,7 +269,7 @@ func test_radio_only_visible() -> Array:
 	GroundHud.radio_hint_shown = false
 	var first := g.show_radio_hint_once()
 	var second := g.show_radio_hint_once()
-	var notice := g.timer.notice.contains("Kanal 4") and g.timer.notice_left > 0.0 and g.timer.timer_visible()
+	var notice := g.timer.notice.contains("Kanal 4") and g.timer.notice_left > 0.0 and g.timer.notice_visible()
 	g.timer.timer = {"running": true, "waiting": true, "elapsed": 0.0}
 	var wait_text := g.timer.clock_text() == TurnaroundDisplay.WAIT_TEXT
 	g.timer.timer = {"running": true, "waiting": false, "elapsed": 61.0}
@@ -295,8 +295,8 @@ func test_radio_hint_text_and_fit() -> Array:
 	var widest := 0.0
 	for l in lines:
 		widest = maxf(widest, HudStyle.text_width(l, 13, true))
-	# rechte Kante bündig mit der Uhr (W), nichts ragt nach rechts hinaus; Text passt ins Panel
-	var fits := is_equal_approx(r.end.x, TurnaroundDisplay.W) and widest + 28 <= r.size.x + 0.5 \
+	# M4.7 (L2): Zettel unten Mitte – waagrecht zentriert, Unterkante am Ankerpunkt; Text passt ins Panel
+	var fits := is_equal_approx(r.position.x, -r.size.x * 0.5) and is_equal_approx(r.end.y, 92.0) and widest + 28 <= r.size.x + 0.5 \
 			and r.size.x <= TurnaroundDisplay.NOTICE_MAX_W + 40 and lines.size() >= 3
 	d.queue_free()
 	return [names_cur and hud_ok and fits, "Text nennt Einstellung %s, HUD %s, passt %s (%d Zeilen, %.0f px)" % [
@@ -316,3 +316,100 @@ func test_radio_above_status_panel_in_cockpit() -> Array:
 	var r_status := Rect2(g.status.position, Vector2(AircraftStatusPanel.W, g.status.panel_height()) * g.ui_scale)
 	var ok := not r_radio.intersects(r_status)
 	return [ok, "Funkgerät %s, Statuspanel %s, Überlappung %s" % [r_radio, r_status, r_radio.intersects(r_status)]]
+
+
+## M4.7 (Feedback M4.6 L2, 15-17-40 „Feld für Abfertigung soll nur bei Alarm kommen“): Im Wartezustand
+## („bereit – per Funk anfordern“) bleibt oben rechts alles leer; das Feld kommt erst bei laufender
+## (angeforderter) Abfertigung, danach RESULT_SHOW s für das Ergebnis, dann wieder weg. Der einmalige
+## Funk-Hinweis liegt als Zettel unten Mitte über der Tasten-Leiste, nicht im Feld oben rechts.
+func test_turnaround_field_only_when_running_m4_7() -> Array:
+	var g := _make(null)
+	g.set_context(InputBindings.Context.CREW)
+	var ta := Turnaround.new()
+	ta.best_path = "user://test_hud_bestzeit.cfg"
+	g.turnaround = ta
+	ta.running = true
+	ta.waiting = true
+	await _step(2)
+	var waiting_hidden := not g.timer.visible
+	GroundHud.radio_hint_shown = false
+	g.show_radio_hint_once()
+	await _step(2)
+	var vs := g.get_viewport_rect().size
+	var slip_vis := g.timer.notice_slip.visible and not g.timer.visible
+	var sp := g.timer.notice_slip.position
+	var slip_low := sp.y < g.key_bar.position.y - KeyBar.H * 0.5 * g.ui_scale and sp.y > vs.y - 140.0 * g.ui_scale and absf(sp.x - vs.x * 0.5) < 1.0
+	ta.waiting = false
+	ta.elapsed = 12.0
+	await _step(2)
+	var running_shown := g.timer.visible
+	ta.running = false
+	ta.last_stars = 3
+	await _step(2)
+	var result_shown := g.timer.visible
+	for i in int(TurnaroundDisplay.RESULT_SHOW * 60.0) + 30:
+		await get_tree().process_frame
+	var gone := not g.timer.visible
+	var ok := waiting_hidden and slip_vis and slip_low and running_shown and result_shown and gone
+	return [ok, "Warten leer %s, Zettel unten %s/%s (%s in %s), läuft sichtbar %s, Ergebnis %s, danach weg %s" % [
+		waiting_hidden, slip_vis, slip_low, sp, vs, running_shown, result_shown, gone]]
+
+
+## M4.7 (Feedback M4.6 L18 „unten rechts überlappend“, Paket 2): keine Überlappung der Boden-HUD-Felder bei 1920×1080
+## und 1280×720 – zu Fuß (Mannschaft, Statuspanel, Funkgerät offen, Tasten-Leiste, Funk-Zettel, Abfertigung, Alarm) und
+## im Cockpit im Stand (Statuspanel rechts unten, Funkgerät darüber, Tasten-Leiste).
+func test_no_panel_overlap_two_resolutions_m4_7() -> Array:
+	var old := get_tree().root.size
+	var a := _spawn(true)
+	var g := _make(a)
+	var ta := Turnaround.new()
+	ta.best_path = "user://test_hud_bestzeit.cfg"
+	ta.running = true
+	ta.elapsed = 20.0
+	g.turnaround = ta
+	var ok := true
+	var out := []
+	for res in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
+		get_tree().root.size = res
+		for ctx in [InputBindings.Context.CREW, InputBindings.Context.FLIGHT]:
+			g.set_context(ctx)
+			g.knee_open = ctx == InputBindings.Context.FLIGHT
+			if not g.radio.is_open:
+				g.radio.toggle()
+			GroundHud.radio_hint_shown = false
+			g.show_radio_hint_once()
+			GroundEvents.bus().alarm_started.emit(120.0)
+			await _step(3)
+			g.status.visible = true
+			g.status.set_data(GroundHudData.aircraft_status(a))
+			g._layout()
+			var s := g.ui_scale
+			var rects := {}
+			rects["Funkgerät"] = Rect2(g.radio.position, Vector2(RadioPanel.W, g.radio.panel_height()) * s)
+			rects["Statuspanel"] = Rect2(g.status.position, Vector2(AircraftStatusPanel.W, g.status.panel_height()) * s)
+			var kw := g.key_bar.bar_width() * s
+			rects["Tasten"] = Rect2(g.key_bar.position - Vector2(kw * 0.5, KeyBar.H * 0.5 * s), Vector2(kw, KeyBar.H * s))
+			if ctx == InputBindings.Context.CREW:
+				if g.crew_panel.visible:
+					rects["Mannschaft"] = Rect2(g.crew_panel.position, Vector2(CrewPanel.W, g.crew_panel.panel_height()) * s)
+				var nr := g.timer.notice_rect(0.0)
+				rects["Funk-Zettel"] = Rect2(g.timer.notice_slip.position + nr.position * s, nr.size * s)
+				rects["Abfertigung"] = Rect2(g.timer.position, Vector2(TurnaroundDisplay.W, 84.0) * s)
+			else:
+				# M4.7 (L19): Kniekarte mit Lederbändern (ragen seitlich/oben/unten über das Brett)
+				var kr := Rect2(-KneeMap.STRAP_OUT, -KneeMap.STRAP_H, KneeMap.W + 2.0 * KneeMap.STRAP_OUT, KneeMap.H + 2.0 * KneeMap.STRAP_H)
+				rects["Kniekarte"] = Rect2(g.knee.position + kr.position * s, kr.size * s).grow(4.0 * s)    # + Schräglage
+			var vp := Rect2(Vector2.ZERO, Vector2(res))
+			var names := rects.keys()
+			for i in names.size():
+				var ri: Rect2 = rects[names[i]]
+				if not vp.encloses(ri.grow(-0.5)):
+					ok = false
+					out.append("%s %s ragt hinaus (%s)" % [res, names[i], ri])
+				for j in range(i + 1, names.size()):
+					if ri.grow(-0.5).intersects(rects[names[j]].grow(-0.5)):
+						ok = false
+						out.append("%s %s: %s ∩ %s" % [res, ["zu Fuß", "Cockpit"][0 if ctx == InputBindings.Context.CREW else 1], names[i], names[j]])
+	GroundEvents.bus().alarm_ended.emit(true)
+	get_tree().root.size = old
+	return [ok, "keine Überlappung" if out.is_empty() else "; ".join(out)]

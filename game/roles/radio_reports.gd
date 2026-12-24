@@ -95,6 +95,38 @@ static func compass(deg: float) -> String:
 	return NAMES[posmod(roundi(fposmod(deg, 360.0) / 45.0), 8)]
 
 
+## M4.7 (Feedback M4.6 L17 „steht Südwest, aber nicht bei der Basis“): Ort statt nur Kurs – Entfernung und Richtung
+## VOM EIGENEN PLATZ aus (wie die Flugwache meldet) und Planquadrat des Lagetischs; dahinter „Richtung Platz“, „fliegt
+## nach …“ oder „kreist“ (dann ohne Kurs, der wäre bedeutungslos). Ohne Platzbezug (alte Meldung): Kurs wie bisher.
+static func plot_text(a: Dictionary) -> String:
+	var head := "Feindverband, %s, Höhe %s" % [a.get("count", "Maschinen"), Plot.ALT_BAND_NAMES[clampi(int(a.get("band", 1)), 0, 2)]]
+	if not a.has("dist_km"):
+		return "%s, Kurs %s%s" % [head, compass(float(a.get("heading", 0.0))), ", kreist" if a.get("circling", false) else ""]
+	var dk := float(a.dist_km)
+	var where := "über dem Platz" if dk < 1.5 else "etwa %d km %s vom Platz" % [roundi(dk), compass_adj(float(a.get("bearing", 0.0)))]
+	if String(a.get("grid", "")) != "":
+		where += " (%s)" % String(a.grid)
+	var move := "kreist" if a.get("circling", false) else ("Richtung Platz" if a.get("toward", false) and dk >= 1.5
+		else "fliegt nach %s" % compass(float(a.get("heading", 0.0))))
+	return "%s – %s, %s" % [head, where, move]
+
+
+## Himmelsrichtung als Adjektiv („südwestlich“).
+static func compass_adj(deg: float) -> String:
+	const NAMES := ["nördlich", "nordöstlich", "östlich", "südöstlich", "südlich", "südwestlich", "westlich", "nordwestlich"]
+	return NAMES[posmod(roundi(fposmod(deg, 360.0) / 45.0), 8)]
+
+
+## Lage eines Plots zum eigenen Platz: {dist_km, bearing (Platz → Verband, 0 = Nord), toward (fliegt auf den Platz zu),
+## grid (Planquadrat)}. Leer ohne Platz.
+static func plot_place(plot_pos: Vector3, heading_deg: float, field: Vector3) -> Dictionary:
+	var d := Vector2(plot_pos.x - field.x, plot_pos.z - field.z)
+	var bearing := fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0)
+	var to_field := fposmod(bearing + 180.0, 360.0)
+	var diff := absf(wrapf(heading_deg - to_field, -180.0, 180.0))
+	return {dist_km = d.length() / 1000.0, bearing = bearing, toward = diff <= 45.0, grid = TableView.grid_ref(plot_pos)}
+
+
 static func _type_name(t: StringName) -> String:
 	if t == &"":
 		return "Ziel"
@@ -141,9 +173,7 @@ static func text(r: RadioReport) -> String:
 		&"research_done":
 			return "Forschung abgeschlossen: %s" % String(a.get("name", "neues Verfahren"))
 		&"plot":
-			return "Feindverband, %s, Höhe %s, Kurs %s%s" % [a.get("count", "Maschinen"),
-				Plot.ALT_BAND_NAMES[clampi(int(a.get("band", 1)), 0, 2)], compass(float(a.get("heading", 0.0))),
-				", kreist" if a.get("circling", false) else ""]
+			return plot_text(a)
 		&"alarm_start":
 			return "Alarmstart! Maschinen sofort starten"
 		&"vector":
@@ -316,8 +346,11 @@ func _on_plot(nation: int, plot_id: int) -> void:
 		return
 	for p in IntelService.current.intel(nation).plots:
 		if p.id == plot_id:
-			post(nation, 7, &"plot", {count = p.count_text(), band = p.alt_band, heading = p.heading_deg,
-				circling = p.circling, plot_id = p.id}, 2 if p.circling else 1)
+			var args := {count = p.count_text(), band = p.alt_band, heading = p.heading_deg, circling = p.circling, plot_id = p.id}
+			var af := KneeMap.airfield_of(MapRelief.terrain(), nation)
+			if not af.is_empty() and int(af.get("nation", nation)) == nation:
+				args.merge(plot_place(p.position, p.heading_deg, af.center))
+			post(nation, 7, &"plot", args, 2 if p.circling else 1)
 			return
 
 

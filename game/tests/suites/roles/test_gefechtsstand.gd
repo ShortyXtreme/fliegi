@@ -180,7 +180,8 @@ func test_workplace_daily_and_big_only_at_table() -> Array:
 	var own := eco.nation(B).first_of(&"fuel_store")
 	own.state = Structure.State.DAMAGED
 	var wf := _workplace(Workplaces.FIELD)
-	var none: int = wf.content(1).actions.size()               # KI führt: keine Vordrucke
+	# KI führt: keine Vordrucke der Tagesarbeit – nur „Namensschild hierher holen“ (M4.7 L23)
+	var none: int = (wf.content(1).actions as Array).filter(func(a): return a.group != "Rolle").size()
 	rs.request_take(1, B, F)
 	var acts: Array = wf.content(1).actions
 	var build := acts.filter(func(a): return a.cmd.kind == RoleCommand.QUEUE_BUILD)
@@ -458,7 +459,7 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
-	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 and front_depth >= 9.0 and table_ok
+	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
 	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
 		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
 
@@ -597,3 +598,167 @@ func test_bench_has_collision() -> Array:
 		hit = w.get_world_3d().direct_space_state.intersect_ray(q)
 	var on_bench: bool = not hit.is_empty() and (hit.collider as Node).get_parent() == bench
 	return [bench != null and on_bench, "Bank %s, Strahl trifft %s" % [bench != null, (hit.collider as Node).get_path() if not hit.is_empty() else "nichts"]]
+
+
+## M4.7 (Feedback M4.6 L5, PO 23.12. „Übergabezettel ans Steckbrett“): Zettel nur mit eigener Rolle sichtbar und
+## bedienbar; Umschreiben geht über RoleService.handover (gilt sofort für alle Rollen des Peers), Signal an die
+## Partie (nächstes Einsteigen), rundum wie bisher → sparsam → aggressiv → wie bisher; fremde Peers ohne Rolle abgelehnt.
+func test_handover_slip_on_peg_board_m4_7() -> Array:
+	_setup()
+	var pb := PegBoardVisual.new()
+	pb.nation_id = B
+	world.add_child(pb)
+	var pt: Interactable = pb.handover_point
+	var got := []
+	pb.handover_changed.connect(func(p, pol): got.append([p, pol]))
+	var hidden_without := not pb.handover_slip.visible and pt.actions_for(null).is_empty()
+	var refused := pb.cycle_handover(1) == RoleService.Result.NOT_OCCUPANT
+	pb.rows[S].point.performed.emit(PegBoardVisual.ACT_HANG, null)
+	pb.rows[W].point.performed.emit(PegBoardVisual.ACT_HANG, null)
+	var shown := pb.handover_slip.visible and pt.actions_for(null).size() == 1 and pb.handover_label.text.contains("wie bisher")
+	var lbl0 := String(pt.get_action(PegBoardVisual.ACT_HANDOVER).label)
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var sparing := rs.policy(B, S) == RoleService.Policy.SPARING and rs.policy(B, W) == RoleService.Policy.SPARING \
+		and rs.policy(B, F) == RoleService.Policy.AS_BEFORE and pb.handover_label.text.contains("sparsam")
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var aggressive := rs.policy(B, S) == RoleService.Policy.AGGRESSIVE
+	pt.performed.emit(PegBoardVisual.ACT_HANDOVER, null)
+	var wrapped := rs.policy(B, S) == RoleService.Policy.AS_BEFORE
+	var sig_ok := got == [[1, 1], [1, 2], [1, 0]]
+	var ok := hidden_without and refused and shown and lbl0.contains("„wie bisher“ → „sparsam“") and sparing and aggressive and wrapped and sig_ok
+	return [ok, "ohne Rolle verborgen %s/abgelehnt %s, sichtbar %s („%s“), sparsam %s, aggressiv %s, rundum %s, Signal %s" % [
+		hidden_without, refused, shown, lbl0, sparing, aggressive, wrapped, got]]
+
+
+## M4.7 (Feedback M4.6 L6, PO 23.12. „Mappe rechts startet zugeklappt“): Lagetisch öffnet mit zugeklappter Mappe
+## (Karte über die ganze Breite, Mitte = Bildmitte, Reiter bleiben); M / Y klappt auf und zu, ↑↓ und Reiterklick öffnen;
+## eine neue Abstimmung klappt sie von selbst auf, danach bleibt sie zu, bis eine neue kommt.
+func test_lagetisch_folder_starts_closed_m4_7() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var g := Gefechtsstand.new()
+	g.nation_id = B
+	world.add_child(g)
+	await _step(2)
+	rs.request_take(1, B, C)
+	rs.request_take(2, B, F)                 # Mitspieler: Abstimmung bleibt offen (wartet auf Stimme)
+	council.set_present(2, B, true)
+	g.table.open_for(1, null)
+	await _step(4)
+	var tv := g.table.map as TableView
+	var ok := tv != null
+	var out := []
+	if tv != null:
+		var closed0 := not tv.folder_open and not tv.panel_box.visible and tv._tabs_row.visible
+		var centered := absf(tv.focus_point().x - tv.size.x * 0.5) < 1.0
+		var key := InputEventKey.new()
+		key.keycode = KEY_M
+		key.pressed = true
+		tv._input(key)
+		var m_open := tv.folder_open and tv.panel_box.visible and tv.focus_point().x < tv.size.x * 0.5 - 50.0
+		var y := InputEventJoypadButton.new()
+		y.button_index = JOY_BUTTON_Y
+		y.pressed = true
+		tv.handle_pad(y)
+		var y_closed := not tv.folder_open
+		tv.focus_step(1)
+		var arrow_open := tv.folder_open
+		tv.set_folder_open(false)
+		(tv._tabs_row.get_child(1) as Button).pressed.emit()
+		var tab_open := tv.folder_open and tv.tab == tv.tabs()[1]
+		tv.set_folder_open(false)
+		var node: StringName = eco.nation(B).research.choosable()[0]
+		council.propose(1, B, Council.Topic.RESEARCH, RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = node}))
+		tv.refresh()
+		var vote_open := tv.folder_open
+		tv.set_folder_open(false)
+		tv.refresh()
+		var stays_closed := not tv.folder_open
+		ok = closed0 and centered and m_open and y_closed and arrow_open and tab_open and vote_open and stays_closed
+		out = [closed0, centered, m_open, y_closed, arrow_open, tab_open, vote_open, stays_closed]
+	g.table.close()
+	g.queue_free()
+	await _step(1)
+	get_tree().root.size = old
+	return [ok, "zu beim Öffnen/Mitte %s/%s, M auf %s, Y zu %s, ↓ auf %s, Reiter auf %s, Abstimmung auf %s, bleibt zu %s" % out if out.size() == 8 else "kein TableView"]
+
+
+## M4.7 (Feedback M4.6 L23 „würde gerne Rollen wechseln“, PO 23.12.): Am Pult einer KI-Rolle liegt „Namensschild
+## hierher holen“ (erster Vordruck) – geht über RoleService wie das Steckbrett, das Brett zeigt danach „Spieler 1“;
+## zurückhängen gibt die Rolle an die KI. Rolle eines Mitspielers: kein Knopf; Einsatztafel der Piloten: keiner.
+func test_take_role_at_workplace_m4_7() -> Array:
+	_setup(true)
+	eco.nation(B).first_of(&"fuel_store").state = Structure.State.DAMAGED     # Tagesarbeit: Instandsetzung
+	var pb := PegBoardVisual.new()
+	pb.nation_id = B
+	world.add_child(pb)
+	var w := _workplace(Workplaces.FIELD)
+	var c0 := w.content(1)
+	var first: Dictionary = c0.actions[0] if not (c0.actions as Array).is_empty() else {}
+	var offered: bool = String(first.get("label", "")) == Workplace.TAKE_LABEL and String(c0.status).contains("hierher holen")
+	var r := w.request(1, first.cmd)
+	var held := rs.occupant(B, F) == 1 and pb.plate_of(F) == "Spieler 1" and w.is_holder(1)
+	var c1 := w.content(1)
+	var rel := (c1.actions as Array).filter(func(a): return a.label == Workplace.RELEASE_LABEL)
+	var daily := (c1.actions as Array).size() > 1
+	var r2 := w.request(1, rel[0].cmd) if not rel.is_empty() else -1
+	var back := rs.occupant(B, F) == 0 and pb.plate_of(F) == "KI"
+	rs.request_take(2, B, F)
+	var other := (w.content(1).actions as Array).filter(func(a): return a.group == "Rolle").is_empty() \
+		and w.request(1, {kind = Workplace.TAKE_ROLE}) == RoleService.Result.OCCUPIED
+	var p := _workplace(Workplaces.PILOTS)
+	var pilots := (p.content(1).actions as Array).filter(func(a): return a.group == "Rolle").is_empty()
+	var ok := offered and r == RoleService.Result.OK and held and daily and r2 == RoleService.Result.OK and back and other and pilots
+	return [ok, "angeboten %s, geholt %d → Brett „%s“ %s, Tagesarbeit %s, zurück %d/%s, Mitspieler %s, Piloten %s" % [
+		offered, r, pb.plate_of(F), held, daily, r2, back, other, pilots]]
+
+
+## M4.7 (Feedback M4.6 L3 „Menü wie eine Akte mit Auflistungen, Diagrammen und Zahlen“): Werkstattbüro als Muster der
+## Betriebsakte – Formblatt mit Einsatzbereitschaft (Kontingent), Wartungskarte je eigener Maschine (Sprit, Munition,
+## Zonen) und Lagersäulen des Platz-Lagers (mit Mindestmarke); keine Feindlage, keine Fabriken. Andere Plätze: getippte
+## Meldeliste nur ihrer Kategorien. Das Pult zeigt die Akte statt der Kreidetafel und zeichnet ohne Fehler.
+func test_operations_file_workshop_m4_7() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var ref := _red(&"refinery")
+	_see(ref)
+	var fs := eco.nation(B).first_of(&"fuel_store")
+	eco.nation(B).set_min_stock(fs.id, Goods.AVGAS, 2000.0)
+	var a := Aircraft.create(load(Game.FIGHTER))
+	a.nation_id = B
+	a.set_meta("display_name", "Blau 7")
+	world.add_child(a)
+	a.damage.hp[DamageModel.Zone.TAIL] *= 0.4
+	var view := NationView.new(B)
+	var d := OperationsFile.data(Workplaces.WORKSHOP, view, 125.0)
+	var kinds: Array = d.sections.map(func(sec): return sec.kind)
+	var tally: Dictionary = d.sections[0]
+	var cards: Array = d.sections[1].cards
+	var mine: Array = cards.filter(func(c): return int(c.id) == a.entity_id)
+	var card_ok := mine.size() == 1 and float(mine[0].zones[DamageModel.Zone.TAIL]) < 0.5 and float(mine[0].health) < 1.0 \
+		and float(mine[0].fuel) > 0.0
+	var cols: Array = d.sections[2].cols
+	var avgas: Array = cols.filter(func(c): return c.label == Goods.display_name(Goods.AVGAS))
+	var stock_ok := not avgas.is_empty() and float(avgas[0].cap) > 0.0 and is_equal_approx(float(avgas[0].min), 2000.0)
+	var text := var_to_str(d)
+	var no_enemy := not text.contains("Raffinerie") and not text.contains("Feindziel")
+	var sup := OperationsFile.data(Workplaces.SUPPLY, view, 125.0)
+	var sup_ok: bool = sup.sections.size() == 1 and sup.sections[0].kind == &"lines" and not var_to_str(sup).contains("Feindziel")
+	var w := Workplace.new()
+	w.place_id = Workplaces.WORKSHOP
+	w.nation_id = B
+	world.add_child(w)
+	w.open_for(1, null)
+	await _step(3)
+	var p: WorkplacePanel = w.panel
+	var shown: bool = p != null and p.akte != null and p.akte.is_visible_in_tree() and p.akte.size.x > 300.0 \
+		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() == 3
+	w.close()
+	a.queue_free()
+	get_tree().root.size = old
+	var ok: bool = kinds == [&"tally", &"aircraft", &"stocks"] and int(tally.ready) >= 0 and card_ok and stock_ok \
+		and no_enemy and sup_ok and shown and d.form == "W 3"
+	return [ok, "Abschnitte %s, Karte %s (%s), Säulen %d (Flugbenzin Mindest %s), ohne Feind %s, Schreibstube Liste %s, am Pult %s" % [
+		kinds, card_ok, cards.map(func(c): return [c.name, c.fuel, c.health]), cols.size(), stock_ok, no_enemy, sup_ok, shown]]

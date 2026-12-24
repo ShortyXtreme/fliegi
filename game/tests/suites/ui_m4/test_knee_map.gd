@@ -132,3 +132,25 @@ func test_toggle_input_key_and_pad_combo() -> Array:
 	var ground := not gh.knee_input(key)
 	var ok: bool = open1 and close1 and y_alone and combo and ground
 	return [ok, "O öffnet %s/schließt %s, Y allein nichts %s, B+Y öffnet %s, zu Fuß keine Kniekarte %s" % [open1, close1, y_alone, combo, ground]]
+
+
+## M4.7 (Feedback M4.6 L19 „Kniekarte wie in echt, Klarsichthülle mit Lederband“): Kartenbrett mit Hülle über der
+## Karte (eigene Zeichenebene über dem Land), zwei Lederbänder, die seitlich über das Brett hinausragen, Messingschnalle
+## am unteren Band, leichte Schräglage; Fettstift-Kreis geschlossen und unrund.
+func test_knee_map_board_strap_sleeve_m4_7() -> Array:
+	var k := KneeMap.new()
+	world.add_child(k)
+	var sleeve_on_top := k.sleeve != null and k.sleeve.get_index() > k.get_node("Land").get_index()
+	var straps := KneeMap.strap_rects()
+	var wide := straps.size() == 2 and straps[0].position.x < 0.0 and straps[0].end.x > KneeMap.W \
+		and straps[0].position.y < 0.0 and straps[1].end.y > KneeMap.H
+	var buckle := straps[1].encloses(KneeMap.buckle_rect().grow(-4.0)) or straps[1].intersects(KneeMap.buckle_rect())
+	var tilt := absf(rad_to_deg(k.rotation)) > 0.5 and absf(rad_to_deg(k.rotation)) < 4.0
+	var gc := KneeMap.grease_circle(Vector2(50, 50), 14.0, 0)
+	var closed := gc[0].distance_to(gc[gc.size() - 1]) < 8.0 or gc.size() > 30
+	var radii := Array(gc).map(func(p): return p.distance_to(Vector2(50, 50)))
+	var unround: bool = radii.max() - radii.min() > 1.0
+	k.queue_free()
+	var ok := sleeve_on_top and wide and buckle and tilt and closed and unround
+	return [ok, "Hülle über Karte %s, Bänder %s, Schnalle %s, Schräge %.1f°, Fettstift %s/%s" % [
+		sleeve_on_top, wide, buckle, rad_to_deg(k.rotation) if is_instance_valid(k) else 0.0, closed, unround]]

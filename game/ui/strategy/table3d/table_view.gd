@@ -9,6 +9,9 @@ extends StrategyMap
 ##    Befehle als Vordrucke mit Stempel „BEFEHL ERTEILT“ / „ABGELEHNT“, Widerruf-Zettel (30 s), KI-Vorschlag als
 ##    Notizzettel, Partieuhr als Sektoruhr, Kriegskraft auf der Kreidetafel, Info-Kärtchen zur gewählten Figur.
 ##  * Controller zusätzlich: Kreuz ← / → = vorige/nächste Figur (Kamera fährt hin, Kärtchen öffnet).
+##  * M4.7 (Feedback M4.6 L6, PO 23.12.): Am Lagetisch startet die Mappe ZUGEKLAPPT – nur die schmalen Karteireiter
+##    oben rechts, die Karte nutzt die ganze Breite. Sie klappt auf mit M / Y, einem Klick auf einen Reiter oder LB/RB,
+##    und von selbst, sobald eine Abstimmung läuft oder ein KI-Vorschlag neu vorliegt (danach wieder zuklappbar).
 
 const FOLDER_W := 400.0
 const TAB_H := 34.0
@@ -58,6 +61,12 @@ var _stamp_t := -1.0
 var _fig_accum := 10.0
 var _font_head: Font
 var _theme: Theme
+## M4.7 (L6): Mappe aufgeklappt? (Lagetisch: anfangs zu)
+var folder_open := true
+var _folder_btn: Button
+## Schlüssel der letzten Abstimmung/des letzten Vorschlags, für die die Mappe schon von selbst aufging.
+var _auto_key := ""
+var _suggest_key := ""
 
 
 func setup(p_view: NationView, p_access: int, p_peer := 1) -> void:
@@ -113,13 +122,17 @@ func _build_ui() -> void:
 	desk_ui.add_child(_tabs_row)
 	_tab_bar = _tabs_row
 	var ts := tabs()
+	folder_open = not lagetisch
 	for t in ts:
 		var b := Button.new()
 		b.text = RoleService.ROLE_NAMES[t] if ts.size() <= 4 else String(SHORT_TABS.get(t, RoleService.ROLE_NAMES[t]))
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.theme_type_variation = &"FolderTab"
-		b.pressed.connect(set_tab.bind(t))
+		b.pressed.connect(func():
+			if not folder_open:
+				set_folder_open(true)
+			set_tab(t))
 		var who := Label.new()
 		who.name = "Who"
 		who.theme_type_variation = &"TabWho"
@@ -182,6 +195,14 @@ func _build_ui() -> void:
 	_close_btn.focus_mode = Control.FOCUS_NONE
 	_close_btn.pressed.connect(func(): close_requested.emit())
 	desk_ui.add_child(_close_btn)
+	# M4.7 (L6): Mappe auf-/zuklappen (nur Lagetisch)
+	_folder_btn = Button.new()
+	_folder_btn.name = "FolderToggle"
+	_folder_btn.theme_type_variation = &"StampButton"
+	_folder_btn.focus_mode = Control.FOCUS_NONE
+	_folder_btn.visible = lagetisch
+	_folder_btn.pressed.connect(func(): set_folder_open(not folder_open))
+	desk_ui.add_child(_folder_btn)
 	# Info-Kärtchen (Karteikarte) zur gewählten Figur
 	_card = PanelContainer.new()
 	_card.name = "InfoCard"
@@ -220,7 +241,42 @@ func _layout() -> void:
 	_tabs_row.size = Vector2(FOLDER_W - 16.0, TAB_H)
 	panel_box.position = Vector2(x0, 64.0 + TAB_H - 2.0)
 	panel_box.size = Vector2(FOLDER_W, h - (64.0 + TAB_H) - 58.0)
+	panel_box.visible = folder_open
 	_close_btn.position = Vector2(w - 14.0 - _close_btn.get_combined_minimum_size().x, 14.0)
+	if _folder_btn != null:
+		_folder_btn.text = "Mappe zuklappen" if folder_open else "Mappe aufklappen"
+		var fb := _folder_btn.get_combined_minimum_size()
+		_folder_btn.size = fb
+		_folder_btn.position = Vector2(_close_btn.position.x - 10.0 - fb.x, 14.0)
+
+
+## M4.7 (L6): Mappe auf-/zuklappen (am Lagetisch). Zu: Karte über die ganze Breite, nur die Reiter bleiben.
+func set_folder_open(on: bool) -> void:
+	if folder_open == on:
+		return
+	folder_open = on
+	if not on:
+		var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+		if fo != null and panel_box != null and panel_box.is_ancestor_of(fo):
+			grab_focus()
+	_layout()
+	_push_view()
+
+
+## Abstimmung läuft oder KI-Vorschlag liegt vor → Mappe geht von selbst auf (je Abstimmung/Vorschlag einmal).
+func _auto_open() -> void:
+	if not lagetisch:
+		return
+	var key := ""
+	if Council.current != null and view != null:
+		var cs: Council.Session = Council.current.session(view.nation_id)
+		if cs != null:
+			key = "abst%d" % cs.id
+	if key == "" and _suggest_key != "":
+		key = _suggest_key
+	if key != "" and key != _auto_key:
+		_auto_key = key
+		set_folder_open(true)
 
 
 func _make_theme() -> Theme:
@@ -251,7 +307,7 @@ func role_status_text() -> String:
 	if o == peer:
 		return "Ihre Rolle – Sie führen. Vordruck wählen und stempeln."
 	if o == 0:
-		return "Die KI führt diese Rolle. Namensschild am Steckbrett aufhängen, um sie zu übernehmen." if lagetisch \
+		return "Die KI führt diese Rolle. Übernehmen: Namensschild am Steckbrett aufhängen oder am Arbeitsplatz der Rolle holen." if lagetisch \
 			else "Die KI führt diese Rolle. „Übernehmen“ (Y), um selbst zu planen."
 	return "Mitspieler %d führt diese Rolle." % o
 
@@ -272,6 +328,7 @@ func refresh() -> void:
 		tab_panel.remove_child(c)
 		c.queue_free()
 	_fill_forms()
+	_auto_open()
 	_layout()
 
 
@@ -279,12 +336,13 @@ func _fill_forms() -> void:
 	if view == null:
 		return
 	var lines := PackedStringArray()
-	if MapAccess.can_plan(access) and not is_occupant():
-		lines.append("Die Vordrucke dieser Mappe liegen bereit, sobald Sie die Rolle übernehmen." if not lagetisch
-			else "Rolle übernehmen: Namensschild am Steckbrett (Eingang Gefechtsstand) aufhängen.")
+	if MapAccess.can_plan(access) and not is_occupant() and not lagetisch:
+		lines.append("Die Vordrucke dieser Mappe liegen bereit, sobald Sie die Rolle übernehmen.")
 	if lagetisch:
+		# M4.7 (L6, Kürzungen aus Variante C): am Lagetisch nur Abstimmung/Beschluss; Lagerzeilen in der Schreibstube
 		lines.append_array(council_lines())
-	lines.append_array(stock_lines())
+	else:
+		lines.append_array(stock_lines())
 	if tab == RoleService.Role.WORKSHOP:
 		lines.append(RoleTabs.workshop_hint())
 	if not lines.is_empty():
@@ -304,7 +362,10 @@ func _fill_forms() -> void:
 		tab_panel.add_child(rb)
 	var group := ""
 	var n := 0
+	var sugg := PackedStringArray()
 	for a in RoleTabs.actions(self):
+		if a.group == "Vorschlag":
+			sugg.append(String(a.label))
 		if a.group != group:
 			group = a.group
 			var h := Label.new()
@@ -331,6 +392,7 @@ func _fill_forms() -> void:
 		var cmd: Dictionary = a.cmd
 		b.pressed.connect(func(): _issue(b, cmd))
 		tab_panel.add_child(b)
+	_suggest_key = ("vorschlag%d:" % tab + "|".join(sugg)) if not sugg.is_empty() else ""
 
 
 ## Vordruck abschicken: über request() (→ RoleService.submit) und stempeln.
@@ -422,6 +484,8 @@ func _push_view() -> void:
 
 ## Mitte der freien Kartenfläche (links der Aktenmappe): dort liegt `center`, dort wählt A.
 func focus_point() -> Vector2:
+	if not folder_open:
+		return Vector2(size.x * 0.5, size.y * 0.5)
 	return Vector2((size.x - (FOLDER_W + 28.0) * ui_scale) * 0.5, size.y * 0.5)
 
 
@@ -533,6 +597,11 @@ func cycle_figure(d: int) -> void:
 func handle_pad(ev: InputEvent) -> bool:
 	if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
 		match (ev as InputEventJoypadButton).button_index:
+			JOY_BUTTON_Y:
+				if lagetisch:
+					set_folder_open(not folder_open)
+					return true
+
 			JOY_BUTTON_DPAD_LEFT:
 				cycle_figure(-1)
 				return true
@@ -540,6 +609,28 @@ func handle_pad(ev: InputEvent) -> bool:
 				cycle_figure(1)
 				return true
 	return super.handle_pad(ev)
+
+
+## M4.7 (L6): Vordruck wählen (Kreuz/Pfeile ↑↓) und Reiter wechseln (LB/RB) klappen die Mappe auf.
+func focus_step(d: int) -> void:
+	if not folder_open:
+		set_folder_open(true)
+	super.focus_step(d)
+
+
+func next_tab(d: int) -> void:
+	if not folder_open:
+		set_folder_open(true)
+	super.next_tab(d)
+
+
+func _input(ev: InputEvent) -> void:
+	if is_visible_in_tree() and lagetisch and ev is InputEventKey and (ev as InputEventKey).pressed \
+			and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode == KEY_M:
+		set_folder_open(not folder_open)
+		get_viewport().set_input_as_handled()
+		return
+	super._input(ev)
 
 
 static func grid_ref(world: Vector3) -> String:
@@ -599,7 +690,8 @@ func _process(dt: float) -> void:
 		_clock_face.queue_redraw()
 	if keys != null:
 		keys.position = Vector2(size.x * 0.5, size.y - 28.0)
-		keys.set_entries(KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": MapAccess.can_plan(access), "figures": true, "take": not lagetisch}), KeyGlyphs.pad)
+		keys.set_entries(KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": MapAccess.can_plan(access), "figures": true,
+			"take": not lagetisch, "folder": lagetisch, "folder_open": folder_open}), KeyGlyphs.pad)
 	var ho := get_node_or_null("Handover")
 	if ho is Control:
 		(ho as Control).position = Vector2(14, 140) * ui_scale
@@ -630,7 +722,7 @@ func _update_card() -> void:
 	var f := _figure(selected_key)
 	var p := _screen_of(f) / ui_scale + Vector2(28, -30)
 	var sz := _card.get_combined_minimum_size()
-	var max_x := size.x / ui_scale - FOLDER_W - 24.0 - sz.x
+	var max_x := size.x / ui_scale - (FOLDER_W + 24.0 if folder_open else 24.0) - sz.x
 	if p.x > max_x:
 		p.x = _screen_of(f).x / ui_scale - 28.0 - sz.x
 	p.y = clampf(p.y, 120.0, size.y / ui_scale - sz.y - 60.0)

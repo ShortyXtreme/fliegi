@@ -306,3 +306,41 @@ func test_key_bar_table3d_figures() -> Array:
 	var e := KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": true, "figures": true}).map(func(x): return String(x[1]))
 	var e2 := KeyBar.entries_for({"ctx": InputBindings.Context.PLAN, "plan": true}).map(func(x): return String(x[1]))
 	return [e.has("Figur wählen") and not e2.has("Figur wählen") and e.has("Schließen"), "3D: %s" % [e]]
+
+
+## M4.7 (Feedback M4.6 L22 „warum springen die Figuren für die Raffinerie“): Anlagen stehen fest – eine Kolonne, die
+## über die Raffinerie fährt, verschiebt sie nicht (Platz unabhängig von Kolonnen/Verbänden); die Kolonne weicht aus.
+## Ausweichen hebt nicht an (kein Hüpfer), nur ein echter Ortswechsel.
+func test_table_figures_buildings_stay_put_m4_7() -> Array:
+	var mk := func(key: String, kind: StringName, x: float) -> Dictionary:
+		return {key = key, kind = kind, pos = Vector3(x, 0, 0)}
+	var ref: Dictionary = mk.call("s1", &"factory", 0.0)
+	var mine: Dictionary = mk.call("s2", &"factory", 0.01)      # zwei Anlagen dicht beieinander: rücken einmal auseinander
+	var still := true
+	var dodge := true
+	var base := []
+	for cx in [-0.05, -0.02, 0.0, 0.005, 0.02, 0.05]:
+		var conv: Dictionary = mk.call("c1", &"convoy", cx)
+		var raid: Dictionary = mk.call("p1", &"raid", cx + 0.003)
+		var figs := [ref, mine, conv, raid]
+		var pts := figs.map(func(f): return f.pos)
+		var out := TableFigures.declutter(pts, figs)
+		if base.is_empty():
+			base = [out[0], out[1]]
+		still = still and (out[0] as Vector3).is_equal_approx(base[0]) and (out[1] as Vector3).is_equal_approx(base[1])
+		for st in [out[0], out[1]]:
+			dodge = dodge and Vector2(out[2].x - st.x, out[2].z - st.z).length() >= TableFigures.MIN_GAP * 0.99
+	var apart: bool = (base[0] as Vector3).distance_to(base[1]) >= TableFigures.MIN_GAP * 0.95
+	# Animation: Ausweichen ohne Hüpfer, echter Ortswechsel mit Hüpfer
+	var tf := TableFigures.new()
+	world.add_child(tf)
+	tf.set_figures([ref, mk.call("c1", &"convoy", 0.2)])
+	tf.set_figures([ref, mk.call("c1", &"convoy", 0.2)])
+	var s_ref: Dictionary = tf._state["s1"]
+	tf.set_figures([ref, mk.call("c1", &"convoy", 0.0)])          # Kolonne fährt auf die Raffinerie
+	var ref_untouched: bool = (tf._state["s1"].to as Vector3).is_equal_approx(s_ref.to)
+	var conv_lift: bool = tf._state["c1"].lift
+	tf.queue_free()
+	var ok := still and dodge and apart and ref_untouched and conv_lift
+	return [ok, "Anlagen fest %s, Kolonne/Verband weichen aus %s, Anlagen auseinander %s, Raffinerie unberührt %s, Ortswechsel hebt an %s" % [
+		still, dodge, apart, ref_untouched, conv_lift]]
