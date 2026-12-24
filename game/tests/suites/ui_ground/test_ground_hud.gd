@@ -353,3 +353,58 @@ func test_turnaround_field_only_when_running_m4_7() -> Array:
 	var ok := waiting_hidden and slip_vis and slip_low and running_shown and result_shown and gone
 	return [ok, "Warten leer %s, Zettel unten %s/%s (%s in %s), läuft sichtbar %s, Ergebnis %s, danach weg %s" % [
 		waiting_hidden, slip_vis, slip_low, sp, vs, running_shown, result_shown, gone]]
+
+
+## M4.7 (Feedback M4.6 L18 „unten rechts überlappend“, Paket 2): keine Überlappung der Boden-HUD-Felder bei 1920×1080
+## und 1280×720 – zu Fuß (Mannschaft, Statuspanel, Funkgerät offen, Tasten-Leiste, Funk-Zettel, Abfertigung, Alarm) und
+## im Cockpit im Stand (Statuspanel rechts unten, Funkgerät darüber, Tasten-Leiste).
+func test_no_panel_overlap_two_resolutions_m4_7() -> Array:
+	var old := get_tree().root.size
+	var a := _spawn(true)
+	var g := _make(a)
+	var ta := Turnaround.new()
+	ta.best_path = "user://test_hud_bestzeit.cfg"
+	ta.running = true
+	ta.elapsed = 20.0
+	g.turnaround = ta
+	var ok := true
+	var out := []
+	for res in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
+		get_tree().root.size = res
+		for ctx in [InputBindings.Context.CREW, InputBindings.Context.FLIGHT]:
+			g.set_context(ctx)
+			if not g.radio.is_open:
+				g.radio.toggle()
+			GroundHud.radio_hint_shown = false
+			g.show_radio_hint_once()
+			GroundEvents.bus().alarm_started.emit(120.0)
+			await _step(3)
+			g.status.visible = true
+			g.status.set_data(GroundHudData.aircraft_status(a))
+			g._layout()
+			var s := g.ui_scale
+			var rects := {}
+			rects["Funkgerät"] = Rect2(g.radio.position, Vector2(RadioPanel.W, g.radio.panel_height()) * s)
+			rects["Statuspanel"] = Rect2(g.status.position, Vector2(AircraftStatusPanel.W, g.status.panel_height()) * s)
+			var kw := g.key_bar.bar_width() * s
+			rects["Tasten"] = Rect2(g.key_bar.position - Vector2(kw * 0.5, KeyBar.H * 0.5 * s), Vector2(kw, KeyBar.H * s))
+			if ctx == InputBindings.Context.CREW:
+				if g.crew_panel.visible:
+					rects["Mannschaft"] = Rect2(g.crew_panel.position, Vector2(CrewPanel.W, g.crew_panel.panel_height()) * s)
+				var nr := g.timer.notice_rect(0.0)
+				rects["Funk-Zettel"] = Rect2(g.timer.notice_slip.position + nr.position * s, nr.size * s)
+				rects["Abfertigung"] = Rect2(g.timer.position, Vector2(TurnaroundDisplay.W, 84.0) * s)
+			var vp := Rect2(Vector2.ZERO, Vector2(res))
+			var names := rects.keys()
+			for i in names.size():
+				var ri: Rect2 = rects[names[i]]
+				if not vp.encloses(ri.grow(-0.5)):
+					ok = false
+					out.append("%s %s ragt hinaus (%s)" % [res, names[i], ri])
+				for j in range(i + 1, names.size()):
+					if ri.grow(-0.5).intersects(rects[names[j]].grow(-0.5)):
+						ok = false
+						out.append("%s %s: %s ∩ %s" % [res, ["zu Fuß", "Cockpit"][0 if ctx == InputBindings.Context.CREW else 1], names[i], names[j]])
+	GroundEvents.bus().alarm_ended.emit(true)
+	get_tree().root.size = old
+	return [ok, "keine Überlappung" if out.is_empty() else "; ".join(out)]
