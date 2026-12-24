@@ -48,6 +48,12 @@ var _prev_cam: Camera3D
 var _swing_t := -1.0
 var _from := Transform3D()
 var _basket_t := 0.0
+## M4.8 (Teil B Punkt 1): Schreibstube – Verlaufskurve (Anzeige) und Kreidezahlen auf der Lagertafel / Fähnchen am
+## Fahrtenbrett in der Halle.
+var history: StockHistory = null
+var chalk: Label3D = null
+var route_pins: Array = []
+var _hall_t := 0.0
 
 
 func role() -> int:
@@ -164,6 +170,10 @@ func _process(dt: float) -> void:
 	if basket != null and _basket_t >= 0.5:
 		_basket_t = 0.0
 		HallProps.set_inbox_count(basket, inbox_count())
+	_hall_t += dt
+	if _hall_t >= 1.0:
+		_hall_t = 0.0
+		update_hall_props()
 	if _swing_t >= 0.0 and camera != null:
 		_swing_t += dt
 		var k := clampf(_swing_t / SWING_S, 0.0, 1.0)
@@ -177,6 +187,65 @@ func _process(dt: float) -> void:
 
 
 # --- Inhalt (headless prüfbar) ---------------------------------------------------------------------------------
+
+## Zusatzdaten für die Betriebsakte (OperationsFile.data): Inhaber (bedienbar) und je Ort eigene Quellen.
+func akte_opts(peer: int) -> Dictionary:
+	var o := {holder = is_holder(peer), peer = peer, nation = nation_id}
+	if history != null:
+		history.sample(NationView.new(nation_id), SimClock.now_s())
+		o.history = history
+	return o
+
+
+## Wer schaut hier zu (lokaler Spieler)? Für Requisiten, die nur der Inhaber lesen kann (Kreidezahlen).
+func local_reader() -> int:
+	return user_peer if user_peer != 0 else Authority.local_peer_id()
+
+
+## Requisiten in der Halle nachführen (1 Hz): Kreidezahlen der Lagertafel (nur für den Nachschub lesbar, sonst
+## verwischt), Fähnchen am Fahrtenbrett an der Stelle ihrer Kolonne.
+func update_hall_props() -> void:
+	if history != null:
+		history.sample(NationView.new(nation_id), SimClock.now_s())
+	if chalk != null:
+		var t := chalk_text(nation_id, is_holder(local_reader()))
+		if chalk.text != t:
+			chalk.text = t
+		chalk.modulate.a = 0.92 if is_holder(local_reader()) else 0.45
+	if not route_pins.is_empty():
+		var cs := ConvoyService.current
+		var flags: Array = []
+		if cs != null:
+			for c in cs.convoys(nation_id):
+				if c.kind == Convoy.Kind.TRUCKS and c.state != Convoy.State.IDLE and c.state != Convoy.State.LOST:
+					flags.append(AkteSupply.progress(cs, c))
+		for i in route_pins.size():
+			var pin: Node3D = route_pins[i]
+			var f: float = flags[i] if i < flags.size() else 0.0
+			if i < flags.size():
+				pin.position = Vector3(lerpf(-0.36, 0.36, f), 0.16 - i * 0.12, 0.0)
+			else:
+				pin.position = Vector3(-0.36 + i * 0.06, -0.34, 0.0)      # im Kasten (frei)
+
+
+## Kreidezahlen der Lagertafel: Platz-Lager mit Zahlen; readable = false → verwischt (Ziffern unleserlich).
+static func chalk_text(nation: int, readable: bool) -> String:
+	var ne: NationEconomy = Economy.current.nation(nation) if Economy.current != null else null
+	if ne == null:
+		return ""
+	var rows := PackedStringArray()
+	for pair in [[&"fuel_store", Goods.AVGAS, "Benzin"], [&"ammo_bunker", Goods.AMMO_792, "MG-Mun."],
+			[&"ammo_bunker", Goods.BOMB50, "Bomben 50"], [&"depot", Goods.AVGAS, "Depot Benz."]]:
+		var s := ne.first_of(pair[0])
+		if s == null:
+			continue
+		var v := roundi(Goods.available(ne.store(s.id), pair[1]))
+		var num := OperationsFile._num(float(v))
+		if not readable:
+			num = num.replace("0", "~").replace("1", "~").replace("2", "~").replace("3", "~").replace("4", "~") \
+				.replace("5", "~").replace("6", "~").replace("7", "~").replace("8", "~").replace("9", "~")
+		rows.append("%s  %s" % [pair[2], num])
+	return "\n".join(rows)
 
 func context(peer: int) -> WorkplaceContext:
 	var c := WorkplaceContext.new(NationView.new(nation_id), role(), peer)
@@ -308,11 +377,25 @@ func _build_props() -> void:
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
 			var b := HallProps.board(props, 1.4, 0.9, Color(0.14, 0.20, 0.17), "LAGER", Vector3(-0.45, 1.75, -0.55))
-			HallProps.chalk_grid(b, 1.4, 0.9, 3, 4)
+			# M4.8: echte Kreidezahlen statt Raster (nur der Nachschub kann sie lesen)
+			chalk = HallProps.label(b, "", Vector3(-0.60, 0.24, 0.02), 0.0030, 26, Color(0.93, 0.93, 0.88))
+			chalk.name = "Kreidezahlen"
+			chalk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			chalk.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			chalk.line_spacing = 2.0
+			history = StockHistory.new()
 			var f := HallProps.board(props, 0.9, 0.9, Color(0.62, 0.48, 0.30), "FAHRTENBRETT", Vector3(0.85, 1.75, -0.55))
+			for k in 4:                           # Strecken (Schnüre) auf dem Brett
+				HallProps.box(f, Vector3(0.74, 0.006, 0.004), HallProps.mat("schnur", Color(0.25, 0.18, 0.10), 1.0), Vector3(0, 0.16 - k * 0.12, 0.018))
 			for i in 4:
-				HallProps.cyl(f, 0.015, 0.015, 0.03, HallProps.mat("stift_%d" % i, [Color(0.7, 0.1, 0.1), Color(0.1, 0.3, 0.7), Color(0.1, 0.5, 0.2), Color(0.8, 0.7, 0.1)][i]),
-					Vector3(-0.3 + i * 0.2, 0.1 - 0.12 * (i % 2), 0.03), Vector3(PI * 0.5, 0, 0))
+				var pin := Node3D.new()
+				pin.name = "Faehnchen_%d" % i
+				f.add_child(pin)
+				pin.position = Vector3(-0.36 + i * 0.06, -0.34, 0.0)
+				var m := HallProps.cyl(pin, 0.015, 0.015, 0.03, HallProps.mat("stift_%d" % i, [Color(0.7, 0.1, 0.1), Color(0.1, 0.3, 0.7), Color(0.1, 0.5, 0.2), Color(0.8, 0.7, 0.1)][i]),
+					Vector3(0, 0, 0.03), Vector3(PI * 0.5, 0, 0))
+				m.set_meta("keep", true)          # bewegt sich – nicht mit den Requisiten zusammenfassen
+				route_pins.append(pin)
 			HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
 		Workplaces.RECON:
 			HallProps.light_table(props)

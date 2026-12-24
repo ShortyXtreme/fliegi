@@ -9,6 +9,9 @@ extends Control
 ##    Mindestmarke), &"lines" (getippte Liste – Rückfall für Plätze ohne eigene Gestaltung).
 ##  * Muster ist das Werkstattbüro (WORKSHOP); die übrigen Plätze zeigen ihre Zeilen als getipptes Formblatt und
 ##    bekommen ihre Diagramme später über weitere Abschnittsarten (gleiche Zeichenroutinen).
+## M4.8 (Teil B): Mehrere Blätter je Akte (pages, Reiter oben; Bild↑/↓, LB/RB, Klick) und bedienbare Stellen auf den
+## Formblättern (AkteSpot: Befehl, in die Hand nehmen/ablegen, Regler) – nur für den Rolleninhaber (opts.holder).
+## Je Ort eigene Blätter: AkteSupply (Schreibstube) …; Abschnitte tragen `page` (Index in pages).
 
 const PAGE_W := 600.0
 const MANILA := Color(0.80, 0.69, 0.48)
@@ -30,6 +33,15 @@ var place: StringName = Workplaces.WORKSHOP
 var sheet := {}
 var font_head: Font
 var font_type: Font
+## M4.8: aufgeschlagenes Blatt, bedienbare Stellen des letzten Bildes [{id, rect, item}], Knöpfe je Id, was in der Hand ist.
+var page := 0
+var spots: Array = []
+var _spot_nodes := {}
+var carry := {}
+signal spot_activated(spot: AkteSpot)
+signal spot_dropped(spot: AkteSpot, key: String)
+signal spot_adjusted(spot: AkteSpot, value: float)
+signal spots_changed
 
 
 func _init() -> void:
@@ -44,18 +56,22 @@ func _init() -> void:
 
 # --- Daten -------------------------------------------------------------------------------------------------------
 
-## Inhalt der Akte: {title, form, stand, sections: [{kind, title, …}]}. Nur Daten des Ortes.
-static func data(p_place: StringName, view: NationView, now_s: float) -> Dictionary:
+## Inhalt der Akte: {title, form, stand, pages: [Titel], sections: [{kind, title, page, …}]}. Nur Daten des Ortes.
+## opts: {holder: bool (Rolleninhaber – nur dann bedienbare Stellen), history: StockHistory, …} je Ort.
+static func data(p_place: StringName, view: NationView, now_s: float, opts := {}) -> Dictionary:
 	var out := {title = Workplaces.title(p_place), form = String(FORMS.get(p_place, "–")),
-		stand = "Partiezeit %d:%02d" % [int(now_s / 3600.0), int(fmod(now_s / 60.0, 60.0))], sections = []}
+		stand = "Partiezeit %d:%02d" % [int(now_s / 3600.0), int(fmod(now_s / 60.0, 60.0))], sections = [], pages = []}
 	if view == null:
 		return out
-	if p_place == Workplaces.WORKSHOP:
-		out.sections.append(_tally(view))
-		out.sections.append(_aircraft_cards(view))
-		out.sections.append(_stock_columns(view, [&"fuel_store", &"ammo_bunker"], "Platz-Lager (Abgabe an die Maschinen)"))
-	else:
-		out.sections.append({kind = &"lines", title = "Lagemeldung", lines = Workplaces.lines(p_place, view, now_s)})
+	match p_place:
+		Workplaces.WORKSHOP:
+			out.sections.append(_tally(view))
+			out.sections.append(_aircraft_cards(view))
+			out.sections.append(_stock_columns(view, [&"fuel_store", &"ammo_bunker"], "Platz-Lager (Abgabe an die Maschinen)"))
+		Workplaces.SUPPLY:
+			AkteSupply.fill(out, view, now_s, opts)
+		_:
+			out.sections.append({kind = &"lines", title = "Lagemeldung", lines = Workplaces.lines(p_place, view, now_s)})
 	return out
 
 
@@ -125,32 +141,122 @@ static func _stock_columns(view: NationView, ids: Array, title: String) -> Dicti
 
 func set_sheet(d: Dictionary) -> void:
 	sheet = d
+	page = clampi(page, 0, maxi((sheet.get("pages", []) as Array).size() - 1, 0))
 	queue_redraw()
 
 
+## Blatt umschlagen (d = ±1, rundum). Rückgabe: true, wenn es mehrere Blätter gibt.
+func turn_page(d: int) -> bool:
+	var n := (sheet.get("pages", []) as Array).size()
+	if n <= 1:
+		return false
+	page = posmod(page + d, n)
+	carry = {}
+	queue_redraw()
+	return true
+
+
+## Bedienbare Stelle anmelden (beim Zeichnen). Ziele für das, was in der Hand ist, bekommen einen gestrichelten Rahmen.
+func spot(id: String, r: Rect2, item: Dictionary) -> void:
+	spots.append({id = id, rect = r, item = item})
+	if not carry.is_empty():
+		if (item.get("on_drop", {}) as Dictionary).has(String(carry.key)):
+			var g := r.grow(2.0)
+			for e in [[g.position, Vector2(g.end.x, g.position.y)], [Vector2(g.end.x, g.position.y), g.end],
+					[g.end, Vector2(g.position.x, g.end.y)], [Vector2(g.position.x, g.end.y), g.position]]:
+				draw_dashed_line(e[0], e[1], BLUE_PENCIL, 1.5, 4.0)
+		if String(item.get("carry", "")) == String(carry.key):
+			draw_rect(r.grow(1.0), Color(BLUE_PENCIL, 0.18))
+			draw_string(font_type, Vector2(r.position.x, r.position.y - 3), "in der Hand", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, BLUE_PENCIL)
+
+
+## Knöpfe der Stellen von oben nach unten (Fokuskette).
+func spot_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	for c in get_children():
+		if c is AkteSpot and not c.is_queued_for_deletion() and (c as AkteSpot).visible \
+				and (c as AkteSpot).focus_mode != Control.FOCUS_NONE:
+			out.append(c)
+	return out
+
+
+func spot_by_id(id: String) -> AkteSpot:
+	var n: AkteSpot = _spot_nodes.get(id, null)
+	return n if n != null and is_instance_valid(n) and not n.is_queued_for_deletion() else null
+
+
+## Knöpfe an die gezeichneten Stellen legen (gleiche Id = gleicher Knopf, der Fokus bleibt).
+func _sync_spots() -> void:
+	var seen := {}
+	var i := 0
+	for s in spots:
+		var id := String(s.id)
+		if seen.has(id):
+			continue
+		seen[id] = true
+		var n := spot_by_id(id)
+		if n == null:
+			n = AkteSpot.new()
+			n.name = "Stelle_%d" % _spot_nodes.size()
+			n.activated.connect(func(x): spot_activated.emit(x))
+			n.dropped.connect(func(x, k): spot_dropped.emit(x, k))
+			n.adjusted.connect(func(x, v): spot_adjusted.emit(x, v))
+			add_child(n)
+			_spot_nodes[id] = n
+		n.set_item(id, s.item)
+		# Reiter der Blätter nur mit der Maus (Tastatur/Controller blättern mit Bild↑/↓ bzw. LB/RB)
+		n.focus_mode = Control.FOCUS_NONE if (s.item as Dictionary).has("page") else Control.FOCUS_ALL
+		n.position = (s.rect as Rect2).position
+		n.size = (s.rect as Rect2).size
+		move_child(n, i)
+		i += 1
+	for id in _spot_nodes.keys():
+		if not seen.has(id):
+			var n: Node = _spot_nodes[id]
+			_spot_nodes.erase(id)
+			if is_instance_valid(n):
+				if n is Control and (n as Control).has_focus():
+					(n as Control).release_focus()
+				n.queue_free()
+	spots_changed.emit()
+
+
 func _draw() -> void:
+	spots.clear()
 	var r := Rect2(Vector2.ZERO, size)
 	# Mappe (Manila) mit Karteireiter und Schatten
 	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
-	var tab := Rect2(Vector2(22, -26), Vector2(250, 30))
+	var tab_text := "BETRIEBSAKTE · %s" % String(sheet.get("title", "")).to_upper()
+	var tab := Rect2(Vector2(22, -26), Vector2(clampf(font_head.get_string_size(tab_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 28.0, 250.0, 340.0), 30))
 	draw_rect(tab, MANILA_DARK)
-	draw_string(font_head, tab.position + Vector2(12, 21), "BETRIEBSAKTE · %s" % String(sheet.get("title", "")).to_upper(),
-		HORIZONTAL_ALIGNMENT_LEFT, tab.size.x - 20, 15, INK)
+	draw_string(font_head, tab.position + Vector2(12, 21), tab_text, HORIZONTAL_ALIGNMENT_LEFT, tab.size.x - 20, 15, INK)
+	# M4.8: weitere Blätter als Reiter rechts neben dem Titelreiter
+	var pages: Array = sheet.get("pages", [])
+	if pages.size() > 1:
+		var px := tab.end.x + 10.0
+		for i in pages.size():
+			var tw := font_type.get_string_size(String(pages[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0
+			var pr := Rect2(Vector2(px, -22), Vector2(tw, 26))
+			draw_rect(pr, PAPER if i == page else MANILA_DARK.lightened(0.15))
+			draw_rect(pr, MANILA_DARK, false, 1.0)
+			draw_string(font_type, pr.position + Vector2(11, 17), String(pages[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+			spot("page:%d" % i, pr, {page = i, label = "Blatt %s" % pages[i]})
+			px += tw + 4.0
 	draw_rect(r, MANILA)
 	draw_rect(r, MANILA_DARK, false, 2.0)
 	# Blatt (Formular) mit Lochrand
-	var page := Rect2(Vector2(16, 14), size - Vector2(32, 26))
-	draw_rect(Rect2(page.position + Vector2(3, 3), page.size), Color(0, 0, 0, 0.12))
-	draw_rect(page, PAPER)
+	var pg := Rect2(Vector2(16, 14), size - Vector2(32, 26))
+	draw_rect(Rect2(pg.position + Vector2(3, 3), pg.size), Color(0, 0, 0, 0.12))
+	draw_rect(pg, PAPER)
 	for i in 2:
-		draw_circle(Vector2(page.position.x + 14, page.position.y + page.size.y * (0.3 + 0.4 * i)), 5.0, MANILA)
+		draw_circle(Vector2(pg.position.x + 14, pg.position.y + pg.size.y * (0.3 + 0.4 * i)), 5.0, MANILA)
 	# Heftklammer oben links
-	var clip := Rect2(Vector2(page.position.x + 30, page.position.y - 10), Vector2(16, 44))
+	var clip := Rect2(Vector2(pg.position.x + 30, pg.position.y - 10), Vector2(16, 44))
 	draw_rect(clip, Color(0.55, 0.56, 0.58), false, 2.5)
 	draw_rect(clip.grow(-4), Color(0.70, 0.71, 0.73), false, 1.5)
-	var x0 := page.position.x + 34.0
-	var w := page.size.x - 52.0
-	var y := page.position.y + 30.0
+	var x0 := pg.position.x + 34.0
+	var w := pg.size.x - 52.0
+	var y := pg.position.y + 30.0
 	# Kopf des Formblatts
 	draw_string(font_type, Vector2(x0 + 26, y), "Formblatt %s" % String(sheet.get("form", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK_SOFT)
 	draw_string(font_type, Vector2(x0, y), "Stand: %s" % String(sheet.get("stand", "")), HORIZONTAL_ALIGNMENT_RIGHT, w, 13, INK_SOFT)
@@ -161,16 +267,23 @@ func _draw() -> void:
 	draw_line(Vector2(x0, y + 3), Vector2(x0 + w, y + 3), INK, 0.8)
 	y += 18.0
 	for sec in sheet.get("sections", []):
-		if y > page.end.y - 30.0:
+		if int(sec.get("page", 0)) != page:
+			continue
+		if y > pg.end.y - 30.0:
 			break
-		y = _section(sec, x0, y, w, page.end.y - 14.0)
+		y = _section(sec, x0, y, w, pg.end.y - 14.0)
 		y += 14.0
-	# Stempel „GEPRÜFT“ unten rechts (Zeitstil)
-	var sp := Vector2(page.end.x - 150, page.end.y - 34)
+	# Stempel „DIENSTSACHE“ unten rechts (Zeitstil); M4.8: ist das Blatt voll, sitzt er oben rechts neben dem Titel
+	var sp := Vector2(pg.end.x - 150, pg.end.y - 34) if y < pg.end.y - 70.0 else Vector2(pg.end.x - 160, pg.position.y + 64)
 	draw_set_transform(sp, deg_to_rad(-8.0))
 	draw_rect(Rect2(Vector2(-6, -20), Vector2(132, 28)), Color(RED, 0.55), false, 2.0)
 	draw_string(font_head, Vector2(0, 0), "DIENSTSACHE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(RED, 0.55))
 	draw_set_transform(Vector2.ZERO)
+	# M4.8: was in der Hand ist (Fußzeile)
+	if not carry.is_empty():
+		draw_string(font_type, Vector2(x0, pg.end.y - 8), "In der Hand: %s – auf ein markiertes Feld legen (Klick/Enter/A), Esc/B legt zurück" % String(carry.get("label", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, w - 150.0, 11, BLUE_PENCIL)
+	_sync_spots.call_deferred()
 
 
 func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
@@ -184,6 +297,8 @@ func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> fl
 			return _draw_cards(sec, x, y, w, y_max)
 		&"stocks":
 			return _draw_stocks(sec, x, y, w, y_max)
+		&"history", &"convoys", &"priority":
+			return AkteSupply.draw(self, sec, x, y, w, y_max)
 		_:
 			return _draw_lines(sec, x, y, w, y_max)
 
@@ -336,11 +451,33 @@ func _draw_stocks(sec: Dictionary, x: float, y: float, w: float, y_max: float) -
 			draw_dashed_line(Vector2(frame.position.x - 5, my), Vector2(frame.end.x + 5, my), RED, 1.5, 3.0)
 		draw_string(font_type, Vector2(cx - step * 0.5, base - h * f - 4), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_CENTER, step, 11, col)
 		var words := String(c.label).split(" ", false, 1)
+		var fs := 11 if step >= 95.0 else 10
 		for k in words.size():
-			draw_string(font_type, Vector2(cx - step * 0.5, base + 14 + k * 13), words[k], HORIZONTAL_ALIGNMENT_CENTER, step - 2, 11, INK)
+			draw_string(font_type, Vector2(cx - step * 0.5, base + 14 + k * 13), words[k], HORIZONTAL_ALIGNMENT_CENTER, step - 2, fs, INK)
 		draw_string(font_type, Vector2(cx - step * 0.5, base + 42), "%s %s" % [_num(float(c.value)), String(c.unit)],
 			HORIZONTAL_ALIGNMENT_CENTER, step - 2, 10, INK_SOFT)
-	return base + 50.0
+		if c.has("slider"):            # M4.8: Mindestmarke als Regler (Schreibstube)
+			spot("min:%s" % String(c.get("key", str(i))), Rect2(frame.position - Vector2(6, 0), frame.size + Vector2(12, 0)),
+				{slider = c.slider, label = "Mindestbestand %s %s: %s %s" % [String(c.get("group", "")), String(c.label),
+					_num(float(c.slider.value)), String(c.unit)]})
+	# M4.8: Lagernamen als Klammer unter den Säulen (mehrere Lager in einem Abschnitt)
+	var gy := base + 54.0
+	var g0 := 0
+	var any_group := false
+	for i in n + 1:
+		var gname := String((cols[i] as Dictionary).get("group", "")) if i < n else "§"
+		var prev := String((cols[g0] as Dictionary).get("group", ""))
+		if i == n or gname != prev:
+			if prev != "":
+				any_group = true
+				var xa := x + step * g0 + 4.0
+				var xb := x + step * i - 4.0
+				draw_line(Vector2(xa, gy - 6), Vector2(xa, gy - 2), INK_SOFT, 1.0)
+				draw_line(Vector2(xb, gy - 6), Vector2(xb, gy - 2), INK_SOFT, 1.0)
+				draw_line(Vector2(xa, gy - 2), Vector2(xb, gy - 2), INK_SOFT, 1.0)
+				draw_string(font_type, Vector2(xa, gy + 10), prev, HORIZONTAL_ALIGNMENT_CENTER, xb - xa, 11, INK)
+			g0 = i
+	return base + (68.0 if any_group else 50.0)
 
 
 func _draw_lines(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:

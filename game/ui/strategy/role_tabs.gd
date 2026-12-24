@@ -220,8 +220,9 @@ static func _supply(map, n: int, ne: NationEconomy) -> Array:
 	if ne == null:
 		return out
 	var depot := ne.first_of(&"depot")
+	var at_desk := _flag(map, "workplace")     # M4.8: Fahrplan und Mindestbestand liegen in der Akte (Fahrtenbrett, Regler)
 	if cs != null and depot != null:
-		for id in STORES:
+		for id in (STORES if not at_desk else []):
 			var c := convoy_cmd(n, ne, id)
 			if not c.is_empty():
 				out.append({label = "Kolonne Depot → %s" % ne.first_of(id).def.display_name, cmd = c, group = "Fahrplan"})
@@ -246,7 +247,7 @@ static func _supply(map, n: int, ne: NationEconomy) -> Array:
 				out.append(_a("Munitionsfabrik: %s" % Bottleneck.mode_text(StringName(m.id)), RoleCommand.SET_FACTORY_MODE,
 					{structure_id = f.id, mode = StringName(m.id)}, "Engpässe"))
 	var fs := ne.first_of(&"fuel_store")
-	if fs != null:
+	if fs != null and not at_desk:
 		var cur := ne.min_stock_of(fs.id, Goods.AVGAS)
 		for dv in [1000.0, -1000.0]:
 			if cur + dv >= 0.0:

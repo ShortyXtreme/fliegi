@@ -209,7 +209,7 @@ func _schedule(ne: NationEconomy, cs: ConvoyService, now_s: float) -> Array[Dict
 		var nd := _need(ne, cs, depot, s)
 		if nd.is_empty():
 			continue
-		var key := float(nd[0]) + float(PRIORITY.get(sid, 0.0))
+		var key := float(nd[0]) + _rank_bonus(ne, s.id, sid)
 		if AIRFIELD.has(sid):
 			cands.append([key, s.id, nd[1]])
 		else:
@@ -232,6 +232,15 @@ func _schedule(ne: NationEconomy, cs: ConvoyService, now_s: float) -> Array[Dict
 		out.append(RoleCommand.make(RoleCommand.DISPATCH_CONVOY, {from_store = depot.id, to_store = cand[1],
 			cargo = cand[2], escort = false, _reason = "Lager bei Ankunft unter %d %%" % roundi(clampf(float(cand[0]), 0.0, 1.0) * 100.0)}))
 	return out
+
+
+## Vorrang bei gleicher Dringlichkeit: gesteckte Reihenfolge des Nachschubs (SET_STORE_PRIORITY, M4.8 Schreibstube)
+## vor der Vorgabe PRIORITY; je Rang 0,05.
+static func _rank_bonus(ne: NationEconomy, store_id: int, def_id: StringName) -> float:
+	var i := ne.store_priority.find(store_id)
+	if i >= 0:
+		return 0.05 * i
+	return float(PRIORITY.get(def_id, 0.0)) + (0.05 * ne.store_priority.size() if not ne.store_priority.is_empty() else 0.0)
 
 
 ## Fährt schon eine Kolonne dorthin (Hinweg)?
