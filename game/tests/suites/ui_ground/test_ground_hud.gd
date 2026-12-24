@@ -301,3 +301,18 @@ func test_radio_hint_text_and_fit() -> Array:
 	d.queue_free()
 	return [names_cur and hud_ok and fits, "Text nennt Einstellung %s, HUD %s, passt %s (%d Zeilen, %.0f px)" % [
 		names_cur, hud_ok, fits, lines.size(), r.size.x]]
+
+
+## M4.7 (Feedback M4.6 L18, 15-33-58 „unten rechts überlappend“): im Cockpit am Boden liegt rechts unten das
+## Statuspanel der Maschine – das Funkgerät steht darüber, nicht darin.
+func test_radio_above_status_panel_in_cockpit() -> Array:
+	var a := _spawn(true)
+	var g := _make(a)
+	g.context = InputBindings.Context.FLIGHT
+	g.status.visible = true
+	g.status.set_data(GroundHudData.aircraft_status(a))
+	g._layout()
+	var r_radio := Rect2(g.radio.position, Vector2(RadioPanel.W, g.radio.panel_height()) * g.ui_scale)
+	var r_status := Rect2(g.status.position, Vector2(AircraftStatusPanel.W, g.status.panel_height()) * g.ui_scale)
+	var ok := not r_radio.intersects(r_status)
+	return [ok, "Funkgerät %s, Statuspanel %s, Überlappung %s" % [r_radio, r_status, r_radio.intersects(r_status)]]

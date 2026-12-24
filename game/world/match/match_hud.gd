@@ -59,6 +59,7 @@ func _process(_dt: float) -> void:
 	clock_label.text = MatchEndScreen.time_text(SimClock.now_s())
 	var ctx := _context()
 	var flight := ctx == InputBindings.Context.FLIGHT
+	_place_clock(flight)
 	focus.visible = flight
 	if flight and setup != null and setup.game != null:
 		var pl: Aircraft = setup.game.get("player_aircraft")
@@ -67,6 +68,21 @@ func _process(_dt: float) -> void:
 		focus.camera = cam.camera if cam != null else null
 	if view_map != null and ctx != InputBindings.Context.CREW and ctx != InputBindings.Context.DRIVE:
 		close_view_map()
+
+
+## M4.7 (Nebenbefund Feedback M4.6): die Uhr stand oben links am Rand (Anker ohne Größe). Jetzt oben Mitte;
+## im Flug rechts neben dem Kompassband (das die Mitte belegt), am Boden mittig über dem Bild.
+func _place_clock(flight: bool) -> void:
+	var vs := get_viewport_rect().size
+	var s := HudStyle.ui_scale(vs)
+	clock_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	clock_label.scale = Vector2(s, s)
+	var w := clock_label.get_combined_minimum_size().x
+	clock_label.size = Vector2(w, 20.0)
+	if flight:
+		clock_label.position = Vector2(vs.x * 0.5 + (CompassBand.W * 0.5 + 14.0) * s, (14.0 + 13.0) * s)
+	else:
+		clock_label.position = Vector2(vs.x * 0.5 - w * 0.5 * s, 6.0 * s)
 
 
 func _unhandled_input(ev: InputEvent) -> void:

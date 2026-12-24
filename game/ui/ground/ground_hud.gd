@@ -650,6 +650,9 @@ func _layout() -> void:
 	hint.position = Vector2(vs.x * 0.5, vs.y * 0.5 + 70.0 * s)
 	# Funkgerät unten rechts (über der Tasten-Leisten-Höhe)
 	var radio_lift := 0.0 if on_ground_context() else WeaponPanel.H + 10.0   # im Flug über dem Waffen-/Schadenspanel
+	# M4.7 (Feedback M4.6 L18 „unten rechts überlappend“): im Stand liegt rechts unten das höhere Statuspanel
+	if not on_ground_context() and status.visible:
+		radio_lift = maxf(radio_lift, status.panel_height() + 10.0)
 	radio.position = Vector2(vs.x - (MARGIN + RadioPanel.W) * s, vs.y - (MARGIN + radio_lift + radio.panel_height()) * s)
 	key_bar.position = Vector2(vs.x * 0.5, vs.y - (MARGIN + KeyBar.H * 0.5) * s)
 	knee.scale = sv
