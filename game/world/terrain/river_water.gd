@@ -15,7 +15,7 @@ const ACROSS_STREAM := [-1.5, -1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.
 ## sichtbare Fläche legt sich über Buckel des groben Geländegitters (nur Optik).
 const STREAM_STEP := 4.0
 const STREAM_LIFT := 0.3
-const STREAM_COVER := 0.15
+const STREAM_COVER := 0.2
 
 var material: ShaderMaterial
 var chunk_count := 0
@@ -112,7 +112,12 @@ func _chunk_mesh(tw: TerrainWorld, net: RiverNet, ci: int, i0: int, i1: int) -> 
 			var p: Vector2 = row[0] + nrm * o
 			var y := level
 			if stream and absf(across[k]) <= 1.0:
-				y = maxf(level + STREAM_LIFT, tw.height_at_terrain(p.x, p.y) + STREAM_COVER)
+				# höchster Boden im Umkreis des Punkts, sonst stechen Gitterkanten zwischen den Reihen durch
+				var g := tw.height_at_terrain(p.x, p.y)
+				for d: float in [-3.0, -1.5, 1.5, 3.0]:
+					var a := p + t * d
+					g = maxf(g, tw.height_at_terrain(a.x, a.y))
+				y = maxf(level + STREAM_LIFT, g + STREAM_COVER)
 			verts.append(Vector3(p.x, y, p.y))
 			uv.append(Vector2(across[k], s))
 			# Strömung zur Mitte stärker, am Rand schwächer

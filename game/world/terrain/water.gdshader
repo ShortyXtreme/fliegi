@@ -129,7 +129,7 @@ void fragment() {
 	// Strömungsstreifen in der Mitte (schwach, nur nah)
 	// M4.7: zwei Phasen wie die Wellen – mit „Strömung · TIME“ zogen sich die Flecken nach Minuten zu Strichen
 	float st_tex = mix(texture(foam_tex, (tpos - o0) / 11.0).r, texture(foam_tex, (tpos - o1) / 11.0 + 0.5).r, bl);
-	float streak = smoothstep(0.62, 0.8, st_tex) * 0.25 * (1.0 - far_k) * dk;
+	float streak = smoothstep(0.66, 0.84, st_tex) * 0.12 * (1.0 - far_k) * dk;
 	foam = clamp(foam + streak * clamp(spd - 0.6, 0.0, 1.0), 0.0, 1.0);
 
 	ALBEDO = mix(body * (1.0 - fres), vec3(0.75, 0.77, 0.75), foam);
