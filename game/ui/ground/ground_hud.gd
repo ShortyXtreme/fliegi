@@ -98,6 +98,7 @@ func _ready() -> void:
 	timer = TurnaroundDisplay.new()
 	add_child(timer)
 	add_child(timer.alarm_banner)
+	add_child(timer.notice_slip)
 	hint = InteractionHint.new()
 	add_child(hint)
 	crew_panel = CrewPanel.new()
@@ -454,6 +455,7 @@ func _process(dt: float) -> void:
 	# Abfertigung + Alarm
 	_update_turnaround(dt)
 	timer.visible = timer.timer_visible() and ground
+	timer.notice_slip.visible = timer.notice_visible() and ground
 	# M3.5: Mannschaft (Mechaniker A: tankt – 60 %) und letzte Funkmeldung
 	var cl := crew_list()
 	crew_panel.visible = ground and not cl.is_empty()
@@ -642,7 +644,7 @@ func _layout() -> void:
 	ui_scale = HudStyle.ui_scale(vs)
 	var s := ui_scale
 	var sv := Vector2(s, s)
-	for c in [hint, radio, status, stock_bar, timer, timer.alarm_banner, key_bar, crew_panel]:
+	for c in [hint, radio, status, stock_bar, timer, timer.alarm_banner, timer.notice_slip, key_bar, crew_panel]:
 		(c as Control).scale = sv
 	# Zonen (M3.2): Mitte frei (Hinweis, Rad) · unten Mitte Tasten-Leiste · links unten Zustand
 	# Flugzeug/Figur · rechts unten Waffen/Schaden · oben Mitte Meldungen/Alarm · oben links Lager
@@ -668,3 +670,5 @@ func _layout() -> void:
 	crew_panel.position = Vector2(MARGIN * s, cy)
 	timer.position = Vector2(vs.x - (MARGIN + TurnaroundDisplay.W) * s, MARGIN * s)
 	timer.alarm_banner.position = Vector2(vs.x * 0.5, (74.0 if on_ground_context() else 104.0) * s)
+	# M4.7 (L2): Funk-Hinweis als Zettel über der Tasten-Leiste (unten Mitte)
+	timer.notice_slip.position = Vector2(vs.x * 0.5, vs.y - (MARGIN + KeyBar.H + 14.0) * s)

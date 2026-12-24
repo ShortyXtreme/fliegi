@@ -2,6 +2,10 @@ class_name TurnaroundDisplay
 extends Control
 ## Abfertigungszeit (läuft, danach Sterne + Bestzeit für einige Sekunden) und Alarm-Banner
 ## („Roter Verband im Anflug – 2:47“). Liest Turnaround (Strang G) bzw. GroundEvents.
+## M4.7 (Feedback M4.6 L2 „Feld oben rechts soll weg … nur bei Alarm“): Das Feld oben rechts erscheint nur
+## noch, solange eine Abfertigung wirklich läuft (angefordert), bzw. RESULT_SHOW s für das Ergebnis – nicht
+## mehr im Wartezustand („bereit – per Funk anfordern“). Der einmalige Funk-Hinweis liegt als Zettel
+## unten über der Tasten-Leiste (notice_slip), nicht mehr im Feld oben rechts.
 
 const W := 280.0
 const RESULT_SHOW := 8.0
@@ -69,6 +73,8 @@ var alarm_left := -1.0
 var alarm_text := "Roter Verband im Anflug"
 var _pulse := 0.0
 var alarm_banner: Control
+## M4.7 (L2): Zettel unten Mitte für den einmaligen Funk-Hinweis (GroundHud positioniert ihn).
+var notice_slip: Control
 
 
 func _init() -> void:
@@ -78,6 +84,10 @@ func _init() -> void:
 	alarm_banner.name = "AlarmBanner"
 	alarm_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alarm_banner.draw.connect(_draw_alarm)
+	notice_slip = Control.new()
+	notice_slip.name = "HintSlip"
+	notice_slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notice_slip.draw.connect(_draw_notice_slip)
 
 
 func tick(dt: float) -> void:
@@ -86,10 +96,19 @@ func tick(dt: float) -> void:
 	queue_redraw()
 	alarm_banner.visible = alarm_left >= 0.0
 	alarm_banner.queue_redraw()
+	notice_slip.visible = notice_visible()
+	notice_slip.queue_redraw()
 
 
+## Feld oben rechts: nur bei laufender (angeforderter) Abfertigung oder kurz für das Ergebnis.
 func timer_visible() -> bool:
-	return bool(timer.get("running", false)) or float(timer.get("result_t", 0.0)) > 0.0 or notice_left > 0.0
+	var running := bool(timer.get("running", false)) and not bool(timer.get("waiting", false))
+	return running or float(timer.get("result_t", 0.0)) > 0.0
+
+
+## M4.7 (L2): Funk-Hinweis-Zettel unten sichtbar?
+func notice_visible() -> bool:
+	return notice_left > 0.0 and notice != ""
 
 
 ## Text der Uhr: Zeit, oder WAIT_TEXT solange noch nichts angefordert ist.
@@ -114,18 +133,10 @@ func _draw() -> void:
 	if not timer_visible():
 		return
 	var running: bool = timer.get("running", false)
-	var waiting: bool = running and bool(timer.get("waiting", false))
 	var h := 84.0
-	if notice_left > 0.0 and notice != "":
-		_draw_notice(h + 8.0)
-	if not running and float(timer.get("result_t", 0.0)) <= 0.0:
-		return
 	HudStyle.draw_panel(self, Rect2(0, 0, W, h), 10)
 	HudStyle.heading(self, Vector2(14, 20), "ABFERTIGUNG" if running else "ABFERTIGUNG FERTIG", 10)
-	if waiting:
-		HudStyle.text(self, Vector2(14, 52), WAIT_TEXT, 16, HudStyle.CAUTION, true)
-	else:
-		HudStyle.text(self, Vector2(14, 56), clock_text(), 32, HudStyle.VALUE if running else HudStyle.ACCENT, true)
+	HudStyle.text(self, Vector2(14, 56), clock_text(), 32, HudStyle.VALUE if running else HudStyle.ACCENT, true)
 	var best: float = timer.get("best", -1.0)
 	HudStyle.text(self, Vector2(W - 14, 76), "Bestzeit " + (GroundHudData.clock(best) if best > 0 else "–"), 13,
 			HudStyle.LABEL, false, 2)
@@ -135,22 +146,32 @@ func _draw() -> void:
 			HudStyle.text(self, Vector2(W - 14, 20), "NEUE BESTZEIT", 11, HudStyle.CAUTION, true, 2)
 
 
-## M3.17 (F5): Rechteck der Meldung (rechtsbündig zur Uhr, wächst nach links; Zeilen umgebrochen).
-func notice_rect(y: float) -> Rect2:
+## Rechteck des Hinweis-Zettels (lokal zu notice_slip, unten Mitte verankert: x zentriert, Unterkante bei y).
+## M3.17 (F5): Zeilen umgebrochen, nichts ragt hinaus.
+func notice_rect(y := 0.0) -> Rect2:
 	var lines := wrap_lines(notice, 13, NOTICE_MAX_W - 28)
 	var w := W
 	for l in lines:
 		w = maxf(w, HudStyle.text_width(l, 13, true) + 28)
-	return Rect2(W - w, y, w, 14.0 + lines.size() * 18.0)
+	var h := 14.0 + lines.size() * 18.0
+	return Rect2(-w * 0.5, y - h, w, h)
 
 
-func _draw_notice(y: float) -> void:
+## Zettel (Papier, Heftstreifen) mit dem Funk-Hinweis.
+func _draw_notice_slip() -> void:
+	if not notice_visible():
+		return
+	var b := notice_slip
 	var lines := wrap_lines(notice, 13, NOTICE_MAX_W - 28)
-	var r := notice_rect(y)
+	var r := notice_rect(0.0)
 	var a := clampf(notice_left, 0.0, 1.0)
-	HudStyle.draw_panel(self, r, 10)
+	b.draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0, 0, 0, 0.30 * a))
+	b.draw_rect(r, Color(0.95, 0.91, 0.80, 0.96 * a))
+	b.draw_rect(Rect2(r.position, Vector2(r.size.x, 4)), Color(0.72, 0.60, 0.36, a))
+	b.draw_rect(r, Color(0.45, 0.35, 0.20, 0.8 * a), false, 1.0)
 	for i in lines.size():
-		HudStyle.text(self, Vector2(r.position.x + 14, y + 22 + i * 18), lines[i], 13, Color(HudStyle.VALUE, a), i == 0)
+		HudStyle.text(b, Vector2(r.position.x + 14, r.position.y + 22 + i * 18), lines[i], 13,
+				Color(0.16, 0.11, 0.06, a), i == 0)
 
 
 func _draw_alarm() -> void:

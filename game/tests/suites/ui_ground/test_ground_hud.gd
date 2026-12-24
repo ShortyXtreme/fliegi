@@ -269,7 +269,7 @@ func test_radio_only_visible() -> Array:
 	GroundHud.radio_hint_shown = false
 	var first := g.show_radio_hint_once()
 	var second := g.show_radio_hint_once()
-	var notice := g.timer.notice.contains("Kanal 4") and g.timer.notice_left > 0.0 and g.timer.timer_visible()
+	var notice := g.timer.notice.contains("Kanal 4") and g.timer.notice_left > 0.0 and g.timer.notice_visible()
 	g.timer.timer = {"running": true, "waiting": true, "elapsed": 0.0}
 	var wait_text := g.timer.clock_text() == TurnaroundDisplay.WAIT_TEXT
 	g.timer.timer = {"running": true, "waiting": false, "elapsed": 61.0}
@@ -295,8 +295,8 @@ func test_radio_hint_text_and_fit() -> Array:
 	var widest := 0.0
 	for l in lines:
 		widest = maxf(widest, HudStyle.text_width(l, 13, true))
-	# rechte Kante bündig mit der Uhr (W), nichts ragt nach rechts hinaus; Text passt ins Panel
-	var fits := is_equal_approx(r.end.x, TurnaroundDisplay.W) and widest + 28 <= r.size.x + 0.5 \
+	# M4.7 (L2): Zettel unten Mitte – waagrecht zentriert, Unterkante am Ankerpunkt; Text passt ins Panel
+	var fits := is_equal_approx(r.position.x, -r.size.x * 0.5) and is_equal_approx(r.end.y, 92.0) and widest + 28 <= r.size.x + 0.5 \
 			and r.size.x <= TurnaroundDisplay.NOTICE_MAX_W + 40 and lines.size() >= 3
 	d.queue_free()
 	return [names_cur and hud_ok and fits, "Text nennt Einstellung %s, HUD %s, passt %s (%d Zeilen, %.0f px)" % [
@@ -316,3 +316,40 @@ func test_radio_above_status_panel_in_cockpit() -> Array:
 	var r_status := Rect2(g.status.position, Vector2(AircraftStatusPanel.W, g.status.panel_height()) * g.ui_scale)
 	var ok := not r_radio.intersects(r_status)
 	return [ok, "Funkgerät %s, Statuspanel %s, Überlappung %s" % [r_radio, r_status, r_radio.intersects(r_status)]]
+
+
+## M4.7 (Feedback M4.6 L2, 15-17-40 „Feld für Abfertigung soll nur bei Alarm kommen“): Im Wartezustand
+## („bereit – per Funk anfordern“) bleibt oben rechts alles leer; das Feld kommt erst bei laufender
+## (angeforderter) Abfertigung, danach RESULT_SHOW s für das Ergebnis, dann wieder weg. Der einmalige
+## Funk-Hinweis liegt als Zettel unten Mitte über der Tasten-Leiste, nicht im Feld oben rechts.
+func test_turnaround_field_only_when_running_m4_7() -> Array:
+	var g := _make(null)
+	g.set_context(InputBindings.Context.CREW)
+	var ta := Turnaround.new()
+	ta.best_path = "user://test_hud_bestzeit.cfg"
+	g.turnaround = ta
+	ta.running = true
+	ta.waiting = true
+	await _step(2)
+	var waiting_hidden := not g.timer.visible
+	GroundHud.radio_hint_shown = false
+	g.show_radio_hint_once()
+	await _step(2)
+	var vs := g.get_viewport_rect().size
+	var slip_vis := g.timer.notice_slip.visible and not g.timer.visible
+	var sp := g.timer.notice_slip.position
+	var slip_low := sp.y < g.key_bar.position.y - KeyBar.H * 0.5 * g.ui_scale and sp.y > vs.y - 140.0 * g.ui_scale and absf(sp.x - vs.x * 0.5) < 1.0
+	ta.waiting = false
+	ta.elapsed = 12.0
+	await _step(2)
+	var running_shown := g.timer.visible
+	ta.running = false
+	ta.last_stars = 3
+	await _step(2)
+	var result_shown := g.timer.visible
+	for i in int(TurnaroundDisplay.RESULT_SHOW * 60.0) + 30:
+		await get_tree().process_frame
+	var gone := not g.timer.visible
+	var ok := waiting_hidden and slip_vis and slip_low and running_shown and result_shown and gone
+	return [ok, "Warten leer %s, Zettel unten %s/%s (%s in %s), läuft sichtbar %s, Ergebnis %s, danach weg %s" % [
+		waiting_hidden, slip_vis, slip_low, sp, vs, running_shown, result_shown, gone]]
