@@ -339,9 +339,10 @@ func _button(text: String, cmd: Dictionary, variation: StringName) -> void:
 
 ## Vordruck abschicken und stempeln.
 func press(b: Control, cmd: Dictionary) -> int:
-	var r := workplace.request(peer, cmd)
+	var r := ServerRequests.workplace_request(workplace, peer, cmd)      # M4.8: offline direkt, Client per RPC
 	var at := b.get_global_rect().get_center() if b != null and b.is_inside_tree() else size * 0.5
-	_stamp.text = "ERLEDIGT" if r == RoleService.Result.OK else "ABGELEHNT – %s" % RoleService.result_text(r)
+	_stamp.text = "ERLEDIGT" if r == RoleService.Result.OK else ("GESENDET" if r == ServerRequests.PENDING \
+		else "ABGELEHNT – %s" % RoleService.result_text(r))
 	_stamp.reset_size()
 	var sz := _stamp.get_combined_minimum_size()
 	_stamp.size = sz

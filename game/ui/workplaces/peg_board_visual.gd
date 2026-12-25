@@ -156,9 +156,9 @@ func _on_role_changed(nation: int, _role: int, _peer: int) -> void:
 func _on_performed(action_id: StringName, character: Node, role: int) -> void:
 	var peer := _peer_of(character)
 	if action_id == ACT_HANG:
-		PegBoard.hang(RoleService.current, peer, nation_id, role)
+		ServerRequests.peg(peer, nation_id, role, true)          # M4.8: offline direkt, Client per RPC
 	elif action_id == ACT_TAKE_OFF:
-		PegBoard.unhang(RoleService.current, peer, nation_id, role)
+		ServerRequests.peg(peer, nation_id, role, false)
 	refresh()
 
 

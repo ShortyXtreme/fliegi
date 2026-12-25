@@ -20,6 +20,7 @@ const SWING_S := 0.7
 const SLIP_SEND := &"slip_send"           ## {slip, payload}
 const SLIP_ANSWER := &"slip_answer"       ## {request_id, choice}
 const PILOT_ANSWER := &"pilot_answer"     ## {request_id, choice}
+const SLIP_QUERY := &"slip_query_ask"     ## {request_id} M4.8: Rückfrage an den Absender
 ## M4.7 (Feedback M4.6 L23, PO 23.12.): Rolle direkt am Pult holen bzw. abgeben – dasselbe wie am Steckbrett
 ## (PegBoard.hang/unhang → RoleService), das Schild wandert sichtbar ans bzw. vom Brett.
 const TAKE_ROLE := &"take_role"
@@ -57,6 +58,10 @@ var _hall_t := 0.0
 ## M4.8 (Teil B Punkt 3): Alarmstart-Glocke an der Flugleitung (läutet bei RoleDesk.alarm_ordered der eigenen Nation).
 var bell: Node3D = null
 var bell_rings := 0
+## M4.8 (Teil B Punkt 7): Feldtelefon klingelt, wenn ein neuer Laufzettel im Korb liegt.
+var phone: Node3D = null
+var phone_rings := 0
+var _last_inbox := 0
 var _bell_t := -1.0
 var _bell_voice: AudioStreamPlayer3D = null
 const BELL_S := 4.0
@@ -175,7 +180,11 @@ func _process(dt: float) -> void:
 	_basket_t += dt
 	if basket != null and _basket_t >= 0.5:
 		_basket_t = 0.0
-		HallProps.set_inbox_count(basket, inbox_count())
+		var n := inbox_count()
+		HallProps.set_inbox_count(basket, n)
+		if n > _last_inbox:
+			ring_phone()
+		_last_inbox = n
 	_hall_t += dt
 	if _hall_t >= 1.0:
 		_hall_t = 0.0
@@ -261,6 +270,16 @@ func ring_bell() -> void:
 		_bell_voice = sd.play_3d("alarm_bell", bell.global_position, "Umgebung", 2.0, 1.0, 30.0)
 
 
+## Feldtelefon klingeln (synthetisiert, SynthBells „phone_ring“) – am Pult mit Telefon, sonst am Korb.
+func ring_phone() -> void:
+	phone_rings += 1
+	SynthBells.register()
+	var sd := SoundDirector.instance
+	var at: Node3D = phone if phone != null else basket
+	if sd != null and is_instance_valid(sd) and at != null and at.is_inside_tree():
+		sd.play_3d("phone_ring", at.global_position, "Umgebung", 0.0, 1.0, 12.0)
+
+
 ## Kreidezahlen der Lagertafel: Platz-Lager mit Zahlen; readable = false → verwischt (Ziffern unleserlich).
 static func chalk_text(nation: int, readable: bool) -> String:
 	var ne: NationEconomy = Economy.current.nation(nation) if Economy.current != null else null
@@ -304,7 +323,7 @@ func status_text(peer: int) -> String:
 		return "Ihr Arbeitsplatz – Sie führen %s." % PegBoard.role_title(role())
 	if o == 0:
 		return "Die KI führt %s. „Namensschild hierher holen“, um hier selbst zu arbeiten (oder am Steckbrett aufhängen)." % PegBoard.role_title(role())
-	return "Spieler %d führt %s." % [o, PegBoard.role_title(role())]
+	return "%s führt %s." % [ServerRequests.name_of(o), PegBoard.role_title(role())]
 
 
 ## Alles, was die Oberfläche zeigt: {title, status, hint, lines, actions, inbox, slips}. Nur Daten des Ortes.
@@ -323,9 +342,15 @@ func content(peer: int) -> Dictionary:
 		for r in Laufzettel.current.inbox(nation_id, role()):
 			var e := {id = r.id, label = "Laufzettel von %s: %s" % [RoleService.ROLE_NAMES[r.from_role], Laufzettel.title(r.kind)],
 				left_s = maxf(0.0, r.deadline_s - now), choices = []}
-			if is_holder(peer):
+			if r.kind == Laufzettel.QUERY:
+				e.label = String(r.payload.get("label", "Rückfrage"))
+			if is_holder(peer) and r.kind == Laufzettel.QUERY:
+				e.choices = [{label = "Bleibt – Auftrag gilt", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
+					{label = "Zurückziehen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
+			elif is_holder(peer):
 				e.choices = [{label = "Erledigen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
-					{label = "Ablehnen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
+					{label = "Ablehnen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}},
+					{label = "Rückfrage an %s" % RoleService.ROLE_NAMES[r.from_role], cmd = {kind = SLIP_QUERY, request_id = r.id}}]
 			out.inbox.append(e)
 	if holder:
 		for k in Laufzettel.FROM.get(role(), []):
@@ -376,6 +401,11 @@ func request(peer: int, cmd: Dictionary) -> int:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if Laufzettel.current.answer(peer, int(cmd.get("request_id", 0)),
 				StringName(cmd.get("choice", &""))) else RoleService.Result.NOT_OCCUPANT
+		SLIP_QUERY:
+			if Laufzettel.current == null:
+				return RoleService.Result.INVALID
+			return RoleService.Result.OK if Laufzettel.current.query(peer, int(cmd.get("request_id", 0))) != 0 \
+				else RoleService.Result.NOT_OCCUPANT
 		TAKE_ROLE:
 			if place_id == Workplaces.PILOTS:
 				return RoleService.Result.BAD_ROLE
@@ -437,7 +467,7 @@ func _build_props() -> void:
 					Vector3(0, 0, 0.03), Vector3(PI * 0.5, 0, 0))
 				m.set_meta("keep", true)          # bewegt sich – nicht mit den Requisiten zusammenfassen
 				route_pins.append(pin)
-			HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
+			phone = HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
 		Workplaces.RECON:
 			HallProps.light_table(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
@@ -449,7 +479,7 @@ func _build_props() -> void:
 			HallProps.desk(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
-			HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
+			phone = HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
 			HallProps.phone(props, Vector3(0.2, 0.78, -0.25), 0.1)
 			var b := HallProps.board(props, 1.3, 0.9, Color(0.18, 0.30, 0.55), "BAUPLAN", Vector3(-0.4, 1.75, -0.55))
 			HallProps.chalk_grid(b, 1.3, 0.9, 2, 3)

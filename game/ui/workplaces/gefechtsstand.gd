@@ -23,6 +23,14 @@ var peg_board: PegBoardVisual
 var workplaces := {}
 ## Hallen-lokale Kollisionsboxen (Mitte, Größe) – Tests prüfen damit den freien Vorderteil der Halle.
 var solid_boxes: Array = []
+## M4.8 (Teil B Punkt 6): Lagebesprechung als sichtbare Szene – Tischglocke (Ton) und Stimmkarten der Rollen am
+## Tischrand (Rolle, Ja/Nein/Enthaltung, KI oder Spieler; „?“ solange offen). Zähler für Tests.
+var council_bell: Node3D = null
+var vote_cards: Array = []
+var bell_rings := 0
+var _council_t := 0.0
+var _bell_anim := -1.0
+const VOTE_SHOW_S := 30.0
 
 
 func _ready() -> void:
@@ -60,6 +68,10 @@ func _ready() -> void:
 		w.position = Workplaces.DESK_POS[p]
 		w.rotation.y = atan2(-f.x, -f.z)
 		workplaces[p] = w
+		if interactive and ServerRequests.current != null:
+			ServerRequests.current.register_workplace(w)
+	if interactive:
+		_council_props()
 	merged = HallProps.merge_static(self)
 	for l: Label3D in find_children("*", "Label3D", true, false):
 		if not _under_table(l):
@@ -80,6 +92,96 @@ func _under_table(n: Node) -> bool:
 			return true
 		n = n.get_parent()
 	return false
+
+
+func _council_props() -> void:
+	var top := Workplaces.TABLE_POS.y + PlanningTable3D.TOP_Y
+	council_bell = Node3D.new()
+	council_bell.name = "Tischglocke"
+	add_child(council_bell)
+	council_bell.position = Vector3(Workplaces.TABLE_POS.x + 1.02, top, Workplaces.TABLE_POS.z - 0.6)
+	var brass := HallProps.mat("messing", Color(0.78, 0.60, 0.26), 0.35, 0.9)
+	var dome := HallProps.cyl(council_bell, 0.025, 0.06, 0.07, brass, Vector3(0, 0.035, 0))
+	dome.set_meta("keep", true)
+	var handle := HallProps.cyl(council_bell, 0.01, 0.012, 0.08, HallProps.wood("griff", Color(0.30, 0.18, 0.09), 2.0), Vector3(0, 0.11, 0))
+	handle.set_meta("keep", true)
+	var row := Node3D.new()
+	row.name = "Stimmkarten"
+	add_child(row)
+	row.position = Vector3(Workplaces.TABLE_POS.x - 0.62, top + 0.002, Workplaces.TABLE_POS.z - 0.66)
+	for i in Council.VOTERS.size():
+		var c := Node3D.new()
+		c.name = "Karte_%d" % i
+		row.add_child(c)
+		c.position = Vector3(i * 0.26, 0, 0)
+		c.rotation.y = deg_to_rad(-3.0 + 2.0 * i)
+		var card := HallProps.box(c, Vector3(0.2, 0.003, 0.13), HallProps.mat("stimmkarte", Color(0.95, 0.93, 0.86), 0.9), Vector3.ZERO)
+		card.set_meta("keep", true)
+		var l := HallProps.label(c, "", Vector3(0, 0.003, 0), 0.0016, 40, Color(0.15, 0.10, 0.06), 0, Vector3(-PI * 0.5, PI, 0))
+		l.name = "Text"
+		l.double_sided = true
+		c.visible = false
+		vote_cards.append(c)
+
+
+func _process(dt: float) -> void:
+	if not interactive:
+		return
+	var co := Council.current
+	if co != null and not co.called.is_connected(_on_council_called):
+		co.called.connect(_on_council_called)
+	if _bell_anim >= 0.0 and council_bell != null:
+		_bell_anim += dt
+		council_bell.rotation.z = sin(_bell_anim * 26.0) * 0.35 * clampf(1.0 - _bell_anim / 1.3, 0.0, 1.0)
+		council_bell.position.y = Workplaces.TABLE_POS.y + PlanningTable3D.TOP_Y + 0.05 * clampf(1.0 - _bell_anim / 1.3, 0.0, 1.0)
+		if _bell_anim > 1.3:
+			_bell_anim = -1.0
+	_council_t += dt
+	if _council_t >= 0.5:
+		_council_t = 0.0
+		update_vote_cards()
+
+
+func _on_council_called(nation: int, _sid: int) -> void:
+	if nation == nation_id:
+		ring_council_bell()
+
+
+## Tischglocke läuten (synthetisierter Messington, SynthBells) – ruft zur Lagebesprechung.
+func ring_council_bell() -> void:
+	bell_rings += 1
+	_bell_anim = 0.0
+	SynthBells.register()
+	var sd := SoundDirector.instance
+	if sd != null and is_instance_valid(sd) and council_bell != null and council_bell.is_inside_tree():
+		sd.play_3d("council_bell", council_bell.global_position, "Umgebung", 4.0, 1.0, 25.0)
+
+
+## Stimmkarten: offene Abstimmung (fehlende Stimme „?“) bzw. die letzte entschiedene VOTE_SHOW_S lang.
+func update_vote_cards() -> void:
+	var co := Council.current
+	var s: Council.Session = co.session(nation_id) if co != null else null
+	if s == null and co != null:
+		var last := co.last_decided(nation_id)
+		if last != null and SimClock.now_s() - last.opened_s <= Council.DEADLINE_S + VOTE_SHOW_S:
+			s = last
+	for i in vote_cards.size():
+		var c: Node3D = vote_cards[i]
+		c.visible = s != null
+		if s == null:
+			continue
+		var role: int = Council.VOTERS[i]
+		var v: Dictionary = s.votes.get(role, {})
+		var choice := String(v.get("choice", "?")).to_upper() if not v.is_empty() else "?"
+		var who := "" if v.is_empty() else ("KI" if bool(v.get("ai", false)) else ServerRequests.name_of(int(v.get("peer", 0))))
+		var l := c.get_node("Text") as Label3D
+		l.text = "%s\n%s\n%s" % [RoleService.ROLE_NAMES[role], choice, who]
+		l.modulate = Color(0.10, 0.35, 0.12) if choice == "JA" else (Color(0.60, 0.10, 0.08) if choice == "NEIN" else Color(0.15, 0.10, 0.06))
+
+
+## Text der Stimmkarte i (Tests).
+func vote_card_text(i: int) -> String:
+	return (vote_cards[i].get_node("Text") as Label3D).text if i < vote_cards.size() and (vote_cards[i] as Node3D).visible else ""
 
 
 ## M4.7 (L13): Startplatz der Spielerfigur (global): 1,7 m vor dem Steckbrett (Vorderseite), Blick (−Z der Basis) aufs Brett.
@@ -110,6 +212,8 @@ static func create_services(parent: Node, clock: SimClock, rs: RoleService, _bus
 	lz.name = "Laufzettel"
 	parent.add_child(lz)
 	lz.setup(clock)
+	if ServerRequests.current == null:      # M4.8: Transport Oberfläche → Server (Mehrspieler-Vorbereitung)
+		parent.add_child(ServerRequests.new())
 	var hf := RadioIntercept.new()          # M4.8: Horchfunk der Auswertung
 	hf.name = "Horchfunk"
 	parent.add_child(hf)

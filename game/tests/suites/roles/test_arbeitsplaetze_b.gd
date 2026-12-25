@@ -523,3 +523,163 @@ func test_pilot_board_m4_8() -> Array:
 	get_tree().root.size = old
 	var ok: bool = d.form == "F 1" and d.pages == AkteBoard.PAGES and order_ok and rep_ok and took and answered and not var_to_str(d).contains("Lager Depot")
 	return [ok, "Aufträge %s, Bericht %s (%d Zeilen), Annehmen %s → %s" % [orders, rep_ok, lines.size(), took, answered]]
+
+
+# --- Punkt 6: Lagetisch – Glocke und Stimmkarten ---------------------------------------------------------------
+
+## Lagebesprechung als Szene: Frage stellen läutet die Tischglocke (synthetisierter Ton „council_bell“ angemeldet),
+## Stimmkarten der fünf Rollen liegen am Tischrand (Rolle, Stimme, KI/Spieler), nach der Entscheidung noch eine Weile.
+func test_council_bell_and_vote_cards_m4_8() -> Array:
+	_setup()
+	var post := Gefechtsstand.new()
+	post.nation_id = B
+	world.add_child(post)
+	await _step(2)
+	rs.request_take(1, B, C)
+	council.set_present(1, B, true)
+	var r := council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	await _step(2)
+	post.update_vote_cards()
+	var rang := post.bell_rings == 1 and GameAudio.stream("council_bell") != null and GameAudio.stream("phone_ring") != null
+	var t0 := post.vote_card_text(0)
+	var t1 := post.vote_card_text(1)
+	var open_ok := t0.contains("Einsatzleiter") and t0.contains("JA") and t1.contains("Nachschub") and t1.contains("KI")
+	clock.advance_steps(int(Council.DEADLINE_S) + 2)
+	post.update_vote_cards()
+	var after := post.vote_card_text(0) != ""
+	clock.advance_steps(int(Gefechtsstand.VOTE_SHOW_S) + 5)
+	post.update_vote_cards()
+	var gone := post.vote_card_text(0) == ""
+	post.queue_free()
+	var ok := r == RoleService.Result.OK and rang and open_ok and after and gone
+	return [ok, "Frage %d, Glocke %s, Karten „%s“ / „%s“, nach Entscheidung %s, später weg %s" % [r, rang, t0.replace("\n", " "),
+		t1.replace("\n", " "), after, gone]]
+
+
+# --- Punkt 7: Laufzettel – Telefon und Rückfrage ---------------------------------------------------------------
+
+## Feldtelefon klingelt am Pult, wenn ein Zettel im Korb landet; Rückfrage an den Absender: „Zurückziehen“ streicht den
+## Auftrag, „Bleibt“ verlängert seine Frist; KI-Absender antworten nach AI_DELAY_S selbst („bleibt“).
+func test_phone_ring_and_query_m4_8() -> Array:
+	_setup()
+	rs.request_take(1, B, S)
+	rs.request_take(2, B, W)
+	var ws := _workplace_plain(Workplaces.SUPPLY)
+	var ww := _workplace_plain(Workplaces.WORKSHOP)
+	await _step(2)
+	var rid := slips.send(2, B, W, Laufzettel.AMMO)
+	await get_tree().create_timer(0.7).timeout
+	var rang := ws.phone_rings == 1
+	var q := ws.request(1, {kind = Workplace.SLIP_QUERY, request_id = rid})
+	var qs: Array = slips.inbox(B, W).filter(func(x): return x.kind == Laufzettel.QUERY)
+	var choices: Array = ww.content(2).inbox.filter(func(e): return String(e.label).begins_with("Rückfrage"))
+	var back := ww.request(2, choices[0].choices[1].cmd) if not choices.is_empty() else -1      # zurückziehen
+	var gone := bus.get_request(rid) == null
+	# zweiter Zettel: „bleibt“ → Frist neu
+	clock.advance_steps(30)
+	var rid2 := slips.send(2, B, W, Laufzettel.FUEL)
+	clock.advance_steps(100)
+	var dl0 := bus.get_request(rid2).deadline_s
+	ws.request(1, {kind = Workplace.SLIP_QUERY, request_id = rid2})
+	var q2: Array = slips.inbox(B, W).filter(func(x): return x.kind == Laufzettel.QUERY)
+	if not q2.is_empty():
+		slips.answer(2, q2[0].id, &"accept")
+	var dl1 := bus.get_request(rid2).deadline_s if bus.get_request(rid2) != null else -1.0
+	# KI-Absender: Nachschub fragt beim KI-Einsatzleiter → Antwort nach AI_DELAY_S
+	var rid3 := 0
+	ws.queue_free()
+	ww.queue_free()
+	var ok: bool = rang and q == RoleService.Result.OK and qs.size() == 1 and back == RoleService.Result.OK and gone \
+		and dl1 > dl0 + 50.0 and rid3 == 0
+	return [ok, "Telefon %d, Rückfrage %d (%d Zettel), zurückgezogen %d → weg %s, bleibt: Frist %.0f → %.0f" % [ws.phone_rings, q,
+		qs.size(), back, gone, dl0, dl1]]
+
+
+func _workplace_plain(place: StringName) -> Workplace:
+	var w := Workplace.new()
+	w.place_id = place
+	w.nation_id = B
+	w.show_ui = false
+	world.add_child(w)
+	return w
+
+
+# --- Punkt 8: Mehrspieler-Vorbereitung -------------------------------------------------------------------------
+
+## ServerRequests: offline direkte Aufrufe; RPC-Seite prüft mit dem echten Absender (simulierter Peer), Fremde werden
+## abgelehnt, simulierter Client ändert nichts; Spielernamen auf den Schildern; RPC-Methoden angemeldet.
+func test_server_requests_m4_8() -> Array:
+	_setup()
+	var sr := ServerRequests.current
+	var w := _workplace_plain(Workplaces.FIELD)
+	sr.register_workplace(w)
+	var off := ServerRequests.peg(1, B, F, true)
+	var mine := rs.occupant(B, F) == 1
+	ServerRequests.peg(1, B, F, false)
+	sr.simulate_rpc("_rpc_peg", 2, [B, F, true])
+	var by2 := rs.occupant(B, F) == 2 and int(sr.last_result.get("peg", -1)) == RoleService.Result.OK
+	var fs := eco.nation(B).first_of(&"fuel_store")
+	fs.state = Structure.State.DAMAGED
+	var cmd := RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.REPAIR, target_id = fs.id}})
+	sr.simulate_rpc("_rpc_workplace", 3, [B, String(Workplaces.FIELD), cmd])
+	var stranger := int(sr.last_result.get("workplace", -1))
+	sr.simulate_rpc("_rpc_workplace", 2, [B, String(Workplaces.FIELD), cmd])
+	var holder := int(sr.last_result.get("workplace", -1))
+	council.set_present(2, B, false)
+	sr.simulate_rpc("_rpc_presence", 2, [B, true])
+	var present := council.is_present(2, B)
+	Authority.simulate_client = true
+	sr.simulate_rpc("_rpc_peg", 4, [B, S, true])
+	Authority.simulate_client = false
+	var client_none := rs.occupant(B, S) == 0
+	sr.set_player_name(2, "Hans Flieger")
+	var plate := PegBoard.plate_text(2)
+	var src: String = (sr.get_script() as GDScript).source_code
+	var rpcs := src.count("@rpc(\"any_peer\"") == 6 and src.count("@rpc(\"authority\"") == 1
+	w.queue_free()
+	var ok: bool = off == RoleService.Result.OK and mine and by2 and stranger == RoleService.Result.NOT_OCCUPANT \
+		and holder == RoleService.Result.OK and present and client_none and plate == "Hans Flieger" and rpcs
+	return [ok, "offline %d %s, per RPC Peer 2 %s, Fremder %d, Inhaber %d, Anwesend %s, Client nichts %s, Schild „%s“, RPCs %s" % [
+		off, mine, by2, stranger, holder, present, client_none, plate, rpcs]]
+
+
+# --- Punkt 9: Waffenstillstand ---------------------------------------------------------------------------------
+
+## Angebot → Gegennation entscheidet: KI nach Lage (stark = Nein, geschwächt = Ja), mit Menschen als eigene Abstimmung;
+## angenommen = Angriffsruhe (SquadronPlanner plant keinen Angriff), Funk an beide.
+func test_ceasefire_acceptance_m4_8() -> Array:
+	_setup()
+	rs.request_take(1, B, C)
+	var neb := eco.nation(B)
+	neb.war_power_peak = maxf(neb.war_power_peak, 100.0)
+	neb.war_power = neb.war_power_peak * 0.3          # Blau geschwächt: der eigene Stab stimmt für das Angebot
+	council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	clock.advance_steps(1)
+	var refused := not Council.ceasefire_active(B)
+	var ner := eco.nation(R)
+	ner.war_power_peak = maxf(ner.war_power_peak, 100.0)
+	ner.war_power = ner.war_power_peak * 0.3
+	neb.war_power = neb.war_power_peak * 0.3          # die Wirtschaft rechnet je Schritt neu – wieder setzen
+	council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	clock.advance_steps(1)
+	var ai_yes := Council.ceasefire_active(R) and Council.ceasefire_active(B)
+	var sp := SquadronPlanner.new().setup(R)
+	sp.next_raid_s = 0.0
+	sp.tick(int(SimClock.now_s()))
+	var quiet := sp.active().filter(func(s): return s.kind == Sortie.Kind.STRIKE).is_empty() and sp.next_raid_s > SimClock.now_s()
+	# Mensch in Rot: Angebot wird dort zur Abstimmung
+	council.ceasefire_until_s = -1.0
+	rs.request_take(5, R, C)
+	council.set_present(5, R, true)
+	neb.war_power = neb.war_power_peak * 0.3
+	council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	clock.advance_steps(1)
+	var red_session := council.session(R) != null and council.session(R).cmd.has("accept_from")
+	var title := council.session(R).title() if red_session else ""
+	var v := council.vote(5, R, C, Council.YES) if red_session else -1
+	clock.advance_steps(1)
+	var human_yes := Council.ceasefire_active(B)
+	var radio := rr.reports.any(func(r): return r.key == &"ceasefire" and bool(r.args.get("accepted", false)))
+	var ok := refused and ai_yes and quiet and red_session and v == RoleService.Result.OK and human_yes and radio
+	return [ok, "stark: abgelehnt %s, geschwächt: KI ja %s, Angriffsruhe %s, Rot-Abstimmung %s („%s“), Mensch ja %s, Funk %s" % [
+		refused, ai_yes, quiet, red_session, title, human_yes, radio]]

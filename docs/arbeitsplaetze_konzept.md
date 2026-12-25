@@ -109,18 +109,28 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
    Begleitschutz, Anfragen mit Annehmen/Ablehnen auf dem Blatt, Bericht nach der Landung `RoleDesk.last_reports`).
    **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
    Kopfgelder, Begleitschutz-Anfragen.
-6. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
+6. ◐ **M4.8 teilweise:** Tischglocke als Ton (synthetisierter Messington `SynthBells`, läutet bei jeder Frage) und
+   Stimmkarten der fünf Rollen am Tischrand (Rolle, Ja/Nein/Enthaltung, KI/Spielername, „?“ solange offen) –
+   `Gefechtsstand.update_vote_cards`. Offen: Stecknadel-Figur für frisch gesteckte Ziele, Melder-Figur. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
    Stecknadeln/Fähnchen als eigene Figurenart für frisch gesteckte Ziele, Melder-Figur der KI.
-7. **Laufzettel/Telefon:** Feldtelefon klingelt am Pult (Ton), Epochen Fernschreiber/Rohrpost → Funk (Forschung),
+7. ◐ **M4.8 teilweise:** Feldtelefon klingelt am Pult, sobald ein Zettel im Korb liegt (synthetisiert), Rückfrage-
+   Zettel (`Laufzettel.QUERY`: bleibt → Frist neu, zurückziehen → Auftrag fällt weg), neue Zettelart Aufklärungsflug.
+   Offen: Epochen Fernschreiber/Rohrpost → Funk, Zettel Begleitschutz/Ersatzteile/Personal. **Laufzettel/Telefon:** Feldtelefon klingelt am Pult (Ton), Epochen Fernschreiber/Rohrpost → Funk (Forschung),
    weitere Zettelarten (Begleitschutz, Ersatzteile, Personal), Rückfrage-Zettel.
-8. **Mehrspieler:** `Council.vote`/`Laufzettel.answer`/Steckbrett als RPC (heute direkte Server-Aufrufe), Anwesenheit
+8. ◐ **M4.8 vorbereitet:** `ServerRequests` ist die eine Stelle Oberfläche → Server (Steckbrett, Arbeitsplatz-Befehle,
+   Laufzettel, Lagetisch-Befehle, Frage, Stimme, Anwesenheit je Peer): offline direkter Aufruf, Client per `@rpc` an den
+   Server, der mit dem echten Absender prüft und das Ergebnis zurückmeldet; Spielernamen auf Schildern/Stimmkarten
+   (`ServerRequests.name_of`, Steam-Anbindung offen). **Mehrspieler:** `Council.vote`/`Laufzettel.answer`/Steckbrett als RPC (heute direkte Server-Aufrufe), Anwesenheit
    je Peer am Tisch, Namensschilder mit Spielernamen (Steam).
-9. **Diplomatie:** Waffenstillstand ist heute nur ein Angebot (`Council.ceasefire_offered`); Annahme durch die
+9. ✅ **M4.8 erledigt:** Angebot → Gegennation entscheidet (KI nach Lage, mit Menschen als eigene Abstimmung „Angebot
+   annehmen?“); angenommen = 10 min Angriffsruhe (`Council.ceasefire_active`, SquadronPlanner plant keine Angriffe,
+   Abwehr bleibt), Funk an beide. **Diplomatie:** Waffenstillstand ist heute nur ein Angebot (`Council.ceasefire_offered`); Annahme durch die
    Gegennation und Wirkung (Angriffsruhe) fehlen.
 10a. ✅ **M4.8 erledigt** (mit den Punkten 1–5; Muster: bedienbare Stellen `AkteSpot`, mehrere Blätter je Akte).
     **Betriebsakte für die übrigen Plätze (M4.7, nach Freigabe des Werkstatt-Musters):** Nachschub = Lagerbestand als
     Säulen mit Mindestmarke und Verlaufskurve auf Millimeterpapier; Aufklärung = Zielkartei mit Foto und Datum;
     Flugleitung = Schadens- und Bauliste als Formblatt; Piloten = Einsatzbefehl. Heute zeigen sie ihre Meldungen als
     getipptes Formblatt (`OperationsFile`, Abschnitt `&"lines"`).
-10. **Feinschliff Halle:** Licht/Atmosphäre (Fenster, Staub), Geräusche (Schreibmaschine, Funk), Figuren der KI-Rollen
+10. ◐ **M4.8:** Alarmglocke an der Flugleitung, Tischglocke und Stimmkarten, Kreidezahlen und wandernde Fähnchen;
+    offen: Licht/Staub, Schreibmaschine, KI-Figuren an den Pulten, Weg-Hinweise. **Feinschliff Halle:** Licht/Atmosphäre (Fenster, Staub), Geräusche (Schreibmaschine, Funk), Figuren der KI-Rollen
     an ihren Pulten (sitzen/arbeiten), Weg-Hinweise am Boden.

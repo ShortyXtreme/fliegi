@@ -276,12 +276,12 @@ func request(role: int, cmd: Dictionary) -> int:
 		if Council.current == null or view == null:
 			return RoleService.Result.INVALID
 		if k == Council.PROPOSE:
-			return Council.current.propose(peer, view.nation_id, int(cmd.get("topic", -1)), cmd.get("cmd", {}))
-		return Council.current.vote(peer, view.nation_id, int(cmd.get("role", role)), StringName(cmd.get("choice", &"")))
+			return ServerRequests.council_propose(peer, view.nation_id, int(cmd.get("topic", -1)), cmd.get("cmd", {}))
+		return ServerRequests.council_vote(peer, view.nation_id, int(cmd.get("role", role)), StringName(cmd.get("choice", &"")))
 	command_requested.emit(role, cmd)
 	if RoleService.current == null:
 		return RoleService.Result.INVALID
-	return RoleService.current.submit(peer, view.nation_id, role, cmd)
+	return ServerRequests.submit(peer, view.nation_id, role, cmd)      # M4.8: offline direkt, Client per RPC
 
 
 ## Rolle des aktiven Reiters übernehmen bzw. an die KI abgeben (nur am Tisch).

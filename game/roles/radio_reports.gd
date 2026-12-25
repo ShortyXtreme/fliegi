@@ -206,6 +206,10 @@ static func text(r: RadioReport) -> String:
 		&"council_result":
 			return "Lagebesprechung: %s %s%s" % [String(a.get("title", "Frage")), "angenommen" if bool(a.get("accepted", false)) else "abgelehnt",
 				" – der Einsatzleiter gab den Ausschlag" if bool(a.get("tie", false)) else ""]
+		&"ceasefire":
+			if bool(a.get("accepted", false)):
+				return "Waffenstillstand angenommen – %d Minuten Angriffsruhe" % roundi(Council.CEASEFIRE_S / 60.0)
+			return "Waffenstillstand abgelehnt%s" % ((" – " + String(a.reason)) if String(a.get("reason", "")) != "" else "")
 		&"flak_order":
 			var m := int(a.get("mode", 0))
 			var secs := PackedStringArray()

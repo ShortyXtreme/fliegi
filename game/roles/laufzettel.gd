@@ -16,7 +16,10 @@ const RECON := &"slip_recon"
 ## M4.8 (Teil B Punkt 2): Aufklärung → Einsatzleiter „Aufklärungsflug“. Gleiche Art wie die Anfrage der Aufklärungs-KI
 ## (RequestBus &"recon_flight"), damit der Staffelplaner sie wie bisher plant (SquadronPlanner._on_request).
 const RECON_FLIGHT := &"recon_flight"
-const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT]
+## M4.8 (Teil B Punkt 7): Rückfrage-Zettel – der Empfänger fragt beim Absender nach („noch nötig?“). Der Absender
+## antwortet „bleibt“ (Frist des Auftrags beginnt neu) oder „zurückziehen“ (Auftrag fällt weg). Kein Zettel von Hand.
+const QUERY := &"slip_query"
+const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT, QUERY]
 const TO_ROLE := {
 	&"slip_ammo": RoleService.Role.SUPPLY, &"slip_fuel": RoleService.Role.SUPPLY,
 	&"slip_repair": RoleService.Role.FIELD, &"slip_recon": RoleService.Role.RECON,
@@ -25,7 +28,7 @@ const TO_ROLE := {
 const TITLES := {
 	&"slip_ammo": "Munition und Bomben zum Platz", &"slip_fuel": "Flugbenzin zum Platz",
 	&"slip_repair": "Schaden instandsetzen", &"slip_recon": "Bestätigte Ziele auf den Lagetisch stecken",
-	&"recon_flight": "Aufklärungsflug",
+	&"recon_flight": "Aufklärungsflug", &"slip_query": "Rückfrage",
 }
 ## Wer darf welchen Schein schreiben (Rolle -> Arten). Piloten (Bereitschaftsraum) dürfen ohne Rolle.
 const FROM := {
@@ -134,6 +137,27 @@ func answer(peer: int, request_id: int, choice: StringName) -> bool:
 	return bus.answer(request_id, choice, peer)
 
 
+## Rückfrage zu einem Schein (Inhaber der Empfänger-Rolle): Zettel an den Absender. Rückgabe: Id der Rückfrage (0 = nein).
+func query(peer: int, request_id: int) -> int:
+	var bus := RequestBus.current
+	var rs := RoleService.current
+	if not Authority.is_server() or bus == null or rs == null:
+		return 0
+	var r := bus.get_request(request_id)
+	if r == null or not is_slip(r.kind) or r.kind == QUERY or peer <= 0 or rs.occupant(r.nation, r.to_role) != peer:
+		return 0
+	for q in bus.open_of_kind(r.nation, QUERY):
+		if int(q.payload.get("about_id", 0)) == request_id:
+			return 0
+	r.deadline_s = SimClock.now_s() + DEADLINE_S          # solange gefragt wird, läuft die Frist nicht ab
+	var id := bus.post(r.nation, r.to_role, r.from_role, QUERY, {about_id = request_id, about = String(r.kind),
+		label = "Rückfrage von %s: %s – noch nötig?" % [RoleService.ROLE_NAMES[r.to_role], title(r.kind)], from_peer = peer},
+		DEADLINE_S, 0, &"accept")
+	if id != 0 and RadioReports.current != null:
+		RadioReports.current.post(r.nation, 0, &"slip_sent", {from_role = r.to_role, to_role = r.from_role, kind = QUERY}, 1)
+	return id
+
+
 ## SimClock: KI-geführte Empfänger bearbeiten ihre Scheine nach AI_DELAY_S.
 func tick(_step := 0) -> void:
 	var bus := RequestBus.current
@@ -142,11 +166,12 @@ func tick(_step := 0) -> void:
 		return
 	var now := SimClock.now_s()
 	for n in Nations.COUNT:
-		for role in [RoleService.Role.SUPPLY, RoleService.Role.FIELD, RoleService.Role.RECON]:
-			if rs != null and not rs.ai_drives(n, role):
+		for role in RoleService.Role.values():
+			if role == RoleService.Role.PILOT or (rs != null and not rs.ai_drives(n, role)):
 				continue
 			for r in inbox(n, role):
-				if now - (r.deadline_s - DEADLINE_S) >= AI_DELAY_S:
+				var routine: bool = role in [RoleService.Role.SUPPLY, RoleService.Role.FIELD, RoleService.Role.RECON]
+				if (routine or r.kind == QUERY) and now - (r.deadline_s - DEADLINE_S) >= AI_DELAY_S:
 					bus.answer(r.id, &"accept", 0)
 
 
@@ -154,6 +179,14 @@ func _on_resolved(r: RequestBus.Request, choice: StringName) -> void:
 	if r == null or not is_slip(r.kind) or not r.payload.has("label"):
 		return            # Anfragen der KI derselben Art (recon_flight) sind keine Zettel
 	var ok := false
+	if r.kind == QUERY:
+		var orig := RequestBus.current.get_request(int(r.payload.get("about_id", 0))) if RequestBus.current != null else null
+		if orig != null:
+			if choice == &"decline":
+				RequestBus.current.answer(orig.id, &"decline", r.answered_by)      # Absender zieht zurück
+			else:
+				orig.deadline_s = SimClock.now_s() + DEADLINE_S                     # bleibt: Frist neu
+		return
 	if r.kind == RECON_FLIGHT:
 		ok = choice == &"accept"          # plant der Staffelplaner (SquadronPlanner._on_request)
 	elif choice == &"accept":
