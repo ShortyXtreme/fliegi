@@ -1,5 +1,27 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik G9 – Materialien Flugzeug, Fahrzeuge, Gebäude (Branch grafik-g9, `docs/recherche_grafik.md` § G9)
+
+Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollision, Marker und GLB-Dateien unverändert. Alle Texturen prozedural bzw. aus dem vorhandenen Bake/Poly Haven, keine Downloads.
+
+- **Flugzeug-Lack** (`vehicles/aircraft/materials/`): Lack-Shader über dem Bake – Kantenabrieb an Vorderkanten, Einstieg links und Flügelwurzel, Abgasfahnen hinter den Stutzen, Ölschlieren unten, Pulverschmauch hinter den Waffen, Staub unten, Ausbleichen oben, Panel-Linien und Nieten (gleiche Lage wie im Bake), Stoffruder matt mit Rippenbändern, Kennband am Rumpf in Blau bzw. Rot. Der Loch-Shader nutzt denselben Lack (`aircraft_skin.gdshaderinc`), Trümmerteile behalten ihr Material.
+- **Wracks (K11)** (`WreckLook`): verkohlt, Rost/Blank/Asche, geknickte Flügel, Ruder und Luftschraube, verrußte Haube, Abzeichen und Pilot ausgeblendet; ohne Brand nur verschmutzt und verbeult. Ersetzt die schwarze Überlagerung.
+- **Rauch und Feuer:** Rauchsäule aus verrauschten Ballen (`SmokeFx`), wächst, hellt nach oben auf, Turbulenz und Wind-Drift; Flammen gelb-rot statt weißem Ball, Feuerschein. Gilt auch für Gebäudebrände.
+- **Aufschlagstelle:** Brandfleck als geländeangepasstes Netz (`ScorchMark`, ersetzt den runden Decal) und Blechfetzen.
+- **Fahrzeuge, Kisten, Tanklager, Bunker** (`world/materials/prop_weather.gdshader`): Flecken, Rost mit Läufern, Abplatzer, Schlamm unten, Staub oben.
+- **Halle und Gebäude** (`surface.gdshader`): Wellblechdach, Betonboden (wärmeres Grau, Fugen, Ölflecken), Holz mit Vergrauung, Regenläufern und Moos; Werke aus Ziegeln, Dächer aus Wellblech, Schäden verrußen die Flächen, Brandfleck unter Ruinen. Die Innenausstattung des Gefechtsstands ist unverändert.
+- **Stufen** (Einstellung „Texturqualität“): Niedrig = Flugzeug nur Bake, Fahrzeuge/Gerippe nur Grundtextur, Rauch mit 60 % Ballen ohne Turbulenz; Mittel = volle Verwitterung und Panel-Linien; Hoch = dazu Nieten. Flächen-Shader (Wellblech, Beton, Ziegel) rechnen ihre Muster auf allen Stufen, Niedrig ohne Relief. Wrack-Aussehen auf allen Stufen.
+- **Leistung (geschätzt, 1080p, nicht gemessen):**
+
+| Anteil | Niedrig | Mittel (GTX 1660) | Hoch (RTX 3070) |
+|---|---|---|---|
+| Flugzeuge nah (Lack) | ≈ 0 | +0,2 … +0,5 ms | +0,2 … +0,4 ms |
+| Platz: Halle, Fahrzeuge, Gebäude | +0,1 … +0,3 ms | +0,3 … +0,8 ms | +0,2 … +0,5 ms |
+| Wrack mit Rauchsäule, je Stelle aus der Nähe | +0,3 … +0,8 ms | +0,5 … +1,5 ms | +0,4 … +1,0 ms |
+
+  VRAM +≈ 1,5 MB (Rauschen, Ballen-Atlas, Brandfleck). Beim Spielstart ≈ 0,5 s einmalige Texturerzeugung (gemessen auf dem Build-Rechner: 0,47 s). Teuerster Fall: Kamera mitten in mehreren Rauchsäulen (Überzeichnung).
+- Tests `damage/test_paint_g9.gd` (3). Bilder `docs/screens_grafik/g9_{vorher,nachher}_*.png` (`tools/screenshot_g9.gd`, OpenGL/Compatibility unter xvfb). **Unter Vulkan/Forward+ noch nicht geprüft:** Helligkeit unter AgX/SSAO/TAA, Flimmern der Nieten und Linien, Turbulenz des Rauchs.
+
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 
 - **Feld oben rechts nur noch bei Bedarf (L2):** Das Abfertigungsfeld erscheint erst, wenn eine Abfertigung angefordert ist und läuft, danach 8 s mit Ergebnis (Sterne, Bestzeit) – nicht mehr im Wartezustand „bereit – per Funk anfordern“. Der einmalige Funk-Hinweis („Personal kommt nur auf Funk …“) liegt als Papierzettel unten Mitte über der Tasten-Leiste (`TurnaroundDisplay.notice_slip`). Alarm-Banner unverändert. Test `ui_ground/test_ground_hud::test_turnaround_field_only_when_running_m4_7`.
