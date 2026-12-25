@@ -10,6 +10,11 @@ extends Node
 ## Server-autoritativ, deterministisch (nur SimClock-Zeit, Ids aufsteigend). Läuft im SimClock (COMMANDS, Id 13).
 
 const MELDER_DELAY_S := 60.0
+## M4.8 (Teil B Punkt 2): Meldungen unter dieser Güte gelten als unsicher (Kolonnenspur, Funkhorchdienst) – der Melder
+## steckt sie erst spät (UNSURE_DELAY_MUL); der Mensch an der Auswertung bestätigt (steckt) oder verwirft sie.
+const UNSURE_Q := 0.5
+## Führt die KI die Aufklärung, steckt der Melder unsichere Meldungen erst nach dieser Vielfachen Wartezeit.
+const UNSURE_DELAY_MUL := 5.0
 
 static var current: ReconPins = null
 
@@ -43,6 +48,7 @@ func _exit_tree() -> void:
 func setup(rs: RoleService, clock: SimClock = null) -> void:
 	if rs != null:
 		rs.register_handler(RoleCommand.PIN_TARGET, _on_pin_cmd)
+		rs.register_handler(RoleCommand.DISCARD_REPORT, _on_discard_cmd)
 	if clock != null:
 		clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 13, tick)
 
@@ -119,6 +125,26 @@ func _on_pin_cmd(n: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
 	return pin_now(n, int(cmd.get("target_id", 0)))
 
 
+## Unsichere Meldung?
+func is_unsure(n: int, id: int) -> bool:
+	var it := _intel(n)
+	var r := it.record(id) if it != null else null
+	return r != null and r.quality < UNSURE_Q
+
+
+## M4.8: unsichere, noch nicht gesteckte Meldung verwerfen (aus dem Wissen der Nation streichen; neue Sichtung meldet
+## sie wieder). Sichere oder gesteckte Ziele lassen sich nicht verwerfen.
+func _on_discard_cmd(n: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
+	var id := int(cmd.get("target_id", 0))
+	var it := _intel(n)
+	if not Authority.is_server() or it == null or not it.knows(id) or is_pinned(n, id) or not is_unsure(n, id):
+		return false
+	it.forget(id)
+	(_waiting[n] as Dictionary).erase(id)
+	(_sent[n] as Dictionary).erase(id)
+	return true
+
+
 ## SimClock-Schritt: Wartezeiten führen, Startwissen stecken, Melder-KI, vergessene Ziele abziehen.
 func tick(_step := 0) -> void:
 	if not Authority.is_server():
@@ -148,7 +174,8 @@ func tick(_step := 0) -> void:
 				continue
 			if not wait.has(id):
 				wait[id] = now
-			if melder and now - float(wait[id]) >= MELDER_DELAY_S and not (_sent[n] as Dictionary).has(id):
+			var delay := MELDER_DELAY_S * (UNSURE_DELAY_MUL if r != null and r.quality < UNSURE_Q else 1.0)
+			if melder and now - float(wait[id]) >= delay and not (_sent[n] as Dictionary).has(id):
 				if rs == null:
 					pin_now(n, id)
 				elif rs.submit(0, n, RoleService.Role.RECON, RoleCommand.make(RoleCommand.PIN_TARGET, {target_id = id})) == RoleService.Result.OK:

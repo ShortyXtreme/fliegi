@@ -22,7 +22,7 @@ static func role_title(role: int) -> String:
 
 ## Text des Schildes am Haken (für alle gleich).
 static func plate_text(peer: int) -> String:
-	return AI_PLATE if peer <= 0 else "Spieler %d" % peer
+	return AI_PLATE if peer <= 0 else ServerRequests.name_of(peer)     # M4.8: Spielername (Steam folgt)
 
 
 ## Schilder des Bretts: [{role, title, peer, plate, ai}] in fester Reihenfolge.

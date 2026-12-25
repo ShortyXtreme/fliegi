@@ -206,6 +206,17 @@ static func text(r: RadioReport) -> String:
 		&"council_result":
 			return "Lagebesprechung: %s %s%s" % [String(a.get("title", "Frage")), "angenommen" if bool(a.get("accepted", false)) else "abgelehnt",
 				" – der Einsatzleiter gab den Ausschlag" if bool(a.get("tie", false)) else ""]
+		&"ceasefire":
+			if bool(a.get("accepted", false)):
+				return "Waffenstillstand angenommen – %d Minuten Angriffsruhe" % roundi(Council.CEASEFIRE_S / 60.0)
+			return "Waffenstillstand abgelehnt%s" % ((" – " + String(a.reason)) if String(a.get("reason", "")) != "" else "")
+		&"flak_order":
+			var m := int(a.get("mode", 0))
+			var secs := PackedStringArray()
+			for i in 4:
+				if int(a.get("sectors", 15)) & (1 << i):
+					secs.append(RoleDesk.SECTOR_NAMES[i])
+			return "Flak: %s%s" % [RoleDesk.FLAK_MODES[clampi(m, 0, 2)], (" (%s)" % ", ".join(secs)) if m == 2 else ""]
 		&"slip_sent":
 			return "Laufzettel von %s an %s: %s" % [_role_word(int(a.get("from_role", -1))), _role_word(int(a.get("to_role", -1))),
 				Laufzettel.title(StringName(a.get("kind", &"")))]

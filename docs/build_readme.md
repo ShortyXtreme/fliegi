@@ -33,6 +33,24 @@
 - **Betriebsakte:** Am Werkstattbüro liegt links statt der Kreidetafel eine Akte mit Formblatt: Einsatzbereitschaft als Balken, Wartungskarte je Maschine (Schäden rot schraffiert, Sprit/Munition/Zelle), Platz-Lager als Säulen. Die anderen Plätze zeigen ihre Meldungen in derselben Mappe (Diagramme folgen).
 - **HUD:** Das Feld „Abfertigung“ oben rechts kommt nur noch, wenn eine Abfertigung läuft (und kurz mit dem Ergebnis) – nicht mehr im Wartezustand. Der Funk-Hinweis liegt einmalig als Zettel unten. Feindmeldungen nennen jetzt den **Ort vom Platz aus** („etwa 8 km südwestlich vom Platz (D6), Richtung Platz“) statt nur den Kurs. Die **Kniekarte** ist ein Kartenbrett in Klarsichthülle mit Lederband.
 
+## Neu: Arbeitsplätze Teil B (Branch m4-8-teilb, noch nicht gebaut)
+
+Jedes Pult hat jetzt eine eigene, **bedienbare Betriebsakte** (links), oft mit mehreren Blättern (Reiter oben).
+- **Bedienung:** ↑↓ / Steuerkreuz / linker Stick wählen ein Feld (erst auf dem Blatt, dann in der Mappe), Enter bzw. A
+  führt aus. Felder zum „Ziehen“ (Fähnchen, Baukarten, Lagerkarten): einmal A zum Aufnehmen, auf dem Ziel A zum Ablegen –
+  mit der Maus einfach ziehen. Regler (Mindestbestand): ←/→ bzw. Steuerkreuz links/rechts, Mausrad oder Klick in die
+  Säule. Blätter umschlagen: Bild↑/Bild↓ bzw. LB/RB. Esc/B legt zuerst zurück, was in der Hand ist.
+- **Schreibstube:** Kolonne aus dem Kasten „freie Kolonnen“ auf eine Strecke ziehen = Fahrt; Lagerkarten umstecken = Vorrang;
+  die Lagertafel in der Halle zeigt echte Zahlen (nur wer den Nachschub hält, kann sie lesen).
+- **Auswertung:** Bild markieren = Lupe; „Stecken“ bestätigt, „Verwerfen“ streicht unsichere Meldungen (Horchfunk);
+  Aufklärungsflug per Laufzettel.
+- **Flugleitung:** Baukarte auf einen freien Bauplatz ziehen; Flak frei / halten / nur Sektoren; Alarmstart-Glocke (hörbar).
+- **Werkstatt:** Reparaturzeit auf jeder Wartungskarte; Blatt „Zeichenbrett“: Forschung der Lagebesprechung vorschlagen.
+- **Einsatztafel:** Aufträge mit Sammelzeit, Kopfgelder, Anfragen annehmen; Bericht nach der Landung.
+- **Lagetisch:** Tischglocke bei jeder Frage, Stimmkarten auf dem Tisch. Feldtelefon klingelt bei neuen Laufzetteln,
+  Rückfrage an den Absender möglich. Waffenstillstand: Rot entscheidet jetzt wirklich (angenommen = 10 min Angriffsruhe).
+- Bitte prüfen: ob Ziehen/Ablegen mit Controller verständlich ist, ob die Glocken zu laut/leise sind, Lesbarkeit bei 1080p.
+
 ## Neu: Gefechtsstand in der Halle (Branch gefechtsstand, noch nicht gebaut)
 
 - **Hinten in der ersten Halle ist jetzt der Gefechtsstand:** eine Bretterwand mit Durchgang und Schild „GEFECHTSSTAND“, Holzboden, Lampen. In der Mitte steht der **Lagetisch** (der Kartentisch von bisher), ringsum die **Arbeitsplätze**: links Schreibstube Nachschub und Auswertung Aufklärung, rechts Flugleitung (Platzleitung) und Werkstattbüro, hinten die Einsatztafel der Piloten. Vorn bleibt die Halle frei.

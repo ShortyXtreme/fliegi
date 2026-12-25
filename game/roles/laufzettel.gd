@@ -13,14 +13,22 @@ const AMMO := &"slip_ammo"
 const FUEL := &"slip_fuel"
 const REPAIR := &"slip_repair"
 const RECON := &"slip_recon"
-const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON]
+## M4.8 (Teil B Punkt 2): Aufklärung → Einsatzleiter „Aufklärungsflug“. Gleiche Art wie die Anfrage der Aufklärungs-KI
+## (RequestBus &"recon_flight"), damit der Staffelplaner sie wie bisher plant (SquadronPlanner._on_request).
+const RECON_FLIGHT := &"recon_flight"
+## M4.8 (Teil B Punkt 7): Rückfrage-Zettel – der Empfänger fragt beim Absender nach („noch nötig?“). Der Absender
+## antwortet „bleibt“ (Frist des Auftrags beginnt neu) oder „zurückziehen“ (Auftrag fällt weg). Kein Zettel von Hand.
+const QUERY := &"slip_query"
+const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT, QUERY]
 const TO_ROLE := {
 	&"slip_ammo": RoleService.Role.SUPPLY, &"slip_fuel": RoleService.Role.SUPPLY,
 	&"slip_repair": RoleService.Role.FIELD, &"slip_recon": RoleService.Role.RECON,
+	&"recon_flight": RoleService.Role.COMMAND,
 }
 const TITLES := {
 	&"slip_ammo": "Munition und Bomben zum Platz", &"slip_fuel": "Flugbenzin zum Platz",
 	&"slip_repair": "Schaden instandsetzen", &"slip_recon": "Bestätigte Ziele auf den Lagetisch stecken",
+	&"recon_flight": "Aufklärungsflug", &"slip_query": "Rückfrage",
 }
 ## Wer darf welchen Schein schreiben (Rolle -> Arten). Piloten (Bereitschaftsraum) dürfen ohne Rolle.
 const FROM := {
@@ -28,7 +36,7 @@ const FROM := {
 	RoleService.Role.SUPPLY: [&"slip_repair"],
 	RoleService.Role.FIELD: [&"slip_ammo", &"slip_fuel"],
 	RoleService.Role.WORKSHOP: [&"slip_ammo", &"slip_fuel", &"slip_repair"],
-	RoleService.Role.RECON: [],
+	RoleService.Role.RECON: [&"recon_flight"],
 	RoleService.Role.PILOT: [&"slip_ammo", &"slip_repair"],
 }
 const DEADLINE_S := 180.0
@@ -85,6 +93,19 @@ func send(peer: int, nation: int, from_role: int, kind: StringName, payload: Dic
 		if r.kind == kind and int(r.payload.get("structure_id", 0)) == int(payload.get("structure_id", 0)):
 			return 0          # liegt schon im Korb
 	var p := payload.duplicate(true)
+	if kind == RECON_FLIGHT and not p.has("pos"):
+		var view := NationView.new(nation)
+		var now := SimClock.now_s()
+		var pos := Knowledge.next_search_point(view, Briefing._home(view), now)
+		if pos == Vector3.INF:                       # alles abgesucht: ältestes bekanntes Feindziel neu aufklären
+			var oldest: IntelRecord = null
+			for r in view.enemy_known(DamageEvent.TargetKind.STRUCTURE):
+				if oldest == null or r.age_s(now) > oldest.age_s(now):
+					oldest = r
+			if oldest == null:
+				return 0
+			pos = oldest.position
+		p["pos"] = pos
 	p["from_peer"] = peer
 	p["label"] = title(kind)
 	var id := bus.post(nation, from_role, to_role, kind, p, DEADLINE_S, 0, &"accept")
@@ -116,6 +137,27 @@ func answer(peer: int, request_id: int, choice: StringName) -> bool:
 	return bus.answer(request_id, choice, peer)
 
 
+## Rückfrage zu einem Schein (Inhaber der Empfänger-Rolle): Zettel an den Absender. Rückgabe: Id der Rückfrage (0 = nein).
+func query(peer: int, request_id: int) -> int:
+	var bus := RequestBus.current
+	var rs := RoleService.current
+	if not Authority.is_server() or bus == null or rs == null:
+		return 0
+	var r := bus.get_request(request_id)
+	if r == null or not is_slip(r.kind) or r.kind == QUERY or peer <= 0 or rs.occupant(r.nation, r.to_role) != peer:
+		return 0
+	for q in bus.open_of_kind(r.nation, QUERY):
+		if int(q.payload.get("about_id", 0)) == request_id:
+			return 0
+	r.deadline_s = SimClock.now_s() + DEADLINE_S          # solange gefragt wird, läuft die Frist nicht ab
+	var id := bus.post(r.nation, r.to_role, r.from_role, QUERY, {about_id = request_id, about = String(r.kind),
+		label = "Rückfrage von %s: %s – noch nötig?" % [RoleService.ROLE_NAMES[r.to_role], title(r.kind)], from_peer = peer},
+		DEADLINE_S, 0, &"accept")
+	if id != 0 and RadioReports.current != null:
+		RadioReports.current.post(r.nation, 0, &"slip_sent", {from_role = r.to_role, to_role = r.from_role, kind = QUERY}, 1)
+	return id
+
+
 ## SimClock: KI-geführte Empfänger bearbeiten ihre Scheine nach AI_DELAY_S.
 func tick(_step := 0) -> void:
 	var bus := RequestBus.current
@@ -124,19 +166,30 @@ func tick(_step := 0) -> void:
 		return
 	var now := SimClock.now_s()
 	for n in Nations.COUNT:
-		for role in [RoleService.Role.SUPPLY, RoleService.Role.FIELD, RoleService.Role.RECON]:
-			if rs != null and not rs.ai_drives(n, role):
+		for role in RoleService.Role.values():
+			if role == RoleService.Role.PILOT or (rs != null and not rs.ai_drives(n, role)):
 				continue
 			for r in inbox(n, role):
-				if now - (r.deadline_s - DEADLINE_S) >= AI_DELAY_S:
+				var routine: bool = role in [RoleService.Role.SUPPLY, RoleService.Role.FIELD, RoleService.Role.RECON]
+				if (routine or r.kind == QUERY) and now - (r.deadline_s - DEADLINE_S) >= AI_DELAY_S:
 					bus.answer(r.id, &"accept", 0)
 
 
 func _on_resolved(r: RequestBus.Request, choice: StringName) -> void:
-	if r == null or not is_slip(r.kind):
-		return
+	if r == null or not is_slip(r.kind) or not r.payload.has("label"):
+		return            # Anfragen der KI derselben Art (recon_flight) sind keine Zettel
 	var ok := false
-	if choice == &"accept":
+	if r.kind == QUERY:
+		var orig := RequestBus.current.get_request(int(r.payload.get("about_id", 0))) if RequestBus.current != null else null
+		if orig != null:
+			if choice == &"decline":
+				RequestBus.current.answer(orig.id, &"decline", r.answered_by)      # Absender zieht zurück
+			else:
+				orig.deadline_s = SimClock.now_s() + DEADLINE_S                     # bleibt: Frist neu
+		return
+	if r.kind == RECON_FLIGHT:
+		ok = choice == &"accept"          # plant der Staffelplaner (SquadronPlanner._on_request)
+	elif choice == &"accept":
 		ok = execute(r.nation, r.kind, r.payload) == RoleService.Result.OK
 	done.append({id = r.id, nation = r.nation, kind = r.kind, from_role = r.from_role, to_role = r.to_role, ok = ok,
 		by_peer = r.answered_by, t = SimClock.now_s(), choice = choice})

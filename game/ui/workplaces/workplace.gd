@@ -20,6 +20,7 @@ const SWING_S := 0.7
 const SLIP_SEND := &"slip_send"           ## {slip, payload}
 const SLIP_ANSWER := &"slip_answer"       ## {request_id, choice}
 const PILOT_ANSWER := &"pilot_answer"     ## {request_id, choice}
+const SLIP_QUERY := &"slip_query_ask"     ## {request_id} M4.8: Rückfrage an den Absender
 ## M4.7 (Feedback M4.6 L23, PO 23.12.): Rolle direkt am Pult holen bzw. abgeben – dasselbe wie am Steckbrett
 ## (PegBoard.hang/unhang → RoleService), das Schild wandert sichtbar ans bzw. vom Brett.
 const TAKE_ROLE := &"take_role"
@@ -48,6 +49,22 @@ var _prev_cam: Camera3D
 var _swing_t := -1.0
 var _from := Transform3D()
 var _basket_t := 0.0
+## M4.8 (Teil B Punkt 1): Schreibstube – Verlaufskurve (Anzeige) und Kreidezahlen auf der Lagertafel / Fähnchen am
+## Fahrtenbrett in der Halle.
+var history: StockHistory = null
+var chalk: Label3D = null
+var route_pins: Array = []
+var _hall_t := 0.0
+## M4.8 (Teil B Punkt 3): Alarmstart-Glocke an der Flugleitung (läutet bei RoleDesk.alarm_ordered der eigenen Nation).
+var bell: Node3D = null
+var bell_rings := 0
+## M4.8 (Teil B Punkt 7): Feldtelefon klingelt, wenn ein neuer Laufzettel im Korb liegt.
+var phone: Node3D = null
+var phone_rings := 0
+var _last_inbox := 0
+var _bell_t := -1.0
+var _bell_voice: AudioStreamPlayer3D = null
+const BELL_S := 4.0
 
 
 func role() -> int:
@@ -163,7 +180,28 @@ func _process(dt: float) -> void:
 	_basket_t += dt
 	if basket != null and _basket_t >= 0.5:
 		_basket_t = 0.0
-		HallProps.set_inbox_count(basket, inbox_count())
+		var n := inbox_count()
+		HallProps.set_inbox_count(basket, n)
+		if n > _last_inbox:
+			ring_phone()
+		_last_inbox = n
+	_hall_t += dt
+	if _hall_t >= 1.0:
+		_hall_t = 0.0
+		update_hall_props()
+	if bell != null:
+		if RoleDesk.current != null and not RoleDesk.current.alarm_ordered.is_connected(_on_alarm):
+			RoleDesk.current.alarm_ordered.connect(_on_alarm)
+		if _bell_t >= 0.0:
+			_bell_t += dt
+			var k := bell.get_node_or_null("Schale") as Node3D
+			if k != null:
+				k.rotation.z = sin(_bell_t * 38.0) * 0.12 * clampf(1.0 - _bell_t / BELL_S, 0.0, 1.0)
+			if _bell_t >= BELL_S:
+				_bell_t = -1.0
+				if _bell_voice != null and is_instance_valid(_bell_voice):
+					_bell_voice.stop()
+				_bell_voice = null
 	if _swing_t >= 0.0 and camera != null:
 		_swing_t += dt
 		var k := clampf(_swing_t / SWING_S, 0.0, 1.0)
@@ -177,6 +215,89 @@ func _process(dt: float) -> void:
 
 
 # --- Inhalt (headless prüfbar) ---------------------------------------------------------------------------------
+
+## Zusatzdaten für die Betriebsakte (OperationsFile.data): Inhaber (bedienbar) und je Ort eigene Quellen.
+func akte_opts(peer: int) -> Dictionary:
+	var o := {holder = is_holder(peer), peer = peer, nation = nation_id}
+	if history != null:
+		history.sample(NationView.new(nation_id), SimClock.now_s())
+		o.history = history
+	return o
+
+
+## Wer schaut hier zu (lokaler Spieler)? Für Requisiten, die nur der Inhaber lesen kann (Kreidezahlen).
+func local_reader() -> int:
+	return user_peer if user_peer != 0 else Authority.local_peer_id()
+
+
+## Requisiten in der Halle nachführen (1 Hz): Kreidezahlen der Lagertafel (nur für den Nachschub lesbar, sonst
+## verwischt), Fähnchen am Fahrtenbrett an der Stelle ihrer Kolonne.
+func update_hall_props() -> void:
+	if history != null:
+		history.sample(NationView.new(nation_id), SimClock.now_s())
+	if chalk != null:
+		var t := chalk_text(nation_id, is_holder(local_reader()))
+		if chalk.text != t:
+			chalk.text = t
+		chalk.modulate.a = 0.92 if is_holder(local_reader()) else 0.45
+	if not route_pins.is_empty():
+		var cs := ConvoyService.current
+		var flags: Array = []
+		if cs != null:
+			for c in cs.convoys(nation_id):
+				if c.kind == Convoy.Kind.TRUCKS and c.state != Convoy.State.IDLE and c.state != Convoy.State.LOST:
+					flags.append(AkteSupply.progress(cs, c))
+		for i in route_pins.size():
+			var pin: Node3D = route_pins[i]
+			var f: float = flags[i] if i < flags.size() else 0.0
+			if i < flags.size():
+				pin.position = Vector3(lerpf(-0.36, 0.36, f), 0.16 - i * 0.12, 0.0)
+			else:
+				pin.position = Vector3(-0.36 + i * 0.06, -0.34, 0.0)      # im Kasten (frei)
+
+
+func _on_alarm(nation: int, _count: int) -> void:
+	if nation == nation_id:
+		ring_bell()
+
+
+## Alarmstart-Glocke läuten: echte Aufnahme „alarm_bell“ (Schleife, nach BELL_S aus), Schale schwingt.
+func ring_bell() -> void:
+	bell_rings += 1
+	_bell_t = 0.0
+	var sd := SoundDirector.instance
+	if sd != null and is_instance_valid(sd) and bell != null and bell.is_inside_tree():
+		_bell_voice = sd.play_3d("alarm_bell", bell.global_position, "Umgebung", 2.0, 1.0, 30.0)
+
+
+## Feldtelefon klingeln (synthetisiert, SynthBells „phone_ring“) – am Pult mit Telefon, sonst am Korb.
+func ring_phone() -> void:
+	phone_rings += 1
+	SynthBells.register()
+	var sd := SoundDirector.instance
+	var at: Node3D = phone if phone != null else basket
+	if sd != null and is_instance_valid(sd) and at != null and at.is_inside_tree():
+		sd.play_3d("phone_ring", at.global_position, "Umgebung", 0.0, 1.0, 12.0)
+
+
+## Kreidezahlen der Lagertafel: Platz-Lager mit Zahlen; readable = false → verwischt (Ziffern unleserlich).
+static func chalk_text(nation: int, readable: bool) -> String:
+	var ne: NationEconomy = Economy.current.nation(nation) if Economy.current != null else null
+	if ne == null:
+		return ""
+	var rows := PackedStringArray()
+	for pair in [[&"fuel_store", Goods.AVGAS, "Benzin"], [&"ammo_bunker", Goods.AMMO_792, "MG-Mun."],
+			[&"ammo_bunker", Goods.BOMB50, "Bomben 50"], [&"depot", Goods.AVGAS, "Depot Benz."]]:
+		var s := ne.first_of(pair[0])
+		if s == null:
+			continue
+		var v := roundi(Goods.available(ne.store(s.id), pair[1]))
+		var num := OperationsFile._num(float(v))
+		if not readable:
+			num = num.replace("0", "~").replace("1", "~").replace("2", "~").replace("3", "~").replace("4", "~") \
+				.replace("5", "~").replace("6", "~").replace("7", "~").replace("8", "~").replace("9", "~")
+		rows.append("%s  %s" % [pair[2], num])
+	return "\n".join(rows)
 
 func context(peer: int) -> WorkplaceContext:
 	var c := WorkplaceContext.new(NationView.new(nation_id), role(), peer)
@@ -202,7 +323,7 @@ func status_text(peer: int) -> String:
 		return "Ihr Arbeitsplatz – Sie führen %s." % PegBoard.role_title(role())
 	if o == 0:
 		return "Die KI führt %s. „Namensschild hierher holen“, um hier selbst zu arbeiten (oder am Steckbrett aufhängen)." % PegBoard.role_title(role())
-	return "Spieler %d führt %s." % [o, PegBoard.role_title(role())]
+	return "%s führt %s." % [ServerRequests.name_of(o), PegBoard.role_title(role())]
 
 
 ## Alles, was die Oberfläche zeigt: {title, status, hint, lines, actions, inbox, slips}. Nur Daten des Ortes.
@@ -221,9 +342,15 @@ func content(peer: int) -> Dictionary:
 		for r in Laufzettel.current.inbox(nation_id, role()):
 			var e := {id = r.id, label = "Laufzettel von %s: %s" % [RoleService.ROLE_NAMES[r.from_role], Laufzettel.title(r.kind)],
 				left_s = maxf(0.0, r.deadline_s - now), choices = []}
-			if is_holder(peer):
+			if r.kind == Laufzettel.QUERY:
+				e.label = String(r.payload.get("label", "Rückfrage"))
+			if is_holder(peer) and r.kind == Laufzettel.QUERY:
+				e.choices = [{label = "Bleibt – Auftrag gilt", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
+					{label = "Zurückziehen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
+			elif is_holder(peer):
 				e.choices = [{label = "Erledigen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
-					{label = "Ablehnen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
+					{label = "Ablehnen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}},
+					{label = "Rückfrage an %s" % RoleService.ROLE_NAMES[r.from_role], cmd = {kind = SLIP_QUERY, request_id = r.id}}]
 			out.inbox.append(e)
 	if holder:
 		for k in Laufzettel.FROM.get(role(), []):
@@ -274,6 +401,11 @@ func request(peer: int, cmd: Dictionary) -> int:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if Laufzettel.current.answer(peer, int(cmd.get("request_id", 0)),
 				StringName(cmd.get("choice", &""))) else RoleService.Result.NOT_OCCUPANT
+		SLIP_QUERY:
+			if Laufzettel.current == null:
+				return RoleService.Result.INVALID
+			return RoleService.Result.OK if Laufzettel.current.query(peer, int(cmd.get("request_id", 0))) != 0 \
+				else RoleService.Result.NOT_OCCUPANT
 		TAKE_ROLE:
 			if place_id == Workplaces.PILOTS:
 				return RoleService.Result.BAD_ROLE
@@ -288,6 +420,14 @@ func request(peer: int, cmd: Dictionary) -> int:
 			if r == null or r.to_role != RoleService.Role.PILOT or r.nation != nation_id:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if bus.answer(r.id, StringName(cmd.get("choice", &"")), peer) else RoleService.Result.INVALID
+	if k == Council.PROPOSE:
+		# M4.8 (Teil B Punkt 4): Werkstattbüro schlägt am Zeichenbrett eine Forschungsrichtung vor – entschieden wird
+		# am Lagetisch (Abstimmung, Glocke). Andere Themen und Plätze: nur am Lagetisch.
+		if place_id != Workplaces.WORKSHOP or int(cmd.get("topic", -1)) != Council.Topic.RESEARCH or Council.current == null:
+			return RoleService.Result.NOT_ALLOWED
+		if not is_holder(peer):
+			return RoleService.Result.NOT_OCCUPANT
+		return Council.current.propose(peer, nation_id, Council.Topic.RESEARCH, cmd.get("cmd", {}))
 	if Council.is_big(k, cmd):
 		return RoleService.Result.NOT_ALLOWED     # große Entscheidungen nur am Lagetisch (Abstimmung)
 	var rs := RoleService.current
@@ -308,12 +448,26 @@ func _build_props() -> void:
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
 			var b := HallProps.board(props, 1.4, 0.9, Color(0.14, 0.20, 0.17), "LAGER", Vector3(-0.45, 1.75, -0.55))
-			HallProps.chalk_grid(b, 1.4, 0.9, 3, 4)
+			# M4.8: echte Kreidezahlen statt Raster (nur der Nachschub kann sie lesen)
+			chalk = HallProps.label(b, "", Vector3(-0.60, 0.24, 0.02), 0.0030, 26, Color(0.93, 0.93, 0.88))
+			chalk.name = "Kreidezahlen"
+			chalk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			chalk.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			chalk.line_spacing = 2.0
+			history = StockHistory.new()
 			var f := HallProps.board(props, 0.9, 0.9, Color(0.62, 0.48, 0.30), "FAHRTENBRETT", Vector3(0.85, 1.75, -0.55))
+			for k in 4:                           # Strecken (Schnüre) auf dem Brett
+				HallProps.box(f, Vector3(0.74, 0.006, 0.004), HallProps.mat("schnur", Color(0.25, 0.18, 0.10), 1.0), Vector3(0, 0.16 - k * 0.12, 0.018))
 			for i in 4:
-				HallProps.cyl(f, 0.015, 0.015, 0.03, HallProps.mat("stift_%d" % i, [Color(0.7, 0.1, 0.1), Color(0.1, 0.3, 0.7), Color(0.1, 0.5, 0.2), Color(0.8, 0.7, 0.1)][i]),
-					Vector3(-0.3 + i * 0.2, 0.1 - 0.12 * (i % 2), 0.03), Vector3(PI * 0.5, 0, 0))
-			HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
+				var pin := Node3D.new()
+				pin.name = "Faehnchen_%d" % i
+				f.add_child(pin)
+				pin.position = Vector3(-0.36 + i * 0.06, -0.34, 0.0)
+				var m := HallProps.cyl(pin, 0.015, 0.015, 0.03, HallProps.mat("stift_%d" % i, [Color(0.7, 0.1, 0.1), Color(0.1, 0.3, 0.7), Color(0.1, 0.5, 0.2), Color(0.8, 0.7, 0.1)][i]),
+					Vector3(0, 0, 0.03), Vector3(PI * 0.5, 0, 0))
+				m.set_meta("keep", true)          # bewegt sich – nicht mit den Requisiten zusammenfassen
+				route_pins.append(pin)
+			phone = HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
 		Workplaces.RECON:
 			HallProps.light_table(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
@@ -325,11 +479,12 @@ func _build_props() -> void:
 			HallProps.desk(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
-			HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
+			phone = HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
 			HallProps.phone(props, Vector3(0.2, 0.78, -0.25), 0.1)
 			var b := HallProps.board(props, 1.3, 0.9, Color(0.18, 0.30, 0.55), "BAUPLAN", Vector3(-0.4, 1.75, -0.55))
 			HallProps.chalk_grid(b, 1.3, 0.9, 2, 3)
 			HallProps.board(props, 0.8, 0.9, Color(0.14, 0.20, 0.17), "POSTEN", Vector3(0.75, 1.75, -0.55))
+			bell = HallProps.alarm_bell(props, Vector3(-1.32, 1.95, -0.52))
 		Workplaces.WORKSHOP:
 			HallProps.desk(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)

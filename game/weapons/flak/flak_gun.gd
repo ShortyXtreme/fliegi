@@ -116,7 +116,7 @@ func pick_target() -> Node3D:
 		if n.has_method("seat_on_ground") and n.seat_on_ground():
 			continue
 		var d := p.distance_to(n.global_position)
-		if d < best_d:
+		if d < best_d and RoleDesk.flak_allows(nation_id, p, n.global_position):   # M4.8: Flak-Fernsprecher
 			best_d = d
 			best = n
 	return best
