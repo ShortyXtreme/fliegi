@@ -38,7 +38,7 @@ func _ready() -> void:
 	for sx in [-W * 0.5 - 0.04, W * 0.5 + 0.04]:
 		HallProps.box(self, Vector3(0.08, TOP + 0.3, 0.08), post, Vector3(sx, (TOP + 0.3) * 0.5, 0))
 	HallProps.label(self, "STECKBRETT", Vector3(0, TOP + 0.08, 0.025), 0.004, 48, Color(0.95, 0.90, 0.74))
-	HallProps.lamp(self, Vector3(0, TOP + 0.75, 0.55), 0.9, 3.5)
+	HallProps.lamp(self, Vector3(0, TOP + 0.55, 0.55), 0.9, 3.5, Workplaces.CEILING_Y)   # M4.9: hängt an der Decke des Anbaus
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0

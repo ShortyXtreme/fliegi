@@ -339,6 +339,8 @@ func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> fl
 			return AkteField.draw(self, sec, x, y, w, y_max)
 		&"drafting":
 			return AkteWorkshop.draw(self, sec, x, y, w, y_max)
+		&"wishes":
+			return AkteWorkshop.draw_wishes(self, sec, x, y, w, y_max)
 		&"chalkboard", &"requests", &"report":
 			return AkteBoard.draw(self, sec, x, y, w, y_max)
 		_:

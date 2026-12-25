@@ -411,6 +411,8 @@ func _check(a: Aircraft) -> void:
 		return
 	if not board.open_jobs(a).is_empty() or not needs_service(a):
 		return
+	if HangarService.in_hall(a) or HangarService.is_towing(a):
+		return                   # M4.9: in der Halle/am Seil – Wagen und Personal kommen erst am Abstellplatz
 	if auto_exclude.has(a) or radio_only(a):
 		# M3.5: Selbstbedienung – Jobs für den Spieler anlegen, die das KI-Personal nicht nimmt.
 		# M3.18 (G3): schon beim Anlegen als „wartet auf Funk“ markiert (reserved vor add_job,
@@ -460,6 +462,15 @@ func command(cmd: int, target: Node, crew: Node = null) -> int:
 		t = follow_target if follow_target != null and is_instance_valid(follow_target) else target
 	elif t == null and cmd not in [C.FULL_SERVICE, C.PAUSE, C.TRUCK_HOME, C.CART_HOME] and not player_aircraft.is_empty():
 		t = player_aircraft[0]
+	# M4.9: Schleppen (Halle ↔ Abstellplatz) über ServerRequests → HangarService
+	if cmd == C.TOW_OUT or cmd == C.TOW_IN:
+		if not (t is Aircraft):
+			return 0
+		var r := ServerRequests.tow(1, (t as Aircraft).entity_id, cmd == C.TOW_IN)
+		return 1 if r == RoleService.Result.OK or r == ServerRequests.PENDING else 0
+	if cmd in GroundCrewBrain.JOB_COMMANDS and t is Aircraft and (HangarService.in_hall(t) or HangarService.is_towing(t)):
+		report("%s steht in der Halle – erst hinausschleppen (Kanal 4), dann kommen wir." % _name_of(t), null, &"crew")
+		return 1
 	# M4.1 (Feedback M4.0 H6): Tankwagen tankt gerade eine andere Maschine -> nicht wegreißen, sondern
 	# Auftrag vormerken; der Tankwart meldet sich und kommt, sobald abgekoppelt und eingerollt.
 	if cmd in TRUCK_QUEUE_COMMANDS and t != null:

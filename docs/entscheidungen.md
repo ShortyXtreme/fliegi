@@ -38,6 +38,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 21.12.2026 | **Änderung Arbeitsplätze:** Kein eigenes Gefechtsstand-Gebäude und keine verteilten Orte – **alle Arbeitsplätze als Tische in der Halle rund um den Planungstisch** (abgegrenzter Bereich, Halle bleibt für Flugzeuge nutzbar); Steckbrett in der Halle. Übrige Regeln vom 20.12. bleiben. |
 
 | 25.12.2026 | Hallen + Flugzeuge (PO) | Flugzeuge stehen am Start und nach Neubau in den verschiedenen Hallen des Platzes und müssen hinausgeschleppt werden (KI per Befehl oder selbst ziehen). Der Gefechtsstand (Tische, Steckbrett, Lagetisch) zieht aus der Flugzeughalle in einen Büro-Anbau hinten an der Halle. Halle aufräumen: Lampen hängen an Trägern/stehen auf Tischen, nichts „hineingeworfen“. |
+| 25.12.2026 | Forschungs- und Bewaffnungstafel (PO-Zusatz) | Im Büro-Anbau: Forschungstafel (erforscht/läuft, für alle lesbar) und Bewaffnungstafel mit Wunschliste der Piloten. Entscheidet die Rolle Werkstatt & Bodenpersonal (Vertrag: `SET_LOADOUT` gehört der Werkstatt) am Werkstattbüro (Blatt „Wünsche“: bestätigen/anderer Satz/ablehnen mit Grund Lager/Forschung); KI-Werkstatt nach Lager und Forschung. Wirksam bei der nächsten Abfertigung, Rückmeldung an den Piloten. Umgesetzt M4.9. |
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
 |---|---|---|

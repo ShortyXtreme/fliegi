@@ -61,6 +61,8 @@ var red_post: Gefechtsstand
 var council: Council
 var pins: ReconPins
 var slips: Laufzettel
+## M4.9: Bewaffnungs-Wunschliste (Tafel im Anbau, Blatt am Werkstattbüro).
+var wishes: ArmsWishes
 var hud: MatchHud
 var adapter: RadioRoleAdapter
 ## Lokaler Spieler (offline Peer 1).
@@ -170,6 +172,11 @@ func _services() -> void:
 	council = gs.council
 	pins = gs.pins
 	slips = gs.slips
+	wishes = gs.wishes
+	# M4.9: Rückmeldung der Werkstatt an den Piloten (eigener Peer) im Meldungsfeld
+	wishes.reported.connect(func(n: int, p: int, text: String):
+		if n == BLUE and p == peer:
+			_feed(text, &"arms_wish"))
 	for n in Nations.COUNT:
 		var ai := NationAI.create(n)
 		ai.register(clock)
@@ -504,6 +511,7 @@ func _setup_table() -> void:
 		post.peg_board.handover_changed.connect(func(p: int, pol: int):
 			if p == peer:
 				handover_policy = pol)
+		post.arms_board.message.connect(func(t: String): _feed(t))
 		for w in post.workplaces.values():
 			(w as Workplace).nation_ai = ais[BLUE] if BLUE < ais.size() else null
 			(w as Workplace).opened.connect(_on_workplace_opened)
@@ -519,6 +527,9 @@ func _setup_table() -> void:
 		table.global_position = p + Vector3(0, 1.0, 0)
 	table.opened.connect(_on_table_opened)
 	table.closed.connect(_on_table_closed)
+	# M4.9: Meldungen des Schleppens (Platz Blau) ins Meldungsfeld
+	if ops.hangars != null and ops.hangars.enabled:
+		ops.hangars.message.connect(func(t: String, _a: Node3D): _feed(t, &"tow"))
 	var af = game.get("airfields")
 	if af is Dictionary:
 		for k in af:

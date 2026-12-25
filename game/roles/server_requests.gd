@@ -120,6 +120,31 @@ static func presence(peer: int, nation: int, here: bool) -> void:
 		Council.current.set_present(peer, nation, here)
 
 
+## M4.9: Bewaffnungstafel – Pilot heftet einen Wunsch für seine Maschine an (ArmsWishes.wish).
+static func arms_wish(peer: int, nation: int, key: StringName) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_arms_wish", nation, String(key))
+		return PENDING
+	return ArmsWishes.current.wish(peer, nation, key) if ArmsWishes.current != null else RoleService.Result.INVALID
+
+
+## M4.9: Werkstatt entscheidet über einen Wunsch (bestätigen/ändern/ablehnen).
+static func arms_decide(peer: int, nation: int, aircraft_id: int, choice: StringName, cmd: Dictionary = {}) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_arms_decide", nation, aircraft_id, String(choice), _wire(cmd))
+		return PENDING
+	return ArmsWishes.current.decide(peer, nation, aircraft_id, choice, cmd) if ArmsWishes.current != null else RoleService.Result.INVALID
+
+
+## M4.9: Flugzeug aus der Halle schleppen lassen bzw. hinein (HangarService.request_tow) – Bodenmannschaft per Funk,
+## Flugleitung oder Interaktion an der Maschine. into_hall = true: zurück in die Halle.
+static func tow(peer: int, aircraft_id: int, into_hall: bool) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_tow", aircraft_id, into_hall)
+		return PENDING
+	return HangarService.request_tow_id(aircraft_id, into_hall, peer)
+
+
 ## Befehle über das Netz: StringName/Vector3 bleiben in Variant erhalten; nur Callables und Objekte fliegen raus.
 static func _wire(cmd: Dictionary) -> Dictionary:
 	var out := {}
@@ -184,6 +209,24 @@ func _rpc_vote(nation: int, role: int, choice: String) -> void:
 func _rpc_presence(nation: int, here: bool) -> void:
 	if Authority.is_server() and Council.current != null:
 		Council.current.set_present(_sender(), nation, here)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_arms_wish(nation: int, key: String) -> void:
+	if Authority.is_server() and ArmsWishes.current != null:
+		_reply("arms_wish", ArmsWishes.current.wish(_sender(), nation, StringName(key)))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_arms_decide(nation: int, aircraft_id: int, choice: String, cmd: Dictionary) -> void:
+	if Authority.is_server() and ArmsWishes.current != null:
+		_reply("arms_decide", ArmsWishes.current.decide(_sender(), nation, aircraft_id, StringName(choice), cmd))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_tow(aircraft_id: int, into_hall: bool) -> void:
+	if Authority.is_server():
+		_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
 
 
 @rpc("authority", "call_remote", "reliable")
