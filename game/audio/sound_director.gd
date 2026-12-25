@@ -219,7 +219,7 @@ func play_3d_delayed(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1
 		play_3d(n, pos, bus, db, pitch, unit)
 		return
 	played[n + "_pending"] = int(played.get(n + "_pending", 0)) + 1
-	get_tree().create_timer(minf(d / SOUND_MPS, SOUND_DELAY_MAX)).timeout.connect(func():
+	get_tree().create_timer(minf(d / SOUND_MPS, SOUND_DELAY_MAX), false).timeout.connect(func():   # M4.9: ruht in der Pause
 		play_3d(n, pos, bus, db, pitch, unit))
 
 
@@ -341,7 +341,7 @@ func _check_whiz(shooter: Node) -> void:
 		return
 	_whiz_t = now + 0.3
 	played["whiz"] = int(played.get("whiz", 0)) + 1
-	get_tree().create_timer(d / 850.0).timeout.connect(func():
+	get_tree().create_timer(d / 850.0, false).timeout.connect(func():
 		if is_instance_valid(player):
 			var side := player.global_basis.x * randf_range(-6.0, 6.0) + player.global_basis.y * randf_range(-3.0, 3.0)
 			play_3d("whiz", player.global_position + side, "Waffen", -2.0, randf_range(0.9, 1.15), 10.0))

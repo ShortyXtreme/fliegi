@@ -229,7 +229,7 @@ func _ready() -> void:
 		add_child(st)
 	# M3.8: Windmeldung des Bodenpersonals kurz nach dem Start (grob, ohne Zahlen)
 	if Weather.enabled() and DisplayServer.get_name() != "headless":
-		get_tree().create_timer(4.0).timeout.connect(func():
+		get_tree().create_timer(4.0, false).timeout.connect(func():
 			if hud != null and is_instance_valid(hud) and hud.combat != null:
 				hud.combat.kill_feed.add_text(null, "Bodenpersonal: %s." % Weather.report(), player_aircraft))
 	if m4 != null:
