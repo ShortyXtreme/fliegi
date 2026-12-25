@@ -11,7 +11,7 @@ extends RefCounted
 ## Nur Daten der Platzleitung (eigene Anlagen, Bauliste, Luftlage) – keine Lager, keine Feindziele am Boden.
 
 const PAGES := ["Bauplan", "Flak und Posten"]
-const AREA_M := 3200.0
+const AREA_M := 1800.0
 const KIND_NAMES := ["Instandsetzung", "Wiederaufbau", "Behelf", "Neubau", "Behelfsbrücke"]
 const STATE_NAMES := ["wartet", "Trupp fährt", "in Arbeit", "fertig", "gesperrt", "gestrichen"]
 const BLOCK_NAMES := {&"no_timber": "kein Bauholz", &"no_crew": "kein Bautrupp", &"site_busy": "Platz belegt", &"route": "kein Weg"}
@@ -209,7 +209,8 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 				f.draw_line(Vector2(ir.end.x, ir.position.y), Vector2(ir.position.x, ir.end.y), Color(1, 0.7, 0.6), 1.5)
 		if bool(it.queued):
 			f.draw_string(f.font_type, Vector2(p.x + 11, p.y - 4), "Bau", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.85, 0.4))
-		f.draw_string(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
+		if st != Structure.State.INTACT or not _crowded(sec, it):        # dicht stehende Anlagen ohne Beschriftung (Tooltip/Lupe)
+			f.draw_string(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
 		if it.has("cmd"):
 			f.spot("anlage:%d" % int(it.id), ir.grow(4.0), {cmd = it.cmd, label = String(it.label)})
 	# Baukarten (rechts)
@@ -226,6 +227,15 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		f.spot("baukarte:%s" % ch.def_id, cr, {carry = ch.carry, label = "Baukarte %s" % ch.name})
 		cy += 56.0
 	return r.end.y + 4.0
+
+
+## Steht eine andere Anlage näher als 6 % des Planradius (Beschriftungen würden sich überdecken)?
+static func _crowded(sec: Dictionary, it: Dictionary) -> bool:
+	var lim := float(sec.get("radius", 800.0)) * 0.12
+	for o in sec.get("items", []):
+		if o != it and Vector2(float(o.x) - float(it.x), float(o.z) - float(it.z)).length() < lim:
+			return true
+	return false
 
 
 static func _draw_buildlist(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:

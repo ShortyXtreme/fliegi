@@ -152,6 +152,10 @@ func _run() -> void:
 	match what:
 		"schreibstube":
 			await _schreibstube(post)
+		"auswertung":
+			await _auswertung(post)
+		"flugleitung":
+			await _flugleitung(post)
 	quit(0)
 
 
@@ -208,4 +212,54 @@ func _schreibstube(post: Gefechtsstand) -> void:
 	p.activate_spot("kasten")
 	await _wait(0.4)
 	await _shot("schreibstube_2_fahrtenbrett")
+	wp.close()
+
+
+func _auswertung(post: Gefechtsstand) -> void:
+	var rs := S.rs as RoleService
+	var clock := S.clock as SimClock
+	_sees_enemy()
+	# Aufklärungsflug über die Raffinerie (Luftbild), eine unsichere Meldung aus dem Horchfunk
+	var red := (S.eco as Economy).nation(Nations.RED)
+	var ref = red.first_of(&"refinery")
+	if ref != null:
+		(S.intel as IntelService).observe_ex(B, ref.position + Vector3(0, 900, 0), 900.0, IntelService.Source.RECON_FLIGHT, 1.0, true)
+	var fs = red.first_of(&"fuel_store")
+	if fs != null:
+		(S.intel as IntelService).intel(B).report(fs.id, DamageEvent.TargetKind.STRUCTURE, Nations.RED, &"fuel_store", fs.position,
+			IntelService.Source.RADIO_INTERCEPT, 0.35, SimClock.now_s())
+	var ri := S.intercept as RadioIntercept
+	clock.advance_steps(240)
+	for i in 6:
+		ri.listen(B, Nations.RED)
+	rs.request_take(1, B, RoleService.Role.RECON)
+	var wp: Workplace = post.workplace(Workplaces.RECON)
+	wp.open_for(1, null)
+	await _wait(1.4)
+	var p := wp.panel as WorkplacePanel
+	if fs != null and p.akte.spot_by_id("bild:%d" % fs.id) != null:
+		p.akte.spot_by_id("bild:%d" % fs.id).grab_focus()
+	await _wait(0.6)
+	await _shot("auswertung_1_leuchttisch_lupe")
+	wp.close()
+
+
+func _flugleitung(post: Gefechtsstand) -> void:
+	var rs := S.rs as RoleService
+	var eco := S.eco as Economy
+	var ne := eco.nation(B)
+	rs.request_take(1, B, RoleService.Role.FIELD)
+	var fs := ne.first_of(&"fuel_store")
+	if fs != null:
+		fs.state = Structure.State.DAMAGED
+	var wp: Workplace = post.workplace(Workplaces.FIELD)
+	wp.open_for(1, null)
+	await _wait(1.4)
+	var p := wp.panel as WorkplacePanel
+	if fs != null:
+		p.activate_spot("anlage:%d" % fs.id)
+	(S.clock as SimClock).advance_steps(2)
+	p.activate_spot("baukarte:flak_position")
+	await _wait(0.8)
+	await _shot("flugleitung_1_bauplan")
 	wp.close()

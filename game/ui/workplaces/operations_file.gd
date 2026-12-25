@@ -198,7 +198,7 @@ func spot(id: String, r: Rect2, item: Dictionary) -> void:
 			var g := r.grow(2.0)
 			for e in [[g.position, Vector2(g.end.x, g.position.y)], [Vector2(g.end.x, g.position.y), g.end],
 					[g.end, Vector2(g.position.x, g.end.y)], [Vector2(g.position.x, g.end.y), g.position]]:
-				draw_dashed_line(e[0], e[1], BLUE_PENCIL, 1.5, 4.0)
+				draw_dashed_line(e[0], e[1], Color(0.95, 0.62, 0.10), 2.0, 4.0)     # Ziel: Signalgelb (Papier und Blaupause)
 		if String(item.get("carry", "")) == String(carry.key):
 			draw_rect(r.grow(1.0), Color(BLUE_PENCIL, 0.18))
 			draw_string(font_type, Vector2(r.position.x, r.position.y - 3), "in der Hand", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, BLUE_PENCIL)
@@ -315,7 +315,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	# M4.8: was in der Hand ist (Fußzeile)
 	if not carry.is_empty():
-		draw_string(font_type, Vector2(x0, pg.end.y - 8), "In der Hand: %s – auf ein markiertes Feld legen (Klick/Enter/A), Esc/B legt zurück" % String(carry.get("label", "")),
+		draw_string(font_type, Vector2(x0, pg.end.y - 8), "In der Hand: %s – gelb markiertes Ziel wählen, Esc/B legt zurück" % String(carry.get("label", "")),
 			HORIZONTAL_ALIGNMENT_LEFT, w - 150.0, 11, BLUE_PENCIL)
 	_sync_spots.call_deferred()
 

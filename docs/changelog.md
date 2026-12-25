@@ -12,7 +12,8 @@
 - **Laufzettel/Telefon:** Feldtelefon klingelt am Pult, wenn ein neuer Zettel im Korb liegt (`SynthBells.phone_ring`); Rückfrage an den Absender („Bleibt – Auftrag gilt“ verlängert die Frist, „Zurückziehen“ streicht den Auftrag; KI-Absender antworten selbst).
 - **Mehrspieler-Vorbereitung:** `ServerRequests` (Transport Oberfläche → Server): Steckbrett, Arbeitsplätze, Laufzettel, Lagetisch-Befehle, Frage, Stimme und Anwesenheit laufen über eine Stelle – offline direkt, als Client per `@rpc` an den Server, der mit dem echten Absender prüft. Spielernamen auf Schildern und Stimmkarten (`ServerRequests.name_of`, Steam folgt).
 - **Waffenstillstand:** Das Angebot geht an die Gegennation (KI entscheidet nach Lage, mit Menschen als eigene Abstimmung „Angebot von Blau annehmen“); angenommen = 10 min Angriffsruhe (`Council.ceasefire_active`, der Staffelplaner plant keine Angriffe, Abwehr bleibt), Funk an beide.
-- Tests `roles/test_arbeitsplaetze_b.gd` (je Punkt). Bilder `docs/screens_m4_8/` (`tools/screenshot_m4_8.gd`).
+- Tests `roles/test_arbeitsplaetze_b.gd` (11, je Punkt). Angepasst: `test_gefechtsstand_layout_in_hall` (bis 90 Meshes wegen 13 beweglicher Teile), `test_operations_file_workshop_m4_7` (prüft Blatt „Maschinen“). Zeitmess-Tests (`test_perf_75min`, `test_query_cost`, `test_perf_1000_shots_8_targets`) einzeln nachgeprüft grün; `test_match_frame_cost` (slow) ist auf diesem Rechner unter Parallellast auch auf M4.7 rot (Spitze 4,3–5,4 ms gegen Ziel 4 ms), M4.8 im gleichen Rahmen.
+- Bilder `docs/screens_m4_8/` (`tools/screenshot_m4_8.gd`: schreibstube, auswertung, flugleitung).
 
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 

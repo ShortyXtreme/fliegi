@@ -25,11 +25,11 @@ const TITLES := {
 	&"flugleitung": "Flugleitung (Platzleitung)", &"werkstattbuero": "Werkstattbüro", &"bereitschaft": "Bereitschaft – Einsatztafel",
 }
 const HINTS := {
-	&"schreibstube": "Kolonnen losschicken, anhalten, schützen; Engpässe mit Sonderschicht; Mindestbestände. Laufzettel im Eingangskorb bearbeiten.",
-	&"auswertung": "Gemeldete Ziele prüfen und auf den Lagetisch stecken – erst dann sieht sie der Stab. Funk abhören (Teil B).",
-	&"flugleitung": "Bauliste, Instandsetzung, Neubau auf freien Bauplätzen, Alarmstart und Jäger auf Feindverbände lenken.",
-	&"werkstattbuero": "Ausrüstung je Maschine wählen (Jäger, Jabo leicht/schwer). Munition und Bomben per Laufzettel beim Nachschub anfordern.",
-	&"bereitschaft": "Aufträge und Anfragen an die Piloten annehmen, Schwerpunkte des Stabs ansehen.",
+	&"schreibstube": "Akte: Mindestmarken stellen, Fahrplan ziehen (Fähnchen auf eine Strecke), Lager-Vorrang umstecken. Hier: Kolonnen schützen, Engpässe, Laufzettel.",
+	&"auswertung": "Akte: Bilder mit der Lupe prüfen, stecken (erst dann sieht sie der Stab) oder unsichere verwerfen; Horchfunk lesen. Aufklärungsflug per Laufzettel.",
+	&"flugleitung": "Akte: Baukarte auf einen Bauplatz ziehen, Schaden anklicken, Flak freigeben/halten, Alarmstart-Glocke. Hier: Bauliste, Behelf, Jäger lenken.",
+	&"werkstattbuero": "Ausrüstung je Maschine wählen (Jäger, Jabo leicht/schwer). Akte: Reparaturzeiten, Zeichenbrett (Forschung vorschlagen).",
+	&"bereitschaft": "Aufträge, Kopfgelder und Anfragen an die Piloten; Bericht nach der Landung auf Blatt 2.",
 }
 
 ## Abgegrenzter Bereich (Hallen-lokal): hinterer Teil der Halle, vorn bleibt Platz für eine Maschine.
