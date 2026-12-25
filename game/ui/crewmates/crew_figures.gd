@@ -162,69 +162,73 @@ func _make(p: Persona) -> Fig:
 	f.yaw = t.basis.get_euler().y
 	f.root.rotation.y = f.yaw
 	f.target = t.origin
-	f.target_spot = _visual_spot(p)
+	f.target_spot = p.spot if CrewSpots.in_annex(p.spot) else &""
 	figs[p.id] = f
 	return f
 
 
 func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, bench_used: Dictionary) -> void:
-	var gone := p.status != Persona.Status.ACTIVE or p.spot == CrewSpots.FLIGHT
-	var vspot := _visual_spot(p)
+	var gone := p.status != Persona.Status.ACTIVE
+	var inside := CrewSpots.in_annex(p.spot) and not gone
+	# Laut Sim-Uhr im Cockpit (fliegt / Sitzbereitschaft): Figur weg, die Maschine nicht verfolgen
+	if not inside and not p.is_traveling(now) and (p.activity == CrewMind.ACT_FLYING or p.activity == CrewMind.ACT_COCKPIT):
+		f.root.visible = false
+		f.outside = true
+		f.path = PackedVector3Array()
+		f.target_spot = StringName("out:%d:%s" % [p.id, p.activity])
+		_anim(f, &"idle")
+		return
 	var arrived_sim := not p.is_traveling(now)
-	# Ziel neu?
-	if vspot != f.target_spot:
-		f.target_spot = vspot
-		var tp := spot_pos(vspot)
-		f.target = tp
-		f.path = paths.find_path(f.root.position, tp) if paths != null else PackedVector3Array([tp])
-		if f.seated:
-			f.seated = false
-	var tpos := f.target
-	var dist := Vector2(f.root.position.x - tpos.x, f.root.position.z - tpos.z).length()
-	var outside := not CrewSpots.in_annex(p.spot) or gone
-	# Draußen und an der Tür angekommen: verschwinden (Halle/Vorfeld: Paket K2b)
-	if outside and dist < 0.3:
+	# Ziel bestimmen: im Anbau ein Ort, draußen die eigene Maschine (Halle/Vorfeld, K2b)
+	var vspot := p.spot if inside else &""
+	var out_target := Vector3.INF
+	if not inside and not gone:
+		out_target = _outside_target(p)
+	var key := String(vspot) if inside else ("out:%d:%s" % [p.id, p.activity])
+	var retarget := key != String(f.target_spot)
+	if not inside and out_target != Vector3.INF and f.target != Vector3.INF and not retarget:
+		retarget = Vector2(out_target.x - f.target.x, out_target.z - f.target.z).length() > 2.5 and not f.path.is_empty()
+	if retarget:
+		f.target_spot = StringName(key)
+		f.seated = false
+		if inside:
+			f.target = spot_pos(vspot)
+			f.path = _route_to_annex(f.root.position, f.target)
+		elif out_target != Vector3.INF:
+			f.target = out_target
+			if f.outside and not f.root.visible:
+				f.root.position = out_target       # steigt aus der Maschine (die woanders gelandet ist)
+				f.path = PackedVector3Array()
+			else:
+				f.path = _route_outside(f.root.position, out_target)
+		else:
+			f.target = spot_pos(CrewSpots.DOOR)       # keine Maschine gefunden / verloren: zur Tür und weg
+			f.path = _route_to_annex(f.root.position, f.target)
+	var hide_at_end := gone or (not inside and (out_target == Vector3.INF or p.activity == CrewMind.ACT_FLYING
+		or p.activity == CrewMind.ACT_COCKPIT or (p.activity == CrewMind.ACT_TO_AIRCRAFT and arrived_sim)))
+	var near := cam_local == Vector3.INF or cam_local.distance_to(f.root.position) < VIS_RANGE
+	if not f.path.is_empty():
+		var rest := AnnexPaths.path_length(f.root.position, f.path)
+		var left := maxf(p.arrive_s - now, 0.0)
+		var v := clampf(rest / maxf(left, 0.4), MIN_SPEED, MAX_SPEED) if left > 0.0 else CrewSpots.HURRY_MPS
+		_walk(f, v * dt, dt)
+		f.root.visible = near
+		f.outside = false
+		if f.model != null:
+			f.model.visible = true
+		_anim(f, &"run" if v > RUN_FROM else &"walk")
+		_bubble(f, p, cam_local)
+		return
+	if hide_at_end:
 		f.root.visible = false
 		f.outside = true
 		_anim(f, &"idle")
 		return
-	if f.outside and outside:
-		return
-	if f.outside and not outside:
-		# kommt zurück: an der Tür auftauchen
-		f.outside = false
-		f.root.position = spot_pos(CrewSpots.DOOR)
-		f.path = paths.find_path(f.root.position, tpos) if paths != null else PackedVector3Array([tpos])
-	var near := cam_local == Vector3.INF or cam_local.distance_to(f.root.position) < VIS_RANGE
-	# Gehen entlang des Weges
-	if not f.path.is_empty():
-		var rest := AnnexPaths.path_length(f.root.position, f.path)
-		var left := maxf(p.arrive_s - now, 0.0) if not outside else 0.0
-		var v := clampf(rest / maxf(left, 0.4), MIN_SPEED, MAX_SPEED) if left > 0.0 else (CrewSpots.HURRY_MPS if outside else 1.6)
-		var step := v * dt
-		while step > 0.0 and not f.path.is_empty():
-			var q := f.path[0]
-			var d := Vector3(q.x - f.root.position.x, 0, q.z - f.root.position.z)
-			var l := d.length()
-			if l <= step + 1e-4:
-				f.root.position = Vector3(q.x, 0, q.z)
-				f.path.remove_at(0)
-				step -= l
-			else:
-				f.root.position += d / l * step
-				var want := atan2(-d.x, -d.z)
-				f.yaw = rotate_toward(f.yaw, want, TURN_RATE * dt)
-				step = 0.0
-		f.root.rotation.y = f.yaw
-		f.root.visible = near
-		_anim(f, &"run" if v > RUN_FROM else &"walk")
-		_bubble(f, p, cam_local)
-		return
-	# angekommen: Blick wie der Ort, sitzen oder stehen
-	var want_yaw := CrewSpots.transform_of(vspot).basis.get_euler().y
+	# angekommen: Blick wie der Ort (draußen: zur Maschine), sitzen oder stehen
+	var want_yaw := CrewSpots.transform_of(vspot).basis.get_euler().y if inside else _face_aircraft(p, f)
 	f.yaw = rotate_toward(f.yaw, want_yaw, TURN_RATE * dt)
 	f.root.rotation.y = f.yaw
-	var seat := CrewSpots.is_seated(vspot) and arrived_sim
+	var seat := inside and CrewSpots.is_seated(vspot) and arrived_sim
 	if seat and CrewSpots.kind_of(vspot) == CrewSpots.BENCH:
 		bench_used[int(CrewSpots.arg_of(vspot))] = true
 	f.seated = seat
@@ -232,8 +236,147 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 	if f.model != null:
 		f.model.visible = not seat
 	f.root.visible = near
+	f.outside = not inside
+	if not inside:
+		_ground(f)
 	_anim(f, ACT_SPOT_ANIM.get(p.activity, &"idle"))
 	_bubble(f, p, cam_local)
+
+
+## Ein Stück des Weges gehen (lokal), Blick in Gehrichtung, draußen auf Geländehöhe.
+func _walk(f: Fig, step: float, dt: float) -> void:
+	while step > 0.0 and not f.path.is_empty():
+		var q := f.path[0]
+		var d := Vector3(q.x - f.root.position.x, 0, q.z - f.root.position.z)
+		var l := d.length()
+		if l <= step + 1e-4:
+			f.root.position = Vector3(q.x, f.root.position.y, q.z)
+			f.path.remove_at(0)
+			step -= l
+		else:
+			f.root.position += d / l * step
+			f.yaw = rotate_toward(f.yaw, atan2(-d.x, -d.z), TURN_RATE * dt)
+			step = 0.0
+	f.root.rotation.y = f.yaw
+	_ground(f)
+
+
+## Höhe: im Anbau der Dielenboden (y = 0 lokal), draußen das Gelände.
+func _ground(f: Fig) -> void:
+	var lp := f.root.position
+	if Workplaces.in_area(lp) or not is_inside_tree():
+		f.root.position.y = 0.0
+		return
+	var g := to_global(Vector3(lp.x, 0, lp.z))
+	var h := WorldGround.height_at(g.x, g.z)
+	f.root.position.y = to_local(Vector3(g.x, h, g.z)).y if not is_nan(h) else 0.0
+
+
+## Maschine der Person (Knoten) oder null.
+func _aircraft_of(p: Persona) -> Aircraft:
+	var ro := CrewRoster.current
+	var aid := p.flying_aircraft if p.flying_aircraft != 0 else p.aircraft_id
+	if ro == null or ro.dispatcher == null or aid == 0:
+		return null
+	for e in ro.dispatcher.entries(nation_id):
+		var a: Aircraft = e.aircraft
+		if a != null and is_instance_valid(a) and a.is_inside_tree() and a.entity_id == aid:
+			return a
+	return null
+
+
+## Ziel draußen (lokal): Einstieg der Maschine; Bereitschaft: 1,6 m neben dem Einstieg; INF = keine Maschine.
+func _outside_target(p: Persona) -> Vector3:
+	var a := _aircraft_of(p)
+	if a == null or a.pilot_seat == null or not is_inside_tree():
+		return Vector3.INF
+	var e := a.pilot_seat.entry_position()
+	if p.activity == CrewMind.ACT_STANDBY or p.activity == CrewMind.ACT_RETURN:
+		var side := (e - a.global_position)
+		side.y = 0.0
+		e += (side.normalized() if side.length() > 0.1 else -a.global_transform.basis.x) * 1.6
+	var l := to_local(e)
+	return Vector3(l.x, 0.0, l.z)
+
+
+func _face_aircraft(p: Persona, f: Fig) -> float:
+	var a := _aircraft_of(p)
+	if a == null:
+		return f.yaw
+	var d := to_local(a.global_position) - f.root.position
+	return atan2(-d.x, -d.z)
+
+
+## Weg aus dem Anbau (bzw. von draußen) zu einem Punkt draußen (lokal): Tür → Gang der Halle → Tor →
+## GroundNav übers Vorfeld; steht die Maschine in einer Halle, durchs Tor dieser Halle hinein.
+func _route_outside(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var hall := get_parent().get_parent() as Node3D if get_parent() != null else null
+	if hall == null or not is_inside_tree():
+		out.append(to)
+		return out
+	var start := from
+	if Workplaces.in_area(from):
+		out.append_array(paths.find_path(from, spot_pos(CrewSpots.DOOR)) if paths != null else PackedVector3Array())
+		var door := to_local(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_BACK_Z - 0.6)))
+		out.append(Vector3(door.x, 0, door.z))
+		# Ziel in derselben Halle: den Gang entlang bis auf Höhe des Ziels, dann hinüber
+		var tl := hall.to_local(to_global(to))
+		if HangarGeometry.origin_in_hall(hall.global_transform, to_global(to)):
+			var mid := to_local(hall.to_global(Vector3(0, 0, clampf(tl.z, AirfieldOps.HANGAR_FRONT_Z + 1.0, AirfieldOps.HANGAR_BACK_Z - 1.0))))
+			out.append(Vector3(mid.x, 0, mid.z))
+			out.append(to)
+			return out
+		var front := to_local(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)))
+		out.append(Vector3(front.x, 0, front.z))
+		start = Vector3(front.x, 0, front.z)
+	var tw := to_global(to)
+	var ops := hall.get_parent() as AirfieldOps
+	var hs: HangarService = ops.hangars if ops != null else null
+	var hi := _hall_index(hs, tw)
+	var goal_w := tw
+	var inner := PackedVector3Array()
+	if hi >= 0 and hs != null:
+		var xf := hs.hall_xf(hi)
+		var tl := xf.affine_inverse() * tw
+		goal_w = xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)
+		inner.append(_loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z + 1.0)))
+		inner.append(to)
+	var sw := to_global(start)
+	var obs := GroundNav.obstacles([], true)
+	for q in GroundNav.find_path(obs, sw, goal_w, GroundNav.CREW_CLEAR):
+		out.append(_loc(q))
+	out.append(_loc(goal_w))
+	out.append_array(inner)
+	if inner.is_empty() and (out.is_empty() or out[out.size() - 1].distance_to(to) > 0.05):
+		out.append(to)
+	return out
+
+
+func _loc(w: Vector3) -> Vector3:
+	var l := to_local(w)
+	return Vector3(l.x, 0, l.z)
+
+
+static func _hall_index(hs: HangarService, w: Vector3) -> int:
+	if hs == null:
+		return -1
+	for i in hs.halls.size():
+		if HangarGeometry.origin_in_hall(hs.hall_xf(i), w):
+			return i
+	return -1
+
+
+## Weg zu einem Ort im Anbau: von draußen umgekehrt bis zur Tür, dann innen.
+func _route_to_annex(from: Vector3, to: Vector3) -> PackedVector3Array:
+	if Workplaces.in_area(from) or not is_inside_tree():
+		return paths.find_path(from, to) if paths != null else PackedVector3Array([to])
+	var back := _route_outside(spot_pos(CrewSpots.DOOR), from)
+	var out := PackedVector3Array()
+	for i in range(back.size() - 2, -1, -1):
+		out.append(back[i])
+	out.append_array(paths.find_path(spot_pos(CrewSpots.DOOR), to) if paths != null else PackedVector3Array([to]))
+	return out
 
 
 func _anim(f: Fig, st: StringName) -> void:

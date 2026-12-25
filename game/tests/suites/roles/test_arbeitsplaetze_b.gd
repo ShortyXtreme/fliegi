@@ -635,7 +635,7 @@ func test_server_requests_m4_8() -> Array:
 	sr.set_player_name(2, "Hans Flieger")
 	var plate := PegBoard.plate_text(2)
 	var src: String = (sr.get_script() as GDScript).source_code
-	var rpcs := src.count("@rpc(\"any_peer\"") == 9 and src.count("@rpc(\"authority\"") == 1     # M4.9: + Wunsch, Entscheidung, Schleppen
+	var rpcs := src.count("@rpc(\"any_peer\"") == 10 and src.count("@rpc(\"authority\"") == 1     # M4.9: + Wunsch, Entscheidung, Schleppen; KI-Mitspieler: Ansprechen
 	w.queue_free()
 	var ok: bool = off == RoleService.Result.OK and mine and by2 and stranger == RoleService.Result.NOT_OCCUPANT \
 		and holder == RoleService.Result.OK and present and client_none and plate == "Hans Flieger" and rpcs
