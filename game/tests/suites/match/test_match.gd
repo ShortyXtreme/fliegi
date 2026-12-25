@@ -303,7 +303,8 @@ func test_match_starts_on_foot_in_hall_m4_7() -> Array:
 	var in_front := local.z > 0.8 and local.z < 2.6 and absf(local.x) < 1.2
 	var hall: Node3D = g.blue_ops.get_node("hangar")
 	var hl := hall.to_local(crew.global_position)
-	var in_hall := absf(hl.x) < AirfieldOps.HANGAR_HALF_W and hl.z > AirfieldOps.HANGAR_FRONT_Z and hl.z < AirfieldOps.HANGAR_BACK_Z
+	# M4.9: Start im Büro-Anbau hinter der Halle (vor dem Steckbrett gleich hinter der Tür)
+	var in_hall := Workplaces.in_area(m.post.to_local(crew.global_position)) and hl.z > AirfieldOps.HANGAR_BACK_Z
 	var look := CrewCharacter.yaw_forward(crew.look_yaw)
 	var faces := look.dot(-pb.global_transform.basis.z) > 0.9
 	var fuel := g.player_aircraft.damage.fuel.fraction() if g.player_aircraft.damage != null and g.player_aircraft.damage.fuel != null else 0.0
@@ -316,5 +317,43 @@ func test_match_starts_on_foot_in_hall_m4_7() -> Array:
 	var ok := ctx_ok and cockpit_empty and in_front and in_hall and faces and fuel >= MatchRules.first_fuel - 0.01 and visible \
 		and enter == SeatService.Result.OK and flies and _errors() == ""
 	await _free(g)
-	return [ok, "zu Fuß %s, Cockpit leer %s, vor dem Brett %s (%s), in der Halle %s, Blick aufs Brett %s, Tank %.2f, sichtbar %s, Einsteigen %d → Flug %s %s" % [
+	return [ok, "zu Fuß %s, Cockpit leer %s, vor dem Brett %s (%s), im Anbau %s, Blick aufs Brett %s, Tank %.2f, sichtbar %s, Einsteigen %d → Flug %s %s" % [
 		ctx_ok, cockpit_empty, in_front, local, in_hall, faces, fuel, visible, enter, flies, _errors()]]
+
+
+## M4.9 (PO 25.12.): echte Partie mit Hallen-Aufstellung – Spieler zu Fuß im Anbau, jede Maschine (Spieler, KI Blau,
+## KI Rot) steht in einer Halle ihres Platzes (verteilt), Motor gesperrt, eine KI mit Auftrag bestellt den Schlepper,
+## Funk Kanal 4 kennt „Hinausschleppen“, keine Fehler im Log.
+func test_match_aircraft_in_halls_m4_9() -> Array:
+	Game.match_start_in_hall = true
+	HangarService.start_in_hall = true
+	var g := await _game(40)
+	Game.match_start_in_hall = false
+	HangarService.start_in_hall = false
+	var m := g.m4
+	if m == null or m.post == null or g.blue_ops == null or g.blue_ops.hangars == null:
+		await _free(g)
+		return [false, "keine Partie/Hallen"]
+	var all_in := HangarService.in_hall(g.player_aircraft)
+	var halls := {}
+	var sc := g.scenario as MatchScenario
+	var fleet: Array = sc.fleet(Nations.BLUE) + sc.fleet(Nations.RED)
+	for pair in fleet:
+		var a: Aircraft = pair[0]
+		var hs := HangarService.for_aircraft(a)
+		all_in = all_in and hs != null and hs.hall_of(a) >= 0
+		if hs != null:
+			halls["%d:%d" % [hs.layout.airfield_index, hs.hall_of(a)]] = true
+	var blocked := HangarService.engine_block(g.player_aircraft) != ""
+	var in_annex := Workplaces.in_area(m.post.to_local(g.crew.global_position))
+	var ai: Array = sc.fleet(Nations.BLUE)[0] if not sc.fleet(Nations.BLUE).is_empty() else []
+	var asked := false
+	if not ai.is_empty():
+		(ai[1] as AIPilotBrain).airfield.launch_hold = false
+		await _step(40)
+		asked = HangarService.is_pending(ai[0])
+	var radio := g.hud.ground_hud.channels.any(func(c): return (c as RadioChannel).commands.any(func(k): return k.id == &"tow_out"))
+	var ok: bool = all_in and halls.size() >= 4 and blocked and in_annex and asked and radio and _errors() == ""
+	await _free(g)
+	return [ok, "alle in Hallen %s (Hallen benutzt %d, %d KI-Maschinen), Motor gesperrt %s, Spieler im Anbau %s, KI bestellt Schlepper %s, Funk %s %s" % [
+		all_in, halls.size(), fleet.size(), blocked, in_annex, asked, radio, _errors()]]

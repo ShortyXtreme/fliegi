@@ -81,6 +81,9 @@ var _wait := 0.0
 const MAX_START_TRIES := 3
 const START_RETRY_S := 120.0
 var start_tries := 0
+## M4.9: Schlepp-Auftrag für diese Maschine gestellt (in der Halle).
+var tow_requested := false
+var _tow_next := 0.0
 var start_gave_up := ""          ## Grund der Aufgabe ("" = keiner)
 var _start_retry_t := 0.0
 var _was_cranking := false
@@ -113,6 +116,10 @@ func wait_reason() -> String:
 		return "wartet auf Auftrag (Staffelplaner)"
 	if _sub == 1:
 		return "abgestellt nach der Landung"
+	if _aircraft != null and HangarService.is_towing(_aircraft):
+		return "wird aus der Halle geschleppt"
+	if _aircraft != null and HangarService.in_hall(_aircraft):
+		return "steht in der Halle"
 	return ""
 
 
@@ -197,6 +204,18 @@ static func ammo_fraction(a: Aircraft) -> float:
 func _parked(a: Aircraft, i: PilotIntent, _dt: float) -> bool:
 	_hold_still(a, i)
 	if _sub == 1 or launch_hold:   # nach Landung ohne auto_restart / M4 ohne Auftrag: stehen bleiben
+		return true
+	# M4.9 (PO 25.12.): Maschine steht in der Halle (oder hängt am Schlepper) – KI lässt sie hinausschleppen und
+	# wartet; erst am Abstellplatz geht es mit Abfertigung und Anlassen weiter.
+	if HangarService.is_pending(a):
+		return true
+	if HangarService.in_hall(a):
+		phase_time = minf(phase_time, 1.0)
+		var now := _ticks / 60.0
+		if now >= _tow_next:
+			_tow_next = now + 15.0
+			var hs := HangarService.for_aircraft(a)
+			tow_requested = hs != null and hs.request_tow(a, false)
 		return true
 	var fuel := a.telemetry().fuel_fraction
 	var ready := fuel >= MIN_FUEL and ammo_fraction(a) >= MIN_AMMO

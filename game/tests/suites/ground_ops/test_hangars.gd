@@ -1,0 +1,281 @@
+extends TestSuite
+## M4.9 (PO-Entscheidung 25.12.2026): Flugzeuge in den Hallen. Stellplätze (zwei je Halle, auf die Hallen verteilt),
+## Schlepp-Wege ohne Durchclippen (Hallenwand, andere Maschine), KI lässt schleppen und kommt zum Abstellplatz,
+## Kette (vordere Maschine zuerst), Hineinschleppen, Schieben von Hand am Spornrad (Wand hält auf), Motor in der Halle
+## gesperrt, Funk-Befehl, Mehrspieler-Weg über ServerRequests, Neustart nach Landung bleibt draußen.
+
+const CENTER := Vector3(700, 0, -250)    # Jolt: WorldBoundary nur ±1000 m
+
+
+func before_each() -> void:
+	HangarService.start_in_hall = true
+
+
+func after_each() -> void:
+	HangarService.start_in_hall = false
+	GroundCrewBrain.player_probe = Callable()
+
+
+func _ops() -> Dictionary:
+	var l := AirfieldLayout.make_default(0, TerrainWorld.RUNWAY_LENGTH, TerrainWorld.RUNWAY_WIDTH, Nations.BLUE)
+	l.center = CENTER
+	var board := JobBoard.new()
+	board.rules = GroundRules.for_realism(MatchRules.GroundRealism.STANDARD)
+	world.add_child(board)
+	var host := Node3D.new()
+	world.add_child(host)
+	var ops := AirfieldOps.new()
+	world.add_child(ops)
+	ops.setup(l, board, host, [])
+	var halls := []
+	for k in AirfieldOps.HANGAR_COUNT:
+		halls.append(ops.get_node("hangar" if k == 0 else "hangar_%d" % k))
+	ops.hangars.setup(l, halls, true)          # Partie-Schalter ohne MatchSetup
+	var sm := SpawnManager.new()
+	world.add_child(sm)
+	GroundCrewBrain.player_probe = func(): return []
+	return {l = l, board = board, host = host, ops = ops, hs = ops.hangars, sm = sm}
+
+
+func _free(s: Dictionary) -> void:
+	for br in GroundCrewBrain.all.duplicate():
+		var bd: Node = br.body()
+		(bd if bd != null else br).queue_free()
+	for k in ["ops", "host", "board", "sm"]:
+		s[k].queue_free()
+	await _step(2)
+
+
+func _aircraft(s: Dictionary, nm: String) -> Aircraft:
+	var a := Aircraft.create(load(FIGHTER), false)
+	a.nation_id = Nations.BLUE
+	a.name = nm
+	a.set_meta("display_name", nm)
+	(s.host as Node).add_child(a)
+	return a
+
+
+## Je Halle zwei Stellplätze: beide frei von Wänden, überlappen sich nicht; Schlepp-Wege hinaus (vorn mit belegtem
+## hinteren Platz, hinten bei freiem vorderen) und hinein ohne einen Punkt in einer Hallenwand oder anderen Maschine.
+func test_berths_and_paths_no_clipping() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var halls := hs.hall_xforms()
+	var wall := 0
+	for h in hs.halls.size():
+		for b in HangarService.BERTHS.size():
+			var p := hs.berth_pose(h, b)
+			wall += HangarGeometry.wall_hits(p[0], p[1], halls)
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	var bk := hs.berth_pose(0, HangarService.BACK)
+	var overlap := HangarGeometry.aircraft_overlap(f[0], f[1], bk[0], bk[1], 0.25)
+	var a := _aircraft(s, "Vorn")
+	var b := _aircraft(s, "Hinten")
+	a.place_on_ground(f[0], f[1], false)
+	b.place_on_ground(bk[0], bk[1], false)
+	await _step(2)
+	var j: HangarService.Job = hs._plan(a, false, 0)
+	var out_wall := hs.path_wall_hits(j, 0.5)
+	var out_ac := hs.path_aircraft_hits(j, 0.5)
+	var end_ok: bool = j != null and (j.pos[j.pos.size() - 1] as Vector3).distance_to(Vector3(s.l.parking_transform(j.spot).origin.x, 0, s.l.parking_transform(j.spot).origin.z)) < 0.3
+	b.queue_free()
+	await _step(2)
+	var c := _aircraft(s, "Hinten2")
+	c.place_on_ground(bk[0], bk[1], false)
+	a.place_on_ground(hs.berth_pose(2, HangarService.FRONT)[0], f[1], false)    # vorn in Halle 1 frei
+	await _step(2)
+	var jb: HangarService.Job = hs._plan(c, false, 0)
+	var back_wall := hs.path_wall_hits(jb, 0.5)
+	# hinein: von einem Abstellplatz rückwärts auf den hinteren Platz einer leeren Halle
+	var sp: Transform3D = s.l.parking_transform(5)
+	a.place_on_ground(sp.origin, -sp.basis.z, false)
+	await _step(2)
+	var ji: HangarService.Job = hs._plan(a, true, -1)
+	var in_wall := hs.path_wall_hits(ji, 0.5)
+	var in_ac := hs.path_aircraft_hits(ji, 0.5)
+	var ok: bool = wall == 0 and not overlap and j != null and out_wall == 0 and out_ac == 0 and end_ok and jb != null \
+		and back_wall == 0 and ji != null and in_wall == 0 and in_ac == 0 and ji.berth >= 0
+	await _free(s)
+	return [ok, "Stellplätze in Wand %d, vorn/hinten überlappen %s; hinaus (vorn): Wand %d, Maschine %d, Ende am Platz %s (%.0f m); hinten: Wand %d; hinein: Wand %d, Maschine %d (Halle %d Platz %d)" % [
+		wall, overlap, out_wall, out_ac, end_ok, j.length if j != null else -1.0, back_wall, in_wall, in_ac, ji.hall if ji != null else -1, ji.berth if ji != null else -1]]
+
+
+## Partiestart/Neubau: SpawnManager stellt Maschinen in die Hallen (erst vorn in allen Hallen, dann hinten), halb
+## betankt; Motor in der Halle nicht anlassbar (Hinweis); Neustart nach der Landung bleibt am Abstellplatz.
+func test_spawn_in_halls_engine_blocked() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var sm: SpawnManager = s.sm
+	var list := []
+	for k in 4:
+		var a := _aircraft(s, "Blau %d" % (k + 1))
+		sm.register_ground(a, null, s.l)
+		sm.spawn_on_ground(a, s.l, MatchRules.StartKind.FIRST)
+		list.append(a)
+	await _step(3)
+	var halls_used := {}
+	var all_in := true
+	for a: Aircraft in list:
+		var h := hs.hall_of(a)
+		all_in = all_in and h >= 0
+		halls_used[h] = true
+	var fuel := (list[0] as Aircraft).damage.fuel.fraction()
+	var ec := EngineControl.of(list[0])
+	var msgs := []
+	ec.message.connect(func(t, _w): msgs.append(t))
+	ec.toggle()
+	await _step(5)
+	var blocked := ec.phase == EngineControl.Phase.OFF and not msgs.is_empty() and String(msgs[0]).contains("Halle")
+	var hard := ec.hard_start_problem()
+	var land := _aircraft(s, "Gelandet")
+	sm.register_ground(land, null, s.l)
+	sm.entries[land]["kind"] = MatchRules.StartKind.AFTER_LANDING
+	sm.respawn_now(land)
+	await _step(2)
+	var outside := hs.hall_of(land) < 0
+	var ok: bool = all_in and halls_used.size() == 3 and fuel > 0.3 and fuel < 0.7 and blocked and hard != "" and outside
+	await _free(s)
+	return [ok, "in Hallen %s (Hallen benutzt %d), Tank %.0f %%, Motor gesperrt %s (%s), harter Grund „%s“, nach Landung draußen %s" % [
+		all_in, halls_used.size(), fuel * 100.0, blocked, msgs, hard, outside]]
+
+
+## KI-Pilot mit Auftrag (launch_hold aus) in der Halle: bestellt den Schlepper, wird ohne Wandberührung zum
+## Abstellplatz gezogen (kinematisch), danach parking_index = Zielplatz, Motor frei, Abfertigung möglich.
+func test_ai_tows_out_and_can_start() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var sm: SpawnManager = s.sm
+	var a := _aircraft(s, "Blau 2")
+	var br := AIPilotBrain.new()
+	world.add_child(br)
+	a.pilot_seat.possess(br)
+	sm.register_ground(a, br, s.l)
+	sm.spawn_on_ground(a, s.l, MatchRules.StartKind.FIRST)
+	br.airfield.launch_hold = false
+	await _step(30)
+	var requested := HangarService.is_pending(a)
+	var wall := 0
+	var guard := 0
+	var j: HangarService.Job = hs.jobs.get(a, null)
+	while hs.jobs.has(a) and guard < 2000:
+		hs._tick_job(j, 0.25)
+		hs.tug.tick(0.25)
+		if guard % 4 == 0:
+			wall += HangarGeometry.wall_hits(a.global_position, HangarService._nose(a), hs.hall_xforms(), 0.5)
+		guard += 1
+	await _step(2)
+	var spot := j.spot if j != null else -1
+	var at_spot := spot >= 0 and Vector2(a.global_position.x - s.l.parking_transform(spot).origin.x,
+		a.global_position.z - s.l.parking_transform(spot).origin.z).length() < 0.5
+	var idx_ok := br.airfield.parking_index == spot
+	var free := EngineControl.of(a).hard_start_problem() == "" and not a.freeze
+	var ok: bool = requested and wall == 0 and at_spot and idx_ok and free and not HangarService.in_hall(a)
+	await _free(s)
+	return [ok, "Schlepper bestellt %s, Wandpunkte unterwegs %d, am Platz %d %s, parking_index %s, Motor frei %s (%d Schritte)" % [
+		requested, wall, spot + 1, at_spot, idx_ok, free, guard]]
+
+
+## Hinterer Platz will hinaus, vorn steht eine Maschine: erst die vordere (Kette), dann die hintere.
+func test_back_berth_chain() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	var bk := hs.berth_pose(0, HangarService.BACK)
+	var a := _aircraft(s, "Vorn")
+	var b := _aircraft(s, "Hinten")
+	a.place_on_ground(f[0], f[1], false)
+	b.place_on_ground(bk[0], bk[1], false)
+	await _step(2)
+	var accepted := hs.request_tow(b, false)
+	var first_is_front := hs.jobs.has(a) and not hs.jobs.has(b) and hs.queue.any(func(q): return q.aircraft == b)
+	hs.finish_now(a)
+	hs.tug.park()
+	for i in 4:
+		await _step(20)
+	var then_back := hs.jobs.has(b)
+	if then_back:
+		hs.finish_now(b)
+	var both_out := hs.hall_of(a) < 0 and hs.hall_of(b) < 0
+	var ok: bool = accepted and first_is_front and then_back and both_out
+	await _free(s)
+	return [ok, "angenommen %s, vordere zuerst %s, danach hintere %s, beide draußen %s" % [accepted, first_is_front, then_back, both_out]]
+
+
+## Spieler zu Fuß am Spornrad: Schieben bewegt die Maschine (Anhänger um das Hauptfahrwerk), seitlich in die Wand
+## hält auf (keine Wandpunkte), Loslassen gibt die Maschine frei. Funk-Befehl Kanal 4 „Hinausschleppen“ und der
+## Mehrspieler-Weg (ServerRequests._rpc_tow) stellen einen Auftrag.
+func test_push_by_hand_and_radio() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(3)
+	var th := hs.attach_handle(a)
+	await _step(1)
+	var ch := CrewTestUtil.make_crew(world, th.global_position + HangarService._nose(a) * -0.6)
+	await _step(1)
+	var grabbed := th.grab(ch)
+	var start := a.global_position
+	var nose := HangarService._nose(a)
+	var p := ch.global_position
+	for i in 40:                                    # 4 m zum Tor schieben
+		p += nose * 0.1
+		p = th.constrain(p)
+	var moved := Vector2(a.global_position.x - start.x, a.global_position.z - start.z).length()
+	var side := Vector3(-nose.z, 0, nose.x)          # nach links (zur Hallenwand)
+	for i in 120:
+		p += -side * 0.1
+		p = th.constrain(p)
+	var wall := HangarGeometry.wall_hits(a.global_position, HangarService._nose(a), hs.hall_xforms())
+	var blocked := th.blocked_steps > 0
+	var engine := HangarService.engine_block(a) != ""
+	th.release()
+	await _step(2)
+	var released := not a.freeze and not th.held() and ch.carried == null
+	# Funk und RPC
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	var n := (s.ops as AirfieldOps).dispatch.command(GroundCrewBrain.Command.TOW_OUT, a)
+	var radio := n == 1 and hs.jobs.has(a)
+	hs.finish_now(a)
+	a.place_on_ground(f[0], f[1], false)
+	hs.tug.park()
+	await _step(2)
+	var sr := ServerRequests.new()
+	world.add_child(sr)
+	sr.simulate_rpc("_rpc_tow", 2, [a.entity_id, false])
+	var rpc_ok := hs.jobs.has(a) and int(sr.last_result.get("tow", -1)) == RoleService.Result.OK
+	var ok: bool = grabbed and moved > 3.0 and wall == 0 and blocked and engine and released and radio and rpc_ok
+	var steps := th.blocked_steps
+	ch.queue_free()
+	sr.queue_free()
+	await _free(s)
+	return [ok, "angefasst %s, geschoben %.1f m, Wandpunkte %d (aufgehalten %d×), Motor gesperrt %s, losgelassen %s, Funk %s, RPC %s" % [
+		grabbed, moved, wall, steps, engine, released, radio, rpc_ok]]
+
+
+## Nach der Landung: am Abstellplatz „In die Halle schleppen“ – rückwärts hinein, Nase zum Tor, danach in der Halle.
+func test_tow_back_in() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 3")
+	var sp: Transform3D = s.l.parking_transform(3)
+	a.place_on_ground(sp.origin, -sp.basis.z, false)
+	await _step(3)
+	var ok_req := hs.request_tow(a, true)
+	var j: HangarService.Job = hs.jobs.get(a, null)
+	hs.finish_now(a)
+	await _step(2)
+	var inside := hs.hall_of(a) >= 0
+	var door := hs.hall_xf(j.hall if j != null else 0).basis * Vector3(0, 0, -1)
+	var nose_out := HangarService._nose(a).dot(Vector3(door.x, 0, door.z).normalized()) > 0.95
+	var ok: bool = ok_req and inside and nose_out
+	await _free(s)
+	return [ok, "angenommen %s, in der Halle %s, Nase zum Tor %s" % [ok_req, inside, nose_out]]

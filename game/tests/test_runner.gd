@@ -72,6 +72,7 @@ static func suite_of(inst: Object, method: String) -> String:
 
 func _run() -> void:
 	var t_all := Time.get_ticks_msec()
+	HangarService.start_in_hall = false   # M4.9: Tests erwarten die Maschinen am Abstellplatz (eigene Tests schalten ein)
 	Game.match_start_in_hall = false     # M4.7 (L13): Tests erwarten den Partiestart im Cockpit (eigener Test schaltet ein)
 	for path in find_suite_files(SUITES_DIR):
 		if file_filter != "" and not path.contains(file_filter):

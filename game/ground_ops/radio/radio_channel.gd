@@ -68,6 +68,9 @@ static func default_channels() -> Array:
 			R.call(&"status", "Status?", C.STATUS, "grobe Lage: wie lange noch?")]),
 		make(&"crew", 4, "Bodenpersonal", &"ground_crew", "Bodenpersonal", "3,525", [
 			R.call(&"full", "Kompletter Ablauf", C.FULL_SERVICE, "Tanken, Munition, Reparatur, danach alles zurück"),
+			# M4.9: Maschine steht in der Halle – Schlepper zieht sie zum freien Abstellplatz (bzw. zurück hinein)
+			R.call(&"tow_out", "Hinausschleppen", C.TOW_OUT, "Schlepper zieht die Maschine aus der Halle zum Abstellplatz"),
+			R.call(&"tow_in", "In die Halle schleppen", C.TOW_IN, "nach der Landung: vom Abstellplatz zurück in die Halle"),
 			R.call(&"all_home", "Alle wegschicken", C.ALL_HOME, "Wagen zurück, alle zum Stellplatz"),
 			R.call(&"status", "Status?", C.STATUS, "grobe Lage der Abfertigung"),
 			# M3.8: Wind am Platz (grob, wie ein Blick auf den Windsack)

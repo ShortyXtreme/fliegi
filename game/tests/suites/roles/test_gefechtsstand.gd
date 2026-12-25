@@ -504,25 +504,147 @@ func test_gefechtsstand_deterministic() -> Array:
 # --- Aufbau in der Halle ------------------------------------------------------------------------------------------
 
 func test_gefechtsstand_layout_in_hall() -> Array:
+	# M4.9: Name bleibt (Testliste), geprüft wird der Büro-Anbau hinter der Halle
 	_setup()
 	var g := Gefechtsstand.new()
 	g.nation_id = B
 	world.add_child(g)
 	var front_free := g.front_is_free()
-	var in_area := Workplaces.in_area(Workplaces.TABLE_POS) and Workplaces.in_area(g.peg_board.position + Vector3(0, 0, 0.2))
+	var in_area := Workplaces.in_area(Workplaces.TABLE_POS) and Workplaces.in_area(g.peg_board.position)
 	var far := 0.0
 	for p in Workplaces.DESKS:
 		in_area = in_area and Workplaces.in_area(Workplaces.DESK_POS[p])
 		far = maxf(far, (Workplaces.DESK_POS[p] as Vector3).distance_to(Workplaces.TABLE_POS))
-	var inside_hall: bool = Workplaces.AREA_X + 0.5 <= AirfieldOps.HANGAR_HALF_W and Workplaces.AREA_Z.y <= AirfieldOps.HANGAR_BACK_Z
+	var behind_hall: bool = Workplaces.AREA_Z.x >= AirfieldOps.HANGAR_BACK_Z and Workplaces.AREA_X + Workplaces.WALL_T <= AirfieldOps.HANGAR_HALF_W
 	var points := Interactable.all().filter(func(i): return g.is_ancestor_of(i)).size()
-	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
-	# M4.8: +13 bewegliche Teile (Fähnchen am Fahrtenbrett, Alarm- und Tischglocke, Stimmkarten) – nicht zusammenfassbar
-	var ok: bool = meshes <= 90 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
-	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
-		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
+	# M4.8: +13 bewegliche Teile; M4.9: Wunschzettel der Bewaffnungstafel (7 × 3 × 2), Fenster, Lichtkegel, Figuren
+	var ok: bool = meshes <= 200 and g.merged > 300 and front_free and in_area and behind_hall and far < 12.0 \
+		and points == 1 + 5 + 5 + 1 + ArmsWishes.COLUMNS.size() and table_ok
+	return [ok, "Meshes %d (zusammengefasst %d), Halle frei %s, im Anbau %s, hinter der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
+		meshes, g.merged, front_free, in_area, behind_hall, far, points, table_ok]]
+
+
+## M4.9 (PO 25.12.): Büro-Anbau an einer echten Halle – Tür in der Rückwand (Durchgang frei, daneben Wand), keine
+## Kollisionsbox überlappt eine andere, Steckbrett gleich hinter der Tür, Startplatz im Anbau, jede Lampe hängt an
+## einem Balken/der Decke (Kabel bis dort) oder steht auf einem Pult bzw. sitzt an der Wand, KI-Figuren sitzen an den
+## Pulten der KI-Rollen und verschwinden, sobald ein Spieler die Rolle hält.
+func test_annex_door_lamps_figures() -> Array:
+	_setup()
+	var ops := AirfieldOps.new()
+	world.add_child(ops)
+	var h := AirfieldOps.load_model("hangar")
+	if h == null:
+		return [false, "kein Hallenmodell"]
+	h.name = "hangar"
+	ops.add_child(h)
+	AirfieldOps.dress_hangar(h)
+	ops._hangar_collision(h)
+	var g := Gefechtsstand.new()
+	g.nation_id = B
+	h.add_child(g)
+	await _step(3)
+	var overlaps := g.overlapping_boxes()
+	var space := world.get_world_3d().direct_space_state
+	var ray := func(x: float) -> bool:
+		var q := PhysicsRayQueryParameters3D.create(h.to_global(Vector3(x, 1.0, 7.0)), h.to_global(Vector3(x, 1.0, 11.0)), Layers.WORLD)
+		return not space.intersect_ray(q).is_empty()
+	var door_open: bool = not ray.call(0.0)
+	var wall_closed: bool = ray.call(5.0)
+	var replaced := h.get_node_or_null("RueckwandMitTuer") != null
+	var peg_near := Vector2(Gefechtsstand.PEG_POS.x, Gefechtsstand.PEG_POS.z - Workplaces.AREA_Z.x).length() < 4.0
+	var start_l := g.to_local(g.start_spot().origin)
+	var start_in := Workplaces.in_area(start_l) and start_l.z > Workplaces.AREA_Z.x + 0.5
+	var lamps := 0
+	var bad := []
+	for l: Light3D in g.find_children("*", "Light3D", true, false):
+		lamps += 1
+		var m: StringName = l.get_meta("mount", &"")
+		match m:
+			&"decke":
+				var ay := float(l.get_meta("anchor_y"))
+				if absf(float(l.get_meta("cable_top")) - ay) > 0.01 or ay < Workplaces.BEAM_Y - 0.01 or ay > Workplaces.CEILING_Y + 0.01:
+					bad.append("%s Kabel bis %.2f, Balken/Decke %.2f" % [l.get_parent().name, float(l.get_meta("cable_top")), ay])
+			&"pult":
+				var by := float(l.get_meta("base_y"))
+				if by < 0.77 or by > 0.83:
+					bad.append("Tischlampe auf %.2f m" % by)
+			&"wand":
+				pass
+			_:
+				bad.append("%s ohne Halt" % l.name)
+	var figs := g.figures.values()
+	var seated := figs.size() == 4 and figs.all(func(f): return (f as DeskFigure).model == null or ((f as DeskFigure).seated \
+		and absf((f as DeskFigure).hip_local.y - DeskFigure.SEAT_Y) < 0.05 and (f as DeskFigure).knee_local.z < (f as DeskFigure).hip_local.z - 0.2 \
+		and (f as DeskFigure).foot_local.y < (f as DeskFigure).knee_local.y - 0.2 \
+		and (f as DeskFigure).hand_local.y < 0.95 and (f as DeskFigure).hand_local.z < -0.4))      # Unterarme auf dem Pult
+	var all_ai := figs.all(func(f): return (f as Node3D).visible)
+	rs.request_take(1, B, S)
+	g.update_figures()
+	var supply_hidden := not (g.figures[Workplaces.SUPPLY] as Node3D).visible and (g.figures[Workplaces.FIELD] as Node3D).visible
+	var ok: bool = overlaps.is_empty() and door_open and wall_closed and replaced and peg_near and start_in and bad.is_empty() \
+		and lamps >= 6 and seated and all_ai and supply_hidden
+	return [ok, "Überlappungen %s, Tür frei %s, Wand daneben %s, Rückwand ersetzt %s, Steckbrett an der Tür %s, Start im Anbau %s (%.1f/%.1f), Lampen %d (ohne Halt %s), Figuren sitzen %s, KI-Rollen besetzt %s, Spieler-Rolle ohne Figur %s" % [
+		overlaps, door_open, wall_closed, replaced, peg_near, start_in, start_l.x, start_l.z, lamps, bad, seated, all_ai, supply_hidden]]
+
+
+## M4.9 (PO-Zusatzauftrag 25.12.): Forschungstafel zeigt Erforschtes und Laufendes; Bewaffnungs-Wunschliste: KI-Werkstatt
+## lehnt Gesperrtes ab (Forschung), ändert bei leerem Lager (Bomben), Mensch als Werkstatt entscheidet (nur er, auch per
+## RPC), Ergebnis als Auftrag an den OrdnancePlanner, Rückmeldung an den Piloten, Zettel an der Tafel, Blatt „Wünsche“.
+func test_research_board_and_arms_wishes() -> Array:
+	_setup()
+	var g := Gefechtsstand.new()
+	g.nation_id = B
+	world.add_child(g)
+	var r: Research = eco.nation(B).research
+	var first: StringName = r.choosable()[0]
+	r.done.append(&"rapid_build")
+	r.choose(first)
+	var rl := ResearchBoard.lines(B)
+	var research_ok := Array(rl).any(func(t): return String(t).begins_with("▶")) and Array(rl).any(func(t): return String(t).begins_with("✓"))
+	var op := OrdnancePlanner.new()
+	world.add_child(op)
+	var plane := _spawn()
+	plane.nation_id = B
+	await _step(1)
+	var pid := plane.entity_id
+	var aw := ArmsWishes.current
+	aw.aircraft_of = func(_n: int, p: int) -> int: return pid if p == 1 else 0
+	aw.stock_of = func(_n: int, t: StringName) -> int: return 0 if t == &"bomb250" else 10
+	var said := []
+	aw.reported.connect(func(_n, p, t): said.append([p, t]))
+	WeaponCatalog.reset()
+	var r1 := ServerRequests.arms_wish(1, B, &"mgff_20")
+	var no_plane := ServerRequests.arms_wish(5, B, &"mg_t1")
+	g.arms_board.refresh()
+	var slip := g.arms_board.slip_texts(&"mgff_20")
+	clock.advance_steps(int(ArmsWishes.AI_DELAY_S) + 2)
+	aw.tick()
+	var rejected: bool = int(aw.wishes[pid].state) == ArmsWishes.State.REJECTED and String(aw.wishes[pid].reason).contains("erforscht")
+	WeaponCatalog.unlock(B, &"waffe_127")
+	aw.wish(1, B, &"hmg_127")
+	aw.wish(1, B, &"jabo_heavy")
+	clock.advance_steps(int(ArmsWishes.AI_DELAY_S) + 2)
+	aw.tick()
+	var changed: bool = int(aw.wishes[pid].state) == ArmsWishes.State.CHANGED and op.order_of(pid).get("gun", &"") == &"hmg_127"
+	# Mensch hält die Werkstatt: KI wartet, nur der Inhaber entscheidet (auch über RPC)
+	rs.request_take(2, B, W)
+	aw.wish(1, B, &"jabo_light")
+	clock.advance_steps(int(ArmsWishes.AI_DELAY_S) + 2)
+	aw.tick()
+	var waits: bool = int(aw.wishes[pid].state) == ArmsWishes.State.OPEN
+	var sheet := AkteWorkshop.wishes_section(B, true)
+	var sheet_ok: bool = (sheet.rows as Array).size() == 1 and not (sheet.rows[0].choices as Array).is_empty()
+	var not_holder := ServerRequests.arms_decide(1, B, pid, ArmsWishes.CONFIRM)
+	ServerRequests.current.simulate_rpc("_rpc_arms_decide", 2, [B, pid, String(ArmsWishes.CONFIRM), {}])
+	var rpc_ok: bool = int(ServerRequests.current.last_result.get("arms_decide", -1)) == RoleService.Result.OK \
+		and int(aw.wishes[pid].state) == ArmsWishes.State.CONFIRMED and int(op.order_of(pid).get("loadout", -1)) == StoresState.Loadout.JABO_LIGHT
+	var feedback := said.filter(func(x): return int(x[0]) == 1).size() >= 4
+	var ok: bool = research_ok and r1 == RoleService.Result.OK and no_plane == RoleService.Result.NOT_ALLOWED and slip.size() == 1 \
+		and rejected and changed and waits and sheet_ok and not_holder == RoleService.Result.NOT_OCCUPANT and rpc_ok and feedback
+	return [ok, "Forschungstafel %s (%s), Wunsch %d / ohne Maschine %d, Zettel %s, KI lehnt Gesperrtes ab %s, KI ändert bei leerem Lager %s, wartet auf Werkstatt-Spieler %s, Blatt %s, Nicht-Inhaber %d, Inhaber per RPC %s, Rückmeldungen %d" % [
+		research_ok, " | ".join(rl.slice(0, 3)), r1, no_plane, slip, rejected, changed, waits, sheet_ok, not_holder, rpc_ok, said.size()]]
 
 
 # --- M4.7 (Feedback M4.6 L7): Pfeiltasten-/Controller-Navigation an allen Arbeitsplätzen -------------------

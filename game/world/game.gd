@@ -409,7 +409,9 @@ func start_in_hall() -> bool:
 	if crew_camera != null and crew_camera.has_method("update_now"):
 		crew_camera.call("update_now")
 	if hud != null and hud.combat != null:
-		hud.combat.kill_feed.add_text(null, "Gefechtsstand: Rollen am Steckbrett wählen – Blau 1 steht vor der Halle bereit.", player_aircraft)
+		var where := "steht in der Halle – hinausschleppen lassen (Funk Kanal 4, an der Maschine) oder selbst am Spornrad schieben" \
+			if HangarService.in_hall(player_aircraft) else "steht vor der Halle bereit"
+		hud.combat.kill_feed.add_text(null, "Gefechtsstand: Rollen am Steckbrett wählen – Blau 1 %s." % where, player_aircraft)
 	return true
 
 
@@ -680,7 +682,9 @@ func _on_respawned(a: Node3D) -> void:
 		hud.combat.show_loss("", 0.0)
 		# M4.7 (L21): Ersatzmaschine unversorgt? sagen, was zu tun ist
 		var pa := player_aircraft as Aircraft
-		if pa != null and (pa.damage.fuel.fraction() < 0.5 or pa.weapons.ammo() < pa.weapons.ammo_max() / 2):
+		if pa != null and HangarService.in_hall(pa):
+			hud.combat.kill_feed.add_text(null, "Neue Maschine steht in der Halle – Funk Kanal 4 „Hinausschleppen“ (Motor erst draußen anlassen).", a)
+		elif pa != null and (pa.damage.fuel.fraction() < 0.5 or pa.weapons.ammo() < pa.weapons.ammo_max() / 2):
 			hud.combat.kill_feed.add_text(null, "Neue Maschine: Tank %d %%, MG %d %% – Bodenpersonal per Funk anfordern (Kanal 4)." % [
 				roundi(pa.damage.fuel.fraction() * 100.0), roundi(100.0 * pa.weapons.ammo() / maxf(pa.weapons.ammo_max(), 1.0))], a)
 	_was_airborne = false

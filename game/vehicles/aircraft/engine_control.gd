@@ -134,6 +134,9 @@ func start_problem() -> String:
 ## M4.7 (L24): Grund, den kein Schalter behebt (kein Kraftstoff, Motor defekt) – "" = keiner. Die KI lässt
 ## dann gar nicht erst an (vorher alle 2 s ein neuer Versuch samt Anlasser-Klang).
 func hard_start_problem() -> String:
+	var hb := HangarService.engine_block(aircraft)      # M4.9: in der Halle / am Seil nie anlassen
+	if hb != "":
+		return hb
 	var dm = aircraft.get("damage") if aircraft != null else null
 	if dm == null:
 		return ""
@@ -144,10 +147,21 @@ func hard_start_problem() -> String:
 	return ""
 
 
+## M4.9 (PO 25.12.): Motor in der Halle (oder am Schleppseil) nicht anlassbar – Hinweis statt Anlasser.
+func _hangar_blocked() -> bool:
+	var why := HangarService.engine_block(aircraft)
+	if why == "":
+		return false
+	message.emit("Motor nicht anlassen: %s" % why, true)
+	return true
+
+
 ## Arcade: eine Taste „Motor an/aus“ – Schritte automatisch.
 func toggle() -> void:
 	if phase == Phase.RUNNING or phase == Phase.SPINUP or phase == Phase.CRANK:
 		stop()
+		return
+	if _hangar_blocked():
 		return
 	master = true
 	fuel_pump = true
@@ -210,6 +224,9 @@ func set_mixture(rich: bool) -> void:
 ## Anlasser halten (Realistisch). Loslassen kuppelt ein.
 func set_starter(held: bool) -> void:
 	if held and not starter_held and (phase == Phase.OFF or phase == Phase.STOPPING):
+		if _hangar_blocked():
+			starter_held = held
+			return
 		if not master:
 			message.emit("Anlasser: keine Spannung – Hauptschalter an", true)
 		else:

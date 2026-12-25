@@ -18,6 +18,20 @@
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
 
+## Neu in M4.9 (Hallen und Büro-Anbau, noch nicht gebaut)
+
+- **Gefechtsstand im eigenen Büro-Anbau** hinten an der ersten Halle: Tür in der Hallen-Rückwand, Steckbrett gleich
+  dahinter (Start der Partie), Lagetisch auf dem Teppich, Pulte an den Wänden, Lampen an Balken bzw. auf den Pulten,
+  KI-Figuren sitzen an den Pulten der KI-Rollen. Hallenboden im Schatten nicht mehr bläulich.
+- **Forschungstafel** (was erforscht ist, was läuft) und **Bewaffnungstafel** an der Rückwand: E auf eine Spalte heftet
+  einen Wunsch für deine Maschine an. Die Werkstatt (Spieler am Werkstattbüro, Blatt „Wünsche“, oder die KI) bestätigt,
+  ändert oder lehnt ab; eingerüstet wird bei der nächsten Abfertigung am Abstellplatz – du bekommst eine Meldung.
+- **Flugzeuge stehen in den Hallen** (Start und nach jedem Neubau). Motor erst draußen. Hinaus: Funk Kanal 4
+  „Hinausschleppen“ (Schlepper zieht dich zum freien Abstellplatz) oder an der Maschine hinten „Am Spornrad anfassen“
+  und selbst schieben/ziehen (WASD/linker Stick, loslassen mit G). Nach der Landung: „In die Halle schleppen“.
+- Bitte prüfen: Wege Halle ↔ Anbau ↔ Maschine kurz genug? Schieben von Hand verständlich (Controller)? Lesbarkeit der
+  Tafeln, Licht im Anbau zu dunkel/zu hell?
+
 ## Neu in M4.8 (Weihnachts-Paket)
 
 - **Alle Pulte in der Halle bedienbar:** Schreibstube (Fähnchen aufs Fahrtenbrett schickt Kolonnen), Auswertung (Leuchttisch, Horchfunk), Flugleitung (Bauplan, Flak-Fernsprecher, Alarmglocke mit Ton), Werkstatt (Reparaturzeiten, Forschungsvorschläge), Einsatztafel der Piloten. Waffenstillstand: der Gegner entscheidet jetzt wirklich.
