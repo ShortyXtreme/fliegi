@@ -107,15 +107,13 @@ static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 	var shapes: Array = []   # [Transform3D, Vector3 Größe]
 	# Fahrbahn (durchgehend) und Brüstung/Geländer
 	_box(parts, "deck", Vector3(0, deck_y - 0.35, 0), Vector3(half_span * 2.0 + 2.0, 0.7, DECK_W), shapes)
-	_box(parts, "road", Vector3(0, deck_y + 0.02, 0), Vector3(half_span * 2.0 + 2.0, 0.04, DECK_W - 1.2), null)
+	_road_top(parts, -half_span - ABUT, half_span + ABUT, deck_y + 0.06)
 	# Widerlager (Stein) an beiden Ufern
 	for sx in [-1.0, 1.0]:
 		var ax: float = sx * (half_span + 3.0)
 		var gy := _ground_local(tw, root, Vector3(ax, 0, 0))
 		_box(parts, "stone", Vector3(ax, (gy + deck_y) * 0.5 - 0.5, 0), Vector3(6.0, deck_y - gy + 1.0, DECK_W + 1.6), shapes)
 		_ramp(parts, tw, root, sx, half_span + ABUT, deck_y)
-		# Schotter auch über das Widerlager (sonst Lücke zwischen Rampe und Fahrbahn)
-		_box(parts, "road", Vector3(sx * (half_span + ABUT * 0.5 + 0.5), deck_y - 0.01, 0), Vector3(ABUT, 0.06, DECK_W - 1.2), null)
 	if kind == "fachwerk":
 		_truss_bridge(parts, half_span, deck_y, shapes)
 	else:
@@ -135,6 +133,9 @@ static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 			stl.generate_normals()
 			mi.mesh = stl.commit()
 			mi.material_override = _mat(m)
+			# Grafik-Reste: flache Dämme schatteten sich selbst zu (schwarze Keile)
+			if m == "earth" or m == "road":
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 9000.0
 			root.add_child(mi)
 	tw.terrain_root.add_child(root)
@@ -280,13 +281,14 @@ static func _arch_bridge(parts: Dictionary, half_span: float, deck_y: float, sha
 static func _ramp(parts: Dictionary, tw: TerrainWorld, root: Node3D, sx: float, x_start: float, deck_y: float) -> void:
 	var n := 24
 	var prev := []
-	for i in n + 1:
-		var f := float(i) / n
-		var x := sx * (x_start + f * RAMP_LEN)
+	for i in n + 2:
+		# ein Stück über den Fuß hinaus unter das Straßenende (sonst bleibt an der Naht ein Keil offen)
+		var f := minf(float(i) / n, 1.0)
+		var x := sx * (x_start + f * RAMP_LEN + (3.0 if i > n else 0.0))
 		var gy := _ground_local(tw, root, Vector3(x, 0, 0))
-		var top := _ramp_top(gy, deck_y, f)
+		var top := _ramp_top(gy, deck_y, f) - (0.03 if i > n else 0.0)
 		var hgt := maxf(top - gy, 0.0)
-		var hw := lerpf(DECK_W * 0.5, 2.3, smoothstep(0.4, 1.0, f))
+		var hw := lerpf(DECK_W * 0.5, 2.1, smoothstep(0.4, 1.0, f))
 		var wb := hw + hgt * 1.5 + 0.5
 		var gl := _ground_local(tw, root, Vector3(x, 0, -wb)) - 0.5
 		var gr := _ground_local(tw, root, Vector3(x, 0, wb)) - 0.5
@@ -317,6 +319,12 @@ static func _quad(parts: Dictionary, m: String, a: Vector3, b: Vector3, c: Vecto
 	for p: Vector3 in v:
 		s.set_uv(Vector2(p.x + p.z, p.y) * 0.25)
 		s.add_vertex(p)
+
+
+## Fahrbahndecke von x0 bis x1 (nur Oberseite; über die Widerlager hinweg bis an die Rampen).
+static func _road_top(parts: Dictionary, x0: float, x1: float, y: float) -> void:
+	var hw := (DECK_W - 1.2) * 0.5
+	_quad(parts, "road", Vector3(x0, y, -hw), Vector3(x1, y, -hw), Vector3(x1, y, hw), Vector3(x0, y, hw))
 
 
 ## Quader (Mitte, Größe), optional als Kollisionsbox.
@@ -370,12 +378,34 @@ static func _mat(m: String) -> StandardMaterial3D:
 	if _mats.has(m):
 		return _mats[m]
 	var col: Color = {"stone": Color(0.42, 0.39, 0.34), "stone_light": Color(0.5, 0.47, 0.41),
-		"steel": Color(0.17, 0.2, 0.19), "deck": Color(0.3, 0.28, 0.25), "road": Color(0.22, 0.2, 0.17),
-		"earth": Color(0.26, 0.33, 0.13)}.get(m, Color.GRAY)
+		"steel": Color(0.17, 0.2, 0.19), "deck": Color(0.3, 0.28, 0.25), "road": RoadsVisual.ROAD_COLOR,
+		"earth": Color(0.29, 0.37, 0.16)}.get(m, Color.GRAY)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = 0.55 if m == "steel" else 0.92
 	mat.metallic = 0.35 if m == "steel" else 0.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Grafik-Reste: Fahrbahn und Dämme einseitig (beidseitig wurden sie im Compatibility-Renderer schwarz)
+	mat.cull_mode = BaseMaterial3D.CULL_BACK if m == "earth" or m == "road" else BaseMaterial3D.CULL_DISABLED
+	if m == "earth":
+		# Grafik-Reste: fleckige Grasböschung statt einfarbiger Fläche (weltfest, ohne UV)
+		mat.albedo_texture = _turf()
+		mat.uv1_triplanar = true
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3.ONE / 14.0
 	_mats[m] = mat
 	return mat
+
+
+static func _turf() -> ImageTexture:
+	var n := FastNoiseLite.new()
+	n.seed = 1931
+	n.frequency = 9.0 / 256.0
+	n.fractal_octaves = 4
+	var img := n.get_seamless_image(256, 256)
+	img.convert(Image.FORMAT_L8)
+	var d := img.get_data()
+	for i in d.size():
+		d[i] = 150 + d[i] * 105 / 255
+	img = Image.create_from_data(256, 256, false, Image.FORMAT_L8, d)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

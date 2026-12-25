@@ -43,7 +43,8 @@ static func build(id: StringName, fp: Vector3, seed_: int) -> Dictionary:
 				var off := -(fp.z if along_x else fp.x) * 0.5 + width * (i + 0.5)
 				var c := Vector2(0, off) if along_x else Vector2(off, 0)
 				var size := Vector2(fp.x, width) if along_x else Vector2(width, fp.z)
-				_house(s, c, size, fp.y * (1.0 if n == 1 else 0.92), i == 0, i == n - 1)
+				# Fenster nur an den Außenwänden der äußeren Schiffe (Vorderseite +v, Rückseite -v)
+				_house(s, c, size, fp.y * (1.0 if n == 1 else 0.92), i == n - 1, i == 0)
 	var out := {}
 	for k in [&"walls", &"roof"]:
 		out[k] = (s[k] as SurfaceTool).commit()
@@ -115,8 +116,8 @@ static func _house(s: Dictionary, c: Vector2, size: Vector2, h: float, front := 
 		_tri(s.walls, p.call(e * hl, eave, e * hw), p.call(e * hl, eave, -e * hw), p.call(e * hl, h, 0.0))
 	# Sockel
 	for v: float in [-1.0, 1.0]:
-		_box(s.wood, p.call(0.0, 0.25, v * (hw + 0.03)), basis * Vector3(hl * 2.0 + 0.12, 0.5, 0.1).abs() \
-			if along_x else Vector3(0.1, 0.5, hl * 2.0 + 0.12))
+		_box(s.wood, p.call(0.0, 0.25, v * (hw + 0.03)),
+			Vector3(hl * 2.0 + 0.12, 0.5, 0.1) if along_x else Vector3(0.1, 0.5, hl * 2.0 + 0.12))
 	# Dachflächen mit Überstand (Ober- und Unterseite) und Firstbalken
 	var ol := hl + OVERHANG
 	var ow := hw + OVERHANG

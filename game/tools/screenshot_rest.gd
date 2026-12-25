@@ -5,7 +5,7 @@ extends SceneTree
 ## Ansichten: h3000, h800 (Horizont), bach, bach_hoch, bruecke_n, bruecke_s, gebaeude, gebaeude_nah, lkw,
 ## karten (Kniekarte und Lagetisch-Karte, ohne Landschaft). CAM="x,y_über_grund,z,zx,zy,zz,fov" = „frei“.
 
-const ALL := ["h3000", "h800", "bach", "bach_hoch", "bruecke_n", "bruecke_s", "gebaeude", "gebaeude_nah", "lkw"]
+const ALL := ["h3000", "h800", "bach", "bach_nah", "bach_hoch", "ende_s", "bruecke_n", "bruecke_s", "gebaeude", "gebaeude_nah", "lkw"]
 const CREEK := Vector2(-6200.0, 3900.0)
 const BRIDGE_N := Vector2(-5880.0, -4020.0)
 const BRIDGE_S := Vector2(5664.7, 3527.7)
@@ -76,6 +76,7 @@ func _run() -> void:
 			await process_frame
 		await process_frame
 		_save(name)
+	quit(0)
 
 
 func _save(name: String) -> void:
@@ -102,6 +103,10 @@ func _view(name: String, truck: Node3D) -> Array:
 			return [_p(CREEK + Vector2(75, 40), 22.0), _p(CREEK + Vector2(25, -30), 0.0), 65.0]
 		"bach_hoch":
 			return [_p(CREEK + Vector2(150, 160), 140.0), _p(CREEK + Vector2(-20, -40), 0.0), 60.0]
+		"bach_nah":
+			return [_p(CREEK + Vector2(62, -8), 38.0), _p(CREEK + Vector2(30, -36), 0.0), 60.0]
+		"ende_s":
+			return [_p(BRIDGE_S + Vector2(-112, 112), 30.0), _p(BRIDGE_S + Vector2(-88, 46), 1.0), 60.0]
 		"bruecke_n":
 			return [_p(BRIDGE_N + Vector2(20, 130), 90.0), _p(BRIDGE_N + Vector2(0, 10), 0.0), 70.0]
 		"bruecke_s":
@@ -111,7 +116,7 @@ func _view(name: String, truck: Node3D) -> Array:
 		"gebaeude_nah":
 			return [_p(Vector2(-5080, 2565), 9.0), _p(Vector2(-5110, 2522), 4.0), 60.0]
 		"lkw":
-			var f := truck.global_basis.z
+			var f := -truck.global_basis.z
 			return [truck.position + f * 8.0 + Vector3(2.5, 2.2, 0), truck.position + Vector3(0, 1.3, 0), 45.0]
 		_:
 			var f := OS.get_environment("CAM").split_floats(",")
