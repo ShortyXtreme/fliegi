@@ -123,7 +123,7 @@ static func _apron(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var fz := AirfieldOps.HANGAR_FRONT_Z - 0.32
 	var depth := 14.0
 	var half := AirfieldOps.HANGAR_DOOR_HALF_W + 3.0
-	var conc := HallProps.mat("vorfeld_%d" % rng.randi_range(0, 2), Color(0.58, 0.56, 0.52).darkened(rng.randf_range(0.0, 0.12)), 0.95)
+	var conc := HallProps.mat("vorfeld_%d" % rng.randi_range(0, 2), Color(0.42, 0.41, 0.38).darkened(rng.randf_range(0.0, 0.12)), 0.95)
 	HallProps.box(root, Vector3(half * 2.0, 0.08, depth), conc, Vector3(0, 0.02, fz - depth * 0.5), Vector3.ZERO, false)
 	var joint := HallProps.mat("fuge", Color(0.1, 0.1, 0.1))
 	var px := -half
@@ -369,7 +369,7 @@ static func _sides(root: Node3D, rng: RandomNumberGenerator, kind: int, coll: bo
 					_solid(root, Vector3(x, 0.55, z), Vector3(1.1, 1.1, 0.7), false)
 				_:
 					crates(root, Vector3(x - 0.5, 0, z), 2, 1, rng.randi_range(1, 2), rng, coll)
-			z += rng.randf_range(3.0, 4.4)
+			z += rng.randf_range(2.2, 3.2)
 			k += 1
 		ladder(root, Vector3(sx * (wx - 3.4), 0, rng.randf_range(-9.0, 9.0)), PI * 0.5 * sx)
 		extinguisher(root, Vector3(sx * (wx - 0.2), 0, -10.6), -PI * 0.5 * sx)
