@@ -1,5 +1,10 @@
 # Änderungsprotokoll Flugkern
 
+## M4.9 Funk-Anfragen
+- Offene Anfragen lassen sich am Controller beantworten: Funkmenü (im Flug L3, am Boden LB) zeigt „Anfrage annehmen“, „Anfrage ablehnen“, „Anfrage: KI entscheidet“. Y/N/U bleibt.
+- Die Einblendung nennt je nach Eingabegerät Tasten oder Funkmenü.
+- „Begleitschutz“ und „Aufklärungsflug“ melden ohne freie Maschine nicht mehr „erledigt“: Funk „Keine Maschine frei“, der Laufzettel bleibt offen (Rückfrage an den Absender).
+
 ## M4.9 Prüfung und Fehlerbehebung (Branch pruefung-m4-9, `docs/pruefung_m4_9.md`)
 
 - **Speicherlecks:** Funk-Kanäle 5–8 hielten sich über `receiver.bind(kanal)` selbst (`RadioRoleAdapter`); die Abfertigungsanzeige ließ ihre zwei nicht eingehängten Controls liegen; ein Test gab seine Karte nicht frei.

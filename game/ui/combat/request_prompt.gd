@@ -4,9 +4,12 @@ extends Control
 ## Anfrage an den Piloten bzw. an eine Rolle, die er hält, mit Frist („Begleitschutz für Kolonne 2? –
 ## Y annehmen · N ablehnen · U KI entscheidet“, Tasten aus der Belegung). Keine Zahlen außer Kolonnennummern, kein Balken.
 ## Tasten (Integration): request_accept / request_decline / request_ai (Standard Y / N / U) -> answer().
+## M4.9: am Controller beantwortet man über das Funkmenü (im Flug L3, am Boden LB; RadioPanel.request_rows).
 
 var nation_id: int = Nations.BLUE
 var peer := 1
+## Aktion, die im aktuellen Kontext das Funkmenü öffnet (MatchHud setzt sie).
+var radio_action: StringName = &"radio_flight"
 
 
 ## Offene Anfragen an diesen Spieler: Rolle PILOT seiner Nation und alle Rollen, die er hält.
@@ -34,26 +37,41 @@ func answer(choice: StringName) -> bool:
 	return r != null and RequestBus.current.answer(r.id, choice, peer)
 
 
-static func describe(r: RequestBus.Request) -> String:
+## Worum es geht („Begleitschutz für Kolonne 2“).
+static func subject(r: RequestBus.Request) -> String:
 	if r == null:
 		return ""
-	var what := String(r.kind)
 	match r.kind:
 		&"escort":
 			var c: Convoy = ConvoyService.current.get_convoy(int(r.payload.get("convoy_id", 0))) if ConvoyService.current != null else null
-			what = "Begleitschutz für Kolonne %d" % (c.number if c != null else 0)
+			return "Begleitschutz für Kolonne %d" % (c.number if c != null else 0)
 		&"alarm_start":
-			what = "Alarmstart"
+			return "Alarmstart"
 		&"recon_flight":
-			what = "Aufklärungsflug"
+			return "Aufklärungsflug"
 		&"flak_wish":
-			what = "Flak an getroffenem Ziel"
+			return "Flak an getroffenem Ziel"
 		&"radio":
-			what = String(r.payload.get("label", "Funkspruch"))
+			return String(r.payload.get("label", "Funkspruch"))
+	return String(r.payload.get("label", String(r.kind)))
+
+
+## Einblendung; pad = zuletzt am Controller bedient, radio_action = Funkmenü im aktuellen Kontext.
+static func describe(r: RequestBus.Request, pad := false, radio_action := &"radio_flight") -> String:
+	if r == null:
+		return ""
 	var left := r.deadline_s - SimClock.now_s()
 	var urg := "gleich entscheidet die KI" if left < 20.0 else "Zeit zum Antworten"
-	return "%s: %s? – %s annehmen · %s ablehnen · %s KI entscheidet (%s)" % [RoleService.ROLE_NAMES[r.from_role], what,
-		_key(&"request_accept", "Y"), _key(&"request_decline", "N"), _key(&"request_ai", "U"), urg]
+	if SquadronPlanner.blocked_reason(r) == &"no_aircraft":
+		urg = "keine Maschine frei"
+	var how: String
+	if pad:
+		var t := KeyGlyphs.token(radio_action, true) if InputMap.has_action(radio_action) else ""
+		how = "%s (Funkmenü): annehmen / ablehnen" % (t if t != "" else "L3")
+	else:
+		how = "%s annehmen · %s ablehnen · %s KI entscheidet" % [
+			_key(&"request_accept", "Y"), _key(&"request_decline", "N"), _key(&"request_ai", "U")]
+	return "%s: %s? – %s (%s)" % [RoleService.ROLE_NAMES[r.from_role], subject(r), how, urg]
 
 
 ## Taste aus der aktuellen Belegung (Integration: request_accept/decline/ai, InputBindings).
@@ -69,7 +87,7 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
-	var t := describe(current_request())
+	var t := describe(current_request(), KeyGlyphs.pad, radio_action)
 	if t == "":
 		return
 	draw_rect(Rect2(0, 0, 560, 30), Color(0.1, 0.12, 0.08, 0.85))

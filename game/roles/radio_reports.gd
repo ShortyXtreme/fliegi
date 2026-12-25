@@ -222,6 +222,9 @@ static func text(r: RadioReport) -> String:
 				Laufzettel.title(StringName(a.get("kind", &"")))]
 		&"slip_done":
 			return "%s hat den Laufzettel erledigt: %s" % [_role_word(int(a.get("to_role", -1))), Laufzettel.title(StringName(a.get("kind", &"")))]
+		&"no_aircraft":
+			return "Keine Maschine frei: %s – %s" % [String(a.get("what", "")),
+				"Auftrag bleibt offen" if bool(a.get("open", true)) else "entfällt"]
 		&"slip_declined":
 			return "%s hat den Laufzettel nicht erledigt: %s" % [_role_word(int(a.get("to_role", -1))), Laufzettel.title(StringName(a.get("kind", &"")))]
 	return String(r.key)

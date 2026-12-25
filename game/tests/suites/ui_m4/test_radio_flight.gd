@@ -153,3 +153,54 @@ func test_key_bar_shows_funk_in_flight_within_six() -> Array:
 	var open := KeyBar.entries_for({"ctx": C.FLIGHT, "radio_open": true}).map(func(x): return x[0])
 	var ok: bool = bad.is_empty() and calm.has("Kniekarte") and open.has(&"radio_flight") and not open.has(&"crew_wheel")
 	return [ok, "Fehler %s; Leisten %s" % [bad, texts]]
+
+
+## M4.9: offene Anfrage steht im Funkmenü (L3), Kreuz + A beantwortet sie; ohne Anfrage keine Einträge.
+func test_radio_answers_request_with_pad() -> Array:
+	var g := await _game()
+	var gh: GroundHud = g.hud.ground_hud
+	var bus := RequestBus.current
+	var n: int = gh.radio.request_prompt.nation_id
+	var post := func() -> int:
+		return bus.post(n, RoleService.Role.FIELD, RoleService.Role.PILOT, &"alarm_start", {}, 120.0)
+	gh.radio_input(_pad(JOY_BUTTON_LEFT_STICK))
+	var none := gh.radio.request_rows().is_empty()
+	var h0 := gh.radio.panel_height()
+	var first: int = post.call()
+	await _step(3)
+	# Anfrage kam bei offenem Gerät: die Markierung bleibt auf den Kanälen (A nimmt nichts an)
+	var no_jump := gh.radio.request_rows().size() == 3 and gh.radio.req_cursor == -1 and gh.radio.panel_height() > h0
+	gh.radio_input(_pad(JOY_BUTTON_LEFT_STICK))
+	await _step(3)
+	gh.radio_input(_pad(JOY_BUTTON_LEFT_STICK))
+	var marked := gh.radio.req_cursor == 0
+	gh.radio_input(_pad(JOY_BUTTON_A))
+	var accepted := bus.get_request(first) == null and not gh.radio.is_open
+	var second: int = post.call()
+	await _step(3)
+	gh.radio_input(_pad(JOY_BUTTON_LEFT_STICK))
+	gh.radio_input(_pad(JOY_BUTTON_DPAD_DOWN))
+	var down := gh.radio.req_cursor == 1
+	var r := bus.get_request(second)
+	var choice := [&""]
+	bus.resolved.connect(func(_r, c): choice[0] = c)
+	gh.radio_input(_pad(JOY_BUTTON_A))
+	var declined: bool = r != null and bus.get_request(second) == null and choice[0] == &"decline"
+	g.queue_free()
+	await _step(2)
+	return [none and no_jump and marked and accepted and down and declined,
+		"ohne Anfrage leer %s, kein Sprung %s, markiert %s, angenommen %s, ↓ %s, abgelehnt %s" % [none, no_jump, marked, accepted, down, declined]]
+
+
+func test_request_hint_names_the_device() -> Array:
+	InputBindings.setup()
+	var r := RequestBus.Request.new()
+	r.kind = &"alarm_start"
+	r.from_role = RoleService.Role.FIELD
+	r.deadline_s = SimClock.now_s() + 100.0
+	var keys := RequestPrompt.describe(r)
+	var pad := RequestPrompt.describe(r, true)
+	var ground := RequestPrompt.describe(r, true, &"crew_wheel")
+	var ok := keys.contains("Y annehmen") and not keys.contains("L3") and pad.contains("L3 (Funkmenü)") \
+		and not pad.contains("Y annehmen") and ground.contains("LB (Funkmenü)")
+	return [ok, "%s | %s | %s" % [keys, pad, ground]]
