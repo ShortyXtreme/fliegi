@@ -35,11 +35,9 @@ var _peg_t := 0.0
 var _frame := 0
 ## Leistung (Plan §7): Wege nach draußen (GroundNav) höchstens so viele je Bild; Figuren außerhalb der Sicht nur jedes
 ## MID_EVERY-te Bild, ein ganzer Anbau fern der Kamera (> FAR_POST_M) nur jedes FAR_EVERY-te.
-const ROUTES_PER_FRAME := 1
 const MID_EVERY := 6
 const FAR_EVERY := 30
 const FAR_POST_M := 250.0
-var _routes_left := 1
 
 
 class Fig:
@@ -58,11 +56,16 @@ class Fig:
 	var outside := false
 	var last_bubble := ""
 	var acc := 0.0
-	## Laufende Hintergrund-Wegsuche: Task-Id, Ergebnis, Einfügestelle im Weg (vor dem Vorfeld-Ziel)
-	var job := -1
-	var job_out: Array = []
-	var job_at := 0
-	var job_key := ""
+	## Noch zu planende Wegstücke draußen: [[&"nav" | &"pt", Punkt lokal]] – „nav“ wird stückweise mit GroundNav
+	## geplant (je Bild höchstens NAV_PER_FRAME Stücke für alle Figuren), „pt“ direkt angehängt.
+	var legs: Array = []
+	## Ruhezustand (angekommen, ausgerichtet): nur Sichtbarkeit/Sprechzettel, bis sich Ort/Tätigkeit ändert.
+	var settled := false
+	var settle_t := 0.0
+	var c_spot: StringName = &""
+	var c_act: StringName = &""
+	var c_status := -1
+	var bench_idx := -1
 
 
 func _ready() -> void:
@@ -106,7 +109,7 @@ func _frame_body(dt: float) -> void:
 	var cam_local := to_local(cam.global_position) if cam != null else Vector3.INF
 	var bench_used := {}
 	_frame += 1
-	_routes_left = ROUTES_PER_FRAME
+	_nav_left = NAV_PER_FRAME
 	# Ganzer Anbau weit weg von der Kamera (anderer Platz): nur selten rechnen, Figuren sind ohnehin unsichtbar.
 	var far_post := cam_local != Vector3.INF and Vector2(cam_local.x, cam_local.z - 14.0).length() > FAR_POST_M
 	for p in ro.persons(nation_id):
@@ -137,51 +140,8 @@ static func spot_pos(spot: StringName) -> Vector3:
 	return CrewSpots.transform_of(spot).origin
 
 
-## Vorfeld-Weg im Hintergrund suchen; bis dahin geht die Figur den Anfang (Anbau, Hallengang) schon.
-func _start_job(f: Fig, req: Dictionary) -> void:
-	if f.job >= 0:
-		WorkerThreadPool.wait_for_task_completion(f.job)
-	var to_local_xf := global_transform.affine_inverse()
-	var goal_l := to_local_xf * (req.to as Vector3)
-	f.job_at = -1
-	for i in f.path.size():
-		if Vector2(f.path[i].x - goal_l.x, f.path[i].z - goal_l.z).length() < 0.05:
-			f.job_at = i
-			break
-	f.job_out = []
-	f.job_key = String(f.target_spot)
-	var out: Array = f.job_out
-	var obs: Array = req.obs
-	var a: Vector3 = req.from
-	var b: Vector3 = req.to
-	f.job = WorkerThreadPool.add_task(func(): out.append(GroundNav.find_path(obs, a, b, GroundNav.CREW_CLEAR)))
-
-
-## Ergebnis der Hintergrund-Wegsuche einsetzen (Hauptthread).
-func _finish_job(f: Fig) -> void:
-	if f.job < 0 or not WorkerThreadPool.is_task_completed(f.job):
-		return
-	WorkerThreadPool.wait_for_task_completion(f.job)
-	f.job = -1
-	if f.job_out.is_empty() or f.job_key != String(f.target_spot) or f.job_at < 0 or f.job_at >= f.path.size():
-		return
-	var ins := PackedVector3Array()
-	for q: Vector3 in f.job_out[0]:
-		ins.append(_loc(q))
-	# vor dem Vorfeld-Ziel einfügen, aber nur Punkte, die noch vor der Figur liegen
-	var np := PackedVector3Array()
-	for i in f.path.size():
-		if i == f.job_at:
-			np.append_array(ins)
-		np.append(f.path[i])
-	f.path = np
-
-
 func _exit_tree() -> void:
-	for f: Fig in figs.values():
-		if f.job >= 0:
-			WorkerThreadPool.wait_for_task_completion(f.job)
-			f.job = -1
+	figs.clear()
 
 
 ## Wohin geht die Figur gerade? Draußen-Orte: Tür (dort verschwindet sie).
@@ -252,7 +212,23 @@ func _make(p: Persona) -> Fig:
 
 
 func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, bench_used: Dictionary) -> void:
-	_finish_job(f)
+	# Schnellweg (Leistung): ruhig angekommen und nichts geändert – nur Sichtbarkeit und Sprechzettel
+	if f.settled and p.spot == f.c_spot and p.activity == f.c_act and p.status == f.c_status:
+		f.settle_t += dt
+		if f.settle_t < SETTLE_RECHECK_S:
+			if f.bench_idx >= 0:
+				bench_used[f.bench_idx] = true
+			if f.c_status == Persona.Status.ACTIVE and not f.outside or f.root.visible:
+				f.root.visible = cam_local == Vector3.INF or cam_local.distance_to(f.root.position) < VIS_RANGE
+			_bubble(f, p, cam_local)
+			return
+	f.settled = false
+	f.settle_t = 0.0
+	f.c_spot = p.spot
+	f.c_act = p.activity
+	f.c_status = p.status
+	f.bench_idx = -1
+	_expand_legs(f)
 	var gone := p.status != Persona.Status.ACTIVE
 	var inside := CrewSpots.in_annex(p.spot) and not gone
 	# Laut Sim-Uhr im Cockpit (fliegt / Sitzbereitschaft): Figur weg, die Maschine nicht verfolgen
@@ -261,6 +237,7 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 		f.outside = true
 		f.path = PackedVector3Array()
 		f.target_spot = StringName("out:%d:%s" % [p.id, p.activity])
+		f.settled = true
 		_anim(f, &"idle")
 		return
 	var arrived_sim := not p.is_traveling(now)
@@ -273,36 +250,28 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 	var retarget := key != String(f.target_spot)
 	if not inside and out_target != Vector3.INF and f.target != Vector3.INF and not retarget:
 		retarget = Vector2(out_target.x - f.target.x, out_target.z - f.target.z).length() > 2.5 and not f.path.is_empty()
-	if retarget and not inside and out_target != Vector3.INF and not (f.outside and not f.root.visible):
-		if _routes_left <= 0:
-			retarget = false          # Weg übers Vorfeld im nächsten Bild (Budget)
-		else:
-			_routes_left -= 1
 	if retarget:
 		f.target_spot = StringName(key)
 		f.seated = false
 		if inside:
 			f.target = spot_pos(vspot)
-			f.path = _route_to_annex(f.root.position, f.target)
+			_route_to_annex(f, f.root.position, f.target)
 		elif out_target != Vector3.INF:
 			f.target = out_target
 			if f.outside and not f.root.visible:
 				f.root.position = out_target       # steigt aus der Maschine (die woanders gelandet ist)
 				f.path = PackedVector3Array()
+				f.legs = []
 			else:
-				_pending_outside = {}
-				f.path = _route_outside(f.root.position, out_target)
-				if not _pending_outside.is_empty():
-					_start_job(f, _pending_outside)
-					_pending_outside = {}
+				_route_outside(f, f.root.position, out_target)
 		else:
 			f.target = spot_pos(CrewSpots.DOOR)       # keine Maschine gefunden / verloren: zur Tür und weg
-			f.path = _route_to_annex(f.root.position, f.target)
+			_route_to_annex(f, f.root.position, f.target)
 	var hide_at_end := gone or (not inside and (out_target == Vector3.INF or p.activity == CrewMind.ACT_FLYING
 		or p.activity == CrewMind.ACT_COCKPIT or (p.activity == CrewMind.ACT_TO_AIRCRAFT and arrived_sim)))
 	var near := cam_local == Vector3.INF or cam_local.distance_to(f.root.position) < VIS_RANGE
-	if not f.path.is_empty():
-		var rest := AnnexPaths.path_length(f.root.position, f.path)
+	if not f.path.is_empty() or not f.legs.is_empty():
+		var rest := AnnexPaths.path_length(f.root.position, f.path) + _legs_length(f)
 		var left := maxf(p.arrive_s - now, 0.0)
 		var v := clampf(rest / maxf(left, 0.4), MIN_SPEED, MAX_SPEED) if left > 0.0 else CrewSpots.HURRY_MPS
 		_walk(f, v * dt, dt)
@@ -316,6 +285,7 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 	if hide_at_end:
 		f.root.visible = false
 		f.outside = true
+		f.settled = true
 		_anim(f, &"idle")
 		return
 	# angekommen: Blick wie der Ort (draußen: zur Maschine), sitzen oder stehen
@@ -324,8 +294,10 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 	f.root.rotation.y = f.yaw
 	var seat := inside and CrewSpots.is_seated(vspot) and arrived_sim
 	if seat and CrewSpots.kind_of(vspot) == CrewSpots.BENCH:
-		bench_used[int(CrewSpots.arg_of(vspot))] = true
+		f.bench_idx = int(CrewSpots.arg_of(vspot))
+		bench_used[f.bench_idx] = true
 	f.seated = seat
+	f.settled = absf(angle_difference(f.yaw, want_yaw)) < 0.02 and (arrived_sim or not inside)
 	# Sitzend zeigt die Sitzfigur (Pult: Gefechtsstand.figures, Bank: bench_figs); die Gehfigur ruht, der Sprechzettel bleibt.
 	if f.model != null:
 		f.model.visible = not seat
@@ -402,86 +374,163 @@ func _face_aircraft(p: Persona, f: Fig) -> float:
 
 
 ## Weg aus dem Anbau (bzw. von draußen) zu einem Punkt draußen (lokal): Tür → Gang der Halle → Tor →
-## GroundNav übers Vorfeld; steht die Maschine in einer Halle, durchs Tor dieser Halle hinein.
-func _route_outside(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var t0 := Time.get_ticks_usec()
-	var r := _route_outside_raw(from, to)
-	var us := Time.get_ticks_usec() - t0
-	stat_route_max_us = maxi(stat_route_max_us, us)
+## Vorfeld (stückweise, GroundNav nur wo die gerade Strecke blockiert ist); steht die Maschine in einer Halle, durch
+## deren Tor hinein. Setzt f.path (sofort gehbar) und f.legs (wird beim Gehen weitergeplant).
+func _route_outside(f: Fig, from: Vector3, to: Vector3) -> void:
 	stat_routes += 1
-	return r
-
-
-## Diagnose (Leistung): Wege nach draußen – Anzahl und teuerster (µs); Gesamtzeit je Bild.
-static var stat_routes := 0
-static var stat_route_max_us := 0
-static var stat_frame_max_us := 0
-static var stat_obs_max_us := 0
-## GroundNav übers Vorfeld im WorkerThreadPool (Plan §7: keine Spitzen im Bild). Tests ohne Fenster dürfen es auch.
-static var _async_ok := false
-const NEAR_GOAL_M := 18.0
-var _pending_outside := {}
-var _obs_cache: Array = []
-var _obs_frame := -1000
-
-
-func _route_outside_raw(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var out := PackedVector3Array()
+	f.path = PackedVector3Array()
+	f.legs = []
 	var hall := get_parent().get_parent() as Node3D if get_parent() != null else null
 	if hall == null or not is_inside_tree():
-		out.append(to)
-		return out
-	var start := from
+		f.path.append(to)
+		return
 	if Workplaces.in_area(from):
-		out.append_array(paths.find_path(from, spot_pos(CrewSpots.DOOR)) if paths != null else PackedVector3Array())
-		var door := to_local(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_BACK_Z - 0.6)))
-		out.append(Vector3(door.x, 0, door.z))
+		f.path.append_array(paths.find_path(from, spot_pos(CrewSpots.DOOR)) if paths != null else PackedVector3Array())
+		f.path.append(_loc(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_BACK_Z - 0.6))))
 		# Ziel in derselben Halle: den Gang entlang bis auf Höhe des Ziels, dann hinüber
-		var tl := hall.to_local(to_global(to))
 		if HangarGeometry.origin_in_hall(hall.global_transform, to_global(to)):
-			var mid := to_local(hall.to_global(Vector3(0, 0, clampf(tl.z, AirfieldOps.HANGAR_FRONT_Z + 1.0, AirfieldOps.HANGAR_BACK_Z - 1.0))))
-			out.append(Vector3(mid.x, 0, mid.z))
-			out.append(to)
-			return out
-		var front := to_local(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)))
-		out.append(Vector3(front.x, 0, front.z))
-		start = Vector3(front.x, 0, front.z)
+			var tl := hall.to_local(to_global(to))
+			f.path.append(_loc(hall.to_global(Vector3(0, 0, clampf(tl.z, AirfieldOps.HANGAR_FRONT_Z + 1.0, AirfieldOps.HANGAR_BACK_Z - 1.0)))))
+			f.path.append(to)
+			return
+		f.path.append(_loc(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0))))
 	var tw := to_global(to)
 	var ops := hall.get_parent() as AirfieldOps
 	var hs: HangarService = ops.hangars if ops != null else null
 	var hi := _hall_index(hs, tw)
-	var goal_w := tw
-	var inner := PackedVector3Array()
+	if not Workplaces.in_area(from) and hi >= 0 and hi == _hall_index(hs, to_global(from)):
+		f.path.append(to)            # in derselben Halle (z. B. Bereitschaft → Cockpit): gerade hinüber
+		return
+	if not Workplaces.in_area(from):
+		var fi := _hall_index(hs, to_global(from))
+		if fi >= 0:                  # aus einer Halle heraus: geradeaus zum Tor
+			var fx := hs.hall_xf(fi)
+			var fl := fx.affine_inverse() * to_global(from)
+			f.path.append(_loc(fx * Vector3(fl.x, 0, AirfieldOps.HANGAR_FRONT_Z + 1.0)))
+			f.path.append(_loc(fx * Vector3(fl.x, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)))
 	if hi >= 0 and hs != null:
 		var xf := hs.hall_xf(hi)
 		var tl := xf.affine_inverse() * tw
-		goal_w = xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)
-		inner.append(_loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z + 1.0)))
-		inner.append(to)
-	var sw := to_global(start)
-	var t1 := Time.get_ticks_usec()
-	if _obs_cache.is_empty() or _frame - _obs_frame > 60:
-		_obs_cache = GroundNav.obstacles([], true)
-		_obs_frame = _frame
-	var obs := _obs_cache
-	stat_obs_max_us = maxi(stat_obs_max_us, Time.get_ticks_usec() - t1)
-	# Leistung: Das Vorfeld ist meist frei – gerade Strecke bis kurz vor das Ziel, wenn frei; die Wegsuche (GroundNav,
-	# Kosten wachsen mit der Fläche) nur auf den letzten NEAR_GOAL_M um die Maschine bzw. wenn die Strecke blockiert ist.
-	var dvec := Vector2(goal_w.x - sw.x, goal_w.z - sw.z)
-	var mid_w := goal_w
-	if dvec.length() > NEAR_GOAL_M * 1.5:
-		var u := dvec.normalized()
-		mid_w = Vector3(goal_w.x - u.x * NEAR_GOAL_M, goal_w.y, goal_w.z - u.y * NEAR_GOAL_M)
-	if mid_w != goal_w and GroundNav.segment_free(obs, sw, mid_w, GroundNav.CREW_CLEAR * 0.5):
-		out.append(_loc(mid_w))
-		sw = mid_w
-	for q in GroundNav.find_path(obs, sw, goal_w, GroundNav.CREW_CLEAR):
-		out.append(_loc(q))
-	out.append(_loc(goal_w))
-	out.append_array(inner)
-	if inner.is_empty() and (out.is_empty() or out[out.size() - 1].distance_to(to) > 0.05):
-		out.append(to)
-	return out
+		f.legs.append([&"nav", _loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0))])
+		f.legs.append([&"pt", _loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z + 1.0))])
+		f.legs.append([&"pt", to])
+	else:
+		f.legs.append([&"nav", to])
+
+
+## Weg zu einem Ort im Anbau: von draußen übers Vorfeld zum Tor der Anbau-Halle, Gang, Tür, innen.
+func _route_to_annex(f: Fig, from: Vector3, to: Vector3) -> void:
+	f.legs = []
+	if Workplaces.in_area(from) or not is_inside_tree():
+		f.path = paths.find_path(from, to) if paths != null else PackedVector3Array([to])
+		return
+	stat_routes += 1
+	f.path = PackedVector3Array()
+	var hall := get_parent().get_parent() as Node3D if get_parent() != null else null
+	if hall == null:
+		f.path.append(to)
+		return
+	var ops := hall.get_parent() as AirfieldOps
+	var hs: HangarService = ops.hangars if ops != null else null
+	var fw := to_global(from)
+	var hi := _hall_index(hs, fw)
+	if HangarGeometry.origin_in_hall(hall.global_transform, fw):
+		# in der Anbau-Halle: zum Gang, dann zur Tür
+		var tl := hall.to_local(fw)
+		f.legs.append([&"pt", _loc(hall.to_global(Vector3(0, 0, clampf(tl.z, AirfieldOps.HANGAR_FRONT_Z + 1.0, AirfieldOps.HANGAR_BACK_Z - 1.0))))])
+	else:
+		if hi >= 0:
+			# in einer anderen Halle: geradeaus zum Tor dieser Halle hinaus
+			var xf := hs.hall_xf(hi)
+			var tl := xf.affine_inverse() * fw
+			f.legs.append([&"pt", _loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z + 1.0))])
+			f.legs.append([&"pt", _loc(xf * Vector3(tl.x, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0))])
+		f.legs.append([&"nav", _loc(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_FRONT_Z - 2.0)))])
+	f.legs.append([&"pt", _loc(hall.to_global(Vector3(0, 0, AirfieldOps.HANGAR_BACK_Z - 0.6)))])
+	f.legs.append([&"pt", spot_pos(CrewSpots.DOOR)])
+	for q in (paths.find_path(spot_pos(CrewSpots.DOOR), to) if paths != null else PackedVector3Array([to])):
+		f.legs.append([&"pt", q])
+
+
+## Restlänge der noch nicht geplanten Stücke (Luftlinie) – für das Tempo der Figur.
+func _legs_length(f: Fig) -> float:
+	var l := 0.0
+	var p := f.path[f.path.size() - 1] if not f.path.is_empty() else f.root.position
+	for lg in f.legs:
+		var q: Vector3 = lg[1]
+		l += Vector2(q.x - p.x, q.z - p.z).length()
+		p = q
+	return l
+
+
+## Nächste Wegstücke planen, sobald der bekannte Weg kurz wird. „pt“ sofort, „nav“ in Stücken ≤ CHUNK_M: gerade,
+## wenn frei (GroundNav.segment_free), sonst GroundNav.find_path auf dem kleinen Stück (Budget NAV_PER_FRAME je Bild).
+func _expand_legs(f: Fig) -> void:
+	while not f.legs.is_empty():
+		var rest := AnnexPaths.path_length(f.root.position, f.path)
+		if rest > PLAN_AHEAD_M:
+			return
+		var lg: Array = f.legs[0]
+		var goal: Vector3 = lg[1]
+		if lg[0] == &"pt":
+			f.path.append(goal)
+			f.legs.pop_front()
+			continue
+		if _nav_left <= 0:
+			return
+		_nav_left -= 1
+		var last := f.path[f.path.size() - 1] if not f.path.is_empty() else f.root.position
+		var d := Vector2(goal.x - last.x, goal.z - last.z)
+		var piece := goal
+		if d.length() > CHUNK_M:
+			var u := d.normalized() * CHUNK_M
+			piece = Vector3(last.x + u.x, 0, last.z + u.y)
+		else:
+			f.legs.pop_front()
+		var t9 := Time.get_ticks_usec()
+		if _obs_cache.is_empty() or _frame - _obs_frame > 60:
+			# Hallen zählen nicht: ihr Modell-Hüllkörper reicht übers Vorfeld (Torflügel, Markierungen); hinein und hinaus
+			# gehen die Wege ohnehin nur durch die Tore (siehe _route_outside/_route_to_annex).
+			var ex: Array = []
+			var hall := get_parent().get_parent() if get_parent() != null else null
+			var ops := hall.get_parent() as AirfieldOps if hall != null else null
+			if ops != null and ops.hangars != null:
+				ex.append_array(ops.hangars.halls)
+			_obs_cache = GroundNav.obstacles(ex, true)
+			_obs_frame = _frame
+		stat_obs_us = maxi(stat_obs_us, Time.get_ticks_usec() - t9)
+		var aw := to_global(last)
+		var bw := to_global(piece)
+		var t0 := Time.get_ticks_usec()
+		var skip := 3.5 if f.legs.is_empty() else 0.0     # letztes Stück: Einstieg liegt im Saum der Maschine
+		var c := GroundNav.CREW_CLEAR * 0.5
+		# Startpunkt im Saum eines Hindernisses (vor dem Hallentor, neben der Maschine): Prüfung erst ab dem freien Punkt
+		var dir := Vector3(bw.x - aw.x, 0, bw.z - aw.z)
+		var dl := dir.length()
+		if dl > 0.5:
+			var k := 0.0
+			while k < minf(6.0, dl - 0.5) and GroundNav.min_dist(_obs_cache, aw.x + dir.x / dl * k, aw.z + dir.z / dl * k) < c:
+				k += 0.5
+			aw += dir / dl * k
+		if not GroundNav.segment_free(_obs_cache, aw, bw, c, skip):
+			# billiger Umweg: Zwischenpunkt seitlich der Mitte (±3/6/9 m), beide Hälften frei? Sonst Wegsuche.
+			var mid := (aw + bw) * 0.5
+			var side := Vector3(-(bw.z - aw.z), 0, bw.x - aw.x).normalized()
+			var found := false
+			for off in [3.0, -3.0, 6.0, -6.0, 9.0, -9.0]:
+				var m: Vector3 = mid + side * float(off)
+				if GroundNav.segment_free(_obs_cache, aw, m, c) and GroundNav.segment_free(_obs_cache, m, bw, c, skip):
+					f.path.append(_loc(m))
+					found = true
+					break
+			if not found:
+				stat_fallbacks += 1
+				var t2 := Time.get_ticks_usec()
+				for q in GroundNav.find_path(_obs_cache, aw, bw, GroundNav.CREW_CLEAR):
+					f.path.append(_loc(q))
+				stat_fallback_max_us = maxi(stat_fallback_max_us, Time.get_ticks_usec() - t2)
+		stat_route_max_us = maxi(stat_route_max_us, Time.get_ticks_usec() - t0)
+		f.path.append(piece)
 
 
 func _loc(w: Vector3) -> Vector3:
@@ -498,16 +547,21 @@ static func _hall_index(hs: HangarService, w: Vector3) -> int:
 	return -1
 
 
-## Weg zu einem Ort im Anbau: von draußen umgekehrt bis zur Tür, dann innen.
-func _route_to_annex(from: Vector3, to: Vector3) -> PackedVector3Array:
-	if Workplaces.in_area(from) or not is_inside_tree():
-		return paths.find_path(from, to) if paths != null else PackedVector3Array([to])
-	var back := _route_outside(spot_pos(CrewSpots.DOOR), from)
-	var out := PackedVector3Array()
-	for i in range(back.size() - 2, -1, -1):
-		out.append(back[i])
-	out.append_array(paths.find_path(spot_pos(CrewSpots.DOOR), to) if paths != null else PackedVector3Array([to]))
-	return out
+## Diagnose (Leistung): Wege nach draußen – Anzahl und teuerstes Planungsstück (µs); Gesamtzeit je Bild.
+static var stat_routes := 0
+static var stat_route_max_us := 0
+static var stat_frame_max_us := 0
+static var stat_fallbacks := 0
+static var stat_obs_us := 0
+
+static var stat_fallback_max_us := 0
+const CHUNK_M := 16.0
+const PLAN_AHEAD_M := 8.0
+const NAV_PER_FRAME := 1
+const SETTLE_RECHECK_S := 2.0
+var _nav_left := 1
+var _obs_cache: Array = []
+var _obs_frame := -1000
 
 
 func _anim(f: Fig, st: StringName) -> void:
