@@ -20,7 +20,6 @@ static var current: RadioIntercept = null
 ## [nation] -> [{t, kind: &"staffel"|&"kolonne", text, pos, target_id}]
 var _log: Array = []
 var _rngs: Array = []
-var _last_step := -1
 
 
 func _init() -> void:

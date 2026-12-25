@@ -354,6 +354,8 @@ func content(peer: int) -> Dictionary:
 			out.inbox.append(e)
 	if holder:
 		for k in Laufzettel.FROM.get(role(), []):
+			if k == Laufzettel.ESCORT and Laufzettel.escort_candidate(nation_id) == null:
+				continue
 			var to: int = Laufzettel.TO_ROLE[k]
 			out.slips.append({label = "Laufzettel an %s: %s" % [RoleService.ROLE_NAMES[to], Laufzettel.title(k)],
 				cmd = {kind = SLIP_SEND, slip = k, payload = {}}, group = "Laufzettel schreiben"})

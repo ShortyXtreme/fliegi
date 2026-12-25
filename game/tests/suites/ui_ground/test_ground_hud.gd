@@ -237,6 +237,7 @@ func test_parking_bearing() -> Array:
 
 
 func test_help_rows() -> Array:
+	InputBindings.setup()        # auch einzeln lauffähig (sonst leere InputMap – Reihenfolge-abhängig)
 	var crew := GroundHelp.help_rows(InputBindings.Context.CREW)
 	var drive := GroundHelp.help_rows(InputBindings.Context.DRIVE)
 	var flight := GroundHelp.help_rows(InputBindings.Context.FLIGHT)

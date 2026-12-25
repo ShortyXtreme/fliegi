@@ -16,8 +16,6 @@ const MARGIN := 24.0
 const STATUS_FLIGHT_MAX_SPEED := 3.0   # m/s: Statuspanel im Cockpit nur fast im Stand
 const BEST_REFRESH := 1.0
 ## M3.2: Lagerleiste nur nahe Lager (m) oder nahe einer Maschine (m).
-const STOCK_NEAR_STORE := 60.0
-const STOCK_NEAR_AIRCRAFT := 15.0
 ## Einsteigen-Hinweis in der Tasten-Leiste bis zu diesem Abstand (m).
 const ENTER_NEAR := 8.0
 
@@ -529,16 +527,6 @@ func _update_knee() -> void:
 	knee.terrain = MapRelief.terrain()
 	knee.view = NationView.new(MatchSetup.BLUE) if knee.view == null else knee.view
 	knee.aircraft = own_aircraft()
-
-
-func _near_stock_or_aircraft() -> bool:
-	var pos := viewer_position()
-	for s in [depot, bunker]:
-		if s is Node3D and (s as Node3D).is_inside_tree() \
-				and (s as Node3D).global_position.distance_to(pos) < STOCK_NEAR_STORE:
-			return true
-	var na := GroundHudData.nearest_aircraft(pos, known_aircraft())
-	return na != null and (na as Node3D).global_position.distance_to(pos) < STOCK_NEAR_AIRCRAFT
 
 
 func _update_turnaround(dt: float) -> void:

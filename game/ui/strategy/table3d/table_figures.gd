@@ -12,6 +12,12 @@ extends Node3D
 const STALE_S := 600.0
 const FADE_S := 1800.0
 const FADE_MIN := 0.3
+## M4.9 (Teil B Punkt 6): so lange steckt an einem frisch gesteckten Feindziel die rote Stecknadel …
+const FRESH_S := 120.0
+## … und so lange steht der Melder (KI) daneben, der es eben gesteckt hat.
+const MELDER_S := 20.0
+const PIN_COLOR := Color(0.85, 0.08, 0.06)
+const MELDER_COLOR := Color(0.36, 0.42, 0.33)
 ## Sockelmaß (m) – auf der 1,17-m-Karte ≈ 750 m Gelände.
 const BASE := 0.026
 const MIN_GAP := 0.03
@@ -21,7 +27,8 @@ const ENEMY_COLOR := Color(0.68, 0.15, 0.11)
 const WOOD_FADED := Color(0.56, 0.48, 0.37)
 const FLAG_COLORS := [Color(0.92, 0.72, 0.12), Color(0.95, 0.50, 0.10)]
 const KINDS: Array[StringName] = [&"base_sq", &"base_rd", &"factory", &"store", &"hangar", &"flak", &"bridge",
-	&"building", &"convoy", &"squadron", &"raid", &"arrow", &"flag_pin", &"flag", &"airfield", &"string", &"slip"]
+	&"building", &"convoy", &"squadron", &"raid", &"arrow", &"flag_pin", &"flag", &"airfield", &"string", &"slip",
+	&"pin", &"melder"]
 const FACTORY_TYPES: Array[StringName] = [&"ammo_factory", &"aircraft_factory", &"refinery", &"sawmill",
 	&"lumber_camp", &"oil_field", &"institute"]
 const STORE_TYPES: Array[StringName] = [&"fuel_store", &"ammo_bunker", &"flak_store", &"timber_yard", &"depot",
@@ -89,14 +96,29 @@ static func figures_for(view: NationView, now_s: float, access: int = MapAccess.
 	var enemies: Array = view.enemy_known()
 	if ReconPins.current != null:
 		enemies = ReconPins.current.filter_records(view.nation_id, enemies)   # nur was die Aufklärung gesteckt hat
+	var pins := ReconPins.current
+	var melder_at := -1.0
+	var melder_pos := Vector3.INF
+	var melder_id := 0
 	for r in enemies:
+		var fresh := false
+		if pins != null and pins.active and r.source != IntelService.Source.START:
+			var at := pins.pinned_at(view.nation_id, r.entity_id)
+			fresh = at >= 0.0 and now_s - at < FRESH_S
+			if at >= 0.0 and now_s - at < MELDER_S and at >= melder_at and pins.pinned_by_melder(view.nation_id, r.entity_id):
+				melder_at = at
+				melder_pos = r.position
+				melder_id = r.entity_id
 		var age: float = r.age_s(now_s)
 		var info := "Feindziel – gesehen vor %d min" % int(age / 60.0) if age >= 60.0 else "Feindziel – eben gemeldet"
 		if r.state >= 0:
 			info += " · Zustand %s" % ["unversehrt", "beschädigt", "zerstört"][clampi(r.state, 0, 2)]
 		out.append({key = "e%d" % r.entity_id, kind = kind_for_type(r.type, r.kind), own = false, pos = r.position,
 			id = r.entity_id, name = Knowledge.target_name(r), age_s = age, fade = fade_for(age), stale = age >= STALE_S,
-			state = r.state, info = info})
+			state = r.state, info = info, fresh = fresh})
+	if melder_id != 0:
+		out.append({key = "m%d" % melder_id, kind = &"melder", own = true, pos = melder_pos, id = 0, name = "Melder",
+			age_s = 0.0, fade = 1.0, stale = false, state = 0, info = "Melder – steckt eine neue Meldung"})
 	var cs := ConvoyService.current
 	if cs != null:
 		for c in cs.convoys(view.nation_id):
@@ -194,7 +216,11 @@ func set_figures(figs: Array) -> void:
 		var key: String = f.key
 		seen[key] = true
 		var to: Vector3 = placed[i]
-		if not _state.has(key):
+		if not _state.has(key) and f.kind == &"melder":
+			# tritt vom Tischrand an die neue Nadel heran (läuft, hebt nicht ab)
+			var edge := to + Vector3(0, 0, MELDER_WALK)
+			_state[key] = {cur = edge, from = edge, to = to, t = 0.0, dur = slide_s * 3.0, delay = 0.0, raw = raw[i], lift = false}
+		elif not _state.has(key):
 			# neu: von oben gesetzt, nacheinander
 			_state[key] = {cur = to + Vector3(0, 0.08, 0), from = to + Vector3(0, 0.08, 0), to = to, t = 0.0, dur = slide_s,
 				delay = minf(_spawn_index * 0.035, 1.2), raw = raw[i], lift = true}
@@ -218,11 +244,13 @@ func set_figures(figs: Array) -> void:
 
 ## Ab dieser Ortsänderung (Tisch-m) gilt eine Bewegung als echter Ortswechsel (Figur hebt an).
 const MOVE_LIFT := 0.004
+## Laufweg des Melders vom Tischrand her (Tisch-m).
+const MELDER_WALK := 0.22
 
 
 ## Figur bewegt sich in der Welt (weicht aus): Kolonnen und Feindverbände. Alles andere steht fest.
 static func is_mobile(f: Dictionary) -> bool:
-	return f.kind == &"convoy" or f.kind == &"raid"
+	return f.kind == &"convoy" or f.kind == &"raid" or f.kind == &"melder"
 
 
 ## Überlappende Figuren auseinanderrücken (wie ein Plotter sie nebeneinanderstellt). pts = Tischpunkte (roh).
@@ -323,7 +351,7 @@ func _rebuild() -> void:
 		var kind: StringName = f.kind
 		var basis := Basis()
 		var st := int(f.get("state", 0))
-		if kind != &"flag" and kind != &"raid" and kind != &"airfield":
+		if kind != &"flag" and kind != &"raid" and kind != &"airfield" and kind != &"melder":
 			if st == Structure.State.DESTROYED:
 				basis = Basis(Vector3(0, 0, 1), deg_to_rad(80.0))      # umgeworfen
 			elif st == Structure.State.DAMAGED:
@@ -334,6 +362,11 @@ func _rebuild() -> void:
 			_label(used_labels, key + "_t", "S%d" % (int(f.get("slot", 0)) + 1), p + Vector3(0.012, 0.06, 0), 34, Color(0.25, 0.15, 0.02))
 			_add_string(buckets, p)
 			continue
+		if kind == &"melder":
+			buckets[&"melder"].append([Transform3D(Basis(), p), MELDER_COLOR])
+			continue
+		if bool(f.get("fresh", false)):
+			buckets[&"pin"].append([Transform3D(Basis(Vector3(0, 0, 1), -0.25), p + Vector3(-0.017, 0.0, 0.010)), PIN_COLOR])
 		var base_kind := &"base_sq" if f.own else &"base_rd"
 		if kind != &"airfield":
 			buckets[base_kind].append([Transform3D(Basis(), p), _base_color(f)])
@@ -371,7 +404,6 @@ func _rebuild() -> void:
 		_ring.visible = false
 
 
-var _string_from := Vector3.INF
 
 
 ## Schnur vom eigenen Platz zum Schwerpunkt-Fähnchen (wie auf der Lagekarte gespannt).

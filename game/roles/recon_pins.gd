@@ -24,6 +24,8 @@ var _pinned: Array = []
 var _waiting: Array = []
 ## Melder-Befehle, die schon eingereicht sind (nicht doppelt einreichen): [nation] -> {id: true}
 var _sent: Array = []
+## M4.9 (Teil B Punkt 6): vom Melder (KI) gesteckt: [nation] -> {id: true} – der Lagetisch zeigt dann die Melder-Figur.
+var _by_melder: Array = []
 ## false = alles Wissen steckt sofort (Rückfall, alte Tests).
 var active := true
 
@@ -33,6 +35,7 @@ func _init() -> void:
 		_pinned.append({})
 		_waiting.append({})
 		_sent.append({})
+		_by_melder.append({})
 
 
 func _enter_tree() -> void:
@@ -82,6 +85,15 @@ func pinned_ids(n: int) -> Array:
 	return out
 
 
+## Wann gesteckt (SimClock-s, -1 = nicht gesteckt) bzw. ob der Melder (KI) gesteckt hat – Figuren am Lagetisch.
+func pinned_at(n: int, id: int) -> float:
+	return float((_pinned[n] as Dictionary).get(id, -1.0)) if Nations.is_valid(n) else -1.0
+
+
+func pinned_by_melder(n: int, id: int) -> bool:
+	return Nations.is_valid(n) and (_by_melder[n] as Dictionary).has(id)
+
+
 ## Bestätigt, aber noch nicht gesteckt (aufsteigend).
 func pending(n: int) -> Array:
 	var out: Array = []
@@ -104,25 +116,29 @@ func filter_records(n: int, records: Array) -> Array:
 
 
 ## Sofort stecken (Server, Handler/Melder). Nur bestätigte Ziele.
-func pin_now(n: int, id: int) -> bool:
+func pin_now(n: int, id: int, melder := false) -> bool:
 	if not Authority.is_server() or not Nations.is_valid(n):
 		return false
 	var it := _intel(n)
 	if it == null or not it.knows(id) or (_pinned[n] as Dictionary).has(id):
 		return false
 	(_pinned[n] as Dictionary)[id] = SimClock.now_s()
+	if melder:
+		(_by_melder[n] as Dictionary)[id] = true
+	else:
+		(_by_melder[n] as Dictionary).erase(id)
 	(_waiting[n] as Dictionary).erase(id)
 	(_sent[n] as Dictionary).erase(id)
 	return true
 
 
-func _on_pin_cmd(n: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
+func _on_pin_cmd(n: int, _role: int, peer: int, cmd: Dictionary) -> bool:
 	if bool(cmd.get("all", false)):
 		var any := false
 		for id in pending(n):
-			any = pin_now(n, id) or any
+			any = pin_now(n, id, peer <= 0) or any
 		return any
-	return pin_now(n, int(cmd.get("target_id", 0)))
+	return pin_now(n, int(cmd.get("target_id", 0)), peer <= 0)
 
 
 ## Unsichere Meldung?
@@ -159,6 +175,7 @@ func tick(_step := 0) -> void:
 		for id in pins.keys():
 			if not it.knows(id):
 				pins.erase(id)        # Kolonne vergessen: Nadel zieht der Melder ab
+				(_by_melder[n] as Dictionary).erase(id)
 		var wait: Dictionary = _waiting[n]
 		for id in wait.keys():
 			if not it.knows(id):
@@ -177,7 +194,7 @@ func tick(_step := 0) -> void:
 			var delay := MELDER_DELAY_S * (UNSURE_DELAY_MUL if r != null and r.quality < UNSURE_Q else 1.0)
 			if melder and now - float(wait[id]) >= delay and not (_sent[n] as Dictionary).has(id):
 				if rs == null:
-					pin_now(n, id)
+					pin_now(n, id, true)
 				elif rs.submit(0, n, RoleService.Role.RECON, RoleCommand.make(RoleCommand.PIN_TARGET, {target_id = id})) == RoleService.Result.OK:
 					(_sent[n] as Dictionary)[id] = true
 

@@ -283,10 +283,6 @@ func _make_theme() -> Theme:
 	return PeriodTheme.make(_font_head)
 
 
-static func _sb(bg: Color, edge: Color, bw: int, radius: int) -> StyleBoxFlat:
-	return PeriodTheme.sb(bg, edge, bw, radius)
-
-
 # --- Reiter (Mappen) und Vordrucke ------------------------------------------------------------------------
 
 func occupant_text(role: int) -> String:
@@ -535,6 +531,8 @@ func select_at(s: Vector2) -> void:
 	var best := 26.0 * ui_scale
 	var hit := {}
 	for f in figures():
+		if f.kind == &"melder":
+			continue
 		var d := _screen_of(f).distance_to(s)
 		if d < best:
 			best = d
@@ -574,7 +572,7 @@ func select_figure(key: String, move_camera := true) -> void:
 ## Reihenfolge für Kreuz ←/→: Feindverbände, Feindziele, Schwerpunkte, Kolonnen, eigene Anlagen, Platz.
 func figure_cycle() -> Array:
 	var order := {"p": 0, "e": 1, "f": 2, "c": 3, "s": 4, "a": 5}
-	var keys := figures().map(func(f): return String(f.key))
+	var keys := figures().filter(func(f): return f.kind != &"melder").map(func(f): return String(f.key))
 	keys.sort_custom(func(a, b):
 		var oa: int = order.get(a.left(1), 9)
 		var ob: int = order.get(b.left(1), 9)

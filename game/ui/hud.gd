@@ -38,7 +38,6 @@ var _warn2: Label
 var _beep: AudioStreamPlayer
 var _beep_gen: AudioStreamGeneratorPlayback
 var _beep_phase := 0.0
-var _buffet_phase := 0.0
 var _noise_lp := 0.0
 var _warn_tone := 0.0     # 0..1 Lautstärke Warnton
 var _buffet_vol := 0.0    # 0..1 Lautstärke Rumpeln

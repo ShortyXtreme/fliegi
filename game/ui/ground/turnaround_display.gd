@@ -77,6 +77,14 @@ var alarm_banner: Control
 var notice_slip: Control
 
 
+## M4.9: Banner und Zettel hängt erst GroundHud ein. Bleiben sie ohne Eltern (Anzeige allein), mit freigeben.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for c in [alarm_banner, notice_slip]:
+			if is_instance_valid(c) and (c as Control).get_parent() == null:
+				(c as Control).free()
+
+
 func _init() -> void:
 	name = "TurnaroundDisplay"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
