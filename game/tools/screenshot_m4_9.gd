@@ -17,10 +17,22 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0:
 		out_dir = a[0]
+	if a.size() > 1:
+		only = a[1].split(",")
 	_run.call_deferred()
 
 
+## Optional: nur diese Bildnummern (zweites Argument „1,7“).
+var only := PackedStringArray()
+
+
+func _want(n: String) -> bool:
+	return only.is_empty() or only.has(n)
+
+
 func _shot(name: String, frames := 2) -> void:
+	if not _want(name.substr(0, 1)):
+		return
 	for i in frames:
 		await process_frame
 	var img := root.get_texture().get_image()
@@ -194,6 +206,7 @@ func _run() -> void:
 	rs.request_take(1, B, RoleService.Role.WORKSHOP)
 	var wp: Workplace = post.workplace(Workplaces.WORKSHOP)
 	wp.open_for(1, null)
+	post.update_figures()
 	await _wait(1.5)
 	var file := wp.panel.find_children("*", "OperationsFile", true, false)
 	if not file.is_empty():

@@ -156,6 +156,8 @@ func open_for(peer: int, character: Node = null) -> void:
 			_char_was_visible = _character.visible
 			_character.visible = false
 	opened.emit(peer, character)
+	if get_parent() != null and get_parent().has_method("update_figures"):
+		get_parent().call("update_figures")      # M4.9: KI-Figur räumt den Stuhl
 
 
 func close() -> void:
@@ -174,6 +176,8 @@ func close() -> void:
 	_character = null
 	if p != 0:
 		closed.emit(p)
+	if get_parent() != null and get_parent().has_method("update_figures"):
+		get_parent().call("update_figures")
 
 
 func _process(dt: float) -> void:

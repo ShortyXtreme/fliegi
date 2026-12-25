@@ -343,7 +343,8 @@ func update_figures() -> void:
 		var f: Node3D = figures[p]
 		var role := Workplaces.role_of(p)
 		var ai := not interactive or rs == null or rs.occupant(nation_id, role) == 0
-		f.visible = ai
+		var w: Workplace = workplaces.get(p, null)
+		f.visible = ai and (w == null or not w.is_open())       # wer am Pult arbeitet, sitzt selbst dort
 
 
 ## M4.9: Halle ganz frei (Hallen-lokal): keine Kollisionsbox des Gefechtsstands ragt in die Halle (vor die Rückwand).
