@@ -207,6 +207,7 @@ static func dress_hangar(h: Node3D) -> void:
 	if h == null:
 		return
 	var floor_mi := hangar_floor(h)
+	hangar_ambient(h)
 	# Grafik G9: Betonboden mit Fugen und Ölflecken, Dach aus Wellblech, Gerippe/Beschläge verwittert
 	if WeatherMaterials.enabled():
 		floor_mi.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.BODEN,
@@ -223,6 +224,29 @@ static func dress_hangar(h: Node3D) -> void:
 		if n.begins_with("front_wall") or n.begins_with("back_wall") or n.begins_with("door_leaf"):
 			(mi as MeshInstance3D).material_override = m
 	WeatherMaterials.apply(h, "gebaeude")
+
+
+## M4.9 (PO 25.12.: „Hallenboden im Schatten wirkt bläulich“): Im Schatten der Halle fiel nur Himmelslicht (blau) auf
+## den Betonboden, dazu spiegelte er den Himmel. Eine ReflectionProbe „innen“ über die ganze Halle setzt warmes, gedämpftes
+## Umgebungslicht (Staub, Holz) und dämpft die Himmelsspiegelung; Sonne durch das offene Tor bleibt unverändert.
+static func hangar_ambient(h: Node3D) -> ReflectionProbe:
+	var old := h.get_node_or_null("Hallenlicht") as ReflectionProbe
+	if old != null:
+		return old
+	var rp := ReflectionProbe.new()
+	rp.name = "Hallenlicht"
+	rp.size = Vector3(HANGAR_HALF_W * 2.0 - 0.4, HANGAR_H, HANGAR_BACK_Z - HANGAR_FRONT_Z - 0.4)
+	rp.position = Vector3(0, HANGAR_H * 0.5, (HANGAR_BACK_Z + HANGAR_FRONT_Z) * 0.5)
+	rp.interior = true
+	rp.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	rp.ambient_color = Color(0.40, 0.36, 0.30)
+	rp.ambient_color_energy = 0.7
+	rp.intensity = 0.3
+	rp.max_distance = 40.0
+	rp.update_mode = ReflectionProbe.UPDATE_ONCE
+	rp.box_projection = true
+	h.add_child(rp)
+	return rp
 
 
 ## M3.16 (Durchsicht S11/K8): Der Boden der Halle kommt aus dem Atlas des Meshes „frame“ und wirkt

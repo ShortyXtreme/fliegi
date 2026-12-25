@@ -1,5 +1,11 @@
 # Konzept: Lagetisch + Arbeitsplätze der Rollen (PO-Entscheidung 20.12.2026, Ortsänderung 21.12.2026)
 
+> **PO-Änderung 25.12.2026 (ersetzt den Hallenplan unten):** Der Gefechtsstand zieht aus der Flugzeughalle in einen
+> **Büro-Anbau hinten an der ersten Halle** (eigener Raum, Tür in der Hallen-Rückwand, niedrige Decke, Fenster). Die
+> Halle bleibt ganz für Flugzeuge frei – die Maschinen stehen dort beim Start und nach jedem Neubau und werden
+> hinausgeschleppt (Bodenmannschaft/Schlepper oder selbst am Spornrad). Im Anbau dazu Forschungstafel und
+> Bewaffnungstafel mit Wunschliste (Werkstatt entscheidet). Umsetzung M4.9, siehe „Anbau-Plan“ unten.
+
 > **PO-Änderung 21.12.2026 (ersetzt die Orts-Aufteilung unten):** Kein eigenes Gefechtsstand-Gebäude und keine verteilten
 > Orte. **Alle Arbeitsplätze stehen in der ersten Halle** als Arbeitstische **rund um den Lagetisch** (Mitte). Die Halle
 > bleibt Flugzeughalle: der Gefechtsstand ist ein **abgegrenzter Bereich** (hinterer Teil mit Holzboden, Bretterwand mit
@@ -50,6 +56,29 @@ zum Rollweg). Daten: `roles/workplaces.gd` (`Workplaces`), Aufbau: `ui/workplace
 - Kollision: Bretterwand (zwei Teile), Regale, Lagetisch, je Pult eine Box, Steckbrett. Personal und Wagen betreten die
   Halle ohnehin nicht (die Halle ist als Ganzes Hindernis der Wegsuche); Abstellplätze liegen vor der Halle – unverändert.
 - Die rote Nation bekommt dieselbe Aufstellung als Kulisse (ohne Papierkarte und Interaktion).
+
+## Anbau-Plan (ab 25.12.2026, M4.9)
+
+Hallen-lokal wie oben; der Anbau liegt hinter der Rückwand (z = +9 … +19,45), Innenraum x ±8,85, Decke 3,0 m.
+Daten `roles/workplaces.gd`, Aufbau `ui/workplaces/office_annex.gd` + `gefechtsstand.gd`.
+
+```
+            Rückwand Anbau (z = 19,3): Fenster · Ofen · EINSATZTAFEL (Bank) · LAGE · FORSCHUNG · BEWAFFNUNG/Wunschliste
+  ┌──────────────────────────────────────────────────────────┐
+  │ Auswertung (Leuchttisch)  ▓                Werkstattbüro  │
+  │ Aktenschrank             ┌──────────┐      Aktenschrank   │
+  │ Fenster          Teppich │ LAGETISCH│ Lampen  Fenster     │
+  │ Aktenschrank             └──────────┘      Aktenschrank   │
+  │ Schreibstube (Schreibm.)                   Flugleitung    │
+  │ Regale ═══  Garderobe  ┌Tür┐ Steckbrett ═══ Regale        │
+  └────────────────────────┘   └──────────────────────────────┘  ← Hallen-Rückwand (z = 9), Tür |x| < 1,1 m
+                         Halle (frei für zwei Maschinen: vorn links, hinten rechts)
+```
+
+- Pulte mit dem Rücken zur Wand (Tafeln hängen an der Wand), KI-Figur auf dem Stuhl, wenn die KI die Rolle hält.
+- Lampen: Hängelampen am Deckenbalken über dem Lagetisch, Tischlampen auf den Pulten, Wandarme an Tafeln und Tür.
+- Kollision: Wände (mit Fenstern), Regale, Schränke, Ofen, Lagetisch, Pulte, Steckbrett; Tests prüfen, dass sich keine
+  Boxen überlappen und nichts in die Halle ragt.
 
 ## Rollenwahl
 **Steckbrett am Eingang des Gefechtsstands:** Namensschild zu einer Rolle hängen (übernehmen) bzw. abnehmen (abgeben). Freie Rollen tragen ein „KI“-Schild. Jeder sieht auf einen Blick, wer was macht.
