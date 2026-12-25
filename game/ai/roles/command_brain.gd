@@ -71,7 +71,10 @@ func _answer_requests() -> void:
 	var sp := SquadronPlanner.of(nation_id)
 	for r in bus.open_for(nation_id, role):
 		var free := sp.free_aircraft() if sp != null else 0
-		bus.answer(r.id, &"accept" if free >= 1 else &"decline", 0)
+		# M4.9: ein Laufzettel wird nicht abgelehnt, nur weil gerade keine Maschine frei ist – er bleibt offen
+		# (Laufzettel._gate meldet das und fragt beim Absender nach).
+		var wait := Laufzettel.is_slip(r.kind) and r.payload.has("label") and bus.gate.is_valid()
+		bus.answer(r.id, &"accept" if free >= 1 or wait else &"decline", 0)
 
 
 func reason_for(cmd: Dictionary) -> String:

@@ -29,6 +29,9 @@ class Request:
 
 
 var _open: Array[Request] = []
+## M4.9: Prüfung vor der Entscheidung (Laufzettel: keine Maschine frei). (request, choice, peer) -> gültige
+## Wahl; &"" = Anfrage bleibt offen.
+var gate := Callable()
 var _next_id := 0
 
 
@@ -92,6 +95,15 @@ func to_array() -> Array:
 		r.payload.duplicate(true), r.deadline_s, r.reward, String(r.ai_choice)])
 
 
+## Offene Anfragen einer Art, alle Nationen (Anfrage-Ids sind eindeutig).
+func open_for_all(kind: StringName) -> Array[Request]:
+	var out: Array[Request] = []
+	for r in _open:
+		if r.kind == kind:
+			out.append(r)
+	return out
+
+
 ## Antwort (Mensch am Funk/Tisch oder KI). choice aus CHOICES; &"ai" = KI entscheidet sofort.
 func answer(id: int, choice: StringName, peer := 0) -> bool:
 	if not Authority.is_server() or not CHOICES.has(choice):
@@ -99,7 +111,12 @@ func answer(id: int, choice: StringName, peer := 0) -> bool:
 	var r := get_request(id)
 	if r == null:
 		return false
-	r.answered = r.ai_choice if choice == &"ai" else choice
+	var decided: StringName = r.ai_choice if choice == &"ai" else choice
+	if gate.is_valid():
+		decided = gate.call(r, decided, peer)
+		if decided == &"":
+			return false
+	r.answered = decided
 	r.answered_by = peer if choice != &"ai" else 0
 	_open.erase(r)
 	resolved.emit(r, r.answered)

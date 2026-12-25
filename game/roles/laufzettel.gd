@@ -68,6 +68,35 @@ func setup(clock: SimClock = null) -> void:
 		clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 14, tick)
 	if RequestBus.current != null and not RequestBus.current.resolved.is_connected(_on_resolved):
 		RequestBus.current.resolved.connect(_on_resolved)
+	if RequestBus.current != null:
+		RequestBus.current.gate = _gate
+
+
+## M4.9: Keine Zusage ohne Maschine. Mensch nimmt an: Anfrage bleibt offen, Funk „keine Maschine frei“.
+## KI bzw. Fristablauf: ein Schein bleibt offen (Frist neu, Rückfrage an den Absender), eine Anfrage der
+## KI ohne Schein entfällt.
+func _gate(r: RequestBus.Request, choice: StringName, peer: int) -> StringName:
+	if choice != &"accept":
+		return choice
+	var why := SquadronPlanner.blocked_reason(r)
+	if why == &"":
+		return choice
+	if why == &"gone":
+		return &"decline"
+	var slip := is_slip(r.kind) and r.payload.has("label")
+	var keep := slip or peer > 0
+	var now := SimClock.now_s()
+	var news := peer > 0 or now - float(r.payload.get("blocked_s", -1.0e9)) >= DEADLINE_S
+	if news and RadioReports.current != null:
+		RadioReports.current.post(r.nation, 0, &"no_aircraft", {what = RequestPrompt.subject(r), open = keep}, 1)
+	if not keep:
+		return &"decline"
+	if peer == 0:
+		r.deadline_s = now + DEADLINE_S
+		if news:
+			r.payload["blocked_s"] = now
+			_post_query(r, "Keine Maschine frei: %s – noch nötig?" % title(r.kind), 0)
+	return &""
 
 
 static func is_slip(kind: StringName) -> bool:
@@ -171,13 +200,24 @@ func query(peer: int, request_id: int) -> int:
 	var r := bus.get_request(request_id)
 	if r == null or not is_slip(r.kind) or r.kind == QUERY or peer <= 0 or rs.occupant(r.nation, r.to_role) != peer:
 		return 0
-	for q in bus.open_of_kind(r.nation, QUERY):
-		if int(q.payload.get("about_id", 0)) == request_id:
-			return 0
+	if _open_query(request_id):
+		return 0
 	r.deadline_s = SimClock.now_s() + DEADLINE_S          # solange gefragt wird, läuft die Frist nicht ab
-	var id := bus.post(r.nation, r.to_role, r.from_role, QUERY, {about_id = request_id, about = String(r.kind),
-		label = "Rückfrage von %s: %s – noch nötig?" % [RoleService.ROLE_NAMES[r.to_role], title(r.kind)], from_peer = peer},
-		DEADLINE_S, 0, &"accept")
+	return _post_query(r, "Rückfrage von %s: %s – noch nötig?" % [RoleService.ROLE_NAMES[r.to_role], title(r.kind)], peer)
+
+
+func _open_query(about_id: int) -> bool:
+	for q in RequestBus.current.open_for_all(QUERY):
+		if int(q.payload.get("about_id", 0)) == about_id:
+			return true
+	return false
+
+
+func _post_query(r: RequestBus.Request, label: String, peer: int) -> int:
+	if _open_query(r.id):
+		return 0
+	var id := RequestBus.current.post(r.nation, r.to_role, r.from_role, QUERY,
+		{about_id = r.id, about = String(r.kind), label = label, from_peer = peer}, DEADLINE_S, 0, &"accept")
 	if id != 0 and RadioReports.current != null:
 		RadioReports.current.post(r.nation, 0, &"slip_sent", {from_role = r.to_role, to_role = r.from_role, kind = QUERY}, 1)
 	return id

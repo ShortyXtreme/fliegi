@@ -348,6 +348,8 @@ func content(peer: int) -> Dictionary:
 				left_s = maxf(0.0, r.deadline_s - now), choices = []}
 			if r.kind == Laufzettel.QUERY:
 				e.label = String(r.payload.get("label", "Rückfrage"))
+			elif SquadronPlanner.blocked_reason(r) == &"no_aircraft":
+				e.label += " – zurzeit keine Maschine frei"
 			if is_holder(peer) and r.kind == Laufzettel.QUERY:
 				e.choices = [{label = "Bleibt – Auftrag gilt", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"accept"}},
 					{label = "Zurückziehen", cmd = {kind = SLIP_ANSWER, request_id = r.id, choice = &"decline"}}]
@@ -405,8 +407,12 @@ func request(peer: int, cmd: Dictionary) -> int:
 		SLIP_ANSWER:
 			if Laufzettel.current == null:
 				return RoleService.Result.INVALID
-			return RoleService.Result.OK if Laufzettel.current.answer(peer, int(cmd.get("request_id", 0)),
-				StringName(cmd.get("choice", &""))) else RoleService.Result.NOT_OCCUPANT
+			var slip_id := int(cmd.get("request_id", 0))
+			if Laufzettel.current.answer(peer, slip_id, StringName(cmd.get("choice", &""))):
+				return RoleService.Result.OK
+			var open: RequestBus.Request = RequestBus.current.get_request(slip_id) if RequestBus.current != null else null
+			return RoleService.Result.NO_AIRCRAFT if is_holder(peer) \
+				and SquadronPlanner.blocked_reason(open) == &"no_aircraft" else RoleService.Result.NOT_OCCUPANT
 		SLIP_QUERY:
 			if Laufzettel.current == null:
 				return RoleService.Result.INVALID

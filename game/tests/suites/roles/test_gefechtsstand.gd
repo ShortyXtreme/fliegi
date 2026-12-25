@@ -945,3 +945,29 @@ func test_operations_file_workshop_m4_7() -> Array:
 		and no_enemy and sup_ok and shown and d.form == "W 3"
 	return [ok, "Abschnitte %s, Karte %s (%s), Säulen %d (Flugbenzin Mindest %s), ohne Feind %s, Schreibstube Liste %s, am Pult %s" % [
 		kinds, card_ok, cards.map(func(c): return [c.name, c.fuel, c.health]), cols.size(), stock_ok, no_enemy, sup_ok, shown]]
+
+
+## M4.9: ohne freie Maschine meldet weder „Begleitschutz“ noch „Aufklärungsflug“ „erledigt“.
+func test_laufzettel_no_free_aircraft() -> Array:
+	_setup()
+	var sp := SquadronPlanner.new().setup(B)
+	rs.request_take(1, B, C)
+	var pool: AircraftPool = eco.nation(B).aircraft
+	var had := sp.free_aircraft()
+	var blocker := Sortie.new()
+	sp.sorties.append(blocker)
+	blocker.id = 999
+	sp.want[999] = 99                    # alle Maschinen verplant
+	rs.request_take(1, B, RoleService.Role.RECON)
+	var id := slips.send(1, B, RoleService.Role.RECON, Laufzettel.RECON_FLIGHT, {pos = Vector3(5000, 0, 0)})
+	var refused := not slips.answer(1, id, &"accept")
+	var stays := bus.get_request(id) != null and slips.done.is_empty()
+	var told := rr.reports.any(func(x): return x.key == &"no_aircraft") \
+		and not rr.reports.any(func(x): return x.key == &"slip_done")
+	bus.answer(id, &"ai")                # Fristablauf: bleibt offen, Rückfrage beim Absender
+	var asked := bus.get_request(id) != null and bus.open_of_kind(B, Laufzettel.QUERY).size() == 1
+	sp.want.erase(999)
+	var free := sp.free_aircraft()
+	var now_ok := free < 1 or (slips.answer(1, id, &"accept") and bool(slips.done.back().ok))
+	var ok: bool = pool != null and id != 0 and refused and stays and told and asked and now_ok
+	return [ok, "frei %d/%d, abgelehnt %s, offen %s, Funk %s, Rückfrage %s, danach %s" % [had, free, refused, stays, told, asked, now_ok]]

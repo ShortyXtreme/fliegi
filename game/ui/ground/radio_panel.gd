@@ -37,6 +37,15 @@ var answers_from := 1
 static var beep_on := true
 var _beep: AudioStreamPlayer
 
+## M4.9: offene Anfrage als Einträge über der Kanalliste (Controller: L3/LB, Kreuz ↑↓ + A).
+const REQUEST_ROWS := [[&"accept", "Anfrage annehmen", &"request_accept"],
+	[&"decline", "Anfrage ablehnen", &"request_decline"], [&"ai", "Anfrage: KI entscheidet", &"request_ai"]]
+const REQUEST_HEAD := 22.0
+var request_prompt: RequestPrompt
+## Markierter Anfrage-Eintrag (-1 = Markierung steht in der Kanalliste).
+var req_cursor := -1
+var _req_id := 0
+
 var channels: Array = []
 var is_open := false
 var stage := Stage.CHANNELS
@@ -181,11 +190,41 @@ static func save_last(index: int) -> void:
 	c.save(GameSettings.PATH)
 
 
+func current_request() -> RequestBus.Request:
+	if request_prompt == null or not is_instance_valid(request_prompt):
+		return null
+	return request_prompt.current_request()
+
+
+## Anfrage-Einträge: nur in der Kanalliste und nur solange eine Anfrage offen ist.
+func request_rows() -> Array:
+	return REQUEST_ROWS if is_open and stage == Stage.CHANNELS and current_request() != null else []
+
+
+## Wechselt die Anfrage (neu, erledigt, abgelaufen), fällt die Markierung zurück auf die Kanäle –
+## sonst nähme A ungesehen eine andere Anfrage an.
+func _sync_request() -> void:
+	var r := current_request()
+	var id := r.id if r != null else 0
+	if id != _req_id:
+		req_cursor = -1
+		_req_id = id
+
+
+func _choose_request(choice: StringName) -> void:
+	close()
+	send_sound()
+	request_prompt.answer(choice)
+
+
 func open() -> void:
 	is_open = true
 	stage = Stage.CHANNELS
 	current = clampi(load_last(), 0, maxi(channels.size() - 1, 0))
 	cursor = current
+	var r := current_request()
+	_req_id = r.id if r != null else 0
+	req_cursor = 0 if r != null else -1
 	queue_redraw()
 
 
@@ -207,6 +246,7 @@ func select_channel(i: int) -> void:
 	if i < 0 or i >= channels.size():
 		return
 	current = i
+	req_cursor = -1
 	stage = Stage.COMMANDS
 	cursor = 0
 	save_last(i)
@@ -234,6 +274,7 @@ func choose(n: int) -> RadioCommand:
 
 ## Zurück: Befehle -> Kanalliste -> schließen.
 func back() -> void:
+	req_cursor = -1
 	if stage == Stage.COMMANDS:
 		stage = Stage.CHANNELS
 		cursor = current
@@ -246,6 +287,7 @@ func back() -> void:
 func cycle_channel(d: int) -> void:
 	if channels.is_empty():
 		return
+	req_cursor = -1
 	if stage == Stage.CHANNELS and channels.size() > PAGE:
 		# Seite blättern
 		cursor = posmod(page_start() + d * PAGE, page_count() * PAGE)
@@ -263,6 +305,15 @@ func cycle_channel(d: int) -> void:
 
 
 func move(d: int) -> void:
+	_sync_request()
+	var rows := request_rows().size()
+	if rows > 0:
+		var p := posmod((req_cursor if req_cursor >= 0 else rows + cursor) + d, rows + channels.size())
+		req_cursor = p if p < rows else -1
+		if p >= rows:
+			cursor = p - rows
+		queue_redraw()
+		return
 	if stage == Stage.CHANNELS and channels.size() > PAGE:
 		cursor = posmod(cursor + d, channels.size())
 		queue_redraw()
@@ -274,6 +325,10 @@ func move(d: int) -> void:
 
 
 func confirm() -> RadioCommand:
+	_sync_request()
+	if req_cursor >= 0 and not request_rows().is_empty():
+		_choose_request(REQUEST_ROWS[req_cursor][0])
+		return null
 	if stage == Stage.CHANNELS:
 		return choose(cursor - page_start() + 1)
 	return choose(cursor + 1)
@@ -309,6 +364,8 @@ func panel_height() -> float:
 	var h := HEAD_H
 	if is_open:
 		h += 8.0 + entries().size() * ROW_H + 24.0
+		if not request_rows().is_empty():
+			h += REQUEST_HEAD + request_rows().size() * ROW_H + 6.0
 	var bl := body_lines().size()
 	if bl > 0:
 		h += 10.0 + bl * 20.0
@@ -317,6 +374,7 @@ func panel_height() -> float:
 
 func _process(_dt: float) -> void:
 	now = Time.get_ticks_msec() / 1000.0
+	_sync_request()
 	visible = is_open or (show_answers and not latest_answer().is_empty())
 	if visible:
 		queue_redraw()
@@ -358,9 +416,28 @@ func _draw() -> void:
 	var y := HEAD_H
 	if is_open:
 		y += 6.0
+		var req := request_rows()
+		if not req.is_empty():
+			var r := current_request()
+			HudStyle.text(self, Vector2(PAD, y + 15), _fit("%s: %s?" % [RoleService.ROLE_NAMES[r.from_role],
+				RequestPrompt.subject(r)], 12, W - PAD * 2), 12, HudStyle.ACCENT)
+			y += REQUEST_HEAD
+			for i in req.size():
+				if i == req_cursor:
+					draw_rect(Rect2(8, y, W - 16, ROW_H - 3), Color(BRASS, 0.26))
+				var badge := Rect2(PAD, y + 3, 20, 18)
+				draw_rect(badge, Color(HudStyle.KEY_FACE, 0.92))
+				draw_rect(badge, Color(BRASS, 0.9), false, 1.0)
+				HudStyle.text(self, Vector2(badge.position.x + 10, y + 17), "!" if pad else _key(req[i][2]), 13,
+					HudStyle.KEY_TEXT, true, 1)
+				HudStyle.text(self, Vector2(PAD + 30, y + 18), req[i][1], 16, HudStyle.VALUE, true)
+				y += ROW_H
+			HudStyle.rule(self, Vector2(PAD, y + 2), Vector2(W - PAD, y + 2))
+			y += 6.0
 		var e := entries()
 		for i in e.size():
 			var mark := i == cursor - (page_start() if stage == Stage.CHANNELS else 0) if (pad or stage == Stage.CHANNELS) else false
+			mark = mark and req_cursor < 0
 			if mark:
 				draw_rect(Rect2(8, y, W - 16, ROW_H - 3), Color(BRASS, 0.26))
 			var k := Rect2(PAD, y + 3, 20, 18)
@@ -395,11 +472,13 @@ func _draw() -> void:
 		for i in bl.size():
 			var live: bool = bl[i][1]
 			var col := HudStyle.OK if live else (HudStyle.ACCENT if i == bl.size() - 1 else HudStyle.LABEL)
-			var txt: String = bl[i][0]
-			var full := txt
-			while txt.length() > 8 and HudStyle.text_width(txt, 12) > W - PAD * 2 - 16:
-				txt = txt.substr(0, txt.length() - 2)
-			if txt != full:
-				txt += "…"
+			var txt := _fit(bl[i][0], 12, W - PAD * 2 - 16)
 			HudStyle.text(self, Vector2(PAD, y + 15), ("● " if live else "» ") + txt, 12, col)
 			y += 20.0
+
+
+static func _fit(text: String, size_px: int, width: float) -> String:
+	var t := text
+	while t.length() > 8 and HudStyle.text_width(t, size_px) > width:
+		t = t.substr(0, t.length() - 2)
+	return t if t == text else t + "…"

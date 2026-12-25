@@ -53,7 +53,8 @@ static func groups(ctx: int) -> Array:
 		["Pausenmenü / Maus frei", k(&"release_mouse"), p(&"release_mouse")],
 		["Feedback speichern", k(Feedback.ACTION), Feedback.PAD_SPEC],
 		["Tutorial: weiter / beenden", k([&"tutorial_skip", &"tutorial_quit"], " / "), ""],
-		["Anfrage: ja / nein / KI", k([&"request_accept", &"request_decline", &"request_ai"], " / "), ""]]]
+		["Anfrage: ja / nein / KI", k([&"request_accept", &"request_decline", &"request_ai"], " / "),
+			"Funk (%s)" % p(&"radio_flight" if ctx == InputBindings.Context.FLIGHT else &"crew_wheel")]]]
 	var radio := ["Funkgerät", 1, [["Funkgerät öffnen / schließen", k(&"crew_wheel"), p(&"crew_wheel")],
 		["Kanal 1–4 wählen", k([&"radio_channel_1", &"radio_channel_4"], " – "), "Kreuz ↑↓ + A"],
 		["Befehl 1–4", k([&"radio_cmd_1", &"radio_cmd_4"], " – "), p(&"radio_select")],
