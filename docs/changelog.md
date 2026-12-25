@@ -1,5 +1,41 @@
 # Änderungsprotokoll Flugkern
 
+## M4.8 Arbeitsplätze Teil B (Branch m4-8-teilb, `docs/arbeitsplaetze_konzept.md` Teil B)
+
+- **Betriebsakte bedienbar (Muster für alle Plätze):** Formblätter haben bedienbare Stellen (`AkteSpot`): Befehl (Klick, Enter, A), in die Hand nehmen und ablegen (Klick/A auf Quelle, dann Ziel; mit der Maus auch ziehen und fallen lassen), Regler (←/→ bzw. Steuerkreuz, Mausrad, Klick auf die Höhe). Die Stellen stehen vorn in der Fokuskette (↑↓, Tab, Kreuz, linker Stick), mehrere Blätter je Akte mit Reitern (Bild↑/Bild↓, LB/RB, Klick). Esc/B legt zuerst zurück, was in der Hand ist. Bedienbar nur für den Rolleninhaber (Piloten: jeder), alle Befehle über `Workplace.request` → `RoleService.submit` (server-autoritativ).
+- **Schreibstube Nachschub (Formblatt N 1, `AkteSupply`):** Blatt „Lager“ – Depot und Platz-Lager als Säulen mit Mindestmarke als Regler (`SET_MIN_STOCK`), Verlaufskurve der wichtigsten Waren auf Millimeterpapier (`StockHistory`, 30 min); Blatt „Fahrtenbrett“ – Strecken Depot → Lager mit Steckfähnchen je Kolonne (Hinweg/Rückweg, Halt, Ankunft), Fahrplan ziehen (Fähnchen aus dem Kasten „freie Kolonnen“ auf eine Strecke = `DISPATCH_CONVOY`), Fähnchen anklicken = Wald-Halt/weiterfahren, Steckreihenfolge der Lager (`SET_STORE_PRIORITY`, die Nachschub-KI fährt danach vorrangig – vorher wurde die Rangfolge nirgends gelesen), Betriebe. In der Halle: echte Kreidezahlen auf der Lagertafel (nur für den Nachschub lesbar, sonst verwischt), Fähnchen am Fahrtenbrett wandern mit den Kolonnen. Fahrplan- und Mindestbestand-Knöpfe sind aus der Mappe am Pult verschwunden.
+- **Auswertung Aufklärung (Formblatt A 2, `AkteRecon`):** Leuchttisch mit Luftbildern (Aufklärungsflug) bzw. Bleistiftskizzen (andere Quellen), Lupe auf dem markierten Bild (Zustand, Füllstand, Quelle, Güte), „Stecken“ bestätigt, „Verwerfen“ streicht unsichere Meldungen (`RoleCommand.DISCARD_REPORT`, Güte < 0,5, nicht gesteckt). Horchfunk-Empfänger: `RadioIntercept` (Quelle `RADIO_INTERCEPT`, alle 90 s, SimRng) hört Staffel- und Kolonnenfunk des Gegners ab; Kolonnenfunk legt das Ziellager als unsichere Meldung ins Wissen. Melder-KI steckt Unsicheres erst nach 5 min. Zielkartei mit Alter/Zustand/Quelle. Laufzettel „Aufklärungsflug“ an den Einsatzleiter (gleiche Anfrage wie die der Aufklärungs-KI, der Staffelplaner plant sie).
+- **Flugleitung (Formblatt P 4, `AkteField`):** Bauplan als Blaupause mit Anlagen und freien Bauplätzen – Baukarte (Flak-Stellung, Reservelager, Attrappe) auf einen Bauplatz legen = Neubau, beschädigte Anlage anklicken = Instandsetzung; Bauliste mit Fortschritt und Sperrgrund. Flak-Fernsprecher: Feuer frei / halten / nur Sektoren N-O-S-W (`RoleCommand.SET_FLAK`, `RoleDesk.flak_allows`, `FlakGun` hält sich daran, Funkmeldung). Postenmeldungen als Meldezettel. Alarmstart-Glocke: Glocke an der Wand der Flugleitung läutet bei jedem Alarmstart der Nation (echte Aufnahme `alarm_bell`, Schale schwingt).
+- **Werkstattbüro:** Wartungskarte mit Reparaturzeit je Maschine (fehlende Festigkeit / Reparaturleistung der Bodenregeln, „nicht reparierbar“ bei Bruch/Brand). Blatt „Zeichenbrett“ (`AkteWorkshop`): Entwürfe der wählbaren Forschung mit Wirkung und Kosten, „Vorschlag an die Lagebesprechung“ stellt die Forschungsrichtung zur Abstimmung (`Council.PROPOSE` vom Pult, nur Werkstatt, nur Forschung). Personal ausbilden: im Vertrag nicht vorbereitet (plan_m4 Frage 10) – kein Blatt.
+- **Einsatztafel Piloten (Formblatt F 1, `AkteBoard`):** Aufträge des Staffelplaners mit Kreide (Art, Ziel, Sammelzeit, Maschinen, Stand), Kopfgelder, Begleitschutz-Anfragen, Anfragen an die Piloten mit Annehmen/Ablehnen auf dem Blatt; Blatt „Bericht“ – Bericht nach der Landung als Formular (`RoleDesk.last_reports`).
+- **Lagebesprechung als Szene:** Tischglocke am Lagetisch läutet bei jeder Frage (synthetisierter Messington, `SynthBells.council_bell`, Glocke schwingt), Stimmkarten der fünf Rollen am Tischrand (Rolle, Stimme, KI oder Spielername; nach der Entscheidung noch 30 s).
+- **Laufzettel/Telefon:** Feldtelefon klingelt am Pult, wenn ein neuer Zettel im Korb liegt (`SynthBells.phone_ring`); Rückfrage an den Absender („Bleibt – Auftrag gilt“ verlängert die Frist, „Zurückziehen“ streicht den Auftrag; KI-Absender antworten selbst).
+- **Mehrspieler-Vorbereitung:** `ServerRequests` (Transport Oberfläche → Server): Steckbrett, Arbeitsplätze, Laufzettel, Lagetisch-Befehle, Frage, Stimme und Anwesenheit laufen über eine Stelle – offline direkt, als Client per `@rpc` an den Server, der mit dem echten Absender prüft. Spielernamen auf Schildern und Stimmkarten (`ServerRequests.name_of`, Steam folgt).
+- **Waffenstillstand:** Das Angebot geht an die Gegennation (KI entscheidet nach Lage, mit Menschen als eigene Abstimmung „Angebot von Blau annehmen“); angenommen = 10 min Angriffsruhe (`Council.ceasefire_active`, der Staffelplaner plant keine Angriffe, Abwehr bleibt), Funk an beide.
+- Tests `roles/test_arbeitsplaetze_b.gd` (11, je Punkt). Angepasst: `test_gefechtsstand_layout_in_hall` (bis 90 Meshes wegen 13 beweglicher Teile), `test_operations_file_workshop_m4_7` (prüft Blatt „Maschinen“). Zeitmess-Tests (`test_perf_75min`, `test_query_cost`, `test_perf_1000_shots_8_targets`) einzeln nachgeprüft grün; `test_match_frame_cost` (slow) ist auf diesem Rechner unter Parallellast auch auf M4.7 rot (Spitze 4,3–5,4 ms gegen Ziel 4 ms), M4.8 im gleichen Rahmen.
+- Bilder `docs/screens_m4_8/` (`tools/screenshot_m4_8.gd`: schreibstube, auswertung, flugleitung).
+## Grafik G9 – Materialien Flugzeug, Fahrzeuge, Gebäude (Branch grafik-g9, `docs/recherche_grafik.md` § G9)
+
+Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollision, Marker und GLB-Dateien unverändert. Alle Texturen prozedural bzw. aus dem vorhandenen Bake/Poly Haven, keine Downloads.
+
+- **Flugzeug-Lack** (`vehicles/aircraft/materials/`): Lack-Shader über dem Bake – Kantenabrieb an Vorderkanten, Einstieg links und Flügelwurzel, Abgasfahnen hinter den Stutzen, Ölschlieren unten, Pulverschmauch hinter den Waffen, Staub unten, Ausbleichen oben, Panel-Linien und Nieten (gleiche Lage wie im Bake), Stoffruder matt mit Rippenbändern, Kennband am Rumpf in Blau bzw. Rot. Der Loch-Shader nutzt denselben Lack (`aircraft_skin.gdshaderinc`), Trümmerteile behalten ihr Material.
+- **Wracks (K11)** (`WreckLook`): verkohlt, Rost/Blank/Asche, geknickte Flügel, Ruder und Luftschraube, verrußte Haube, Abzeichen und Pilot ausgeblendet; ohne Brand nur verschmutzt und verbeult. Ersetzt die schwarze Überlagerung.
+- **Rauch und Feuer:** Rauchsäule aus verrauschten Ballen (`SmokeFx`), wächst, hellt nach oben auf, Turbulenz und Wind-Drift; Flammen gelb-rot statt weißem Ball, Feuerschein. Gilt auch für Gebäudebrände.
+- **Aufschlagstelle:** Brandfleck als geländeangepasstes Netz (`ScorchMark`, ersetzt den runden Decal) und Blechfetzen.
+- **Fahrzeuge, Kisten, Tanklager, Bunker** (`world/materials/prop_weather.gdshader`): Flecken, Rost mit Läufern, Abplatzer, Schlamm unten, Staub oben.
+- **Halle und Gebäude** (`surface.gdshader`): Wellblechdach, Betonboden (wärmeres Grau, Fugen, Ölflecken), Holz mit Vergrauung, Regenläufern und Moos; Werke aus Ziegeln, Dächer aus Wellblech, Schäden verrußen die Flächen, Brandfleck unter Ruinen. Die Innenausstattung des Gefechtsstands ist unverändert.
+- **Stufen** (Einstellung „Texturqualität“): Niedrig = Flugzeug nur Bake, Fahrzeuge/Gerippe nur Grundtextur, Rauch mit 60 % Ballen ohne Turbulenz; Mittel = volle Verwitterung und Panel-Linien; Hoch = dazu Nieten. Flächen-Shader (Wellblech, Beton, Ziegel) rechnen ihre Muster auf allen Stufen, Niedrig ohne Relief. Wrack-Aussehen auf allen Stufen.
+- **Leistung (geschätzt, 1080p, nicht gemessen):**
+
+| Anteil | Niedrig | Mittel (GTX 1660) | Hoch (RTX 3070) |
+|---|---|---|---|
+| Flugzeuge nah (Lack) | ≈ 0 | +0,2 … +0,5 ms | +0,2 … +0,4 ms |
+| Platz: Halle, Fahrzeuge, Gebäude | +0,1 … +0,3 ms | +0,3 … +0,8 ms | +0,2 … +0,5 ms |
+| Wrack mit Rauchsäule, je Stelle aus der Nähe | +0,3 … +0,8 ms | +0,5 … +1,5 ms | +0,4 … +1,0 ms |
+
+  VRAM +≈ 1,5 MB (Rauschen, Ballen-Atlas, Brandfleck). Beim Spielstart ≈ 0,5 s einmalige Texturerzeugung (gemessen auf dem Build-Rechner: 0,47 s). Teuerster Fall: Kamera mitten in mehreren Rauchsäulen (Überzeichnung).
+- Tests `damage/test_paint_g9.gd` (3). Bilder `docs/screens_grafik/g9_{vorher,nachher}_*.png` (`tools/screenshot_g9.gd`, OpenGL/Compatibility unter xvfb). **Unter Vulkan/Forward+ noch nicht geprüft:** Helligkeit unter AgX/SSAO/TAA, Flimmern der Nieten und Linien, Turbulenz des Rauchs.
+
 ## Grafik G8/G10 (Branch grafik-g8, `docs/recherche_grafik.md` § G8, G10)
 
 ### G8 Vegetation
@@ -33,7 +69,7 @@
 - **Stufen** (`GraphicsQuality.WATER_SSR_STEPS`, gekoppelt an „Umgebungsverdeckung“, also über die Voreinstellung): Niedrig nur Himmel · Mittel 14 Schritte · Hoch 32 Schritte.
 - **Leistung (geschätzt, nicht gemessen):** hängt am Wasseranteil im Bild; GTX 1660 Mittel etwa +0,2 … +0,6 ms, RTX 3070 Hoch +0,3 … +0,7 ms, Niedrig wie bisher.
 - **Offen für den PC-Test (Vulkan):** Die Bildschirm-Spiegelung ist nur unter OpenGL im Bild geprüft; unter Forward+ auf richtige Lage und Körnung achten. Unter Brücken ohne TAA/FSR2 leicht körnig. Am Bachufer bleibt das 19,5-m-Raster des Geländes stellenweise als Rautenmuster erkennbar.
-- Bilder `docs/screens_grafik/g10_vorher_*` / `g10_nachher_*`.
+- Bilder `docs/screens_grafik/g10_vorher_*` / `g10_nachher_*` (vor dem Merge mit G9 und M4.8 aufgenommen).
 
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 

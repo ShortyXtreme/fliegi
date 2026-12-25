@@ -83,6 +83,9 @@ var _next_id := 0
 var _present: Array = []
 ## Waffenstillstand angeboten: nation -> Partie-s.
 var ceasefire_offered := {}
+## M4.8 (Teil B Punkt 9): angenommener Waffenstillstand – Angriffsruhe bis Partie-s (alle Nationen des Paares).
+var ceasefire_until_s := -1.0
+const CEASEFIRE_S := 600.0
 ## [nation][topic] -> Partie-s der letzten Ablehnung (KI-Sperre).
 var _rejected_s: Array = []
 ## KI-Routing großer Entscheidungen (install). false = KI entscheidet allein wie in M4.
@@ -135,6 +138,9 @@ static func title_of(topic: int, cmd: Dictionary, nation: int) -> String:
 			var it: Intel = IntelService.current.intel(nation) if IntelService.current != null else null
 			if it != null and it.knows(tid):
 				t += ": " + Knowledge.target_name(it.record(tid))
+		Topic.CEASEFIRE:
+			if cmd.has("accept_from"):
+				t += ": Angebot von %s annehmen" % Nations.display_name(int(cmd.accept_from))
 		Topic.RESEARCH:
 			var ne: NationEconomy = Economy.current.nation(nation) if Economy.current != null else null
 			var nd = ne.research.node(StringName(cmd.get("node_id", &""))) if ne != null else null
@@ -371,14 +377,52 @@ func _execute(s: Session) -> int:
 			md.end_match(winner, &"capitulation")
 			return RoleService.Result.OK
 		Topic.CEASEFIRE:
-			ceasefire_offered[n] = SimClock.now_s()
-			return RoleService.Result.OK
+			return _ceasefire(s)
 	var rs := RoleService.current
 	if rs == null:
 		return RoleService.Result.INVALID
 	var cmd := s.cmd.duplicate(true)
 	cmd[DECIDED_KEY] = true
 	return rs.submit(rs.occupant(n, RoleService.Role.COMMAND), n, RoleService.Role.COMMAND, cmd)
+
+
+## M4.8: Waffenstillstand. Angebot (ohne accept_from): die Gegennation entscheidet – halten dort Menschen Rollen, als
+## eigene Abstimmung („Angebot annehmen?“), sonst die KI sofort (ai_recommendation der Gegennation). Annahme: Angriffs-
+## ruhe CEASEFIRE_S für beide (SquadronPlanner plant keine Angriffe, Abwehr bleibt). Funk an beide Seiten.
+func _ceasefire(s: Session) -> int:
+	var n := s.nation
+	var now := SimClock.now_s()
+	if s.cmd.has("accept_from"):
+		var from := int(s.cmd.accept_from)
+		ceasefire_until_s = now + CEASEFIRE_S
+		ceasefire_offered.erase(from)
+		for m in [from, n]:
+			if RadioReports.current != null:
+				RadioReports.current.post(m, 0, &"ceasefire", {accepted = true}, 2)
+		return RoleService.Result.OK
+	ceasefire_offered[n] = now
+	var enemy := Nations.NONE
+	for m in Nations.COUNT:
+		if m != n and Nations.is_hostile(n, m):
+			enemy = m
+			break
+	if enemy == Nations.NONE:
+		return RoleService.Result.INVALID
+	if _has_humans(enemy):
+		propose(0, enemy, Topic.CEASEFIRE, {accept_from = n})
+		return RoleService.Result.OK
+	var rec := ai_recommendation(NationView.new(enemy), Topic.CEASEFIRE, {})
+	if StringName(rec.choice) == YES:
+		ceasefire_until_s = now + CEASEFIRE_S
+		ceasefire_offered.erase(n)
+	if RadioReports.current != null:
+		RadioReports.current.post(n, 0, &"ceasefire", {accepted = StringName(rec.choice) == YES, reason = String(rec.reason)}, 2)
+	return RoleService.Result.OK
+
+
+## Herrscht Waffenstillstand (Angriffsruhe) für die Nation?
+static func ceasefire_active(_nation: int) -> bool:
+	return current != null and SimClock.now_s() < current.ceasefire_until_s
 
 
 static func _clean(cmd: Dictionary) -> Dictionary:
@@ -417,4 +461,4 @@ func to_array() -> Array:
 	ns.sort()
 	for n in ns:
 		o.append((open[n] as Session).to_array())
-	return [o, history.map(func(s: Session) -> Array: return s.to_array()), ceasefire_offered.duplicate()]
+	return [o, history.map(func(s: Session) -> Array: return s.to_array()), ceasefire_offered.duplicate(), ceasefire_until_s]

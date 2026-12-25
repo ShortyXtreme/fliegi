@@ -5,6 +5,9 @@ extends Control
 ## Eingangskorb (Laufzettel), Vordrucken der Tagesarbeit und „Laufzettel schreiben“. Befehl = Stempel. Esc / B schließt.
 ## M4.7 (Feedback M4.6 L3): Links liegt statt der Kreidetafel die Betriebsakte (OperationsFile) – Formblätter mit
 ## Diagrammen und Zahlen; Muster Werkstattbüro, die übrigen Plätze zeigen ihre Meldungen als getipptes Formblatt.
+## M4.8 (Teil B): Die Akte ist bedienbar (AkteSpot) – ihre Stellen stehen vorn in der Fokuskette (↑↓/Tab/Kreuz/Stick),
+## Enter/A führt aus bzw. nimmt in die Hand und legt ab, ←/→ (Kreuz) stellt Regler, Bild↑/Bild↓ bzw. LB/RB blättert;
+## Esc/B legt zuerst zurück, was in der Hand ist. Maus: Klick, Ziehen und Ablegen, Mausrad auf Reglern.
 
 signal close_requested
 
@@ -47,6 +50,9 @@ func _ready() -> void:
 	akte.place = workplace.place_id if workplace != null else Workplaces.WORKSHOP
 	akte.position = Vector2(18, 44)
 	root_ui.add_child(akte)
+	akte.spot_activated.connect(_on_spot)
+	akte.spot_dropped.connect(_on_spot_drop)
+	akte.spot_adjusted.connect(_on_spot_adjust)
 	_board_box = VBoxContainer.new()          # Zeilen der Tafel (unsichtbar; Text für Tests/Bericht)
 	_board_box.visible = false
 	root_ui.add_child(_board_box)
@@ -109,7 +115,8 @@ func refresh(force := false) -> void:
 		return
 	var c := workplace.content(peer)
 	if akte != null:
-		akte.set_sheet(OperationsFile.data(workplace.place_id, NationView.new(workplace.nation_id), SimClock.now_s()))
+		akte.set_sheet(OperationsFile.data(workplace.place_id, NationView.new(workplace.nation_id), SimClock.now_s(),
+			workplace.akte_opts(peer)))
 	var sig := _shown_signature(c)
 	if not force and sig == _sig:
 		return
@@ -176,8 +183,11 @@ func refresh(force := false) -> void:
 	_restore_focus(keep_i, keep_text)
 
 
-## Ersten Vordruck markieren (beim Öffnen); ohne Knöpfe das Pult selbst (Esc/B).
+## Ersten Vordruck markieren (beim Öffnen); ohne Knöpfe das Pult selbst (Esc/B). M4.8: Die Stellen der Akte entstehen
+## erst mit dem ersten Bild – dann rückt die Markierung einmal auf die erste Stelle des Blattes.
 func focus_first() -> void:
+	if akte != null and not akte.spots_changed.is_connected(_first_spots):
+		akte.spots_changed.connect(_first_spots, CONNECT_ONE_SHOT)
 	var list := buttons()
 	if list.is_empty():
 		grab_focus()
@@ -185,9 +195,11 @@ func focus_first() -> void:
 		_focus(list[0])
 
 
-## Bedienbare Knöpfe der Mappe von oben nach unten (Fokuskette, Tests).
+## Bedienbare Knöpfe von oben nach unten (Fokuskette, Tests): erst die Stellen der Akte (M4.8), dann die Mappe.
 func buttons() -> Array[Button]:
 	var out: Array[Button] = []
+	if akte != null:
+		out.append_array(akte.spot_buttons())
 	if _folder_box == null:
 		return out
 	for n in _folder_box.get_children():
@@ -217,7 +229,7 @@ func _restore_focus(keep_i: int, keep_text: String) -> void:
 
 func _focus(b: Control) -> void:
 	b.grab_focus()
-	if _scroll != null:
+	if _scroll != null and _scroll.is_ancestor_of(b):
 		_scroll.ensure_control_visible(b)
 
 
@@ -247,6 +259,65 @@ func focused_label() -> String:
 	return (fo as Button).text if fo is Button and is_ancestor_of(fo) else ""
 
 
+func _first_spots() -> void:
+	var sp: Array = akte.spot_buttons() if akte != null else []
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	var folder := buttons().filter(func(b): return not sp.has(b))
+	if not sp.is_empty() and (fo == null or fo == self or (not folder.is_empty() and fo == folder[0])):
+		_focus(sp[0])
+
+
+# --- M4.8: Stellen der Akte ----------------------------------------------------------------------------------
+
+## Stelle aktiviert (Klick, Enter, A): Blatt wechseln, ablegen, in die Hand nehmen oder Befehl ausführen.
+func _on_spot(sp: AkteSpot) -> void:
+	var it := sp.item
+	if it.has("page"):
+		akte.page = int(it.page)
+		akte.carry = {}
+		akte.queue_redraw()
+		return
+	var od: Dictionary = it.get("on_drop", {})
+	if not akte.carry.is_empty() and od.has(String(akte.carry.key)):
+		var cmd: Dictionary = od[String(akte.carry.key)]
+		akte.carry = {}
+		press(sp, cmd)
+		akte.queue_redraw()
+		return
+	if it.has("carry"):
+		if not akte.carry.is_empty() and String(akte.carry.key) == String(it.carry):
+			akte.carry = {}
+		else:
+			akte.carry = {key = String(it.carry), label = String(it.get("label", ""))}
+		akte.queue_redraw()
+		return
+	if it.has("cmd"):
+		press(sp, it.cmd)
+	elif sp.is_slider():
+		_on_spot_adjust(sp, sp.slider_value(1))
+
+
+func _on_spot_drop(sp: AkteSpot, key: String) -> void:
+	var od: Dictionary = sp.item.get("on_drop", {})
+	akte.carry = {}
+	if od.has(key):
+		press(sp, od[key])
+	akte.queue_redraw()
+
+
+func _on_spot_adjust(sp: AkteSpot, value: float) -> void:
+	press(sp, sp.slider_cmd(value))
+
+
+## Für Tests und Werkzeuge: Stelle der Akte per Id aktivieren (wie Klick/Enter). false = gibt es nicht.
+func activate_spot(id: String) -> bool:
+	var sp := akte.spot_by_id(id) if akte != null else null
+	if sp == null:
+		return false
+	_on_spot(sp)
+	return true
+
+
 func _group(text: String) -> void:
 	var h := Label.new()
 	h.theme_type_variation = &"GroupHead"
@@ -268,9 +339,10 @@ func _button(text: String, cmd: Dictionary, variation: StringName) -> void:
 
 ## Vordruck abschicken und stempeln.
 func press(b: Control, cmd: Dictionary) -> int:
-	var r := workplace.request(peer, cmd)
+	var r := ServerRequests.workplace_request(workplace, peer, cmd)      # M4.8: offline direkt, Client per RPC
 	var at := b.get_global_rect().get_center() if b != null and b.is_inside_tree() else size * 0.5
-	_stamp.text = "ERLEDIGT" if r == RoleService.Result.OK else "ABGELEHNT – %s" % RoleService.result_text(r)
+	_stamp.text = "ERLEDIGT" if r == RoleService.Result.OK else ("GESENDET" if r == ServerRequests.PENDING \
+		else "ABGELEHNT – %s" % RoleService.result_text(r))
 	_stamp.reset_size()
 	var sz := _stamp.get_combined_minimum_size()
 	_stamp.size = sz
@@ -307,17 +379,37 @@ func _input(ev: InputEvent) -> void:
 		return
 	var d := 0
 	var press := false
+	var lr := 0
+	var pg := 0
 	if ev is InputEventKey and (ev as InputEventKey).pressed:
 		match (ev as InputEventKey).keycode:
 			KEY_UP: d = -1
 			KEY_DOWN: d = 1
 			KEY_TAB: d = -1 if (ev as InputEventKey).shift_pressed else 1
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: press = not (ev as InputEventKey).echo
+			KEY_LEFT: lr = -1
+			KEY_RIGHT: lr = 1
+			KEY_PAGEUP: pg = -1
+			KEY_PAGEDOWN: pg = 1
 	elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
 		match (ev as InputEventJoypadButton).button_index:
 			JOY_BUTTON_DPAD_UP: d = -1
 			JOY_BUTTON_DPAD_DOWN: d = 1
 			JOY_BUTTON_A: press = true
+			JOY_BUTTON_DPAD_LEFT: lr = -1
+			JOY_BUTTON_DPAD_RIGHT: lr = 1
+			JOY_BUTTON_LEFT_SHOULDER: pg = -1
+			JOY_BUTTON_RIGHT_SHOULDER: pg = 1
+	if pg != 0 and akte != null and akte.turn_page(pg):
+		get_viewport().set_input_as_handled()
+		return
+	if lr != 0:
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo is AkteSpot and (fo as AkteSpot).is_slider() and akte.is_ancestor_of(fo):
+			_on_spot_adjust(fo, (fo as AkteSpot).slider_value(lr))
+			get_viewport().set_input_as_handled()
+			return
+		d = lr                     # sonst wie ↑↓ (Stellen auf dem Blatt nebeneinander)
 	elif ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_LEFT_Y:
 		var v := (ev as InputEventJoypadMotion).axis_value
 		if _stick_armed and absf(v) >= STICK_ON:
@@ -348,4 +440,8 @@ func _close_input(ev: InputEvent) -> void:
 	if (ev is InputEventKey and ev.pressed and (ev as InputEventKey).keycode == KEY_ESCAPE) \
 			or (ev is InputEventJoypadButton and ev.pressed and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_B):
 		get_viewport().set_input_as_handled()
+		if akte != null and not akte.carry.is_empty():
+			akte.carry = {}               # M4.8: erst zurücklegen, was in der Hand ist
+			akte.queue_redraw()
+			return
 		close_requested.emit()

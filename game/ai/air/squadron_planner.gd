@@ -126,7 +126,9 @@ func tick(step_index: int) -> void:
 	_alarms(now)
 	if next_raid_s < 0.0:
 		next_raid_s = protection_end_s() + rng.randf_range(0.0, 120.0)
-	if now >= next_raid_s:
+	if now >= next_raid_s and Council.ceasefire_active(nation_id):
+		next_raid_s = now + 60.0         # M4.8: Waffenstillstand – Angriffsruhe, Abwehr (Alarmstart) bleibt
+	elif now >= next_raid_s:
 		if not _plan_raid(now):
 			next_raid_s = now + 60.0     # kein Ziel bzw. keine Maschine: in 1 min wieder prüfen
 			return

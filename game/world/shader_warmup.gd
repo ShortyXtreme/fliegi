@@ -58,6 +58,22 @@ func _build(weapon_fx: Node) -> void:
 	hole.mesh = BoxMesh.new()
 	hole.material_override = HoleSkin.warmup_material()
 	items.append(hole)
+	# Grafik G9: Lack-Shader der intakten Haut
+	var paint := MeshInstance3D.new()
+	paint.mesh = BoxMesh.new()
+	var pm := ShaderMaterial.new()
+	pm.shader = AircraftPaint.SHADER
+	pm.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
+	paint.material_override = pm
+	items.append(paint)
+	for sh: Shader in [WeatherMaterials.PROP, WeatherMaterials.SURFACE]:
+		var box := MeshInstance3D.new()
+		box.mesh = BoxMesh.new()
+		var wm := ShaderMaterial.new()
+		wm.shader = sh
+		wm.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
+		box.material_override = wm
+		items.append(box)
 	var k := 0
 	for n in items:
 		add_child(n)

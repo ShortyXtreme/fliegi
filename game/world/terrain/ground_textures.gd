@@ -87,6 +87,10 @@ static func bind(mat: ShaderMaterial, art: String) -> ShaderMaterial:
 
 static func apply(mat: ShaderMaterial, art: String) -> void:
 	var lv := effective_level()
+	if art == "paint":
+		# Grafik G9: Verwitterungsstufe der Lack-/Objektmaterialien
+		mat.set_shader_parameter("detail", int(lv))
+		return
 	var on := lv != Level.NIEDRIG
 	match art:
 		"terrain", "decal":

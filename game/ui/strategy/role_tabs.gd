@@ -220,8 +220,9 @@ static func _supply(map, n: int, ne: NationEconomy) -> Array:
 	if ne == null:
 		return out
 	var depot := ne.first_of(&"depot")
+	var at_desk := _flag(map, "workplace")     # M4.8: Fahrplan und Mindestbestand liegen in der Akte (Fahrtenbrett, Regler)
 	if cs != null and depot != null:
-		for id in STORES:
+		for id in (STORES if not at_desk else []):
 			var c := convoy_cmd(n, ne, id)
 			if not c.is_empty():
 				out.append({label = "Kolonne Depot → %s" % ne.first_of(id).def.display_name, cmd = c, group = "Fahrplan"})
@@ -246,7 +247,7 @@ static func _supply(map, n: int, ne: NationEconomy) -> Array:
 				out.append(_a("Munitionsfabrik: %s" % Bottleneck.mode_text(StringName(m.id)), RoleCommand.SET_FACTORY_MODE,
 					{structure_id = f.id, mode = StringName(m.id)}, "Engpässe"))
 	var fs := ne.first_of(&"fuel_store")
-	if fs != null:
+	if fs != null and not at_desk:
 		var cur := ne.min_stock_of(fs.id, Goods.AVGAS)
 		for dv in [1000.0, -1000.0]:
 			if cur + dv >= 0.0:
@@ -284,7 +285,8 @@ static func _field(map, n: int, ne: NationEconomy) -> Array:
 		out.append(_a("%s gründlich instandsetzen" % s.def.display_name, RoleCommand.QUEUE_BUILD, {order = {kind = k, target_id = s.id}}, "Reparatur"))
 		out.append(_a("%s behelfsmäßig" % s.def.display_name, RoleCommand.QUEUE_BUILD,
 			{order = {kind = BuildOrder.Kind.MAKESHIFT, target_id = s.id}}, "Reparatur"))
-	if Economy.current != null:
+	var at_desk := _flag(map, "workplace")     # M4.8: Neubau und Alarmstart liegen in der Akte (Bauplan, Glocke)
+	if Economy.current != null and not at_desk:
 		for site in Economy.current.sites_of(&"build_slot", n):
 			if Economy.current.structure_at(StringName(site.id)) != null:
 				continue
@@ -293,7 +295,8 @@ static func _field(map, n: int, ne: NationEconomy) -> Array:
 					RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.NEW_BUILD, site_id = site.id, def_id = def_id}}, "Neubau"))
 	var plots: Array = map.view.plots()
 	if not plots.is_empty():
-		out.append(_a("Alarmstart 2 Maschinen", RoleCommand.ALARM_START, {count = 2}, "Plot-Tisch"))
+		if not at_desk:
+			out.append(_a("Alarmstart 2 Maschinen", RoleCommand.ALARM_START, {count = 2}, "Plot-Tisch"))
 		var own_air := _own_flying(n)
 		for p in plots:
 			for aid in own_air:

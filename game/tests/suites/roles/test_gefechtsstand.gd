@@ -459,7 +459,8 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
-	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
+	# M4.8: +13 bewegliche Teile (Fähnchen am Fahrtenbrett, Alarm- und Tischglocke, Stimmkarten) – nicht zusammenfassbar
+	var ok: bool = meshes <= 90 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
 	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
 		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
 
@@ -733,7 +734,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	a.damage.hp[DamageModel.Zone.TAIL] *= 0.4
 	var view := NationView.new(B)
 	var d := OperationsFile.data(Workplaces.WORKSHOP, view, 125.0)
-	var kinds: Array = d.sections.map(func(sec): return sec.kind)
+	var kinds: Array = d.sections.filter(func(sec): return int(sec.get("page", 0)) == 0).map(func(sec): return sec.kind)
 	var tally: Dictionary = d.sections[0]
 	var cards: Array = d.sections[1].cards
 	var mine: Array = cards.filter(func(c): return int(c.id) == a.entity_id)
@@ -742,10 +743,10 @@ func test_operations_file_workshop_m4_7() -> Array:
 	var cols: Array = d.sections[2].cols
 	var avgas: Array = cols.filter(func(c): return c.label == Goods.display_name(Goods.AVGAS))
 	var stock_ok := not avgas.is_empty() and float(avgas[0].cap) > 0.0 and is_equal_approx(float(avgas[0].min), 2000.0)
-	var text := var_to_str(d)
+	var text := var_to_str(d.sections.filter(func(sec): return int(sec.get("page", 0)) == 0))   # M4.8: Blatt „Maschinen“
 	var no_enemy := not text.contains("Raffinerie") and not text.contains("Feindziel")
 	var sup := OperationsFile.data(Workplaces.SUPPLY, view, 125.0)
-	var sup_ok: bool = sup.sections.size() == 1 and sup.sections[0].kind == &"lines" and not var_to_str(sup).contains("Feindziel")
+	var sup_ok: bool = not (sup.sections as Array).is_empty() and not var_to_str(sup).contains("Feindziel")   # M4.8: eigene Blätter
 	var w := Workplace.new()
 	w.place_id = Workplaces.WORKSHOP
 	w.nation_id = B
@@ -754,7 +755,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	await _step(3)
 	var p: WorkplacePanel = w.panel
 	var shown: bool = p != null and p.akte != null and p.akte.is_visible_in_tree() and p.akte.size.x > 300.0 \
-		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() == 3
+		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() >= 3
 	w.close()
 	a.queue_free()
 	get_tree().root.size = old

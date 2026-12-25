@@ -91,16 +91,15 @@ func open_for(peer: int, character: Node = null) -> void:
 		map.close_requested.connect(close)
 		_layer.add_child(map)
 		map.grab_focus()
-	if Council.current != null:
-		Council.current.set_present(peer, nation_id, true)     # am Lagetisch = stimmberechtigt anwesend
+	ServerRequests.presence(peer, nation_id, true)     # am Lagetisch = stimmberechtigt anwesend (M4.8: je Peer, RPC)
 	opened.emit(peer, character)
 
 
 func close() -> void:
 	var p := user_peer
 	user_peer = 0
-	if Council.current != null and p != 0:
-		Council.current.set_present(p, nation_id, false)
+	if p != 0:
+		ServerRequests.presence(p, nation_id, false)
 	if desk3d != null and desk3d.is_open:
 		desk3d.close()
 	if _character != null and is_instance_valid(_character):

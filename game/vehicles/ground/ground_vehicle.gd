@@ -126,6 +126,7 @@ func apply_model(model: Node3D) -> void:
 	for c in visual.get_children():
 		c.queue_free()
 	visual.add_child(model)
+	WeatherMaterials.apply(model, "fahrzeug")   # Grafik G9: Rost, Schlamm, Staub
 	for n in markers.keys():
 		var m := model.find_child(n, true, false) as Node3D
 		if m != null:

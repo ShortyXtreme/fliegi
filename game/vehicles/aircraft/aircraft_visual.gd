@@ -93,6 +93,7 @@ func _build_now() -> void:
 	if model_root != null and enemy:
 		_apply_enemy_skin(model_root)
 	if model_root != null:
+		AircraftPaint.apply(model_root, enemy)
 		using_placeholder = false
 		using_rig = true
 		model_root.rotation_degrees = Vector3(0, 180, 0)   # Rig: Nase +Z, Godot: Nase -Z
