@@ -24,6 +24,10 @@ uniform sampler2D detail_nrm : hint_normal, filter_linear_mipmap_anisotropic, re
 // M3.8: Uferabstand (R: 64 + 2 · m, < 64 im Wasser, 255 = kein Gewässer), Wasserspiegel (G/B 16 bit · 1/64 m),
 // A = 1 am Bach. Je Höhenpunkt (samples²), siehe TerrainGenerator._build_shore.
 uniform sampler2D shore_tex : filter_linear, repeat_disable;
+// Grafik-Reste: exakter Abstand zur Bach-Kante (RiverNet.creek_lookup) gegen das Rautenmuster der Ufer
+uniform sampler2D creek_idx : filter_nearest, repeat_disable;
+uniform sampler2D creek_seg : filter_nearest, repeat_disable;
+uniform float creek_on = 0.0;
 // M3.7: Felder (Schläge, Flurstücke) – gemeinsam mit dem Gras-Shader, auf der CPU nachgerechnet
 #include "res://world/terrain/fields.gdshaderinc"
 #include "res://world/terrain/ground_detail.gdshaderinc"
@@ -107,6 +111,36 @@ float detail(sampler2D t, vec2 p, float scale, float macro) {
 	return mix(a, b, clamp(0.25 + 0.5 * macro, 0.0, 1.0));
 }
 
+// Abstand (m) zur nächsten Bach-Wasserkante, < 0 im Lauf; 1000 = kein Bach in der Nähe. Die Nummern der
+// vier umliegenden Höhenpunkte samt Nachbarsegmenten decken jeden Punkt der Zelle ab.
+float creek_edge(vec2 suv, vec2 p) {
+	float best = 1000.0;
+	ivec2 base = ivec2(floor(suv));
+	int last = 0;
+	for (int c = 0; c < 4; c++) {
+		ivec2 q = clamp(base + ivec2(c & 1, c >> 1), ivec2(0), ivec2(samples - 1));
+		vec2 t = texelFetch(creek_idx, q, 0).rg * 255.0;
+		int id = int(t.r + 0.5) + 256 * int(t.g + 0.5);
+		if (id == 0 || id == last) {
+			continue;
+		}
+		last = id;
+		for (int k = -1; k <= 1; k++) {
+			int s = id + k;
+			ivec2 at = ivec2((s % 1024) * 2, s / 1024);
+			vec4 h = texelFetch(creek_seg, at + ivec2(1, 0), 0);
+			if (h.x <= 0.0) {
+				continue;
+			}
+			vec4 a = texelFetch(creek_seg, at, 0);
+			vec2 ab = a.zw - a.xy;
+			float f = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+			best = min(best, distance(p, a.xy + ab * f) - mix(h.x, h.y, f));
+		}
+	}
+	return best;
+}
+
 // 1 = Streifenmuster auflösbar, 0 = feiner als das Pixelraster (dphase = Phasenschritt je Pixel)
 float stripe_aa(float dphase) {
 	return 1.0 - smoothstep(0.7, 2.0, dphase);
@@ -119,6 +153,9 @@ void fragment() {
 	vec2 suv = (tpos + half_size) / spacing;
 	vec4 bake = texture(bake_tex, (suv + 0.5) / float(samples));
 	v_sun = 1.0;
+	// Grafik-Reste: Am Bach zeichnet das grobe Raster die Rinne als Rauten – Licht und Neigung glätten
+	float creek = creek_on > 0.5 ? creek_edge(suv, tpos) : 1000.0;
+	float creek_flat = 0.75 * (1.0 - smoothstep(4.0, 22.0, creek));
 	if (bake_on > 0.5) {
 		// volle Auflösung nur in der Nähe; ab 1,5–3 km die LOD-Normale (großräumiges Relief, ohne Mip-Stufen
 		// würde das 19,5-m-Rauschen der Karte in der Ferne zu grauem Flimmern und das Relief flacher)
@@ -128,10 +165,15 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 		v_sun = bake.r;
 	}
+	if (creek_flat > 0.0) {
+		wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), creek_flat));
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+		v_sun = mix(v_sun, 1.0, creek_flat);
+	}
 	// G6: Wolkenschatten (dämpft nur das direkte Sonnenlicht, siehe light())
 	v_sun *= cloud_sun_vis(vec3(tpos.x, th, tpos.y));
 	if (bake_on > 0.5) {
-		AO = mix(1.0, bake.g * bake.g, bake_ao);   // quadratisch: Täler und Hangfüße deutlicher
+		AO = mix(1.0, bake.g * bake.g, bake_ao * (1.0 - creek_flat));   // quadratisch: Täler und Hangfüße deutlicher
 		AO_LIGHT_AFFECT = 0.0;
 	}
 	float slope = 1.0 - wn.y;
@@ -341,6 +383,12 @@ void fragment() {
 	float wlevel = (sx.g * 255.0 * 256.0 + sx.b * 255.0) / 64.0;
 	float is_stream = sx.a;
 	float wdepth = sr < 254.0 ? wlevel - th : -10.0;
+	// Grafik-Reste: am Bach Uferlinie aus dem Abstand je Bildpunkt (nicht aus dem Raster)
+	bool at_creek = creek < 999.0 && (is_stream > 0.5 || creek < edge);
+	if (at_creek) {
+		edge = creek;
+		is_stream = 1.0;
+	}
 	float n_sh = (n4 - 0.5) * 2.0 + (d1 - 0.5) * close;
 	float flat_k = 1.0 - smoothstep(0.10, 0.28, slope);
 	// nasser Schlamm direkt an der Kante, Kies-/Sandbänke auf flachem Ufer, sonst Lehm
@@ -367,6 +415,9 @@ void fragment() {
 	wb = mix(wb, ZA, max(mud_k, bk));
 	// Flussbett unter Wasser: Schlick und Steine, tiefer dunkler
 	float under = smoothstep(-0.05, 0.12, wdepth) * step(sr, 250.0);
+	if (at_creek) {
+		under = 1.0 - smoothstep(-0.5, 0.7, edge + n_sh * 0.5);
+	}
 	// M4.7: Bachbett nach Uferabstand statt nach Gittertiefe abgedunkelt (sonst Rauten im Wasser)
 	float bed_d = mix(wdepth, clamp(-edge * 0.15, 0.0, 1.2), is_stream);
 	vec3 bed = mix(vec3(0.09, 0.08, 0.06), vec3(0.04, 0.045, 0.035), smoothstep(0.3, 2.5, bed_d));
@@ -374,7 +425,7 @@ void fragment() {
 	col = mix(col, bed, under);
 	wa = mix(wa, MA, under);
 	wb = mix(wb, ZA, under);
-	float water = under * smoothstep(0.2, 1.5, wdepth);
+	float water = under * smoothstep(0.2, 1.5, at_creek ? -edge * 0.6 : wdepth);
 	// Grafik G10: feuchter, dunkler Saum an der Wasserlinie (unregelmäßig, 1–3 m breit, ins Flache hinein)
 	float wet = sr < 254.0 ? (1.0 - smoothstep(0.4, 3.2, edge + n_sh * 1.4)) * (1.0 - rock * 0.5) : 0.0;
 	col *= mix(vec3(1.0), vec3(0.56, 0.59, 0.55), wet * mix(1.0, 0.6, is_stream));
@@ -449,7 +500,7 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
 	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
-	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
+	FOG = atmo_fog_far((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }
 
 // G3/G6: eigenes Licht, damit Hügel- und Wolkenschatten nur das direkte Sonnenlicht dämpfen (das

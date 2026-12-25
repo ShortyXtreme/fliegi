@@ -37,6 +37,16 @@ extends Resource
 @export var sites: Array[Dictionary] = []
 
 
+## Grafik-Reste: Straßengraph samt Rampenfüßen der Flussbrücken – Eingabe für RoadShape (Kolonnen-Netz,
+## Straßen-Mesh, Karten). Die gespeicherten roads bleiben unverändert.
+func road_data() -> Dictionary:
+	if roads.is_empty():
+		return roads
+	var d := roads.duplicate()
+	d["ramps"] = Bridges.ramp_ends(self)
+	return d
+
+
 func spacing() -> float:
 	return size_m / float(samples - 1)
 

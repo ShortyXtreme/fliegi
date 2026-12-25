@@ -35,8 +35,8 @@ static func from_dict(d: Dictionary) -> RoadNet:
 static func from_terrain(td: TerrainData) -> RoadNet:
 	if td == null or td.roads.is_empty():
 		return from_dict({})
-	var d := td.roads.duplicate()
-	d["nodes"] = RoadShape.smooth_nodes(td.roads)
+	var d := td.road_data().duplicate()
+	d["nodes"] = RoadShape.smooth_nodes(d)
 	return from_dict(d)
 
 

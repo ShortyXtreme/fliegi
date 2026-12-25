@@ -1,4 +1,4 @@
-# Flugkern M4.8 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.9 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.8“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.9“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -31,6 +31,15 @@
   und selbst schieben/ziehen (WASD/linker Stick, loslassen mit G). Nach der Landung: „In die Halle schleppen“.
 - Bitte prüfen: Wege Halle ↔ Anbau ↔ Maschine kurz genug? Schieben von Hand verständlich (Controller)? Lesbarkeit der
   Tafeln, Licht im Anbau zu dunkel/zu hell?
+
+## Neu in M4.9
+
+- **Hallen:** größer (33,6 × 25,2 m), Maschinen stehen beim Start und nach Neubau in den Hallen und müssen **hinausgeschleppt** werden – per Funk Kanal 4 / am Spornrad (Schlepper) oder selbst („Am Spornrad anfassen“, WASD/linker Stick schieben, G loslassen). Stellplatz-Markierungen, Vorfeld mit Leitlinien, jede Halle anders ausgestattet (Einsatz, Werkstatt, Lager). Motor in der Halle nicht anlassbar.
+- **Gefechtsstand im Büro-Anbau** hinten an Halle 1: Tür, Sprossenfenster in die Halle, Lampen an Balken/auf Tischen, Regale, Teppich, KI-Figuren an Pulten. Neu: **Forschungstafel**, **Bewaffnungstafel** (Wunsch anheften) und Blatt „Wünsche“ im Werkstattbüro.
+- **Funk-Anfragen mit Controller:** Funkmenü (L3) zeigt „Anfrage annehmen / ablehnen / KI entscheidet“. Ohne freie Maschine meldet das Spiel ehrlich „Keine Maschine frei“.
+- **Grafik:** weicher Kartenrand, glatte Straßen auf Kniekarte und Lagetisch, Brücken mit Rampen, Bachufer ohne Raster, Gebäude mit Dächern/Fenstern, wärmere Scheinwerfer.
+- **Prüfung:** Speicherlecks behoben, Wrack-Flugdaten, Pause ruht wirklich, F8-Bericht mit Ton und Bodenaufträgen.
+- **Bitte prüfen:** Bildrate im Büro-Anbau und in den Hallen, Schleppen (hinaus/hinein), Bewaffnungswunsch bis zur Abfertigung.
 
 ## Neu in M4.8 (Weihnachts-Paket)
 

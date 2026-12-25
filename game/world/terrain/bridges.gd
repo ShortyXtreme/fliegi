@@ -13,6 +13,8 @@ extends RefCounted
 const DECK_W := 7.0
 const DECK_CLEAR := 6.5      # Fahrbahn über der Talsohle (m)
 const RAMP_LEN := 70.0
+## Grafik-Reste: Widerlager-Länge je Seite; die Rampe beginnt dahinter (half_span + ABUT).
+const ABUT := 6.0
 
 static var _mats := {}
 
@@ -30,27 +32,70 @@ static func build_all(tw: TerrainWorld) -> Array[Node3D]:
 	return out
 
 
+## Lage einer Brücke über den Hauptfluss am Ziel-Marker p: {mid (x, z), flow, hw, floor_y, half_span}
+## bzw. leer. net = Gewässernetz mit dem Hauptfluss als Lauf 0.
+static func frame(net: RiverNet, p: Vector3) -> Dictionary:
+	var q := net.query(p.x, p.z, 0)
+	if q.is_empty():
+		return {}
+	var cp: PackedVector2Array = net.courses[0].pts
+	return {mid = cp[q.seg].lerp(cp[q.seg + 1], q.t), flow = q.dir, hw = float(q.hw),
+		floor_y = float(q.level) + TerrainGenerator.RIVER_LEVEL_DROP, half_span = float(q.hw) + 16.0}
+
+
+## Grafik-Reste: Rampenfüße der Flussbrücken für das Straßennetz (RoadShape): Kanten-Index der
+## Brückenkante -> {pos: [Fuß bei Knoten a, bei Knoten b], mid: Brückenmitte (Vector3)}. Die Kartenplanung
+## legt die Brückenkante nur ungefähr an die Brücke (10–25 m daneben) – hier enden die Straßen an den Rampen.
+static func ramp_ends(td: TerrainData) -> Dictionary:
+	var out := {}
+	if td == null or td.roads.is_empty() or td.waters.is_empty():
+		return out
+	var net := RiverNet.from_data([td.waters[0]], td.size_m)
+	var nodes: PackedVector3Array = td.roads.nodes
+	var edges: Array = td.roads.edges
+	for t in td.targets:
+		if String(t.type) != "bruecke":
+			continue
+		var fr := frame(net, t.pos)
+		if fr.is_empty():
+			continue
+		var mid := Vector3(fr.mid.x, fr.floor_y, fr.mid.y)
+		var across := Vector3(-fr.flow.y, 0, fr.flow.x)
+		var reach: float = fr.half_span + ABUT + RAMP_LEN
+		for ei in edges.size():
+			var e: Dictionary = edges[ei]
+			if int(e.get("kind", 0)) != RoadNet.EdgeKind.BRIDGE:
+				continue
+			var a: Vector3 = nodes[int(e.a)]
+			var b: Vector3 = nodes[int(e.b)]
+			var em := (a + b) * 0.5
+			if Vector2(em.x - mid.x, em.z - mid.z).length() > 60.0:
+				continue
+			var side := signf((a - mid).dot(across))
+			if side == 0.0:
+				side = 1.0
+			out[ei] = {pos = [mid + across * side * reach, mid - across * side * reach], mid = mid}
+	return out
+
+
 static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 	var p: Vector3 = t.pos
-	var q := tw.water_net.query(p.x, p.z, 0)
-	if q.is_empty():
+	var fr := frame(tw.water_net, p)
+	if fr.is_empty():
 		return null
-	var flow: Vector2 = q.dir
+	var flow: Vector2 = fr.flow
 	var root := StaticBody3D.new()
 	root.name = String(t.name).validate_node_name()
 	root.collision_layer = Layers.WORLD
 	root.collision_mask = 0
 	# Brückenmitte genau auf der Flussmitte, y = Talsohle
-	var c: Dictionary = tw.water_net.courses[0]
-	var cp: PackedVector2Array = c.pts
-	var mid := cp[q.seg].lerp(cp[q.seg + 1], q.t)
-	var floor_y := float(q.level) + TerrainGenerator.RIVER_LEVEL_DROP
+	var mid: Vector2 = fr.mid
+	var floor_y: float = fr.floor_y
 	# lokale Achsen: x quer (über den Fluss), z = Strömung
 	var bz := Vector3(flow.x, 0, flow.y)
 	var bx := Vector3(-flow.y, 0, flow.x)
 	root.transform = Transform3D(Basis(bx, Vector3.UP, bz), Vector3(mid.x, floor_y, mid.y))
-	var hw := float(q.hw)
-	var half_span := hw + 16.0                    # Widerlager hinter der Wasserkante
+	var half_span: float = fr.half_span           # Widerlager hinter der Wasserkante
 	var deck_y := DECK_CLEAR
 	root.set_meta("name", t.name)
 	root.set_meta("type", kind)
@@ -62,13 +107,13 @@ static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 	var shapes: Array = []   # [Transform3D, Vector3 Größe]
 	# Fahrbahn (durchgehend) und Brüstung/Geländer
 	_box(parts, "deck", Vector3(0, deck_y - 0.35, 0), Vector3(half_span * 2.0 + 2.0, 0.7, DECK_W), shapes)
-	_box(parts, "road", Vector3(0, deck_y + 0.02, 0), Vector3(half_span * 2.0 + 2.0, 0.04, DECK_W - 1.2), null)
+	_road_top(parts, -half_span - ABUT, half_span + ABUT, deck_y + 0.06)
 	# Widerlager (Stein) an beiden Ufern
 	for sx in [-1.0, 1.0]:
 		var ax: float = sx * (half_span + 3.0)
 		var gy := _ground_local(tw, root, Vector3(ax, 0, 0))
 		_box(parts, "stone", Vector3(ax, (gy + deck_y) * 0.5 - 0.5, 0), Vector3(6.0, deck_y - gy + 1.0, DECK_W + 1.6), shapes)
-		_ramp(parts, tw, root, sx, half_span + 6.0, deck_y)
+		_ramp(parts, tw, root, sx, half_span + ABUT, deck_y)
 	if kind == "fachwerk":
 		_truss_bridge(parts, half_span, deck_y, shapes)
 	else:
@@ -88,16 +133,30 @@ static func build(tw: TerrainWorld, t: Dictionary, kind: String) -> Node3D:
 			stl.generate_normals()
 			mi.mesh = stl.commit()
 			mi.material_override = _mat(m)
+			# Grafik-Reste: flache Dämme schatteten sich selbst zu (schwarze Keile)
+			if m == "earth" or m == "road":
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 9000.0
 			root.add_child(mi)
 	tw.terrain_root.add_child(root)
 	# M4.7: Fahrbahn für die Kolonnen (sonst fuhren die Lkw durchs Flussbett)
-	var x0 := half_span + 1.0
-	RoadBridge.register_deck(root, DECK_W * 0.5, PackedVector2Array([
-		Vector2(-x0 - RAMP_LEN, _ground_local(tw, root, Vector3(-x0 - RAMP_LEN, 0, 0)) + 0.15),
-		Vector2(-x0 - 5.0, deck_y), Vector2(x0 + 5.0, deck_y),
-		Vector2(x0 + RAMP_LEN, _ground_local(tw, root, Vector3(x0 + RAMP_LEN, 0, 0)) + 0.15)]), false)
+	var profile := PackedVector2Array()
+	for sx in [-1.0, 1.0]:
+		var side := PackedVector2Array()
+		for k in 9:
+			var f := float(k) / 8.0
+			var x: float = sx * (half_span + ABUT + f * RAMP_LEN)
+			side.append(Vector2(x, _ramp_top(_ground_local(tw, root, Vector3(x, 0, 0)), deck_y, f)))
+		if sx < 0.0:
+			side.reverse()
+		profile.append_array(side)
+	RoadBridge.register_deck(root, DECK_W * 0.5, profile, false)
 	return root
+
+
+## Höhe der Rampenkrone am Anteil f (0 = Widerlager, 1 = Fuß), nie unter dem Gelände.
+static func _ramp_top(ground_y: float, deck_y: float, f: float) -> float:
+	return maxf(lerpf(deck_y, ground_y + 0.15, f * f * (3.0 - 2.0 * f)), ground_y + 0.15)
 
 
 static func _ground_local(tw: TerrainWorld, root: Node3D, local: Vector3) -> float:
@@ -217,20 +276,23 @@ static func _arch_bridge(parts: Dictionary, half_span: float, deck_y: float, sha
 		_box(parts, "stone_light", Vector3(0, deck_y + 0.5, side * (DECK_W * 0.5 - 0.25)), Vector3(half_span * 2.0, 1.0, 0.5), null)
 
 
-## Erddamm als Auffahrt: Krone DECK_W, Böschung 1:1,5, vom Widerlager bis auf das Gelände.
+## Erddamm als Auffahrt: Krone DECK_W (unten auf Straßenbreite verjüngt), Böschung 1:1,5, vom
+## Widerlager bis auf das Gelände.
 static func _ramp(parts: Dictionary, tw: TerrainWorld, root: Node3D, sx: float, x_start: float, deck_y: float) -> void:
-	var n := 8
+	var n := 24
 	var prev := []
-	for i in n + 1:
-		var f := float(i) / n
-		var x := sx * (x_start + f * RAMP_LEN)
+	for i in n + 2:
+		# ein Stück über den Fuß hinaus unter das Straßenende (sonst bleibt an der Naht ein Keil offen)
+		var f := minf(float(i) / n, 1.0)
+		var x := sx * (x_start + f * RAMP_LEN + (3.0 if i > n else 0.0))
 		var gy := _ground_local(tw, root, Vector3(x, 0, 0))
-		var top := lerpf(deck_y, gy + 0.15, f * f * (3.0 - 2.0 * f))
+		var top := _ramp_top(gy, deck_y, f) - (0.03 if i > n else 0.0)
 		var hgt := maxf(top - gy, 0.0)
-		var wb := DECK_W * 0.5 + hgt * 1.5 + 0.5
+		var hw := lerpf(DECK_W * 0.5, 2.1, smoothstep(0.4, 1.0, f))
+		var wb := hw + hgt * 1.5 + 0.5
 		var gl := _ground_local(tw, root, Vector3(x, 0, -wb)) - 0.5
 		var gr := _ground_local(tw, root, Vector3(x, 0, wb)) - 0.5
-		var cur := [Vector3(x, gl, -wb), Vector3(x, top, -DECK_W * 0.5), Vector3(x, top, DECK_W * 0.5), Vector3(x, gr, wb)]
+		var cur := [Vector3(x, gl, -wb), Vector3(x, top, -hw), Vector3(x, top, hw), Vector3(x, gr, wb)]
 		if not prev.is_empty():
 			var flip := sx < 0.0
 			_quad(parts, "earth", prev[0], cur[0], cur[1], prev[1], flip)
@@ -257,6 +319,12 @@ static func _quad(parts: Dictionary, m: String, a: Vector3, b: Vector3, c: Vecto
 	for p: Vector3 in v:
 		s.set_uv(Vector2(p.x + p.z, p.y) * 0.25)
 		s.add_vertex(p)
+
+
+## Fahrbahndecke von x0 bis x1 (nur Oberseite; über die Widerlager hinweg bis an die Rampen).
+static func _road_top(parts: Dictionary, x0: float, x1: float, y: float) -> void:
+	var hw := (DECK_W - 1.2) * 0.5
+	_quad(parts, "road", Vector3(x0, y, -hw), Vector3(x1, y, -hw), Vector3(x1, y, hw), Vector3(x0, y, hw))
 
 
 ## Quader (Mitte, Größe), optional als Kollisionsbox.
@@ -310,12 +378,34 @@ static func _mat(m: String) -> StandardMaterial3D:
 	if _mats.has(m):
 		return _mats[m]
 	var col: Color = {"stone": Color(0.42, 0.39, 0.34), "stone_light": Color(0.5, 0.47, 0.41),
-		"steel": Color(0.17, 0.2, 0.19), "deck": Color(0.3, 0.28, 0.25), "road": Color(0.22, 0.2, 0.17),
-		"earth": Color(0.26, 0.33, 0.13)}.get(m, Color.GRAY)
+		"steel": Color(0.17, 0.2, 0.19), "deck": Color(0.3, 0.28, 0.25), "road": RoadsVisual.ROAD_COLOR,
+		"earth": Color(0.29, 0.37, 0.16)}.get(m, Color.GRAY)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = 0.55 if m == "steel" else 0.92
 	mat.metallic = 0.35 if m == "steel" else 0.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Grafik-Reste: Fahrbahn und Dämme einseitig (beidseitig wurden sie im Compatibility-Renderer schwarz)
+	mat.cull_mode = BaseMaterial3D.CULL_BACK if m == "earth" or m == "road" else BaseMaterial3D.CULL_DISABLED
+	if m == "earth":
+		# Grafik-Reste: fleckige Grasböschung statt einfarbiger Fläche (weltfest, ohne UV)
+		mat.albedo_texture = _turf()
+		mat.uv1_triplanar = true
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3.ONE / 14.0
 	_mats[m] = mat
 	return mat
+
+
+static func _turf() -> ImageTexture:
+	var n := FastNoiseLite.new()
+	n.seed = 1931
+	n.frequency = 9.0 / 256.0
+	n.fractal_octaves = 4
+	var img := n.get_seamless_image(256, 256)
+	img.convert(Image.FORMAT_L8)
+	var d := img.get_data()
+	for i in d.size():
+		d[i] = 150 + d[i] * 105 / 255
+	img = Image.create_from_data(256, 256, false, Image.FORMAT_L8, d)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

@@ -139,3 +139,83 @@ func course_count(kind := -1) -> int:
 func course_length(ci: int) -> float:
 	var cum: PackedFloat32Array = courses[ci].cum
 	return cum[cum.size() - 1]
+
+
+## Grafik-Reste: Mittellinie eines Laufs für Karten – Bäche als Spline wie die Wasserfläche (RiverWater).
+static func map_line(c: Dictionary, step := 10.0) -> PackedVector2Array:
+	var pts: PackedVector2Array = c.pts
+	if int(c.get("kind", 0)) != KIND_STREAM or pts.size() < 3:
+		return pts
+	var out := PackedVector2Array()
+	var last := pts.size() - 1
+	for i in last:
+		var p0 := pts[maxi(i - 1, 0)]
+		var p3 := pts[mini(i + 2, last)]
+		var n := maxi(int(ceil(pts[i].distance_to(pts[i + 1]) / step)), 1)
+		for k in n:
+			out.append(pts[i].cubic_interpolate(pts[i + 1], p0, p3, float(k) / n))
+	out.append(pts[last])
+	return out
+
+
+## Grafik-Reste (Rautenmuster am Bachufer): Nachschlage-Texturen für den Gelände-Shader, damit er den
+## Abstand zur Bach-Kante je Bildpunkt exakt rechnet, statt ihn aus dem 19,5-m-Raster zu interpolieren.
+## Liefert {idx: Image (RG8, je Höhenpunkt: Nummer des nächsten Bach-Segments, 0 = keins), seg: Image (RGBAF,
+## je Segment 2 Texel: ax, az, bx, bz | halbe Breite bei a, bei b; 1024 Segmente je Zeile), count}.
+## Aufeinanderfolgende Nummern sind Nachbarn; zwischen zwei Läufen liegt eine leere Nummer.
+func creek_lookup(samples: int, size_m: float, margin := 30.0) -> Dictionary:
+	var sp := size_m / float(samples - 1)
+	var half := size_m * 0.5
+	var segs := PackedFloat32Array()
+	segs.resize(8)   # Nummer 0: leer
+	segs.fill(-1.0)
+	var idx := PackedByteArray()
+	idx.resize(samples * samples * 2)
+	var best := PackedFloat32Array()
+	best.resize(samples * samples)
+	best.fill(INF)
+	var count := 1
+	for c in courses:
+		if int(c.kind) != KIND_STREAM:
+			continue
+		var pts: PackedVector2Array = c.pts
+		var hws: PackedFloat32Array = c.hw
+		var line := map_line(c, 10.0)
+		var hw_line := PackedFloat32Array()
+		for i in pts.size() - 1:
+			var n := maxi(int(ceil(pts[i].distance_to(pts[i + 1]) / 10.0)), 1)
+			for k in n:
+				hw_line.append(lerpf(hws[i], hws[i + 1], float(k) / n))
+		hw_line.append(hws[pts.size() - 1])
+		for i in line.size() - 1:
+			if count >= 65534:
+				break
+			var a := line[i]
+			var b := line[i + 1]
+			var ha := hw_line[i]
+			var hb := hw_line[i + 1]
+			segs.append_array([a.x, a.y, b.x, b.y, ha, hb, 0.0, 0.0])
+			var r := maxf(ha, hb) + margin
+			var x0 := maxi(int(ceil((minf(a.x, b.x) - r + half) / sp)), 0)
+			var x1 := mini(int(floor((maxf(a.x, b.x) + r + half) / sp)), samples - 1)
+			var z0 := maxi(int(ceil((minf(a.y, b.y) - r + half) / sp)), 0)
+			var z1 := mini(int(floor((maxf(a.y, b.y) + r + half) / sp)), samples - 1)
+			var ab := b - a
+			var l2 := maxf(ab.length_squared(), 0.0001)
+			for z in range(z0, z1 + 1):
+				for x in range(x0, x1 + 1):
+					var p := Vector2(x * sp - half, z * sp - half)
+					var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+					var d := p.distance_to(a + ab * t) - lerpf(ha, hb, t)
+					var k := z * samples + x
+					if d < margin and d < best[k]:
+						best[k] = d
+						idx[k * 2] = count & 255
+						idx[k * 2 + 1] = count >> 8
+			count += 1
+		segs.append_array([-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 0.0, 0.0])
+		count += 1
+	var rows := (count + 1023) / 1024
+	segs.resize(rows * 1024 * 8)
+	return {idx = Image.create_from_data(samples, samples, false, Image.FORMAT_RG8, idx),
+		seg = Image.create_from_data(2048, rows, false, Image.FORMAT_RGBAF, segs.to_byte_array()), count = count}
