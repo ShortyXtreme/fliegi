@@ -26,6 +26,14 @@ static func collect(fb: Feedback) -> Array:
 		out.append([ground[0], ground[1]])
 	if g != null:
 		out.append(["In der Nähe", _nearby_lines(g)])
+	# M4.9: Ton und Bodenaufträge – Berichte „Klang wiederholt sich“ / „Tankwart hängt“ waren ohne diese Zeilen
+	# nicht eingrenzbar (Feedback M4.2 K10/K7, M4.6 L9/L24)
+	var snd := sound_lines(SoundDirector.instance)
+	if not snd.is_empty():
+		out.append(["Ton", snd])
+	var jobs := job_lines(JobBoard.current)
+	if not jobs.is_empty():
+		out.append(["Bodenaufträge", jobs])
 	return out
 
 
@@ -321,6 +329,46 @@ static func vehicle_lines(v: Node3D) -> PackedStringArray:
 	if crates != null:
 		L.append("Kisten: %d" % int(crates))
 	L.append("Wind am Ort: %s" % wind_text(Weather.surface_wind(p) if Weather.enabled() else Vector3.ZERO))
+	return L
+
+
+# --- Ton und Aufträge (M4.9) ---------------------------------------------------------------------
+
+static func sound_lines(sd: SoundDirector) -> PackedStringArray:
+	var L := PackedStringArray()
+	if sd == null or not is_instance_valid(sd):
+		return L
+	var now := Time.get_ticks_msec() / 1000.0
+	var last := PackedStringArray()
+	for i in range(sd.recent.size() - 1, -1, -1):
+		last.append("%s (vor %.0f s)" % [sd.recent[i][1], maxf(now - float(sd.recent[i][0]), 0.0)])
+	L.append("Aktive Stimmen: %d" % sd.voices())
+	L.append("Zuletzt gespielt: %s" % (", ".join(last) if not last.is_empty() else "nichts"))
+	var names: Array = sd.played.keys()
+	names.sort_custom(func(a, b): return int(sd.played[a]) > int(sd.played[b]))
+	var top := PackedStringArray()
+	for n in names.slice(0, 6):
+		top.append("%s ×%d" % [n, int(sd.played[n])])
+	if not top.is_empty():
+		L.append("Am häufigsten: %s" % ", ".join(top))
+	return L
+
+
+## Offene Bodenaufträge (höchstens 12): Schritt, Bearbeiter, Sperrgrund.
+static func job_lines(board: JobBoard) -> PackedStringArray:
+	var L := PackedStringArray()
+	if board == null or not is_instance_valid(board):
+		return L
+	for j: GroundJob in board.open_jobs().slice(0, 12):
+		var who := _node_name(j.worker) if is_instance_valid(j.worker) else "frei"
+		var note := ""
+		if j.blocked_reason != &"":
+			note += ", gesperrt: %s" % j.blocked_reason
+		if j.wait_note != "":
+			note += ", wartet: %s" % j.wait_note
+		L.append("Auftrag %d %s an %s: Schritt „%s“, %s%s%s" % [j.id, j.kind,
+			_node_name(j.target) if is_instance_valid(j.target) else "–", j.current_step(), who,
+			" (nur auf Funk)" if j.reserved else "", note])
 	return L
 
 

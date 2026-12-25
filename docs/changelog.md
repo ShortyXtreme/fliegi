@@ -20,6 +20,16 @@
 - Neu `match/test_match.gd::test_match_aircraft_in_halls_m4_9` (echte Partie mit Hallen-Aufstellung: alle Maschinen beider Nationen in Hallen verteilt, Motor gesperrt, Spieler im Anbau, KI mit Auftrag bestellt den Schlepper, Funk kennt „Hinausschleppen“, keine Log-Fehler); angepasst `test_match_starts_on_foot_in_hall_m4_7` (Start im Anbau), `roles/test_arbeitsplaetze_b.gd::test_server_requests_m4_8` (9 statt 6 RPCs).
 - Bilder `docs/screens_m4_9/` (`tools/screenshot_m4_9.gd`, OpenGL/Compatibility unter xvfb, 1280 × 720 – llvmpipe braucht mit den Anbau-Lichtern ≈ 30 s je Bild): `m4_9_vorher_*` = Stand M4.8 (Gefechtsstand in der Halle, aus `screens_gefechtsstand/`), `m4_9_nachher_1_halle_maschinen` (zwei Maschinen in der Halle, Tor offen, Tür zum Anbau), `_2_tuer_anbau`, `_3_anbau_lagetisch` (Teppich, Lampen am Balken, Lichtkegel, Steckbrett), `_4_pulte_figuren` (sitzende KI-Figuren, Tischlampen, Aktenschränke, Fenster), `_5_forschung_bewaffnung` (Wunschzettel), `_6_schlepper`, `_7_werkstatt_wuensche` (Blatt „Wünsche“). Unter Vulkan/Forward+ nicht geprüft (Helligkeit des Anbaus, ReflectionProbe-Umgebungslicht).
 
+## M4.9 Prüfung und Fehlerbehebung (Branch pruefung-m4-9, `docs/pruefung_m4_9.md`)
+
+- **Speicherlecks:** Funk-Kanäle 5–8 hielten sich über `receiver.bind(kanal)` selbst (`RadioRoleAdapter`); die Abfertigungsanzeige ließ ihre zwei nicht eingehängten Controls liegen; ein Test gab seine Karte nicht frei.
+- **Wrack ohne Flugdaten (L16):** Nach dem Aufschlag laufen Fahrt, G (−98), Schalter, Waffen und Kompass nicht weiter; solange noch ausgestiegen werden kann, bleiben sie.
+- **Pause:** verzögerte Klänge (Schalllaufzeit, Vorbeizischen) und die Windmeldung beim Start ruhen jetzt im Pausenmenü. Kein NaN-Klang bei gleicher Leerlauf- und Höchstdrehzahl.
+- **Lagetisch (Teil B Punkt 6):** rote Stecknadel an frisch gesteckten Feindzielen (120 s); steckt der Melder der KI, steht seine Figur 20 s daneben.
+- **Laufzettel (Teil B Punkt 7):** neuer Zettel „Begleitschutz für eine Kolonne“ (Nachschub → Einsatzleiter); abgelehnt darf erneut gefragt werden.
+- **F8-Bericht:** neue Abschnitte „Ton“ (aktive Stimmen, zuletzt und am häufigsten gespielt) und „Bodenaufträge“ (Schritt, Bearbeiter, Sperr-/Wartegrund).
+- **Aufgeräumt:** unbenutzte Variablen/Funktionen und drei verwaiste `.uid`-Dateien entfernt; `test_help_rows` läuft auch einzeln.
+
 ## M4.8 Arbeitsplätze Teil B (Branch m4-8-teilb, `docs/arbeitsplaetze_konzept.md` Teil B)
 
 - **Betriebsakte bedienbar (Muster für alle Plätze):** Formblätter haben bedienbare Stellen (`AkteSpot`): Befehl (Klick, Enter, A), in die Hand nehmen und ablegen (Klick/A auf Quelle, dann Ziel; mit der Maus auch ziehen und fallen lassen), Regler (←/→ bzw. Steuerkreuz, Mausrad, Klick auf die Höhe). Die Stellen stehen vorn in der Fokuskette (↑↓, Tab, Kreuz, linker Stick), mehrere Blätter je Akte mit Reitern (Bild↑/Bild↓, LB/RB, Klick). Esc/B legt zuerst zurück, was in der Hand ist. Bedienbar nur für den Rolleninhaber (Piloten: jeder), alle Befehle über `Workplace.request` → `RoleService.submit` (server-autoritativ).

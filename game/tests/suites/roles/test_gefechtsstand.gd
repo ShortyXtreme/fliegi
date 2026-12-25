@@ -377,7 +377,67 @@ func test_recon_pins_table_display() -> Array:
 		known, hidden_human, r, shown_after, early, late, still_known]]
 
 
+## M4.9 (Teil B Punkt 6): frisch gesteckte Ziele tragen eine Nadel; hat der Melder (KI) gesteckt, steht kurz seine
+## Figur daneben. Startwissen und vom Spieler Gestecktes bringen keinen Melder.
+func test_fresh_pin_and_melder_figure() -> Array:
+	_setup()
+	var view := NationView.new(B)
+	var ref := _red(&"refinery")
+	_see(ref)
+	clock.advance_steps(int(ReconPins.MELDER_DELAY_S) + 3)          # Rolle frei → Melder steckt
+	var figs := func() -> Array: return TableFigures.figures_for(view, SimClock.now_s())
+	var fig := func(key: String) -> Dictionary:
+		for f in figs.call():
+			if f.key == key:
+				return f
+		return {}
+	var fresh: bool = fig.call("e%d" % ref.id).get("fresh", false)
+	# der Überflug deckt mehrere Anlagen auf; der Melder steht an einer davon
+	var melder: bool = figs.call().any(func(f): return f.kind == &"melder")
+	clock.advance_steps(int(TableFigures.MELDER_S) + 1)
+	var gone: bool = not figs.call().any(func(f): return f.kind == &"melder") and bool(fig.call("e%d" % ref.id).fresh)
+	clock.advance_steps(int(TableFigures.FRESH_S))
+	var old: bool = not bool(fig.call("e%d" % ref.id).fresh)
+	var other: Structure = null
+	for st in eco.nation(R).structures:
+		if not svc.intel(B).knows(st.id) and st.position.distance_to(ref.position) > 4000.0:
+			other = st
+			break
+	_see(other)
+	pins.pin_now(B, other.id)                                       # Spieler steckt: Nadel ja, Melder nein
+	var by_hand: bool = bool(fig.call("e%d" % other.id).fresh) and (fig.call("m%d" % other.id) as Dictionary).is_empty()
+	var ok := fresh and melder and gone and old and by_hand
+	return [ok, "Nadel %s, Melder %s, Melder weg %s, Nadel weg %s, von Hand ohne Melder %s" % [fresh, melder, gone, old, by_hand]]
+
+
 # --- Laufzettel ---------------------------------------------------------------------------------------------------
+
+## M4.9 (Teil B Punkt 7): Nachschub → Einsatzleiter „Begleitschutz“ für eine rollende Kolonne.
+func test_laufzettel_escort() -> Array:
+	_setup(true)
+	rs.request_take(1, B, S)
+	rs.request_take(1, B, C)
+	var none := slips.send(1, B, S, Laufzettel.ESCORT)             # keine Kolonne unterwegs
+	Goods.put(eco.nation(B).store(eco.structure_at(&"t_depot").id), Goods.AVGAS, 4000.0)
+	var cid := cs.dispatch(B, eco.structure_at(&"t_depot").id, eco.structure_at(&"t_fuel").id, {Goods.AVGAS: 1200.0})
+	var c := cs.get_convoy(cid)
+	for i in 600:                              # verladen, bis die Kolonne rollt
+		if c.is_moving():
+			break
+		clock.advance_steps(1)
+	var id := slips.send(1, B, S, Laufzettel.ESCORT)
+	var marked := c.escort_request == id and id != 0
+	var twice := slips.send(1, B, S, Laufzettel.ESCORT)
+	var in_box := slips.inbox(B, C).size()
+	slips.answer(1, id, &"decline")
+	var freed := c.escort_request == 0
+	var again := slips.send(1, B, S, Laufzettel.ESCORT)
+	slips.answer(1, again, &"accept")
+	var done: bool = not slips.done.is_empty() and bool(slips.done.back().ok) and c.escort_request == again
+	var ok := none == 0 and marked and twice == 0 and in_box == 1 and freed and again != 0 and done
+	return [ok, "ohne Kolonne %d, Zettel %d (vermerkt %s), doppelt %d, im Korb %d, abgelehnt frei %s, angenommen %s" % [none,
+		id, marked, twice, in_box, freed, done]]
+
 
 func test_laufzettel_ai_and_human() -> Array:
 	_setup(true)

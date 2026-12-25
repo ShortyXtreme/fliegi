@@ -265,3 +265,20 @@ func test_feedback_ring_limits() -> Array:
 	var ok: bool = tele_ok and csv_rows == FeedbackRecorder.TELE_ROWS + 1 and fps_ok and ev_ok and log_ok
 	return [ok, "Telemetrie %d Zeilen (%d geschrieben, %.1f–%.1f s, Puffer fest %s), CSV %d, fps %d Plätze %.1f/%.1f, Ereignisse %s, Log %s" % [
 		r.tele_count, written, first, last, r.tele.size() == size0, csv_rows, r.fps_count, st.x, st.y, ev_ok, log_ok]]
+
+
+## M4.9: F8-Bericht nennt Klänge und offene Bodenaufträge mit Schritt und Sperrgrund.
+func test_report_names_sounds_and_jobs_m4_9() -> Array:
+	var sd := SoundDirector.new()
+	world.add_child(sd)
+	sd.play_2d("ui_step", "UI")
+	var board := JobBoard.new()
+	world.add_child(board)
+	var j := RefuelJob.new()
+	board.add_job(j)
+	j.wait_note = "Propeller läuft"
+	var s := FeedbackReport.sound_lines(sd)
+	var l := FeedbackReport.job_lines(board)
+	var ok: bool = "\n".join(s).contains("ui_step") and l.size() == 1 and l[0].contains("Propeller läuft") \
+		and l[0].contains("Schritt")
+	return [ok, "%s | %s" % [" / ".join(s), " / ".join(l)]]

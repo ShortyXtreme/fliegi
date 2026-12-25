@@ -132,6 +132,18 @@ func _process(dt: float) -> void:
 	if parachute_view:
 		kill_feed.tick(dt)
 		return
+	# M4.9 (Durchsicht K12, Feedback M4.6 L16): am zerstörten Flugzeug keine weiterlaufenden Flugdaten
+	# (G −98 nach dem Aufschlag) – nur Meldungen, Bruchlandungs-Tafel und Wirkungen bleiben
+	# Solange noch ausgestiegen werden kann (brennend/trudelnd in der Luft), bleibt alles sichtbar.
+	var wrecked := a.damage != null and a.damage.is_destroyed and not a.damage.can_eject()
+	for c in [flight_panel, weapon_panel, switch_panel, compass, radar, overlay]:
+		(c as CanvasItem).visible = not wrecked
+	if wrecked:
+		alerts.set_warnings([[loss_text(), 2, false]] if loss_note != "" else [], dt)
+		kill_feed.tick(dt)
+		g_effect.update_from(a.pilot_g)
+		wound.update_from(a.damage, dt)
+		return
 	flight_panel.set_data(FlightPanel.gather(a, hud.player, hud.camera_rig, hud.debug_visible))
 	# M3.5: Warnungen als Lampen am Flug-Panel – keine großen Texte mehr in der Bildmitte
 	alerts.set_warnings([[loss_text(), 2, false]] if loss_note != "" else [], dt)

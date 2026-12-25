@@ -138,13 +138,13 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
    Begleitschutz, Anfragen mit Annehmen/Ablehnen auf dem Blatt, Bericht nach der Landung `RoleDesk.last_reports`).
    **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
    Kopfgelder, Begleitschutz-Anfragen.
-6. ◐ **M4.8 teilweise:** Tischglocke als Ton (synthetisierter Messington `SynthBells`, läutet bei jeder Frage) und
+6. ✅ **M4.9 erledigt** (Stecknadel an frisch gesteckten Zielen 120 s, Melder-Figur 20 s neben dem vom Melder gesteckten Ziel). **M4.8:** Tischglocke als Ton (synthetisierter Messington `SynthBells`, läutet bei jeder Frage) und
    Stimmkarten der fünf Rollen am Tischrand (Rolle, Ja/Nein/Enthaltung, KI/Spielername, „?“ solange offen) –
-   `Gefechtsstand.update_vote_cards`. Offen: Stecknadel-Figur für frisch gesteckte Ziele, Melder-Figur. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
+   `Gefechtsstand.update_vote_cards`. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
    Stecknadeln/Fähnchen als eigene Figurenart für frisch gesteckte Ziele, Melder-Figur der KI.
-7. ◐ **M4.8 teilweise:** Feldtelefon klingelt am Pult, sobald ein Zettel im Korb liegt (synthetisiert), Rückfrage-
+7. ◐ **M4.9:** Zettel „Begleitschutz“ (Nachschub → Einsatzleiter) ergänzt; offen: Epochen Fernschreiber/Rohrpost, Zettel Ersatzteile (keine solche Ware in der Wirtschaft) und Personal (im Vertrag nicht vorbereitet). **M4.8:** Feldtelefon klingelt am Pult, sobald ein Zettel im Korb liegt (synthetisiert), Rückfrage-
    Zettel (`Laufzettel.QUERY`: bleibt → Frist neu, zurückziehen → Auftrag fällt weg), neue Zettelart Aufklärungsflug.
-   Offen: Epochen Fernschreiber/Rohrpost → Funk, Zettel Begleitschutz/Ersatzteile/Personal. **Laufzettel/Telefon:** Feldtelefon klingelt am Pult (Ton), Epochen Fernschreiber/Rohrpost → Funk (Forschung),
+   **Laufzettel/Telefon:** Feldtelefon klingelt am Pult (Ton), Epochen Fernschreiber/Rohrpost → Funk (Forschung),
    weitere Zettelarten (Begleitschutz, Ersatzteile, Personal), Rückfrage-Zettel.
 8. ◐ **M4.8 vorbereitet:** `ServerRequests` ist die eine Stelle Oberfläche → Server (Steckbrett, Arbeitsplatz-Befehle,
    Laufzettel, Lagetisch-Befehle, Frage, Stimme, Anwesenheit je Peer): offline direkter Aufruf, Client per `@rpc` an den
