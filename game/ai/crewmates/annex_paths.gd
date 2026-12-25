@@ -19,6 +19,10 @@ const NODES := [
 
 ## [Mitte (Vector2), halbe Größe (Vector2)]
 var boxes: Array = []
+## Sichtbarkeit Gangpunkt i ↔ j (einmal berechnet, Hindernisse sind fest).
+var _vis: Array = []
+## Diagnose: Strecken-Prüfungen insgesamt.
+var checks := 0
 
 
 ## boxes3d: [[Mitte Vector3, Größe Vector3], …] (Gefechtsstand-lokal). Nur Boxen bis Kopfhöhe zählen.
@@ -42,6 +46,7 @@ func _inside(p: Vector2, b: Array, pad: float) -> bool:
 
 ## Strecke a→b frei? Boxen, die einen der Endpunkte enthalten, werden übergangen.
 func clear(a: Vector2, b: Vector2) -> bool:
+	checks += 1
 	for bx in boxes:
 		if _inside(a, bx, CLEAR) or _inside(b, bx, CLEAR):
 			continue
@@ -86,6 +91,30 @@ func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var pts: Array = [pa, pb]
 	pts.append_array(NODES)
 	var n := pts.size()
+	prepare()
+	# Sichtbarkeit der Endpunkte zu allen Punkten (je einmal)
+	var ve := [PackedByteArray(), PackedByteArray()]
+	for e in 2:
+		ve[e].resize(n)
+		for v in n:
+			ve[e][v] = 1 if v != e and clear(pts[e], pts[v]) else 0
+	return _dijkstra(pts, ve, b)
+
+
+## Sichtgraph der Gangpunkte (einmal).
+func prepare() -> void:
+	if _vis.is_empty():
+		for i in NODES.size():
+			var row := PackedByteArray()
+			row.resize(NODES.size())
+			for j in NODES.size():
+				row[j] = 1 if j < i and _vis[j][i] == 1 else (1 if j != i and j > i and clear(NODES[i], NODES[j]) else 0)
+			_vis.append(row)
+
+
+func _dijkstra(pts: Array, ve: Array, b: Vector3) -> PackedVector3Array:
+	var n := pts.size()
+	var out := PackedVector3Array()
 	var dist := []
 	var prev := []
 	var done := []
@@ -107,7 +136,14 @@ func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 		for v in n:
 			if done[v] or v == u:
 				continue
-			if not clear(pts[u], pts[v]):
+			var vis := false
+			if u < 2:
+				vis = ve[u][v] == 1
+			elif v < 2:
+				vis = ve[v][u] == 1
+			else:
+				vis = _vis[u - 2][v - 2] == 1
+			if not vis:
 				continue
 			var nd: float = float(dist[u]) + (pts[u] as Vector2).distance_to(pts[v])
 			if nd < float(dist[v]) - 1e-6:
