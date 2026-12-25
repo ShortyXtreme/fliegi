@@ -94,7 +94,7 @@ void vertex() {
 	float keep = step(h2.y, fade * 1.15) * step(0.05, dens * hgt) * step(h2.x, dens);
 	// Grafik G8: fleckenweise höher/niedriger und trockener (8–20 m) – weicher als gleichförmige Büschel
 	float patch_n = textureLod(noise_tex, t / 37.0 + 0.19, 0.0).r;
-	float tall = 0.55 + 0.9 * smoothstep(0.25, 0.75, patch_n);
+	float tall = 0.65 + 0.6 * smoothstep(0.25, 0.75, patch_n);
 	float s = (0.6 + 0.6 * h.x) * tall * hgt * keep * mix(0.35, 1.0, fade);
 	float yaw = h.y * 6.2832;
 	float c = cos(yaw);
@@ -131,7 +131,7 @@ void fragment() {
 	// Grafik G8: Farbe nah am Gelände darunter (weicher Übergang), trockene Flecken gelblicher
 	vec3 lo = vec3(0.045, 0.072, 0.020);
 	vec3 hi = mix(vec3(0.078, 0.115, 0.034), vec3(0.115, 0.128, 0.046), vtone);
-	hi = mix(hi, vec3(0.150, 0.132, 0.062), smoothstep(0.58, 0.78, vpatch) * (0.4 + 0.6 * vtone));
+	hi = mix(hi, vec3(0.150, 0.132, 0.062), smoothstep(0.6, 0.82, vpatch) * (0.3 + 0.45 * vtone));
 	vec3 col = mix(lo, hi, vh);
 	// kurz gemäht: helle, abgeschnittene Spitzen (passt zur Piste)
 	col = mix(col, vec3(0.12, 0.15, 0.045), vmown * 0.75);

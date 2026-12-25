@@ -98,8 +98,12 @@ func _view(name: String) -> Array:
 			return [_p(e + d * 45.0 + side * 10.0, 3.0), _p(e - d * 10.0 - side * 12.0, 7.0), 65.0]
 		"boden_gras":
 			var d := Vector2(-1, 0.25).normalized()
-			var e := _edge(d)
-			return [_p(e + d * 22.0, 1.6), _p(e - d * 5.0 + Vector2(-d.y, d.x) * 18.0, 1.0), 65.0]
+			# 16 m vor den ersten Bäumen (Waldrand samt Verzug wie VegetationGen)
+			var g := VegetationGen.create(tw)
+			var e := _edge(d) + d * 60.0
+			while g.forest_at(e.x, e.y) < 0.5 and e.distance_to(FOREST) > 100.0:
+				e -= d * 3.0
+			return [_p(e + d * 16.0, 1.6), _p(e - d * 5.0 + Vector2(-d.y, d.x) * 14.0, 2.5), 65.0]
 		"hoehe_1500":
 			var from := _p(FOREST + Vector2(-900, 1500), 1500.0)
 			return [from, _p(FOREST + Vector2(200, -800), 0.0), 60.0]

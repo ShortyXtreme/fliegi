@@ -375,6 +375,9 @@ void fragment() {
 	wa = mix(wa, MA, under);
 	wb = mix(wb, ZA, under);
 	float water = under * smoothstep(0.2, 1.5, wdepth);
+	// Grafik G10: feuchter, dunkler Saum an der Wasserlinie (unregelmäßig, 1–3 m breit, ins Flache hinein)
+	float wet = sr < 254.0 ? (1.0 - smoothstep(0.4, 3.2, edge + n_sh * 1.4)) * (1.0 - rock * 0.5) : 0.0;
+	col *= mix(vec3(1.0), vec3(0.56, 0.59, 0.55), wet * mix(1.0, 0.6, is_stream));
 
 	// M3.13: Detail-Ebene aus echten Texturen (Maßstab A bis ~450 m, B bis ~1,4 km)
 	vec2 dpx = dFdx(tloc);
@@ -433,8 +436,8 @@ void fragment() {
 
 	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
 	ALBEDO = col * albedo_gain;
-	ROUGHNESS = mix(rough_t, 0.35, max(water, mud_k * 0.7));
-	SPECULAR = mix(0.15, 0.5, max(water, mud_k * 0.5));
+	ROUGHNESS = mix(rough_t, 0.35, max(water, max(mud_k * 0.7, wet * 0.8)));
+	SPECULAR = mix(0.15, 0.5, max(water, max(mud_k * 0.5, wet * 0.6)));
 	// G5: in der Ferne kein Glanz – unter flachem Blickwinkel spiegelte der raue Boden den hellen Himmel
 	// (Fresnel im Umgebungslicht) und das ferne Land wurde zum weißlichen Streifen über dem Dunst
 	SPECULAR *= 1.0 - smoothstep(1500.0, 6000.0, dist) * (1.0 - water);

@@ -214,7 +214,7 @@ func _spruce(lod: int) -> void:
 		var a := PI * i / 3.0 + 0.3
 		var ax := Vector3(cos(a), 0, sin(a))
 		# Bild auf dem Kopf: schmale Triebspitze = Wipfel
-		_card(Vector3(0, 9.0, 0), ax, Vector3.DOWN, 2.5 if lod == 0 else 2.9, 7.6, SPRUCE,
+		_card(Vector3(0, 9.0, 0), ax, Vector3.DOWN, 2.5, 7.6, SPRUCE,   # gleicher Umriss in beiden Stufen (Überblendung)
 			_shade(Vector3(0.45, 0.1, 0), tint), nc, nr, 0.15)
 	var tiers := 13 if lod == 0 else 6
 	var per := 6 if lod == 0 else 5

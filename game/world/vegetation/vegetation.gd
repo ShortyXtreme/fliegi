@@ -88,6 +88,9 @@ var _lvl := -1
 var _near_task := -1
 var _near_result: Array = []
 var _near_gen := 0
+## Grafik G8: seit der letzten Nah-Auswahl kamen Zellen im Nahbereich dazu – neu wählen, auch ohne Kamera-Weg
+## (sonst blendet die Mittelstufe Bäume aus, für die es kein volles Modell gibt: gepunktete „Geisterbäume“).
+var _near_dirty := false
 ## M3.18: Zeiger über die Zell-Versätze (nach Abstand sortiert) um die Kamerazelle.
 var _offsets: Array[Vector2i] = []
 var _scan_i := 0
@@ -451,6 +454,8 @@ func _collect(max_n: int) -> void:
 				node.position = Vector3(key.x * CELL - gen.half, 0, key.y * CELL - gen.half)
 				tw.terrain_root.add_child(node)
 				cells[key] = {"node": node, "data": res, "mmi1": [], "mmi2": [], "body": null, "body_g": 0, "body_done": false}
+				if near_center.x != INF and _flat_dist(key, near_center) < near_r + NEAR_PAD:
+					_near_dirty = true
 
 
 ## Hintergrund: Geländehöhe je Zellmitte.
@@ -471,6 +476,13 @@ func _take_hcache() -> void:
 	_hcache = _hcache_tmp
 	_hcache_tmp = PackedFloat32Array()
 	_mutex.unlock()
+
+
+## Waagerechter Abstand der Zelle zum Punkt (Gelände-Koordinaten).
+func _flat_dist(key: Vector2i, p: Vector3) -> float:
+	var x0 := key.x * CELL - gen.half
+	var z0 := key.y * CELL - gen.half
+	return Vector2(maxf(maxf(x0 - p.x, p.x - x0 - CELL), 0.0), maxf(maxf(z0 - p.z, p.z - z0 - CELL), 0.0)).length()
 
 
 ## (kleinster, größter) Abstand der Zelle zum Punkt (Gelände-Koordinaten, mit Höhe)
@@ -618,8 +630,9 @@ func _update_near(p: Vector3, agl: float) -> void:
 			for m in near_mmis:
 				m.multimesh.instance_count = 0
 		return
-	if _near_task >= 0 or Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE:
+	if _near_task >= 0 or (not _near_dirty and Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE):
 		return
+	_near_dirty = false
 	var center := Vector3(p.x, 0, p.z)
 	var src := []
 	var sel_r := near_r + NEAR_PAD

@@ -84,6 +84,11 @@ const VEG := [
 	{"sight": 3200.0, "grass_r": 62.0, "grass_grid": 0.46, "lod_r": 440.0, "near_r": 130.0, "shadow_mid": true},
 ]
 
+## --- Wasser (Grafik G10): Schritte der Bildschirm-Spiegelung, gekoppelt an die Einstellung „Umgebungsverdeckung“
+## (beides Bildschirmraum-Effekte: Niedrig aus, Mittel 14, Hoch 32 Schritte; nur Himmel bei 0).
+const WATER_SSR_STEPS := {"aus": 0, "niedrig": 14, "hoch": 32}
+static var _waters: Array = []
+
 ## Aktuelle Werte (GameSettings.apply_runtime → configure)
 static var aa := "fsr2_77"
 static var ao := "niedrig"
@@ -153,7 +158,17 @@ static func register(env: Environment, sun: DirectionalLight3D = null) -> void:
 	apply_environment(env, 0.0)
 
 
+static func register_water(mat: ShaderMaterial) -> void:
+	_waters = _waters.filter(func(w): return w.get_ref() != null)
+	_waters.append(weakref(mat))
+	mat.set_shader_parameter("ssr_steps", WATER_SSR_STEPS.get(ao, 14))
+
+
 static func apply_all() -> void:
+	for w in _waters:
+		var wm: ShaderMaterial = w.get_ref()
+		if wm != null:
+			wm.set_shader_parameter("ssr_steps", WATER_SSR_STEPS.get(ao, 14))
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
 		apply_viewport((ml as SceneTree).root)
