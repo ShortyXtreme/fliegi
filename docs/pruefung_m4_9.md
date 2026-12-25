@@ -48,3 +48,11 @@ Steam/Mehrspieler im echten Netz; nicht jede Datei wurde Zeile für Zeile gelese
 **Bereiche anderer Agenten (nicht angefasst):** Gefechtsstand-Umbau, Hallen, `world/airfield_ops.gd`,
 `ground_ops/airfield/`, Kartenrand, Straßen auf Karten, Brücken, Gebäudeformen. Dort keine neuen Befunde außer den oben
 genannten.
+
+## Testergebnis
+
+Suite `fast`: 727/730. Beim Beenden keine Meldung mehr über verbliebene Objekte, RIDs oder Ressourcen.
+Rot waren nur die drei Zeitmess-Tests (`test_perf_75min`, `test_query_cost`, `test_perf_1000_shots_8_targets`); der
+Rechner war durch parallele Läufe voll ausgelastet (Last ≈ 8 auf 2 Kernen). Einzeln nachgeprüft:
+`test_perf_1000_shots_8_targets` grün; die beiden anderen schwanken mit der Last und sind unter gleicher Last auch auf
+dem unveränderten Stand M4.8 (`dc42644`) rot.
