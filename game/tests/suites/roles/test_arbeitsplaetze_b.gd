@@ -219,3 +219,307 @@ func test_supply_office_m4_8() -> Array:
 	return [ok, "Daten %s [%s %s %s %s] (Gast %d Stellen), erste Stelle markiert %s, Mindest %d → %d %s, Blatt 2 %s, Kasten %s/%s → Strecke %s %s fährt %s Fähnchen %s, Rang %s %s (%s), Esc %s, Kreide %s/%s" % [
 		data_ok, d.form, _kinds(d), _interactive(d), (_sections(d, 0)[2].series as Array).size(), guest_inter, first_is_spot, min0, min1, min_ok, on_page1, picked, carrying, dropped, disp, moving, flag_shown,
 		prio_ok, ne.store_priority, bonus_ok, esc_drop, chalk_mine, chalk_other]]
+
+
+# --- Punkt 2: Auswertung Aufklärung ----------------------------------------------------------------------------
+
+## Auswertung (Formblatt A 2): Horchfunk fängt Kolonnenfunk des Gegners ab → unsichere Meldung (Funkhorchdienst) im
+## Wissen; Leuchttisch zeigt Bilder mit Lupe, „Stecken“ bestätigt (PIN_TARGET), „Verwerfen“ streicht die unsichere
+## Meldung (DISCARD_REPORT, sichere/gesteckte nicht); Zielkartei mit Alter/Zustand/Quelle; Aufklärungsflug per Laufzettel
+## beim Einsatzleiter; keine Lager/eigenen Maschinen; Melder steckt Unsicheres erst spät; deterministisch.
+func test_recon_office_m4_8() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	clock = _node(SimClock.new(), "SimClock")
+	reg = _node(GroundTargetRegistry.new(), "GroundTargets")
+	eco = _node(Economy.new(), "Economy")
+	rs = _node(RoleService.new(), "Roles")
+	bus = _node(RequestBus.new(), "Requests")
+	svc = _node(IntelService.new(), "Intel")
+	rr = _node(RadioReports.new(), "Radio")
+	eco.add_structure(Economy.load_def(&"depot"), B, &"t_depot", Vector3(0, 0, 0))
+	eco.add_structure(Economy.load_def(&"fuel_store"), B, &"t_fuel", Vector3(4000, 0, 10))
+	eco.add_structure(Economy.load_def(&"depot"), R, &"r_depot", Vector3(1000, 0, 1500))
+	eco.add_structure(Economy.load_def(&"fuel_store"), R, &"r_fuel", Vector3(3000, 0, 1500))
+	eco.add_structure(Economy.load_def(&"refinery"), R, &"r_ref", Vector3(9000, 0, 0))
+	eco.register(clock)
+	cs = _node(ConvoyService.new(), "Convoys")
+	cs.setup(eco, RoadNet.from_dict(load("res://tests/suites/economy/test_convoys.gd").graph()), clock)
+	cs.register_handlers(rs)
+	md = _node(MatchDirector.new(), "MatchDirector")
+	md.setup(eco, clock)
+	svc.setup(eco, clock)
+	svc.observer_provider = func() -> Array: return []
+	eco.register_handlers(rs)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 0, rs.drain)
+	clock.register(SimClock.Phase.COMMANDS, Nations.NONE, 1, bus.tick)
+	desk = RoleDesk.create(world, clock, rs)
+	var gs := Gefechtsstand.create_services(world, clock, rs, bus)
+	pins = gs.pins
+	slips = gs.slips
+	var ri: RadioIntercept = gs.intercept
+	var ref := _red(&"refinery")
+	var rfuel := _red(&"fuel_store")
+	# rote Kolonne fährt zum roten Tanklager; der Horchfunk fängt sie ab
+	var cid := cs.dispatch(R, _red(&"depot").id, rfuel.id, {Goods.AVGAS: 600.0})
+	for i in 400:
+		clock.advance_steps(1)
+		var c := cs.get_convoy(cid)
+		if c != null and c.is_moving() and c.leg == Convoy.Leg.OUT:
+			break
+	var it := svc.intel(B)
+	for i in 30:
+		ri.listen(B, R)
+		if it.knows(rfuel.id):
+			break
+	_see(ref)
+	var heard := ri.log_of(B).filter(func(e): return e.kind == &"kolonne")
+	var unsure := it.knows(rfuel.id) and it.record(rfuel.id).source == IntelService.Source.RADIO_INTERCEPT and pins.is_unsure(B, rfuel.id)
+	var view := NationView.new(B)
+	rs.request_take(1, B, A)
+	var d := OperationsFile.data(Workplaces.RECON, view, SimClock.now_s(), {holder = true})
+	var text := var_to_str(d)
+	var photos: Array = _sections(d, 0)[0].photos
+	var pf: Array = photos.filter(func(p): return int(p.id) == rfuel.id)
+	var pr: Array = photos.filter(func(p): return int(p.id) == ref.id)
+	var data_ok: bool = d.form == "A 2" and d.pages == AkteRecon.PAGES and not pf.is_empty() and pf[0].has("discard") \
+		and pf[0].has("pin") and not pr.is_empty() and not pr[0].has("discard") and not text.contains("Lager Depot") \
+		and not text.contains("Maschinen bereit") and (_sections(d, 1)[0].entries as Array).size() >= 1 \
+		and (_sections(d, 2)[0].cards as Array).size() >= 2
+	# am Pult: Lupe (Fokus aufs Bild), Stecken der Raffinerie, Verwerfen des unsicheren Lagers
+	var w := await _open(Workplaces.RECON)
+	var p: WorkplacePanel = w.panel
+	await _step(2)
+	var bild := p.akte.spot_by_id("bild:%d" % rfuel.id)
+	if bild != null:
+		bild.grab_focus()
+	await _step(2)
+	var lupe_ok := bild != null and bild.has_focus()
+	var pin_ok := p.activate_spot("stecken:%d" % ref.id)
+	var disc_ok := p.activate_spot("verwerfen:%d" % rfuel.id)
+	clock.advance_steps(1)
+	var after := pins.is_pinned(B, ref.id) and not it.knows(rfuel.id) and int(_last(RoleCommand.DISCARD_REPORT).get("peer", 0)) == 1
+	# sichere Meldung lässt sich nicht verwerfen
+	var refuse := w.request(1, RoleCommand.make(RoleCommand.DISCARD_REPORT, {target_id = ref.id}))
+	clock.advance_steps(1)
+	var still := it.knows(ref.id)
+	# Laufzettel Aufklärungsflug an den Einsatzleiter
+	var slip := (w.content(1).slips as Array).filter(func(s): return s.cmd.slip == Laufzettel.RECON_FLIGHT)
+	var rid := w.request(1, slip[0].cmd) if not slip.is_empty() else -1
+	var req := bus.open_of_kind(B, &"recon_flight")
+	var slip_ok: bool = rid == RoleService.Result.OK and req.size() == 1 and req[0].to_role == C and req[0].payload.has("pos")
+	if not req.is_empty():
+		bus.answer(req[0].id, &"accept", 0)
+	var radio_ok := rr.reports.any(func(r): return r.key == &"slip_done" and StringName(r.args.get("kind", &"")) == Laufzettel.RECON_FLIGHT)
+	w.close()
+	w.queue_free()
+	get_tree().root.size = old
+	var ok: bool = not heard.is_empty() and unsure and data_ok and lupe_ok and pin_ok and disc_ok and after \
+		and refuse == RoleService.Result.OK and still and slip_ok and radio_ok
+	return [ok, "Horchfunk %d (unsicher %s), Daten %s, Lupe %s, Stecken %s, Verwerfen %s → %s, sicher verwerfen bleibt %s, Laufzettel %s (Funk %s)" % [
+		heard.size(), unsure, data_ok, lupe_ok, pin_ok, disc_ok, after, still, slip_ok, radio_ok]]
+
+
+## Melder-KI steckt unsichere Meldungen erst nach UNSURE_DELAY_MUL × Wartezeit; RadioIntercept deterministisch.
+func test_recon_unsure_melder_and_determinism_m4_8() -> Array:
+	_setup()
+	var it := svc.intel(B)
+	var ref := _red(&"refinery")
+	it.report(ref.id, DamageEvent.TargetKind.STRUCTURE, R, &"refinery", ref.position, IntelService.Source.RADIO_INTERCEPT, 0.35, 0.0)
+	clock.advance_steps(int(ReconPins.MELDER_DELAY_S) + 5)
+	var early := pins.is_pinned(B, ref.id)
+	clock.advance_steps(int(ReconPins.MELDER_DELAY_S * ReconPins.UNSURE_DELAY_MUL))
+	var late := pins.is_pinned(B, ref.id)
+	var a := RadioIntercept.new()
+	var b := RadioIntercept.new()
+	var same := var_to_str(a.to_array()) == var_to_str(b.to_array()) and (a._rngs[B] as RandomNumberGenerator).randi() == (b._rngs[B] as RandomNumberGenerator).randi()
+	a.free()
+	b.free()
+	var ok := not early and late and same
+	return [ok, "nach 1× Wartezeit gesteckt %s, nach 5× %s, Horchfunk deterministisch %s" % [early, late, same]]
+
+
+# --- Punkt 3: Flugleitung (Platzleitung) -----------------------------------------------------------------------
+
+## Flugleitung (Formblatt P 4): Bauplan mit Anlagen und freiem Bauplatz – Baukarte auf den Bauplatz legen = Neubau,
+## beschädigte Anlage anklicken = Instandsetzung; Bauliste mit Fortschritt; Flak-Fernsprecher (halten → FlakGun schießt
+## nicht, Sektoren → nur im freigegebenen Sektor); Alarmstart-Glocke läutet an der Flugleitung (RoleDesk.alarm_ordered);
+## keine Lager/Feindziele am Boden; Client abgelehnt.
+func test_field_office_m4_8() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	eco.add_structure(Economy.load_def(&"hangar"), B, &"t_hangar", Vector3(4000, 0, 300))
+	eco.sites.append({id = &"t_slot", type = &"build_slot", nation = B, pos = Vector3(3900, 0, -40), yaw = 0.0})
+	var ne := eco.nation(B)
+	var fs := ne.first_of(&"fuel_store")
+	fs.state = Structure.State.DAMAGED
+	_see(_red(&"refinery"))
+	rs.request_take(1, B, F)
+	var view := NationView.new(B)
+	var d := OperationsFile.data(Workplaces.FIELD, view, 10.0, {holder = true})
+	var text := var_to_str(d)
+	var plan: Dictionary = _sections(d, 0)[0]
+	var data_ok: bool = d.form == "P 4" and d.pages == AkteField.PAGES and (plan.slots as Array).size() == 1 \
+		and (plan.chips as Array).size() == RoleTabs.NEW_BUILDS.size() and (plan.items as Array).any(func(i): return i.has("cmd")) \
+		and not text.contains("Raffinerie") and not text.contains("Lager Depot")
+	var w := await _open(Workplaces.FIELD)
+	var p: WorkplacePanel = w.panel
+	await _step(2)
+	var chip := p.activate_spot("baukarte:flak_position")
+	var put := p.activate_spot("platz:t_slot")
+	var rep := p.activate_spot("anlage:%d" % fs.id)
+	clock.advance_steps(1)
+	var q: Array = bs.queue_of(B)
+	var build_ok := chip and put and rep and q.any(func(o): return o.kind == BuildOrder.Kind.NEW_BUILD and o.site_id == &"t_slot" \
+		and o.def_id == &"flak_position") and q.any(func(o): return o.target_id == fs.id)
+	await _step(2)
+	var list: Array = (p.akte.sheet.sections as Array).filter(func(s): return s.kind == &"buildlist")[0].orders
+	# Blatt 2: Flak halten, dann nur Sektor Nord
+	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
+	await _step(2)
+	var hold := p.activate_spot("flak:1")
+	clock.advance_steps(1)
+	var held := RoleDesk.current.desk(B).flak_mode == 1 and not RoleDesk.flak_allows(B, Vector3.ZERO, Vector3(0, 500, -1000))
+	p.activate_spot("flak:2")
+	clock.advance_steps(1)
+	for i in [1, 2, 3]:              # O, S, W sperren → nur Nord frei
+		await _step(2)
+		p.activate_spot("sektor:%d" % i)
+		clock.advance_steps(1)
+	var north := RoleDesk.flak_allows(B, Vector3.ZERO, Vector3(100, 500, -1000)) and not RoleDesk.flak_allows(B, Vector3.ZERO, Vector3(0, 500, 1000)) \
+		and not RoleDesk.flak_allows(B, Vector3.ZERO, Vector3(1000, 500, 0)) and RoleDesk.current.desk(B).flak_sectors == 1
+	var radio := rr.reports.any(func(r): return r.key == &"flak_order")
+	# Alarmstart-Glocke
+	await _step(2)
+	var rings0 := w.bell_rings
+	var alarm := p.activate_spot("alarm")
+	clock.advance_steps(1)
+	await _step(2)
+	var rang: bool = w.bell != null and w.bell_rings == rings0 + 1 and RoleDesk.current.desk(B).alarms.size() + 1 >= 1
+	Authority.simulate_client = true
+	var client := rs.submit(1, B, F, RoleCommand.make(RoleCommand.SET_FLAK, {mode = 0}))
+	Authority.simulate_client = false
+	w.close()
+	w.queue_free()
+	get_tree().root.size = old
+	var ok: bool = data_ok and build_ok and list.size() >= 2 and hold and held and north and radio and alarm and rang \
+		and client == RoleService.Result.NOT_SERVER
+	return [ok, "Daten %s, Bau %s/%s/%s → %s, Bauliste %d, Flak halten %s, nur Nord %s (Funk %s), Glocke %s/%s, Client %d" % [
+		data_ok, chip, put, rep, build_ok, list.size(), held, north, radio, alarm, rang, client]]
+
+
+## FlakGun fragt den Flak-Fernsprecher: Feuer halten → kein Ziel.
+func test_flak_gun_respects_hold_m4_8() -> Array:
+	_setup()
+	var gun := FlakGun.new()
+	gun.nation_id = B
+	world.add_child(gun)
+	var a := Aircraft.create(load(Game.FIGHTER))
+	a.nation_id = R
+	world.add_child(a)
+	a.global_position = gun.global_position + Vector3(0, 400, -800)
+	a.freeze = true
+	await _step(2)
+	var free_t := gun.pick_target()
+	RoleDesk.current.desk(B).flak_mode = 1
+	var hold_t := gun.pick_target()
+	RoleDesk.current.desk(B).flak_mode = 2
+	RoleDesk.current.desk(B).flak_sectors = 4          # nur Süd
+	var south_t := gun.pick_target()
+	a.queue_free()
+	gun.queue_free()
+	var ok := free_t == a and hold_t == null and south_t == null
+	return [ok, "frei %s, halten %s, nur Süd (Ziel im Norden) %s" % [free_t, hold_t, south_t]]
+
+
+# --- Punkt 4: Werkstattbüro (Rest) -----------------------------------------------------------------------------
+
+## Werkstattbüro: Wartungskarte mit Reparaturzeit (fehlende Festigkeit / Reparaturleistung), Zeichenbrett mit den
+## wählbaren Entwicklungen; „Vorschlag an die Lagebesprechung“ eröffnet eine Abstimmung (Council, Thema Forschung) –
+## andere Themen und Fremde abgelehnt; ohne Mensch am Tisch entscheidet sie sofort (Einzelspiel).
+func test_workshop_repair_time_and_drafting_m4_8() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var a := Aircraft.create(load(Game.FIGHTER))
+	a.nation_id = B
+	a.set_meta("display_name", "Blau 4")
+	world.add_child(a)
+	a.damage.hp[DamageModel.Zone.TAIL] = a.damage.hp_max[DamageModel.Zone.TAIL] * 0.4
+	eco.nation(B).research.load_nodes()
+	var est := OperationsFile.repair_estimate(a)
+	var want := a.damage.hp_max[DamageModel.Zone.TAIL] * 0.6 / 6.0
+	var view := NationView.new(B)
+	rs.request_take(1, B, W)
+	var d := OperationsFile.data(Workplaces.WORKSHOP, view, 10.0, {holder = true})
+	var cards: Array = (d.sections as Array).filter(func(s): return s.kind == &"aircraft")[0].cards
+	var mine: Array = cards.filter(func(c): return int(c.id) == a.entity_id)
+	var time_ok: bool = absf(float(est.seconds) - want) < 1.0 and not mine.is_empty() and String(mine[0].state).contains("min")
+	var draft: Dictionary = (d.sections as Array).filter(func(s): return s.kind == &"drafting")[0]
+	var drafts: Array = draft.drafts
+	var w := await _open(Workplaces.WORKSHOP)
+	var p: WorkplacePanel = w.panel
+	await _key(KEY_PAGEDOWN)
+	await _step(2)
+	var nid := String(drafts[0].id) if not drafts.is_empty() else ""
+	var hist0 := council.history.size()
+	var proposed := p.activate_spot("entwurf:%s" % nid)
+	clock.advance_steps(2)
+	var decided: bool = council.history.size() == hist0 + 1 and (council.history[-1] as Council.Session).topic == Council.Topic.RESEARCH
+	var other := w.request(1, {kind = Council.PROPOSE, topic = Council.Topic.CAPITULATION, cmd = {}})
+	var stranger := w.request(2, {kind = Council.PROPOSE, topic = Council.Topic.RESEARCH, cmd = RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = StringName(nid)})})
+	w.close()
+	w.queue_free()
+	a.queue_free()
+	get_tree().root.size = old
+	var ok: bool = time_ok and d.pages == AkteWorkshop.PAGES and not drafts.is_empty() and drafts[0].has("cmd") and proposed and decided \
+		and other == RoleService.Result.NOT_ALLOWED and stranger == RoleService.Result.NOT_OCCUPANT
+	return [ok, "Reparatur %.0f s (soll %.0f) Karte „%s“, Entwürfe %d, Vorschlag %s → entschieden %s, Kapitulation am Pult %d, Fremder %d" % [
+		float(est.seconds), want, mine[0].state if not mine.is_empty() else "?", drafts.size(), proposed, decided, other, stranger]]
+
+
+# --- Punkt 5: Einsatztafel Piloten -----------------------------------------------------------------------------
+
+## Einsatztafel (Formblatt F 1): Aufträge des Staffelplaners mit Sammelzeit, Kopfgelder, Anfragen an die Piloten mit
+## Annehmen/Ablehnen auf dem Blatt (jeder Spieler), Bericht nach der Landung als Formular (RoleDesk.last_reports).
+func test_pilot_board_m4_8() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var ref := _red(&"refinery")
+	_see(ref)
+	var sp := SquadronPlanner.new().setup(B)
+	var s := Sortie.new()
+	s.kind = Sortie.Kind.STRIKE
+	s.target_id = ref.id
+	s.target_pos = ref.position
+	s.rally_s = 300.0
+	s.window_start_s = 0.0
+	s.window_end_s = 900.0
+	sp.add(s)
+	sp.want[s.id] = 2
+	desk.desk(B).bounties[ref.id] = 25
+	var rid := bus.post(B, C, RoleService.Role.PILOT, &"escort", {label = "Begleitschutz Kolonne 2"}, 120.0)
+	# Bericht: Flug von 0 bis jetzt
+	desk.begin_flight(1, RoleService.Policy.AS_BEFORE)
+	clock.advance_steps(5)
+	var lines := desk.end_flight(1)
+	var view := NationView.new(B)
+	var d := OperationsFile.data(Workplaces.PILOTS, view, SimClock.now_s(), {holder = false, peer = 1})
+	var board: Dictionary = _sections(d, 0)[0]
+	var orders: Array = board.orders
+	var order_ok: bool = orders.size() >= 1 and String(orders[0].target).contains(Knowledge.target_name(svc.intel(B).record(ref.id))) \
+		and int(orders[0].want) == 2 and (board.bounties as Array).size() == 1
+	var rep: Dictionary = _sections(d, 1)[0].report
+	var rep_ok: bool = not rep.is_empty() and float(rep.landed_s) >= float(rep.since_s)
+	var w := await _open(Workplaces.PILOTS)
+	var p: WorkplacePanel = w.panel
+	await _step(2)
+	var took := p.activate_spot("annehmen:%d" % rid)
+	var answered := bus.get_request(rid) == null
+	w.close()
+	w.queue_free()
+	get_tree().root.size = old
+	var ok: bool = d.form == "F 1" and d.pages == AkteBoard.PAGES and order_ok and rep_ok and took and answered and not var_to_str(d).contains("Lager Depot")
+	return [ok, "Aufträge %s, Bericht %s (%d Zeilen), Annehmen %s → %s" % [orders, rep_ok, lines.size(), took, answered]]

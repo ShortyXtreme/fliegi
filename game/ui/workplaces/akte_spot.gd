@@ -42,6 +42,13 @@ func _init() -> void:
 	focus.expand_margin_bottom = 2
 	add_theme_stylebox_override("focus", focus)
 	pressed.connect(func(): activated.emit(self))
+	for sig in [focus_entered, focus_exited, mouse_entered, mouse_exited]:     # Lupe/Hervorhebung zeichnet die Akte
+		sig.connect(_poke)
+
+
+func _poke() -> void:
+	if get_parent() is CanvasItem:
+		(get_parent() as CanvasItem).queue_redraw()
 
 
 func set_item(p_id: String, p_item: Dictionary) -> void:

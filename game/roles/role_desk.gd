@@ -55,6 +55,10 @@ class NationDesk:
 	var briefing_s := 0.0
 	var next_briefing_s := 0.0
 	var record: ServiceRecord
+	## M4.8 (Teil B Punkt 3, Flak-Fernsprecher der Platzleitung): 0 = Feuer frei, 1 = Feuer halten, 2 = nur Sektoren
+	## (Bitmaske N=1 O=2 S=4 W=8, Richtung vom Geschütz zum Ziel).
+	var flak_mode := 0
+	var flak_sectors := 15
 
 	func to_array() -> Array:
 		var f := []
@@ -63,7 +67,7 @@ class NationDesk:
 				(x.get("pos", Vector3.ZERO) as Vector3).z, float(x.get("set_s", -1.0)), 1 if x.get("met", false) else 0]
 				if not x.is_empty() else [])
 		return [nation_id, f, command_points, cp_timer_s, bounties.duplicate(), raids.duplicate(true),
-			next_briefing_s]
+			next_briefing_s, flak_mode, flak_sectors]
 
 
 var desks: Array[NationDesk] = []
@@ -73,6 +77,8 @@ var _undo: Array = []
 var _pending_undo := {}
 ## Peer -> {since_s, policy} während er fliegt.
 var _flights := {}
+## M4.8: Peer -> {since_s, landed_s, lines} (letzter Bericht nach der Landung).
+var last_reports := {}
 var _rng: RandomNumberGenerator
 
 
@@ -126,6 +132,7 @@ func install(rs: RoleService) -> void:
 	rs.register_handler(RoleCommand.REQUEST_ESCORT, _cmd_escort)
 	rs.register_handler(RoleCommand.ALARM_START, _cmd_alarm)
 	rs.register_handler(RoleCommand.VECTOR, _cmd_vector)
+	rs.register_handler(RoleCommand.SET_FLAK, _cmd_flak)
 	rs.register_handler(RoleCommand.UNDO, _cmd_undo)
 	rs.register_handler(RoleCommand.STATUS, _cmd_status)
 	# Befehlspunkte vor den W-Handlern (RoleService.wrap_handler, Integration §10 R2)
@@ -364,6 +371,39 @@ func _cmd_alarm(nation: int, role: int, peer: int, cmd: Dictionary) -> bool:
 	return true
 
 
+## M4.8: Flak-Fernsprecher – Feuerfreigabe und Sektoren (FlakGun fragt flak_allows).
+const FLAK_MODES := ["Feuer frei", "Feuer halten", "nur Sektoren"]
+const SECTOR_NAMES := ["Nord", "Ost", "Süd", "West"]
+
+
+func _cmd_flak(nation: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
+	var d := desk(nation)
+	var m := int(cmd.get("mode", d.flak_mode if d != null else 0))
+	if d == null or m < 0 or m > 2:
+		return false
+	d.flak_mode = m
+	d.flak_sectors = clampi(int(cmd.get("sectors", d.flak_sectors)), 0, 15)
+	if RadioReports.current != null:
+		RadioReports.current.post(nation, 7, &"flak_order", {mode = m, sectors = d.flak_sectors}, 1)
+	return true
+
+
+## Sektor-Bit (N=1, O=2, S=4, W=8) der Richtung von a nach b (−Z = Nord).
+static func sector_bit(a: Vector3, b: Vector3) -> int:
+	var brg := fposmod(rad_to_deg(atan2(b.x - a.x, -(b.z - a.z))), 360.0)
+	return 1 << (int(floor(fposmod(brg + 45.0, 360.0) / 90.0)) % 4)
+
+
+## Darf die Flak der Nation von gun auf ein Ziel bei target schießen? Ohne RoleDesk immer.
+static func flak_allows(nation: int, gun: Vector3, target: Vector3) -> bool:
+	var d: NationDesk = current.desk(nation) if current != null else null
+	if d == null or d.flak_mode == 0:
+		return true
+	if d.flak_mode == 1:
+		return false
+	return (d.flak_sectors & sector_bit(gun, target)) != 0
+
+
 ## Vektor: grober Kurs zu einem Plot als Funkspruch an einen eigenen Jäger (V3 light, kein HUD-Pfeil).
 func _cmd_vector(nation: int, _role: int, _peer: int, cmd: Dictionary) -> bool:
 	var d := desk(nation)
@@ -552,7 +592,10 @@ func end_flight(peer: int) -> PackedStringArray:
 	var since := float(_flights[peer].since_s)
 	_flights.erase(peer)
 	_rs.set_away(peer, false)
-	return flight_report(peer, since)
+	out = flight_report(peer, since)
+	# M4.8 (Teil B Punkt 5): letzter Bericht nach der Landung je Peer – die Einsatztafel zeigt ihn als Formular.
+	last_reports[peer] = {since_s = since, landed_s = SimClock.now_s(), lines = out.duplicate()}
+	return out
 
 
 ## Was die KI seit since_s in den Rollen des Peers getan hat (aus dem Aktionsprotokoll).

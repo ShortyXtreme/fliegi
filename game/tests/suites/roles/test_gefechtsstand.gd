@@ -733,7 +733,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	a.damage.hp[DamageModel.Zone.TAIL] *= 0.4
 	var view := NationView.new(B)
 	var d := OperationsFile.data(Workplaces.WORKSHOP, view, 125.0)
-	var kinds: Array = d.sections.map(func(sec): return sec.kind)
+	var kinds: Array = d.sections.filter(func(sec): return int(sec.get("page", 0)) == 0).map(func(sec): return sec.kind)
 	var tally: Dictionary = d.sections[0]
 	var cards: Array = d.sections[1].cards
 	var mine: Array = cards.filter(func(c): return int(c.id) == a.entity_id)
@@ -745,7 +745,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	var text := var_to_str(d)
 	var no_enemy := not text.contains("Raffinerie") and not text.contains("Feindziel")
 	var sup := OperationsFile.data(Workplaces.SUPPLY, view, 125.0)
-	var sup_ok: bool = sup.sections.size() == 1 and sup.sections[0].kind == &"lines" and not var_to_str(sup).contains("Feindziel")
+	var sup_ok: bool = not (sup.sections as Array).is_empty() and not var_to_str(sup).contains("Feindziel")   # M4.8: eigene Blätter
 	var w := Workplace.new()
 	w.place_id = Workplaces.WORKSHOP
 	w.nation_id = B
@@ -754,7 +754,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	await _step(3)
 	var p: WorkplacePanel = w.panel
 	var shown: bool = p != null and p.akte != null and p.akte.is_visible_in_tree() and p.akte.size.x > 300.0 \
-		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() == 3
+		and p.root_ui.get_node_or_null("Tafel") == null and (p.akte.sheet.sections as Array).size() >= 3
 	w.close()
 	a.queue_free()
 	get_tree().root.size = old

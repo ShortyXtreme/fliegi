@@ -241,6 +241,26 @@ static func set_inbox_count(basket: Node3D, count: int) -> void:
 		(z.get_child(i) as Node3D).visible = i < count
 
 
+## M4.8: Alarmglocke an der Wand (Messingschale an einem Winkel, Klöppel). Schale schwingt (Knoten „Schale“, keep).
+static func alarm_bell(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Alarmglocke"
+	parent.add_child(n)
+	n.position = pos
+	var iron := mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
+	box(n, Vector3(0.04, 0.22, 0.03), iron, Vector3(0, 0.05, -0.02))
+	box(n, Vector3(0.03, 0.03, 0.16), iron, Vector3(0, 0.15, 0.05))
+	var bowl := Node3D.new()
+	bowl.name = "Schale"
+	n.add_child(bowl)
+	bowl.position = Vector3(0, 0.12, 0.12)
+	var m := cyl(bowl, 0.035, 0.1, 0.11, mat("messing", Color(0.78, 0.60, 0.26), 0.35, 0.9), Vector3(0, -0.06, 0))
+	m.set_meta("keep", true)
+	var k := cyl(bowl, 0.015, 0.015, 0.03, iron, Vector3(0, -0.13, 0))
+	k.set_meta("keep", true)
+	return n
+
+
 static func phone(parent: Node3D, pos: Vector3, yaw := 0.0) -> Node3D:
 	var n := Node3D.new()
 	n.name = "Feldtelefon"

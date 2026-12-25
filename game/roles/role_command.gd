@@ -37,13 +37,16 @@ const UNDO := &"undo"                           ## {command_seq} innerhalb von 3
 const STATUS := &"status"                       ## {} Funk „Status?“
 ## Aufklärung (Gefechtsstand, docs/arbeitsplaetze_konzept.md): bestätigtes Ziel auf den Lagetisch stecken.
 const PIN_TARGET := &"pin_target"               ## {target_id} | {all: true}
+## M4.8 (Teil B): Aufklärung verwirft eine unsichere Meldung; Platzleitung gibt der Flak Feuer frei/halt/Sektoren.
+const DISCARD_REPORT := &"discard_report"       ## {target_id}
+const SET_FLAK := &"set_flak"                   ## {mode: 0 frei | 1 halten | 2 Sektoren, sectors: Bitmaske N=1 O=2 S=4 W=8}
 
 ## Reihenfolge = Funk-Code (RADIO_BASE + Index). Nur anhängen!
 const KINDS: Array[StringName] = [SET_FOCUS, CLEAR_FOCUS, ORDER_MAJOR_RAID, ORDER_EMERGENCY_REPAIR,
 	ORDER_SPECIAL_CONVOY, POST_BOUNTY, CHOOSE_RESEARCH, ACCEPT_BRIEFING, DISPATCH_CONVOY,
 	SET_MIN_STOCK, SET_STORE_PRIORITY, REQUEST_ESCORT, CONVOY_HALT, CONVOY_RESUME, EXTRA_SHIFT,
 	SET_FACTORY_MODE, QUEUE_BUILD, REORDER_BUILD, CANCEL_BUILD, ALARM_START, VECTOR, SET_LOADOUT,
-	PREORDER, UNDO, STATUS, PIN_TARGET]
+	PREORDER, UNDO, STATUS, PIN_TARGET, DISCARD_REPORT, SET_FLAK]
 ## Funk-Codes liegen über GroundCrewBrain.Command (0..~20), damit RadioCommand.command eindeutig bleibt.
 const RADIO_BASE := 100
 
@@ -53,9 +56,9 @@ const ALLOWED := {
 		POST_BOUNTY, CHOOSE_RESEARCH, ACCEPT_BRIEFING, UNDO, STATUS],            # COMMAND
 	1: [DISPATCH_CONVOY, SET_MIN_STOCK, SET_STORE_PRIORITY, REQUEST_ESCORT, CONVOY_HALT,
 		CONVOY_RESUME, EXTRA_SHIFT, SET_FACTORY_MODE, UNDO, STATUS],            # SUPPLY
-	2: [QUEUE_BUILD, REORDER_BUILD, CANCEL_BUILD, ALARM_START, VECTOR, UNDO, STATUS],  # FIELD
+	2: [QUEUE_BUILD, REORDER_BUILD, CANCEL_BUILD, ALARM_START, VECTOR, UNDO, STATUS, SET_FLAK],  # FIELD
 	3: [SET_LOADOUT, PREORDER, CHOOSE_RESEARCH, UNDO, STATUS],               # WORKSHOP
-	4: [STATUS, PIN_TARGET],                                                  # RECON (Steckbrett/Melder-KI)
+	4: [STATUS, PIN_TARGET, DISCARD_REPORT],                                  # RECON (Steckbrett/Melder-KI)
 	5: [STATUS],                                                              # PILOT (Anfragen über RequestBus)
 }
 ## Mit 30 s Rückgängig (plan_m4 §2.1 Leitplanken).

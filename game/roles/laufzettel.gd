@@ -13,14 +13,19 @@ const AMMO := &"slip_ammo"
 const FUEL := &"slip_fuel"
 const REPAIR := &"slip_repair"
 const RECON := &"slip_recon"
-const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON]
+## M4.8 (Teil B Punkt 2): Aufklärung → Einsatzleiter „Aufklärungsflug“. Gleiche Art wie die Anfrage der Aufklärungs-KI
+## (RequestBus &"recon_flight"), damit der Staffelplaner sie wie bisher plant (SquadronPlanner._on_request).
+const RECON_FLIGHT := &"recon_flight"
+const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT]
 const TO_ROLE := {
 	&"slip_ammo": RoleService.Role.SUPPLY, &"slip_fuel": RoleService.Role.SUPPLY,
 	&"slip_repair": RoleService.Role.FIELD, &"slip_recon": RoleService.Role.RECON,
+	&"recon_flight": RoleService.Role.COMMAND,
 }
 const TITLES := {
 	&"slip_ammo": "Munition und Bomben zum Platz", &"slip_fuel": "Flugbenzin zum Platz",
 	&"slip_repair": "Schaden instandsetzen", &"slip_recon": "Bestätigte Ziele auf den Lagetisch stecken",
+	&"recon_flight": "Aufklärungsflug",
 }
 ## Wer darf welchen Schein schreiben (Rolle -> Arten). Piloten (Bereitschaftsraum) dürfen ohne Rolle.
 const FROM := {
@@ -28,7 +33,7 @@ const FROM := {
 	RoleService.Role.SUPPLY: [&"slip_repair"],
 	RoleService.Role.FIELD: [&"slip_ammo", &"slip_fuel"],
 	RoleService.Role.WORKSHOP: [&"slip_ammo", &"slip_fuel", &"slip_repair"],
-	RoleService.Role.RECON: [],
+	RoleService.Role.RECON: [&"recon_flight"],
 	RoleService.Role.PILOT: [&"slip_ammo", &"slip_repair"],
 }
 const DEADLINE_S := 180.0
@@ -85,6 +90,19 @@ func send(peer: int, nation: int, from_role: int, kind: StringName, payload: Dic
 		if r.kind == kind and int(r.payload.get("structure_id", 0)) == int(payload.get("structure_id", 0)):
 			return 0          # liegt schon im Korb
 	var p := payload.duplicate(true)
+	if kind == RECON_FLIGHT and not p.has("pos"):
+		var view := NationView.new(nation)
+		var now := SimClock.now_s()
+		var pos := Knowledge.next_search_point(view, Briefing._home(view), now)
+		if pos == Vector3.INF:                       # alles abgesucht: ältestes bekanntes Feindziel neu aufklären
+			var oldest: IntelRecord = null
+			for r in view.enemy_known(DamageEvent.TargetKind.STRUCTURE):
+				if oldest == null or r.age_s(now) > oldest.age_s(now):
+					oldest = r
+			if oldest == null:
+				return 0
+			pos = oldest.position
+		p["pos"] = pos
 	p["from_peer"] = peer
 	p["label"] = title(kind)
 	var id := bus.post(nation, from_role, to_role, kind, p, DEADLINE_S, 0, &"accept")
@@ -133,10 +151,12 @@ func tick(_step := 0) -> void:
 
 
 func _on_resolved(r: RequestBus.Request, choice: StringName) -> void:
-	if r == null or not is_slip(r.kind):
-		return
+	if r == null or not is_slip(r.kind) or not r.payload.has("label"):
+		return            # Anfragen der KI derselben Art (recon_flight) sind keine Zettel
 	var ok := false
-	if choice == &"accept":
+	if r.kind == RECON_FLIGHT:
+		ok = choice == &"accept"          # plant der Staffelplaner (SquadronPlanner._on_request)
+	elif choice == &"accept":
 		ok = execute(r.nation, r.kind, r.payload) == RoleService.Result.OK
 	done.append({id = r.id, nation = r.nation, kind = r.kind, from_role = r.from_role, to_role = r.to_role, ok = ok,
 		by_peer = r.answered_by, t = SimClock.now_s(), choice = choice})

@@ -84,19 +84,30 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
 
 ## Teil B – Ausbau der Arbeitsplätze (Aufgabenliste)
 
-1. **Schreibstube Nachschub:** Kreidetafel „Lager“ mit echten Kreidezahlen (nur für Nachschub lesbar, sonst verwischt),
+1. ✅ **M4.8 erledigt** (`AkteSupply`, Formblatt N 1: Säulen mit Mindestmarke als Regler, Verlaufskurve, Fahrtenbrett mit Fähnchen –
+   Kolonne aus dem Kasten auf die Strecke ziehen, Steckreihenfolge → `SET_STORE_PRIORITY`, die Nachschub-KI beachtet sie;
+   Kreidezahlen in der Halle nur für den Nachschub lesbar). **Schreibstube Nachschub:** Kreidetafel „Lager“ mit echten Kreidezahlen (nur für Nachschub lesbar, sonst verwischt),
    Fahrtenbrett mit Steckfähnchen je Kolonne (Abfahrt/Ankunft, Halt), Fahrplan ziehen statt Knopfliste, Prioritäten der
    Lager per Steckreihenfolge (`SET_STORE_PRIORITY`), Mindestbestände je Ware.
-2. **Auswertung Aufklärung:** Leuchttisch mit Luftbildern der Aufklärungsflüge (Fotos aus `RECON_FLIGHT`), Lupe,
+2. ✅ **M4.8 erledigt** (`AkteRecon`, Formblatt A 2: Leuchttisch mit Luftbild/Skizze und Lupe, Stecken/Verwerfen
+   (`DISCARD_REPORT`, nur unsichere Meldungen), Horchfunk `RadioIntercept` (Quelle `RADIO_INTERCEPT`, Kolonnenfunk →
+   unsichere Meldung), Zielkartei, Laufzettel „Aufklärungsflug“ an den Einsatzleiter). **Auswertung Aufklärung:** Leuchttisch mit Luftbildern der Aufklärungsflüge (Fotos aus `RECON_FLIGHT`), Lupe,
    Bestätigen/Verwerfen unsicherer Meldungen, Horchfunk-Empfänger (Quelle `RADIO_INTERCEPT`: abgehörte Sammelmeldungen),
    Zielkartei mit Alter/Zustand, Aufklärungsflug beim Einsatzleiter per Laufzettel anfordern.
-3. **Flugleitung (Platzleitung):** Bauplan-Brett mit Bauplätzen als Grundriss (Ziehen = Bauauftrag), Flak-Fernsprecher
+3. ✅ **M4.8 erledigt** (`AkteField`, Formblatt P 4: Bauplan als Blaupause – Baukarte auf Bauplatz ziehen = Neubau,
+   Schaden anklicken = Instandsetzung, Bauliste mit Fortschritt; Flak-Fernsprecher `SET_FLAK` (frei/halten/Sektoren, `FlakGun`
+   fragt `RoleDesk.flak_allows`); Postenmeldungen als Zettel; Alarmstart-Glocke an der Flugleitung mit echter Aufnahme
+   `alarm_bell`). **Flugleitung (Platzleitung):** Bauplan-Brett mit Bauplätzen als Grundriss (Ziehen = Bauauftrag), Flak-Fernsprecher
    (Feuerfreigabe/Sektoren), Postenmeldungen als Zettel, Alarmstart-Glocke.
-4. **Werkstattbüro:** ~~Wartungstafel je Maschine (Zustand, Munition, Ausrüstung)~~ – M4.7: Betriebsakte „Formblatt W 3“
+4. ✅ **M4.8 erledigt** (Reparaturzeit je Maschine auf der Wartungskarte, Blatt „Zeichenbrett“ `AkteWorkshop` mit
+   Vorschlag an die Lagebesprechung (`Council.PROPOSE`, Thema Forschung); Personal ausbilden ist im Vertrag nicht
+   vorbereitet – plan_m4 Frage 10 „später, zusammen mit dem Anwerben“). **Werkstattbüro:** ~~Wartungstafel je Maschine (Zustand, Munition, Ausrüstung)~~ – M4.7: Betriebsakte „Formblatt W 3“
    (`OperationsFile`: Einsatzbereitschaft, Wartungskarte je Maschine mit Schadensriss, Platz-Lager als Säulen); offen:
    Reparaturzeit je Maschine, Zeichenbrett
    (Entwicklung, Forschungsvorschlag an die Lagebesprechung), Personal ausbilden (Entscheidungslog 22.11.).
-5. **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
+5. ✅ **M4.8 erledigt** (`AkteBoard`, Formblatt F 1: Aufträge mit Kreide aus dem Staffelplaner, Kopfgelder,
+   Begleitschutz, Anfragen mit Annehmen/Ablehnen auf dem Blatt, Bericht nach der Landung `RoleDesk.last_reports`).
+   **Einsatztafel Piloten:** Aufträge mit Kreide (Sortie, Ziel, Sammelzeit), Bericht nach der Landung als Formular,
    Kopfgelder, Begleitschutz-Anfragen.
 6. **Lagetisch:** Abstimmung als sichtbare Szene (Glocke als Ton, Stimmkarten der Rolleninhaber auf dem Tisch),
    Stecknadeln/Fähnchen als eigene Figurenart für frisch gesteckte Ziele, Melder-Figur der KI.
@@ -106,7 +117,8 @@ erzeugt mit `tools/screenshot_gefechtsstand.gd`.
    je Peer am Tisch, Namensschilder mit Spielernamen (Steam).
 9. **Diplomatie:** Waffenstillstand ist heute nur ein Angebot (`Council.ceasefire_offered`); Annahme durch die
    Gegennation und Wirkung (Angriffsruhe) fehlen.
-10a. **Betriebsakte für die übrigen Plätze (M4.7, nach Freigabe des Werkstatt-Musters):** Nachschub = Lagerbestand als
+10a. ✅ **M4.8 erledigt** (mit den Punkten 1–5; Muster: bedienbare Stellen `AkteSpot`, mehrere Blätter je Akte).
+    **Betriebsakte für die übrigen Plätze (M4.7, nach Freigabe des Werkstatt-Musters):** Nachschub = Lagerbestand als
     Säulen mit Mindestmarke und Verlaufskurve auf Millimeterpapier; Aufklärung = Zielkartei mit Foto und Datum;
     Flugleitung = Schadens- und Bauliste als Formblatt; Piloten = Einsatzbefehl. Heute zeigen sie ihre Meldungen als
     getipptes Formblatt (`OperationsFile`, Abschnitt `&"lines"`).

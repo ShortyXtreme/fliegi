@@ -195,6 +195,12 @@ static func stream(n: String) -> AudioStream:
 	return _streams.get(n)
 
 
+## M4.8: zur Laufzeit erzeugten Klang anmelden (SynthBells: Tischglocke, Feldtelefon).
+static func register_stream(n: String, s: AudioStream) -> void:
+	if s != null:
+		_streams[n] = s
+
+
 ## Klang stammt aus einer echten Aufnahme (nicht prozedural)?
 static func is_real(n: String) -> bool:
 	return _real.has(n)

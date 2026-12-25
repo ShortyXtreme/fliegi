@@ -110,9 +110,13 @@ static func create_services(parent: Node, clock: SimClock, rs: RoleService, _bus
 	lz.name = "Laufzettel"
 	parent.add_child(lz)
 	lz.setup(clock)
+	var hf := RadioIntercept.new()          # M4.8: Horchfunk der Auswertung
+	hf.name = "Horchfunk"
+	parent.add_child(hf)
+	hf.setup(clock)
 	if rs != null and not rs.extra_human_roles.has(RoleService.Role.RECON):
 		rs.extra_human_roles.append(RoleService.Role.RECON)
-	return {council = co, pins = pins, slips = lz}
+	return {council = co, pins = pins, slips = lz, intercept = hf}
 
 
 # --- Bereich ------------------------------------------------------------------------------------------------------

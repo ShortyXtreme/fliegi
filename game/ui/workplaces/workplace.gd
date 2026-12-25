@@ -54,6 +54,12 @@ var history: StockHistory = null
 var chalk: Label3D = null
 var route_pins: Array = []
 var _hall_t := 0.0
+## M4.8 (Teil B Punkt 3): Alarmstart-Glocke an der Flugleitung (läutet bei RoleDesk.alarm_ordered der eigenen Nation).
+var bell: Node3D = null
+var bell_rings := 0
+var _bell_t := -1.0
+var _bell_voice: AudioStreamPlayer3D = null
+const BELL_S := 4.0
 
 
 func role() -> int:
@@ -174,6 +180,19 @@ func _process(dt: float) -> void:
 	if _hall_t >= 1.0:
 		_hall_t = 0.0
 		update_hall_props()
+	if bell != null:
+		if RoleDesk.current != null and not RoleDesk.current.alarm_ordered.is_connected(_on_alarm):
+			RoleDesk.current.alarm_ordered.connect(_on_alarm)
+		if _bell_t >= 0.0:
+			_bell_t += dt
+			var k := bell.get_node_or_null("Schale") as Node3D
+			if k != null:
+				k.rotation.z = sin(_bell_t * 38.0) * 0.12 * clampf(1.0 - _bell_t / BELL_S, 0.0, 1.0)
+			if _bell_t >= BELL_S:
+				_bell_t = -1.0
+				if _bell_voice != null and is_instance_valid(_bell_voice):
+					_bell_voice.stop()
+				_bell_voice = null
 	if _swing_t >= 0.0 and camera != null:
 		_swing_t += dt
 		var k := clampf(_swing_t / SWING_S, 0.0, 1.0)
@@ -226,6 +245,20 @@ func update_hall_props() -> void:
 				pin.position = Vector3(lerpf(-0.36, 0.36, f), 0.16 - i * 0.12, 0.0)
 			else:
 				pin.position = Vector3(-0.36 + i * 0.06, -0.34, 0.0)      # im Kasten (frei)
+
+
+func _on_alarm(nation: int, _count: int) -> void:
+	if nation == nation_id:
+		ring_bell()
+
+
+## Alarmstart-Glocke läuten: echte Aufnahme „alarm_bell“ (Schleife, nach BELL_S aus), Schale schwingt.
+func ring_bell() -> void:
+	bell_rings += 1
+	_bell_t = 0.0
+	var sd := SoundDirector.instance
+	if sd != null and is_instance_valid(sd) and bell != null and bell.is_inside_tree():
+		_bell_voice = sd.play_3d("alarm_bell", bell.global_position, "Umgebung", 2.0, 1.0, 30.0)
 
 
 ## Kreidezahlen der Lagertafel: Platz-Lager mit Zahlen; readable = false → verwischt (Ziffern unleserlich).
@@ -357,6 +390,14 @@ func request(peer: int, cmd: Dictionary) -> int:
 			if r == null or r.to_role != RoleService.Role.PILOT or r.nation != nation_id:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if bus.answer(r.id, StringName(cmd.get("choice", &"")), peer) else RoleService.Result.INVALID
+	if k == Council.PROPOSE:
+		# M4.8 (Teil B Punkt 4): Werkstattbüro schlägt am Zeichenbrett eine Forschungsrichtung vor – entschieden wird
+		# am Lagetisch (Abstimmung, Glocke). Andere Themen und Plätze: nur am Lagetisch.
+		if place_id != Workplaces.WORKSHOP or int(cmd.get("topic", -1)) != Council.Topic.RESEARCH or Council.current == null:
+			return RoleService.Result.NOT_ALLOWED
+		if not is_holder(peer):
+			return RoleService.Result.NOT_OCCUPANT
+		return Council.current.propose(peer, nation_id, Council.Topic.RESEARCH, cmd.get("cmd", {}))
 	if Council.is_big(k, cmd):
 		return RoleService.Result.NOT_ALLOWED     # große Entscheidungen nur am Lagetisch (Abstimmung)
 	var rs := RoleService.current
@@ -413,6 +454,7 @@ func _build_props() -> void:
 			var b := HallProps.board(props, 1.3, 0.9, Color(0.18, 0.30, 0.55), "BAUPLAN", Vector3(-0.4, 1.75, -0.55))
 			HallProps.chalk_grid(b, 1.3, 0.9, 2, 3)
 			HallProps.board(props, 0.8, 0.9, Color(0.14, 0.20, 0.17), "POSTEN", Vector3(0.75, 1.75, -0.55))
+			bell = HallProps.alarm_bell(props, Vector3(-1.32, 1.95, -0.52))
 		Workplaces.WORKSHOP:
 			HallProps.desk(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), PI)

@@ -11,7 +11,7 @@ extends Control
 ##    bekommen ihre Diagramme später über weitere Abschnittsarten (gleiche Zeichenroutinen).
 ## M4.8 (Teil B): Mehrere Blätter je Akte (pages, Reiter oben; Bild↑/↓, LB/RB, Klick) und bedienbare Stellen auf den
 ## Formblättern (AkteSpot: Befehl, in die Hand nehmen/ablegen, Regler) – nur für den Rolleninhaber (opts.holder).
-## Je Ort eigene Blätter: AkteSupply (Schreibstube) …; Abschnitte tragen `page` (Index in pages).
+## Je Ort eigene Blätter: AkteSupply (Schreibstube), AkteRecon (Auswertung), AkteField (Flugleitung), AkteWorkshop (Zeichenbrett), AkteBoard (Einsatztafel); Abschnitte tragen `page` (Index in pages).
 
 const PAGE_W := 600.0
 const MANILA := Color(0.80, 0.69, 0.48)
@@ -68,8 +68,15 @@ static func data(p_place: StringName, view: NationView, now_s: float, opts := {}
 			out.sections.append(_tally(view))
 			out.sections.append(_aircraft_cards(view))
 			out.sections.append(_stock_columns(view, [&"fuel_store", &"ammo_bunker"], "Platz-Lager (Abgabe an die Maschinen)"))
+			AkteWorkshop.fill(out, view, now_s, opts)        # M4.8: Blatt „Zeichenbrett“
 		Workplaces.SUPPLY:
 			AkteSupply.fill(out, view, now_s, opts)
+		Workplaces.RECON:
+			AkteRecon.fill(out, view, now_s, opts)
+		Workplaces.FIELD:
+			AkteField.fill(out, view, now_s, opts)
+		Workplaces.PILOTS:
+			AkteBoard.fill(out, view, now_s, opts)
 		_:
 			out.sections.append({kind = &"lines", title = "Lagemeldung", lines = Workplaces.lines(p_place, view, now_s)})
 	return out
@@ -100,11 +107,38 @@ static func _aircraft_cards(view: NationView) -> Dictionary:
 		var air: bool = a.has_method("seat_on_ground") and not a.seat_on_ground()
 		var where := "in der Luft" if air else "am Platz"
 		var hl: float = st.health
-		cards.append({name = String(st.name), id = (a as Aircraft).entity_id, where = where,
-			state = "Reparatur nötig" if hl < 0.85 else ("leichte Schäden" if hl < 0.999 else "klar"),
+		var rep := repair_estimate(a)
+		var state_t := "Reparatur nötig" if hl < 0.85 else ("leichte Schäden" if hl < 0.999 else "klar")
+		if bool(rep.unrepairable):
+			state_t = "nicht reparierbar"
+		elif float(rep.seconds) > 0.0:
+			state_t += " · ~%d min" % ceili(float(rep.seconds) / 60.0)
+		cards.append({name = String(st.name), id = (a as Aircraft).entity_id, where = where, repair_s = float(rep.seconds),
+			unrepairable = bool(rep.unrepairable), state = state_t,
 			fuel = float(st.fuel_frac), ammo = ammo / cap if cap > 0.0 else 0.0, health = hl, zones = st.zones,
 			loadout = String(st.get("loadout", "")), wait = String(st.get("state", ""))})
 	return {kind = &"aircraft", title = "Wartungskarten je Maschine", cards = cards}
+
+
+## M4.8 (Teil B Punkt 4): Reparaturzeit einer Maschine – fehlende Festigkeit je Zone / Reparaturleistung der
+## Bodenregeln (RepairJob: rules.repair_hps, ein Mechaniker), Zonen ohne Reparatur (Bruch, Brand) melden „nicht reparierbar“.
+static func repair_estimate(a: Node) -> Dictionary:
+	var out := {seconds = 0.0, unrepairable = false}
+	var dm = a.get("damage") if a != null else null
+	if not dm is DamageModel:
+		return out
+	var rules: GroundRules = JobBoard.current.rules if JobBoard.current != null and JobBoard.current.rules != null else null
+	var hps := rules.repair_hps if rules != null else 6.0
+	var m := dm as DamageModel
+	for z in m.hp.size():
+		var miss := maxf(m.hp_max[z] - m.hp[z], 0.0)
+		if miss <= 0.001:
+			continue
+		if not m.can_repair(z):
+			out.unrepairable = true
+			continue
+		out.seconds += miss / maxf(hps, 0.01)
+	return out
 
 
 ## Eigene Flugzeuge der Nation in der Welt (angemeldete Ziele), nach Kennung.
@@ -299,6 +333,14 @@ func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> fl
 			return _draw_stocks(sec, x, y, w, y_max)
 		&"history", &"convoys", &"priority":
 			return AkteSupply.draw(self, sec, x, y, w, y_max)
+		&"photos", &"intercepts", &"targetcards":
+			return AkteRecon.draw(self, sec, x, y, w, y_max)
+		&"plan", &"buildlist", &"flak", &"posts":
+			return AkteField.draw(self, sec, x, y, w, y_max)
+		&"drafting":
+			return AkteWorkshop.draw(self, sec, x, y, w, y_max)
+		&"chalkboard", &"requests", &"report":
+			return AkteBoard.draw(self, sec, x, y, w, y_max)
 		_:
 			return _draw_lines(sec, x, y, w, y_max)
 
