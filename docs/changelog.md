@@ -57,7 +57,7 @@ Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollis
 | Schatten der Mittelstufe | nein | nein | ja |
 | Gras Radius / Raster | 26 m / 0,72 m | 42 m / 0,54 m | 62 m / 0,46 m |
 
-- **Ruckler** (`tests/diag/vegetation_perf_diag.gd`, Stufe Hoch, headless, 2 Kerne unter Fremdlast, je 15 s): CPU-Zeit von `Vegetation._process` p99 0,9–1,1 ms bei Tiefflug, 3.000 m und zu Fuß, Stand davor 0,9–1,1 ms; Mittel 0,08–0,25 ms. Verteilter Aufbau (0,9 ms Budget) unverändert. Baumzahl je Gebiet +0…1 %.
+- **Ruckler** (`tests/diag/vegetation_perf_diag.gd`, Stufe Hoch, headless, 2 Kerne, Endstand auf unbelastetem Rechner, je 15 s): CPU-Zeit von `Vegetation._process` p99 0,91–0,95 ms bei Tiefflug, 3.000 m und zu Fuß, Mittel 0,04–0,29 ms; ein einzelnes Bild mit 4,8 ms im Tiefflug, sonst höchstens 1,1 ms; kein Bild über dem 2,2-Fachen des 144-Hz-Takts. Verteilter Aufbau (0,9 ms Budget) unverändert. Baumzahl je Gebiet +0…1 %.
 - **Leistung (geschätzt, nicht gemessen; nur OpenGL/llvmpipe verfügbar):** weniger Geometrie (mittlere Stufe 70–90 statt 80–340 Dreiecke, fern 2 statt 20–32), dafür mehr Alpha-Überzeichnung. Gegenüber M4.7 auf GTX 1660 „Mittel“ etwa +0,5 … +2 ms, RTX 3070 „Hoch“ +0,5 … +1,5 ms (volles Modell 90–370 Dreiecke statt bis 2.600); „Niedrig“ etwa gleich. Ziel ≥ 60 fps auf der 1660 sollte halten – bitte mit F8 bestätigen, besonders im Tiefflug über Wald.
 - Bilder `docs/screens_grafik/g8_vorher_*` / `g8_nachher_*` (`tools/screenshot_g8.gd`).
 
