@@ -67,6 +67,8 @@ var hud: MatchHud
 var adapter: RadioRoleAdapter
 ## KI-Mitspieler als Personen (docs/ki_mitspieler_plan.md, K0–K7): Namen, Orte, Vertretung, Sprechzettel.
 var crewmates: CrewRoster
+## Piloten-Karriere (docs/piloten_karriere_plan.md): Akten, Fähigkeiten, Bergung, Gefangenschaft, Ehrentafel.
+var career: CareerService
 ## Lokaler Spieler (offline Peer 1).
 var peer := 1
 ## Übergabezettel beim Einsteigen ins Cockpit (RoleService.Policy).
@@ -138,6 +140,9 @@ func _services() -> void:
 		MatchRules.tempo = int(config_override.tempo)
 	if config_override.has("limit_min"):
 		MatchRules.time_limit_min = float(config_override.limit_min)
+	CareerRules.load_config()
+	if config_override.has("haerte"):
+		CareerRules.hardness = int(config_override.haerte)
 	clock = _add(SimClock.new(), "SimClock")
 	reg = _add(GroundTargetRegistry.new(), "GroundTargets")
 	ordnance = _add(OrdnanceSystem.new(), "Ordnance")
@@ -269,6 +274,16 @@ func start() -> void:
 			fl[n] = dispatcher.entries(n).map(func(e): return (e.aircraft as Aircraft).entity_id)
 		crewmates.setup(clock, roles, ais, fl)
 		crewmates.attach_dispatcher(dispatcher)
+	if CareerRules.enabled:
+		career = _add(CareerService.new(), "Karriere")
+		career.player_aircraft = pl
+		career.player_peer = peer
+		career.setup(clock, crewmates, dispatcher)
+		if pl != null:
+			career.board(pl, career.make_human(peer, pl.nation_id, CareerService.load_pilot_name()))
+		for n in [BLUE, RED]:
+			for e in dispatcher.entries(n):
+				career.on_respawned(e.aircraft)
 	if sm != null:
 		sm.spawn_gate = _spawn_gate
 		sm.lost_hook = _on_lost
@@ -306,6 +321,8 @@ func _on_lost(a: Node3D) -> void:
 	if crewmates != null:
 		var rec: PilotRecord = ac.pilot
 		crewmates.on_lost(ac.nation_id, ac.entity_id, rec != null and rec.alive)
+	if career != null:
+		career.on_lost(ac)
 
 
 ## Neustart nur mit freier Maschine (PO 05.12. Antwort 3: Spieler löst sonst einen KI-Piloten ab).
@@ -317,6 +334,9 @@ func _spawn_gate(a: Node3D) -> bool:
 	if ne == null:
 		return true
 	if ac == game.get("player_aircraft"):
+		# Piloten-Karriere: eigener Pilot vermisst/im Lazarett → warten (oder als Kamerad weiterfliegen, Anfrage)
+		if career != null and not career.player_can_fly():
+			return false
 		var on_ground := PackedInt64Array()
 		for e in dispatcher.entries(ac.nation_id):
 			if e.sortie == null and SortieDispatcher.parked(e):
@@ -359,6 +379,8 @@ func _take_over(player: Aircraft, ai_id: int) -> bool:
 func _on_respawned(a: Node3D) -> void:
 	if a is Aircraft:
 		WeaponUpgrades.equip_best(a, eco)
+		if career != null:
+			career.on_respawned(a as Aircraft)
 		var br = (a as Aircraft).pilot_seat.controller
 		if br is AIPilotBrain:
 			MatchScenario.hold(br)
@@ -678,7 +700,8 @@ func to_array() -> Array:
 	return [clock.to_array(), eco.to_array(), convoys.to_array(), build.to_array(), intel.to_array(),
 		roles.to_array(), requests.to_array(), desk.to_array(), planners.map(func(p): return p.to_array()),
 		council.to_array() if council != null else [], pins.to_array() if pins != null else [],
-		slips.to_array() if slips != null else [], crewmates.to_array() if crewmates != null else []]
+		slips.to_array() if slips != null else [], crewmates.to_array() if crewmates != null else [],
+		career.to_array() if career != null else []]
 
 
 ## Lobby-Einstellung Gesprächigkeit der Kameraden (PO F6): [m4] gespraechig = gespraechig|normal|still bzw.

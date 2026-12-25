@@ -32,7 +32,14 @@ func missing_hp() -> float:
 
 
 func duration(_s: StringName, r: GroundRules) -> float:
-	return missing_hp() / maxf(r.repair_hps, 0.01)
+	return missing_hp() / maxf(r.repair_hps * _pilot_mul(), 0.01)
+
+
+## Piloten-Karriere: Fähigkeit „Mechanik“ des Piloten (genauer Befund) – Reparatur ×, Standard 1,0.
+func _pilot_mul() -> float:
+	var a := aircraft()
+	var rec = a.get("pilot") if a != null else null
+	return (rec as PilotRecord).repair_mul() if rec is PilotRecord and (rec as PilotRecord).surname != "" else 1.0
 
 
 ## Heck hat keinen eigenen Marker: kein Servicepunkt (Prüfung entfällt).
@@ -57,7 +64,7 @@ func step(step_name: StringName, dt: float, rules: GroundRules) -> bool:
 		block(&"toolbox_missing")
 		return false
 	var before := repaired + missing_hp()
-	repaired += a.damage.repair(zone, rules.repair_hps * maxf(dt, 0.0))
+	repaired += a.damage.repair(zone, rules.repair_hps * _pilot_mul() * maxf(dt, 0.0))
 	progress = clampf(repaired / maxf(before, 0.001), 0.0, 1.0)
 	return missing_hp() <= 0.001
 

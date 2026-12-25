@@ -12,7 +12,9 @@ const TECH_FLOW_DISCOUNT := 0.3
 const NODE_DIR := "res://economy/data/research/"
 ## Reihenfolge der Knoten (Dateinamen); bestimmt die Ids und die KI-Vorschlagsliste.
 const NODE_IDS: Array[StringName] = [&"high_octane", &"belt_production", &"convoy_command",
-	&"flak_director", &"rapid_build", &"weapon_127", &"weapon_20", &"tier2"]
+	&"flak_director", &"rapid_build", &"weapon_127", &"weapon_20", &"tier2",
+	# Piloten-Karriere (PO 25.12.): ohne Verlängerung des Wegs zu Tier II (nicht in tier2.requires_any)
+	&"flight_school", &"medical"]
 
 var nation_id: int = Nations.NONE
 var nodes: Array[ResearchNodeDef] = []

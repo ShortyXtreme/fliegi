@@ -99,6 +99,8 @@ var _part_overload := PackedFloat32Array()
 var sys_hp := PackedFloat32Array()        # HP je System (ENGINE/PILOT/FUEL: Zonen-HP)
 var coolant := 0.0
 var coolant_leak := 0.0
+## Piloten-Karriere: Fähigkeit „Ruhe unter Beschuss“ (PilotRecord.wound_mul) – Verwundungsschwelle ×, Standard 1,0.
+var wound_mul := 1.0
 var oil := 0.0
 var oil_leak := 0.0
 ## Festfressen nach Ölverlust (s), −1 = inaktiv.
@@ -820,7 +822,7 @@ func _apply_modifiers() -> void:
 	var extra := profile.hole_cd * holes + profile.hole_drag_area * zones
 	modifiers.extra_drag_area = extra if extra > 0.0 else 0.0
 	# Pilot
-	if pilot_state == PilotState.OK and hp_fraction(Zone.COCKPIT) < profile.wounded_below and hp[Zone.COCKPIT] > 0.0:
+	if pilot_state == PilotState.OK and hp_fraction(Zone.COCKPIT) < profile.wounded_below * wound_mul and hp[Zone.COCKPIT] > 0.0:
 		pilot_state = PilotState.WOUNDED
 
 
