@@ -5,6 +5,7 @@ extends Node
 ## entscheidet bei Ablauf), die Arten unten sind fest:
 ##   AMMO   → Nachschub: Kolonne Depot → Munitionsbunker      FUEL   → Nachschub: Kolonne Depot → Tanklager
 ##   REPAIR → Platzleitung: Schaden gründlich instandsetzen   RECON  → Aufklärung: alle bestätigten Ziele stecken
+##   ESCORT → Einsatzleiter: Begleitschutz für eine rollende Kolonne (M4.9, Teil B Punkt 7)
 ## Hält ein Mensch die Empfänger-Rolle, liegt der Schein in seinem Korb (Arbeitsplatz, Funk-Kurzbefehl Y/N/U); führt die
 ## KI sie, bearbeitet sie ihn nach AI_DELAY_S selbst. Erledigt/abgelehnt meldet der Funk an alle der Nation.
 ## Ausgeführt wird immer über RoleService.submit (Inhaber-Peer bzw. KI). Server-autoritativ, deterministisch.
@@ -19,21 +20,25 @@ const RECON_FLIGHT := &"recon_flight"
 ## M4.8 (Teil B Punkt 7): Rückfrage-Zettel – der Empfänger fragt beim Absender nach („noch nötig?“). Der Absender
 ## antwortet „bleibt“ (Frist des Auftrags beginnt neu) oder „zurückziehen“ (Auftrag fällt weg). Kein Zettel von Hand.
 const QUERY := &"slip_query"
-const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT, QUERY]
+## M4.9 (Teil B Punkt 7): Nachschub → Einsatzleiter „Begleitschutz“. Gleiche Art wie die Anfrage vom Fahrtenbrett/der
+## Nachschub-KI (RequestBus &"escort", Vertrag §5), der Staffelplaner plant sie wie bisher.
+const ESCORT := &"escort"
+const KINDS: Array[StringName] = [AMMO, FUEL, REPAIR, RECON, RECON_FLIGHT, ESCORT, QUERY]
 const TO_ROLE := {
 	&"slip_ammo": RoleService.Role.SUPPLY, &"slip_fuel": RoleService.Role.SUPPLY,
 	&"slip_repair": RoleService.Role.FIELD, &"slip_recon": RoleService.Role.RECON,
 	&"recon_flight": RoleService.Role.COMMAND,
+	&"escort": RoleService.Role.COMMAND,
 }
 const TITLES := {
 	&"slip_ammo": "Munition und Bomben zum Platz", &"slip_fuel": "Flugbenzin zum Platz",
 	&"slip_repair": "Schaden instandsetzen", &"slip_recon": "Bestätigte Ziele auf den Lagetisch stecken",
-	&"recon_flight": "Aufklärungsflug", &"slip_query": "Rückfrage",
+	&"recon_flight": "Aufklärungsflug", &"escort": "Begleitschutz für eine Kolonne", &"slip_query": "Rückfrage",
 }
 ## Wer darf welchen Schein schreiben (Rolle -> Arten). Piloten (Bereitschaftsraum) dürfen ohne Rolle.
 const FROM := {
 	RoleService.Role.COMMAND: [&"slip_ammo", &"slip_fuel", &"slip_repair", &"slip_recon"],
-	RoleService.Role.SUPPLY: [&"slip_repair"],
+	RoleService.Role.SUPPLY: [&"slip_repair", &"escort"],
 	RoleService.Role.FIELD: [&"slip_ammo", &"slip_fuel"],
 	RoleService.Role.WORKSHOP: [&"slip_ammo", &"slip_fuel", &"slip_repair"],
 	RoleService.Role.RECON: [&"recon_flight"],
@@ -89,10 +94,17 @@ func send(peer: int, nation: int, from_role: int, kind: StringName, payload: Dic
 	if peer > 0 and from_role != RoleService.Role.PILOT and (rs == null or rs.occupant(nation, from_role) != peer):
 		return 0
 	var to_role: int = TO_ROLE[kind]
-	for r in bus.open_for(nation, to_role):
-		if r.kind == kind and int(r.payload.get("structure_id", 0)) == int(payload.get("structure_id", 0)):
-			return 0          # liegt schon im Korb
 	var p := payload.duplicate(true)
+	var convoy: Convoy = null
+	if kind == ESCORT:
+		convoy = escort_candidate(nation, int(p.get("convoy_id", 0)))
+		if convoy == null:
+			return 0          # keine Kolonne unterwegs (oder Begleitschutz schon angefragt)
+		p["convoy_id"] = convoy.id
+	for r in bus.open_for(nation, to_role):
+		if r.kind == kind and int(r.payload.get("structure_id", 0)) == int(p.get("structure_id", 0)) \
+				and int(r.payload.get("convoy_id", 0)) == int(p.get("convoy_id", 0)):
+			return 0          # liegt schon im Korb
 	if kind == RECON_FLIGHT and not p.has("pos"):
 		var view := NationView.new(nation)
 		var now := SimClock.now_s()
@@ -109,9 +121,22 @@ func send(peer: int, nation: int, from_role: int, kind: StringName, payload: Dic
 	p["from_peer"] = peer
 	p["label"] = title(kind)
 	var id := bus.post(nation, from_role, to_role, kind, p, DEADLINE_S, 0, &"accept")
+	if id != 0 and convoy != null:
+		convoy.escort_request = id
 	if id != 0 and RadioReports.current != null:
 		RadioReports.current.post(nation, 0, &"slip_sent", {from_role = from_role, to_role = to_role, kind = kind}, 1)
 	return id
+
+
+## Kolonne für den Begleitschutz-Zettel: rollende Fahrzeugkolonne ohne offene Anfrage (convoy_id 0 = die erste).
+static func escort_candidate(nation: int, convoy_id := 0) -> Convoy:
+	var cs := ConvoyService.current
+	if cs == null:
+		return null
+	for c in cs.convoys(nation):
+		if (convoy_id == 0 or c.id == convoy_id) and c.kind == Convoy.Kind.TRUCKS and c.is_moving() and c.escort_request == 0:
+			return c
+	return null
 
 
 ## Scheine im Eingangskorb einer Rolle (älteste zuerst).
@@ -187,8 +212,12 @@ func _on_resolved(r: RequestBus.Request, choice: StringName) -> void:
 			else:
 				orig.deadline_s = SimClock.now_s() + DEADLINE_S                     # bleibt: Frist neu
 		return
-	if r.kind == RECON_FLIGHT:
+	if r.kind == RECON_FLIGHT or r.kind == ESCORT:
 		ok = choice == &"accept"          # plant der Staffelplaner (SquadronPlanner._on_request)
+		if r.kind == ESCORT and not ok and ConvoyService.current != null:
+			var c := ConvoyService.current.get_convoy(int(r.payload.get("convoy_id", 0)))
+			if c != null:
+				c.escort_request = 0      # abgelehnt: darf erneut angefragt werden
 	elif choice == &"accept":
 		ok = execute(r.nation, r.kind, r.payload) == RoleService.Result.OK
 	done.append({id = r.id, nation = r.nation, kind = r.kind, from_role = r.from_role, to_role = r.to_role, ok = ok,
