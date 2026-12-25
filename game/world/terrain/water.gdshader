@@ -196,5 +196,5 @@ void fragment() {
 		RADIANCE = vec4(hit.rgb, hit.a * ssr_k);
 	}
 	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
-	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
+	FOG = atmo_fog_far((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

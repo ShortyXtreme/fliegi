@@ -392,6 +392,9 @@ static func _lod_mesh(cells: int, step: int) -> ArrayMesh:
 
 func _material() -> ShaderMaterial:
 	var c: Dictionary = _cache[data_path]
+	if not c.has("creek"):
+		var cl := water_net.creek_lookup(_n, data.size_m)
+		c["creek"] = [ImageTexture.create_from_image(cl.idx), ImageTexture.create_from_image(cl.seg)]
 	if c.tex == null:
 		var himg := Image.create_from_data(_n, _n, false, Image.FORMAT_RF, heights.to_byte_array())
 		var mimg := data.decode_mask()
@@ -437,6 +440,9 @@ func _material() -> ShaderMaterial:
 	mat.set_shader_parameter("samples", _n)
 	mat.set_shader_parameter("tile_cells", _cells())
 	# M3.13: echte Boden-Texturen je Qualitätsstufe (Niedrig: prozedurale Kacheln)
+	mat.set_shader_parameter("creek_idx", c.creek[0])
+	mat.set_shader_parameter("creek_seg", c.creek[1])
+	mat.set_shader_parameter("creek_on", 1.0)
 	GroundTextures.bind(mat, "terrain")
 	return mat
 
@@ -838,6 +844,11 @@ func _update_sky() -> void:
 		(sky_mat as ShaderMaterial).set_shader_parameter("ground_far", Vector3(gf.r, gf.g, gf.b))
 		(sky_mat as ShaderMaterial).set_shader_parameter("ground_haze", Vector3(gf.r, gf.g, gf.b) * 2.5)
 		(sky_mat as ShaderMaterial).set_shader_parameter("land_height", _mean_height())
+		# Grafik-Reste: dieselben Werte für den Übergang des fernen Lands in den Horizont (atmosphere.gdshaderinc)
+		var hc := (FOG_COLOR[0] as Color).srgb_to_linear()
+		var hv := Vector3(hc.r, hc.g, hc.b).lerp(Vector3(0.36, 0.39, 0.42) * 0.85, oc * 0.9)
+		RenderingServer.global_shader_parameter_set(&"atmo_horizon", Vector4(hv.x, hv.y, hv.z, FAR_FADE_M))
+		RenderingServer.global_shader_parameter_set(&"atmo_ground", Vector4(gf.r, gf.g, gf.b, _mean_height()))
 		# Land läuft unter dem Horizont weiter (flache Welt bis 400 km): Blicke knapp unter den Horizont tauchen aus
 		# der Höhe in die Dunstschicht am Boden ein und werden hell wie das ferne Gelände (kein dunkles Band)
 		(sky_mat as ShaderMaterial).set_shader_parameter("land_far", SKY_LAND_FAR)
@@ -878,6 +889,8 @@ func _update_cloud_shadow() -> void:
 
 
 const SKY_LAND_FAR := 400000.0
+## Grafik-Reste: ab hier läuft das Land in den Horizont aus (bis 57 km, vor der Sichtweite 60 km).
+const FAR_FADE_M := 24000.0
 
 
 ## G5: Atmosphäre je Bild (Kamera absolut, Sonne, Bedeckung); Godots Nebel (Flugzeuge, Gebäude) nur bei

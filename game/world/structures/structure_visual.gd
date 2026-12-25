@@ -18,6 +18,7 @@ extends Node3D
 ## Rechnet die Zustände auch headless (Tests: visual_state, smoke, fire, scaffold); Partikel und
 ## Meshes nur mit Bildschirm.
 
+const BuildingMesh := preload("res://world/structures/building_mesh.gd")
 const FIRE_DAMAGED_S := 60.0
 ## Wirtschaftsgebäude, die am Platz schon als M3-Modell stehen (AirfieldOps._buildings).
 const HOSTED_BY_AIRFIELD := [&"fuel_store", &"ammo_bunker", &"hangar"]
@@ -239,34 +240,53 @@ func _build_model() -> void:
 			_gap = _box(Vector3(7.6, 0.8, fp.z * 0.2), Vector3(0, _river_deck_y(), 0), Color(0.1, 0.09, 0.08), _model)
 			_gap.visible = false
 		return
-	# Gebäude: Halle + Dach, bei Produktion ein Schornstein
-	var hall := _box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
-	var roof := _box(Vector3(fp.x * 1.04, fp.y * 0.2, fp.z * 1.04), Vector3(0, fp.y * 0.9, 0), col.darkened(0.35), _model)
+	# Grafik-Reste: Gebäude mit Satteldach, Fenstern und Toren (BuildingMesh), bei Produktion ein Schornstein
+	var meshes: Dictionary = BuildingMesh.build(d.id if d != null else &"", fp, structure.id)
+	var hall := _mesh(meshes.walls, "Walls", col, _model)
+	var roof := _mesh(meshes.roof, "Roof", col.darkened(0.35), _model)
+	var trim := _mesh(meshes.trim, "Trim", Color.BLACK, _model)
+	trim.material_override = null      # Flächen-Materialien (Glas, Holz) aus dem Netz
+	trim.visibility_range_end = BuildingMesh.TRIM_RANGE
 	var production := d != null and d.category == StructureDef.Category.PRODUCTION
 	if at_airfield() and GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG:
 		# M4.1: am Platz Bretterschuppen wie Flugleitung/Schuppen (AirfieldDressing) statt Farbquader
-		hall.material_override = AirfieldDressing.wood_mat("bretter", col, -fp.y * 0.4, true, 2.4)
+		hall.material_override = AirfieldDressing.wood_mat("bretter", col, 0.0, true, 2.4)
 	elif WeatherMaterials.enabled():
 		# Grafik G9: Werke aus Ziegeln, Lager und Übriges aus Beton bzw. Brettern
 		if production:
 			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
-					Color(0.36, 0.17, 0.11), Color(0.5, 0.47, 0.42), -fp.y * 0.4)
+					Color(0.36, 0.17, 0.11), Color(0.5, 0.47, 0.42), 0.0)
 		elif GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG and d != null \
 				and d.category == StructureDef.Category.STORAGE:
-			hall.material_override = AirfieldDressing.wood_mat("bretter", col, -fp.y * 0.4, true, 2.4)
+			hall.material_override = AirfieldDressing.wood_mat("bretter", col, 0.0, true, 2.4)
 		else:
 			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.BETON,
-					col.darkened(0.15), col.lightened(0.1), -fp.y * 0.4)
+					col.darkened(0.15), col.lightened(0.1), 0.0)
 	if WeatherMaterials.enabled():
 		var tin := Color(0.24, 0.27, 0.26).lerp(col, 0.25)
+		# Dächer abwechselnd Wellblech und rotbraun (Ziegel-/Teerton) – Dörfer und Werke nicht einfarbig
+		if structure.id % 3 == 0:
+			tin = Color(0.33, 0.16, 0.11)
 		roof.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.WELLBLECH,
-				tin.darkened(0.2), tin, -fp.y * 0.1, 0.55, Vector3(1, 0, 0))
-	if production:
-		var chimney := _box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25),
-				col.darkened(0.2), _model)
+				tin.darkened(0.2), tin, fp.y * 0.6, 0.55, Vector3(1, 0, 0))
+	if production and d.id != &"oil_field":
+		var at := Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25)
+		var chimney := _box(Vector3(1.6, fp.y * 1.6, 1.6), at, col.darkened(0.2), _model)
+		var cap := _box(Vector3(2.0, 0.35, 2.0), at + Vector3(0, fp.y * 0.8, 0), col.darkened(0.4), _model)
 		if WeatherMaterials.enabled():
-			chimney.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
+			var brick := WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
 					Color(0.3, 0.13, 0.09), Color(0.36, 0.33, 0.3), -fp.y * 0.8)
+			chimney.material_override = brick
+			cap.material_override = brick
+
+
+func _mesh(mesh: Mesh, nm: String, c: Color, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	mi.mesh = mesh
+	mi.material_override = _mat(c)
+	parent.add_child(mi)
+	return mi
 
 
 ## Höhe der Fahrbahn der Flussbrücke über dem Gebäude-Ursprung (Bauwerk aus Bridges).

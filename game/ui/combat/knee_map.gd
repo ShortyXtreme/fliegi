@@ -43,7 +43,8 @@ var now_s := 0.0
 var _land: Control
 ## Zelluloidhülle, Lederbänder, Schnalle (über der Karte gezeichnet).
 var sleeve: Control
-var _roads: Array = []       # [[Vector2 a, Vector2 b, Art], …] (Sim x/z)
+var _roads: Array[Dictionary] = []   # RoadShape.map_lines (Sim x/z), geglättet wie in der Welt
+var _waters: Array = []      # [[PackedVector2Array, Breite], …]
 var _roads_for: TerrainData = null
 
 
@@ -174,13 +175,12 @@ func _build_roads() -> void:
 		return
 	_roads_for = terrain
 	_roads.clear()
-	if terrain == null or terrain.roads.is_empty():
+	_waters.clear()
+	if terrain == null:
 		return
-	var nodes: PackedVector3Array = terrain.roads.get("nodes", PackedVector3Array())
-	for e in terrain.roads.get("edges", []):
-		var a: Vector3 = nodes[int(e.a)]
-		var b: Vector3 = nodes[int(e.b)]
-		_roads.append([Vector2(a.x, a.z), Vector2(b.x, b.z), int(e.get("kind", 0))])
+	for c in terrain.waters:
+		_waters.append([RiverNet.map_line(c, 25.0), 3.0 if int(c.get("kind", 0)) == RiverNet.KIND_RIVER else 1.4])
+	_roads = RoadShape.map_lines(terrain.road_data())
 
 
 # --- Bild -----------------------------------------------------------------------------------------
@@ -306,29 +306,28 @@ func _draw_land() -> void:
 		var y := _w2m(Vector2(0, gz), r).y
 		_land.draw_line(Vector2(0, y), Vector2(sz.x, y), Color(INK, 0.16), 1.0)
 		gz += step
-	# Flüsse
-	if terrain != null:
-		for c in terrain.waters:
-			var pts: PackedVector2Array = c.pts
-			var wd := 3.0 if int(c.get("kind", 0)) == RiverNet.KIND_RIVER else 1.4
-			var line := PackedVector2Array()
-			for p in pts:
-				if r.grow(600.0).has_point(p):
-					line.append(_w2m(p, r))
-				elif line.size() > 1:
-					_land.draw_polyline(line, Color(0.22, 0.40, 0.62, 0.9), wd, true)
-					line = PackedVector2Array()
-				else:
-					line = PackedVector2Array()
-			if line.size() > 1:
-				_land.draw_polyline(line, Color(0.22, 0.40, 0.62, 0.9), wd, true)
-	# Straßen
+	# Flüsse und Straßen (Verlauf wie in der Welt)
 	_build_roads()
+	for w in _waters:
+		var line := PackedVector2Array()
+		for p: Vector2 in w[0]:
+			if r.grow(600.0).has_point(p):
+				line.append(_w2m(p, r))
+			else:
+				if line.size() > 1:
+					_land.draw_polyline(line, Color(0.22, 0.40, 0.62, 0.9), w[1], true)
+				line = PackedVector2Array()
+		if line.size() > 1:
+			_land.draw_polyline(line, Color(0.22, 0.40, 0.62, 0.9), w[1], true)
 	var rg := r.grow(300.0)
 	for e in _roads:
-		if rg.has_point(e[0]) or rg.has_point(e[1]):
-			var col := Color(0.40, 0.25, 0.12, 0.9) if int(e[2]) != RoadNet.EdgeKind.TRACK else Color(0.40, 0.25, 0.12, 0.55)
-			_land.draw_line(_w2m(e[0], r), _w2m(e[1], r), col, 1.8 if int(e[2]) != RoadNet.EdgeKind.TRACK else 1.0, true)
+		if not rg.intersects(e.box, true):
+			continue
+		var line := PackedVector2Array()
+		for p: Vector2 in e.pts:
+			line.append(_w2m(p, r))
+		var track := int(e.kind) == RoadNet.EdgeKind.TRACK
+		_land.draw_polyline(line, Color(0.40, 0.25, 0.12, 0.55 if track else 0.9), 1.0 if track else 1.8, true)
 	# Zeichen (Beschriftungen überlappungsfrei: bei Gedränge nur die erste)
 	var placed: Array[Rect2] = []
 	for e in entries():

@@ -72,5 +72,5 @@ void fragment() {
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.0;   // G5: Außenring nur aus der Ferne – kein Glanz (siehe terrain.gdshader)
 	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
-	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
+	FOG = atmo_fog_far((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

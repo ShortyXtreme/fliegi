@@ -371,7 +371,7 @@ func _setup_world() -> void:
 	host.add_child(convoy_visual)
 	convoy_visual.setup(convoys)
 	if td != null and not td.roads.is_empty():
-		roads_visual = RoadsVisual.create(td.roads)
+		roads_visual = RoadsVisual.create(td.road_data())
 		host.add_child(roads_visual)
 	flak = FlakBatteries.new()
 	flak.name = "FlakBatteries"

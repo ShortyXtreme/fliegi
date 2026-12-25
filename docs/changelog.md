@@ -1,5 +1,27 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik-Reste (Branch grafik-reste)
+
+Offene Grafik-Punkte nach M4.7/G8–G10. Kartendaten (`terrain_main.res`) unverändert.
+
+- **Kartenrand/Horizont (PO-Befund „kantig und fleckig“):** Ursache der Kante: Die Kamera sieht 60 km, der Außenring reicht weiter und wurde dort abgeschnitten. Gelände, Außenring und Wasser laufen jetzt ab 24 km in genau die Farbe über, die der Himmel in dieselbe Richtung zeigt (bis 57 km vollständig, `atmo_fog_far`). Unter Forward+ (lavapipe) ohne Linie geprüft. Unter dem Compatibility-Renderer (OpenGL) bleibt ein dunkles Band: dort stellt Godot Himmel und Szene verschieden dar (Testszene: gleiche Farbe, Himmel (22,50,102), Nebel (89,124,170)).
+- **Kniekarte und Lagetisch-Karte:** zeichnen den geglätteten Verlauf wie die Welt (`RoadShape.map_lines`), Bäche als Spline wie die Wasserfläche (`RiverNet.map_line`).
+- **Flussbrücken:** Die Brückenkante des Straßennetzes lag 10–25 m neben dem Bauwerk, die Straßen endeten im Gras. Jetzt enden sie an den Rampenfüßen und schwenken in einem Bogen ein (`TerrainData.road_data`, `Bridges.ramp_ends`). Das gilt auch für die Kolonnen: Sie fahren über die Brücke, die Wege an beiden Flussbrücken sind dadurch etwas anders lang. Rampen folgen dem Gelände, verjüngen sich auf Straßenbreite, Böschung mit fleckigem Gras, Schotter durchgehend über Widerlager und Deck.
+- **Bachufer (Rautenmuster):** Der Gelände-Shader rechnet den Abstand zur Bachkante je Bildpunkt aus den Lauf-Segmenten (`RiverNet.creek_lookup`, 49 ms beim Laden, +8 MB VRAM) statt ihn aus dem 19,5-m-Raster zu interpolieren; Licht und Neigung in der Rinne geglättet.
+- **Gebäude:** Satteldächer mit Überstand, Fensterreihen, Tore mit Vordach, Sockel; breite Hallen mit mehreren Dachschiffen, Ölfeld mit Fördertürmen, Raffinerie mit Tanks, Holzplätze mit Stammstapeln (`building_mesh.gd`, höchstens 638 Dreiecke je Gebäude). Kollision und Treffer wie bisher (Grundflächen-Quader). Halle und Gefechtsstand unverändert.
+- **Scheinwerfergläser:** matt-gelblich statt reinweiß (im Fahrzeug-Shader an der Farbe des Bakes erkannt).
+- **Leistung (geschätzt, 1080p, nicht gemessen):**
+
+| Anteil | Niedrig | Mittel (GTX 1660) | Hoch (RTX 3070) |
+|---|---|---|---|
+| Horizont-Übergang (nur Pixel ab 24 km) | +0,1 ms | +0,1 … +0,2 ms | ≤ +0,1 ms |
+| Bach-Abstand (je nach Bachanteil im Bild) | +0,1 … +0,4 ms | +0,1 … +0,4 ms | +0,1 … +0,3 ms |
+| Gebäude, Rampen, Karten, Scheinwerfer | ≈ 0 | ≈ 0 | ≈ 0 |
+
+  Nichts davon rechnet je Bild auf der CPU. Die Kniekarte zeichnet 61 Linienzüge statt 925 Einzelstriche.
+- **Offen:** Auf dem Tester-PC ansehen. Das feine Rautenmuster auf nahen Wiesen (Periode wenige Meter, vermutlich Texturwiederholung) ist nicht das Bachufer-Raster und bleibt.
+- Tests `world/test_grafik_reste.gd` (4), `ui_m4/test_knee_map` angepasst. Bilder `docs/screens_grafik/rest_{vorher,nachher}_*.png` (`tools/screenshot_rest.gd`; Gelände-Ansichten Forward+ über lavapipe, Karten und Fahrzeuge OpenGL; „vorher“ Fahrzeuge = `g9_nachher_fahrzeuge.png`).
+
 ## M4.9 Hallen und Büro-Anbau (Branch m4-9-hallen, PO-Entscheidung 25.12.2026, `docs/arbeitsplaetze_konzept.md`)
 
 - **Gefechtsstand als Büro-Anbau (`OfficeAnnex`, `Gefechtsstand`):** Lagetisch, Steckbrett und alle Arbeitsplätze sind aus der Flugzeughalle in einen eigenen Raum hinten an der ersten Halle gezogen (18 × 10 m, Decke 3,0 m auf Querbalken, Teerpappendach). Durchgang in der Hallen-Rückwand: die Bogenwand des Modells wird durch eine gleich geformte Bretterwand mit Türöffnung (2,2 × 2,3 m, Zarge, offenes Türblatt, Schild „GEFECHTSSTAND“ mit Wandlampe auf der Hallenseite) ersetzt, die Hallen-Kollision bekommt dort eine Lücke. Wände außen Bretter, innen Lamberie bis Brüstungshöhe und gekalkter Putz, drei Fenster mit Sprossen. Die Halle selbst ist ganz frei.

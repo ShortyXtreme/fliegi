@@ -75,6 +75,14 @@ atmo_amb_col={
 "type": "vec4",
 "value": Vector4(0.33, 0.41, 0.55, 0.2)
 }
+atmo_horizon={
+"type": "vec4",
+"value": Vector4(0.147, 0.235, 0.386, 24000)
+}
+atmo_ground={
+"type": "vec4",
+"value": Vector4(0.085, 0.1, 0.055, 150)
+}
 cloud_noise_tex={
 "type": "sampler2D",
 "value": ""

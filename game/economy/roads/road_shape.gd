@@ -4,12 +4,16 @@ extends RefCounted
 ## Kartenplanung (Zickzack, 45°-Knicke). Hier wird der Verlauf geglättet – an genau einer Stelle für Sim
 ## (RoadNet.from_terrain: Kolonnen fahren den geglätteten Weg) und Darstellung (RoadsVisual: Spline durch
 ## dieselben Punkte). Verschoben werden nur Zwischenpunkte (zwei Straßen-/Feldwegkanten); Kreuzungen,
-## Enden, Brücken und Furten bleiben liegen. Rein rechnerisch und deterministisch.
+## Enden, Brücken und Furten bleiben liegen. Ausnahme (Grafik-Reste): Stehen Rampenfüße im Eingang
+## (TerrainData.road_data, „ramps“), rücken die Enden der Flussbrücken-Kanten dorthin und die Zufahrten
+## schwenken in einem Bogen ein. Rein rechnerisch und deterministisch.
 
 const ITERATIONS := 14
 const HEIGHT_ITERATIONS := 40
 ## Größte Verschiebung eines Punktes gegenüber dem geplanten Weg (m) – bleibt trocken (Uferabstand).
 const MAX_SHIFT := 22.0
+## Höchstens so viele Knoten vor einer Flussbrücke werden auf den Einschwenk-Bogen gelegt.
+const APPROACH_NODES := 3
 
 
 static func _open_kind(kind: int) -> bool:
@@ -21,17 +25,19 @@ static func smooth_nodes(roads: Dictionary) -> PackedVector3Array:
 	var nodes: PackedVector3Array = roads.get("nodes", PackedVector3Array())
 	var adj := adjacency(roads)
 	var edges: Array = roads.get("edges", [])
+	var planned := nodes.duplicate()
+	var fixed := _approaches(roads, adj, planned)
 	var inner := []   # [Knoten, Nachbar a, Nachbar b]
 	for v in nodes.size():
 		var es: Array = adj[v]
-		if es.size() != 2:
+		if es.size() != 2 or fixed.has(v):
 			continue
 		var e1: Dictionary = edges[es[0]]
 		var e2: Dictionary = edges[es[1]]
 		if not _open_kind(int(e1.get("kind", 0))) or not _open_kind(int(e2.get("kind", 0))):
 			continue
 		inner.append([v, other(e1, v), other(e2, v)])
-	var cur := nodes.duplicate()
+	var cur := planned.duplicate()
 	for it in ITERATIONS:
 		var nxt := cur.duplicate()
 		for t in inner:
@@ -40,11 +46,11 @@ static func smooth_nodes(roads: Dictionary) -> PackedVector3Array:
 			var da := Vector2(p.x - cur[t[1]].x, p.z - cur[t[1]].z).length()
 			var db := Vector2(p.x - cur[t[2]].x, p.z - cur[t[2]].z).length()
 			p.y = lerpf(cur[v].y, lerpf(cur[t[1]].y, cur[t[2]].y, da / maxf(da + db, 0.01)), 0.5)
-			var d := Vector2(p.x - nodes[v].x, p.z - nodes[v].z)
+			var d := Vector2(p.x - planned[v].x, p.z - planned[v].z)
 			if d.length() > MAX_SHIFT:
 				d = d.normalized() * MAX_SHIFT
-				p.x = nodes[v].x + d.x
-				p.z = nodes[v].z + d.y
+				p.x = planned[v].x + d.x
+				p.z = planned[v].z + d.y
 			nxt[v] = p
 		cur = nxt
 	# Höhen (nur Sim: Lkw-Ziele, Steigung) getrennt ausgleichen: gleichmäßige Steigung zwischen den Festpunkten
@@ -58,6 +64,78 @@ static func smooth_nodes(roads: Dictionary) -> PackedVector3Array:
 			p.y = lerpf(p.y, lerpf(a.y, b.y, da / maxf(da + db, 0.01)), 0.5)
 			cur[t[0]] = p
 	return cur
+
+
+## Zufahrten der Flussbrücken in planned setzen: Brückenende auf den Rampenfuß, die Knoten davor auf
+## eine Bézier-Kurve, die in Brückenrichtung einläuft. Liefert die festgelegten Knoten {Index: true}.
+static func _approaches(roads: Dictionary, adj: Array, planned: PackedVector3Array) -> Dictionary:
+	var fixed := {}
+	var edges: Array = roads.get("edges", [])
+	var ramps: Dictionary = roads.get("ramps", {})
+	for ei in ramps:
+		var e: Dictionary = edges[ei]
+		for side in 2:
+			var v: int = int(e.a) if side == 0 else int(e.b)
+			var end: Vector3 = ramps[ei].pos[side]
+			var out: Vector3 = end - ramps[ei].mid
+			out = Vector3(out.x, 0, out.z).normalized()
+			# Kette von der Brücke weg (nur Durchgangsknoten offener Straßen)
+			var chain: Array[int] = []
+			var prev := v
+			var via: int = ei
+			while chain.size() <= APPROACH_NODES:
+				var es: Array = adj[prev]
+				if es.size() != 2:
+					break
+				var nxt: int = es[1] if es[0] == via else es[0]
+				if not _open_kind(int(edges[nxt].get("kind", 0))):
+					break
+				via = nxt
+				prev = other(edges[nxt], prev)
+				chain.append(prev)
+			planned[v] = end
+			fixed[v] = true
+			var k := mini(chain.size(), APPROACH_NODES)
+			if k < 2:
+				continue
+			var p0 := planned[chain[k - 1]]
+			var h := clampf(p0.distance_to(end) * 0.3, 25.0, 70.0)
+			var back: Vector3 = planned[chain[k]] if chain.size() > k else p0 * 2.0 - end
+			var p1 := p0 + (p0 - back).normalized() * h
+			var p2 := end + out * h
+			for i in k - 1:
+				var t := 1.0 - float(i + 1) / k
+				planned[chain[i]] = p0.bezier_interpolate(p1, p2, end, t)
+				fixed[chain[i]] = true
+	return fixed
+
+
+## Grafik-Reste: Linienzüge für die Karten (Kniekarte, Lagetisch) – derselbe Verlauf wie in der Welt.
+## [{pts: PackedVector2Array (x, z), kind, width, box: Rect2}]; Brücken und Furten als gerade Stücke.
+static func map_lines(roads: Dictionary, step := 25.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if roads.is_empty():
+		return out
+	for ch in chains(roads):
+		var line := PackedVector2Array()
+		for p in spline(ch.pts, step):
+			line.append(Vector2(p.x, p.z))
+		out.append(_map_line(line, int(ch.kind), float(ch.width)))
+	var nodes := smooth_nodes(roads)
+	for e in roads.get("edges", []):
+		if not _open_kind(int(e.get("kind", 0))):
+			var a := nodes[int(e.a)]
+			var b := nodes[int(e.b)]
+			out.append(_map_line(PackedVector2Array([Vector2(a.x, a.z), Vector2(b.x, b.z)]),
+				int(e.get("kind", 0)), float(e.get("width", 4.0))))
+	return out
+
+
+static func _map_line(line: PackedVector2Array, kind: int, width: float) -> Dictionary:
+	var box := Rect2(line[0], Vector2.ZERO)
+	for p in line:
+		box = box.expand(p)
+	return {pts = line, kind = kind, width = width, box = box.grow(1.0)}
 
 
 static func adjacency(roads: Dictionary) -> Array:

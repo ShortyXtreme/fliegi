@@ -28,6 +28,12 @@ void fragment() {
 	float rough = orm.g;
 	float metal = orm.b;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	// Grafik-Reste: Scheinwerfergläser (hell und glatt im Bake) wirkten reinweiß – gelbliches Streuglas
+	// Erkannt an der Farbe des Bakes (helles Creme, r ≈ g > b) – die Rauheitskarte ist dafür zu grob
+	float lens = smoothstep(0.55, 0.65, alb.r) * (1.0 - smoothstep(0.04, 0.08, abs(alb.r - alb.g)))
+		* smoothstep(0.6, 0.66, alb.b / max(alb.r, 0.001)) * (1.0 - smoothstep(0.9, 0.93, alb.b / max(alb.r, 0.001)));
+	alb = mix(alb, vec3(0.52, 0.44, 0.26), lens);
+	rough = mix(rough, 0.75, lens);   // matt: die Sonnenspiegelung überstrahlte zu Weiß
 	float height = 0.0;
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
@@ -77,6 +83,7 @@ void fragment() {
 	}
 	ALBEDO = alb;
 	METALLIC = metal;
+	SPECULAR = mix(0.5, 0.15, lens);
 	ROUGHNESS = rough;
 	AO = ao;
 }

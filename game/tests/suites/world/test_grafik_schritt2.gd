@@ -60,7 +60,7 @@ func test_atmosphere_shared_and_godot_fog() -> Array:
 	var missing := []
 	for p in users:
 		var c := _code(p)
-		if not (c.contains("atmosphere.gdshaderinc") and c.contains("FOG = atmo_fog(")):
+		if not (c.contains("atmosphere.gdshaderinc") and (c.contains("FOG = atmo_fog(") or c.contains("FOG = atmo_fog_far("))):
 			missing.append(p.get_file())
 	var sky := _code("res://world/terrain/sky_hdri.gdshader")
 	var sky_ok := sky.contains("atmo_scatter(") and sky.contains("atmosphere.gdshaderinc")

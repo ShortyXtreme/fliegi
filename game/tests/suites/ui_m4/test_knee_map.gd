@@ -66,8 +66,27 @@ func test_terrain_layers_available() -> Array:
 	var roads: int = (td.roads.get("edges", []) as Array).size()
 	var rivers: int = td.waters.size()
 	k._build_roads()
-	var ok: bool = roads > 0 and rivers > 0 and k._roads.size() == roads
-	return [ok, "Straßenkanten %d (gezeichnet %d), Wasserläufe %d" % [roads, k._roads.size(), rivers]]
+	# Grafik-Reste: gezeichnet werden geglättete Züge statt Einzelkanten – jede Kante muss auf einem liegen
+	var sm := RoadShape.smooth_nodes(td.road_data())
+	var missing := 0
+	for e in td.roads.edges:
+		var m := (sm[int(e.a)] + sm[int(e.b)]) * 0.5
+		var p := Vector2(m.x, m.z)
+		var found := false
+		for l in k._roads:
+			if not (l.box as Rect2).grow(60.0).has_point(p):
+				continue
+			var pts: PackedVector2Array = l.pts
+			for n in range(1, pts.size()):
+				if Geometry2D.get_closest_point_to_segment(p, pts[n - 1], pts[n]).distance_to(p) < 40.0:
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			missing += 1
+	var ok: bool = roads > 0 and rivers > 0 and missing == 0 and k._waters.size() == rivers
+	return [ok, "Straßenkanten %d (ohne Linie %d, Züge %d), Wasserläufe %d" % [roads, missing, k._roads.size(), k._waters.size()]]
 
 
 func test_no_own_position_by_default() -> Array:

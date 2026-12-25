@@ -167,7 +167,7 @@ func _paint() -> void:
 
 func _paint_waters(td: TerrainData, wr: Rect2) -> void:
 	for ch in td.waters:
-		var pts: PackedVector2Array = ch.pts
+		var pts := RiverNet.map_line(ch, 40.0)
 		var line := PackedVector2Array()
 		for p in pts:
 			line.append(world_to_px(p, wr))
@@ -178,19 +178,22 @@ func _paint_waters(td: TerrainData, wr: Rect2) -> void:
 
 
 func _paint_roads(td: TerrainData, wr: Rect2) -> void:
-	if td.roads.is_empty():
-		return
-	var nodes: PackedVector3Array = td.roads.get("nodes", PackedVector3Array())
-	for e in td.roads.get("edges", []):
-		var a: Vector3 = nodes[int(e.a)]
-		var b: Vector3 = nodes[int(e.b)]
-		var pa := world_to_px(Vector2(a.x, a.z), wr)
-		var pb := world_to_px(Vector2(b.x, b.z), wr)
-		if int(e.get("kind", 0)) == RoadNet.EdgeKind.TRACK:
-			_canvas.draw_line(pa, pb, Color(ROAD, 0.55), 1.5, true)
-		else:
-			_canvas.draw_line(pa, pb, Color(INK, 0.8), 5.0, true)
-			_canvas.draw_line(pa, pb, Color(0.93, 0.80, 0.55), 2.6, true)
+	var lines: Array = []   # [PackedVector2Array (Pixel), Feldweg]
+	for l in RoadShape.map_lines(td.road_data(), 40.0):
+		var px := PackedVector2Array()
+		for p: Vector2 in l.pts:
+			px.append(world_to_px(p, wr))
+		lines.append([px, int(l.kind) == RoadNet.EdgeKind.TRACK])
+	# erst Feldwege, dann alle Randlinien, dann alle Füllungen (keine Nähte an Kreuzungen)
+	for l in lines:
+		if l[1]:
+			_canvas.draw_polyline(l[0], Color(ROAD, 0.55), 1.5, true)
+	for l in lines:
+		if not l[1]:
+			_canvas.draw_polyline(l[0], Color(INK, 0.8), 5.0, true)
+	for l in lines:
+		if not l[1]:
+			_canvas.draw_polyline(l[0], Color(0.93, 0.80, 0.55), 2.6, true)
 
 
 func _paint_airfields(td: TerrainData, wr: Rect2, font: Font) -> void:
