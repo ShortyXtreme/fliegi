@@ -16,6 +16,7 @@ var seated := false
 var hip_local := Vector3.ZERO
 var knee_local := Vector3.ZERO
 var foot_local := Vector3.ZERO
+var hand_local := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -64,7 +65,7 @@ func sit() -> void:
 	_turn(sk, b.call("Spine"), side, deg_to_rad(-12.0))     # Oberkörper leicht über das Pult
 	for arm in [["LeftUpperArm", "LeftLowerArm"], ["RightUpperArm", "RightLowerArm"]]:
 		_turn(sk, b.call(arm[0]), side, deg_to_rad(35.0))
-		_turn(sk, b.call(arm[1]), side, deg_to_rad(45.0))
+		_turn(sk, b.call(arm[1]), side, deg_to_rad(-45.0))     # Unterarm waagerecht nach vorn (aufs Pult)
 	_turn(sk, b.call("Head"), side, deg_to_rad(18.0))      # Blick aufs Papier
 	# Hüfte auf die Sitzfläche, Blickrichtung zum Pult (−Z)
 	var rel := OfficeAnnex._rel(model, sk)
@@ -78,6 +79,7 @@ func sit() -> void:
 	hip_local = to_local.call(b.call("Hips"))
 	knee_local = to_local.call(b.call("LeftLowerLeg"))
 	foot_local = to_local.call(foot)
+	hand_local = to_local.call(b.call("LeftHand"))
 	seated = true
 
 

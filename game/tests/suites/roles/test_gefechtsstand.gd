@@ -517,7 +517,8 @@ func test_annex_door_lamps_figures() -> Array:
 	var figs := g.figures.values()
 	var seated := figs.size() == 4 and figs.all(func(f): return (f as DeskFigure).model == null or ((f as DeskFigure).seated \
 		and absf((f as DeskFigure).hip_local.y - DeskFigure.SEAT_Y) < 0.05 and (f as DeskFigure).knee_local.z < (f as DeskFigure).hip_local.z - 0.2 \
-		and (f as DeskFigure).foot_local.y < (f as DeskFigure).knee_local.y - 0.2))
+		and (f as DeskFigure).foot_local.y < (f as DeskFigure).knee_local.y - 0.2 \
+		and (f as DeskFigure).hand_local.y < 0.95 and (f as DeskFigure).hand_local.z < -0.4))      # Unterarme auf dem Pult
 	var all_ai := figs.all(func(f): return (f as Node3D).visible)
 	rs.request_take(1, B, S)
 	g.update_figures()

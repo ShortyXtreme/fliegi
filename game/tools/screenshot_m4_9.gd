@@ -20,19 +20,23 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _shot(name: String, frames := 4) -> void:
+func _shot(name: String, frames := 2) -> void:
 	for i in frames:
 		await process_frame
 	var img := root.get_texture().get_image()
-	var p := out_dir.path_join("m4_9_%s.png" % name)
+	var p := out_dir.path_join("m4_9_nachher_%s.png" % name)
 	img.save_png(p)
 	print("gespeichert: ", p, " nach ", Time.get_ticks_msec() / 1000.0, " s")
 
 
 func _wait(s: float) -> void:
-	await create_timer(s).timeout
-	await process_frame
-	await process_frame
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	while Time.get_ticks_msec() - t0 < int(s * 1000.0) or n < 2:
+		await process_frame
+		n += 1
+		if n % 5 == 0:
+			_log("Bild %d" % n)
 
 
 func _node(n: Node, nm: String) -> Node:
@@ -160,7 +164,7 @@ func _run() -> void:
 	await _wait(0.6)
 	await _shot("2_tuer_anbau")
 	# 3: Anbau von der Ecke: Lagetisch mit Teppich, Hängelampen am Balken, Staub im Lichtkegel, Schreibstube
-	_camera(hall.to_global(Vector3(5.8, 2.15, 10.2)), hall.to_global(Vector3(-3.0, 0.9, 15.5)), 70.0)
+	_camera(hall.to_global(Vector3(-6.2, 2.2, 9.8)), hall.to_global(Vector3(2.0, 0.9, 16.0)), 72.0)
 	await _wait(0.6)
 	await _shot("3_anbau_lagetisch")
 	# 4: Arbeitsplatz-Ecke Flugleitung/Werkstatt mit KI-Figuren, Tischlampen, Aktenschrank
