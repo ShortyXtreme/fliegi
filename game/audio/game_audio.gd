@@ -192,13 +192,17 @@ static func stream(n: String) -> AudioStream:
 	var v: Array = _variants.get(n, [])
 	if v.size() > 1:
 		return v[randi() % v.size()]
-	return _streams.get(n)
+	return _streams.get(n, _synth.get(n))
 
 
 ## M4.8: zur Laufzeit erzeugten Klang anmelden (SynthBells: Tischglocke, Feldtelefon).
 static func register_stream(n: String, s: AudioStream) -> void:
 	if s != null:
-		_streams[n] = s
+		_synth[n] = s
+
+
+## M4.8: zur Laufzeit erzeugte Klänge (eigene Liste – loaded_count/Diagnose zählen nur Dateien).
+static var _synth := {}
 
 
 ## Klang stammt aus einer echten Aufnahme (nicht prozedural)?

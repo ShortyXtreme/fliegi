@@ -459,7 +459,8 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	var front_depth: float = Workplaces.AREA_Z.x - AirfieldOps.HANGAR_FRONT_Z
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
-	var ok: bool = meshes <= 80 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
+	# M4.8: +13 bewegliche Teile (Fähnchen am Fahrtenbrett, Alarm- und Tischglocke, Stimmkarten) – nicht zusammenfassbar
+	var ok: bool = meshes <= 90 and g.merged > 200 and front_free and in_area and inside_hall and far < 12.0 and points == 1 + 5 + 5 + 1 and front_depth >= 9.0 and table_ok
 	return [ok, "Meshes %d (zusammengefasst %d), Vorderteil frei %s (%.1f m tief), im Bereich %s, in der Halle %s, weitester Platz %.1f m vom Lagetisch, Interaktionspunkte %d, Lagetisch %s" % [
 		meshes, g.merged, front_free, front_depth, in_area, inside_hall, far, points, table_ok]]
 
@@ -742,7 +743,7 @@ func test_operations_file_workshop_m4_7() -> Array:
 	var cols: Array = d.sections[2].cols
 	var avgas: Array = cols.filter(func(c): return c.label == Goods.display_name(Goods.AVGAS))
 	var stock_ok := not avgas.is_empty() and float(avgas[0].cap) > 0.0 and is_equal_approx(float(avgas[0].min), 2000.0)
-	var text := var_to_str(d)
+	var text := var_to_str(d.sections.filter(func(sec): return int(sec.get("page", 0)) == 0))   # M4.8: Blatt „Maschinen“
 	var no_enemy := not text.contains("Raffinerie") and not text.contains("Feindziel")
 	var sup := OperationsFile.data(Workplaces.SUPPLY, view, 125.0)
 	var sup_ok: bool = not (sup.sections as Array).is_empty() and not var_to_str(sup).contains("Feindziel")   # M4.8: eigene Blätter
