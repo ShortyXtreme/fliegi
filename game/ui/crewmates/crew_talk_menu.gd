@@ -62,6 +62,7 @@ static func options_for(ro: CrewRoster, p: Persona, p_peer: int) -> Array:
 func _build(p: Persona) -> void:
 	var panel := PanelContainer.new()
 	panel.theme = PeriodTheme.make()
+	panel.add_theme_stylebox_override("panel", PeriodTheme.sb(Color(0.93, 0.89, 0.78), Color(0.35, 0.24, 0.14), 2, 3))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(360, 0)
 	panel.position = Vector2(-180, -110)
@@ -69,9 +70,11 @@ func _build(p: Persona) -> void:
 	_box = VBoxContainer.new()
 	panel.add_child(_box)
 	var head := Label.new()
+	head.add_theme_color_override("font_color", Color(0.15, 0.10, 0.05))
 	head.text = "%s – %s" % [p.full_name(), Persona.POST_NAMES[p.post]]
 	_box.add_child(head)
 	var what := Label.new()
+	what.add_theme_color_override("font_color", Color(0.30, 0.22, 0.12))
 	what.text = CrewMind.describe(p.activity)
 	_box.add_child(what)
 	for i in options.size():
