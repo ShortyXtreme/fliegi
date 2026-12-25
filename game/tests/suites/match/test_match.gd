@@ -94,8 +94,8 @@ func test_match_smoke_services() -> Array:
 		miss.append("Funkkanäle %d" % g.hud.ground_hud.channels.size())
 	if m.table == null or m.table.point == null or m.table.point.get_action(PlanningTable.ACTION_ID).is_empty():
 		miss.append("Planungstisch")
-	elif m.table.global_position.distance_to(g.blue_ops.layout.to_scene(g.blue_ops.layout.hangar)) > 15.0:
-		miss.append("Tisch nicht in der Halle")
+	elif m.post == null or not Workplaces.in_area(m.post.to_local(m.table.global_position)):
+		miss.append("Tisch nicht im Gefechtsstand")      # M4.9/M4.9b: im Büro-Anbau hinter der (größeren) Halle
 	if m.hud == null or m.hud.prompt == null or m.hud.end_screen == null:
 		miss.append("MatchHud")
 	var err := _errors()
