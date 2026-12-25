@@ -41,6 +41,10 @@ Offene Grafik-Punkte nach M4.7/G8–G10. Kartendaten (`terrain_main.res`) unver�
 - **KI-Figuren:** sitzen mit den Unterarmen auf dem Pult; wer ein Pult öffnet, bekommt den Stuhl (Figur weg, auch ohne Rollenwechsel).
 - Neu `match/test_match.gd::test_match_aircraft_in_halls_m4_9` (echte Partie mit Hallen-Aufstellung: alle Maschinen beider Nationen in Hallen verteilt, Motor gesperrt, Spieler im Anbau, KI mit Auftrag bestellt den Schlepper, Funk kennt „Hinausschleppen“, keine Log-Fehler); angepasst `test_match_starts_on_foot_in_hall_m4_7` (Start im Anbau), `roles/test_arbeitsplaetze_b.gd::test_server_requests_m4_8` (9 statt 6 RPCs).
 - Bilder `docs/screens_m4_9/` (`tools/screenshot_m4_9.gd`, OpenGL/Compatibility unter xvfb, 1280 × 720 – llvmpipe braucht mit den Anbau-Lichtern ≈ 30 s je Bild): `m4_9_vorher_*` = Stand M4.8 (Gefechtsstand in der Halle, aus `screens_gefechtsstand/`), `m4_9_nachher_1_halle_maschinen` (zwei Maschinen in der Halle, Tor offen, Tür zum Anbau), `_2_tuer_anbau`, `_3_anbau_lagetisch` (Teppich, Lampen am Balken, Lichtkegel, Steckbrett), `_4_pulte_figuren` (sitzende KI-Figuren, Tischlampen, Aktenschränke, Fenster), `_5_forschung_bewaffnung` (Wunschzettel), `_6_schlepper`, `_7_werkstatt_wuensche` (Blatt „Wünsche“). Unter Vulkan/Forward+ nicht geprüft (Helligkeit des Anbaus, ReflectionProbe-Umgebungslicht).
+## M4.9 Funk-Anfragen
+- Offene Anfragen lassen sich am Controller beantworten: Funkmenü (im Flug L3, am Boden LB) zeigt „Anfrage annehmen“, „Anfrage ablehnen“, „Anfrage: KI entscheidet“. Y/N/U bleibt.
+- Die Einblendung nennt je nach Eingabegerät Tasten oder Funkmenü.
+- „Begleitschutz“ und „Aufklärungsflug“ melden ohne freie Maschine nicht mehr „erledigt“: Funk „Keine Maschine frei“, der Laufzettel bleibt offen (Rückfrage an den Absender).
 
 ## M4.9 Prüfung und Fehlerbehebung (Branch pruefung-m4-9, `docs/pruefung_m4_9.md`)
 

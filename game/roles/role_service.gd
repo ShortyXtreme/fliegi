@@ -20,9 +20,9 @@ var extra_human_roles: Array[int] = []
 enum Automation { SUGGEST, ROUTINE, FULL }
 ## Übergabezettel beim Einsteigen ins Cockpit (Recherche 3.0 D).
 enum Policy { AS_BEFORE, SPARING, AGGRESSIVE }
-enum Result { OK, NOT_SERVER, BAD_NATION, BAD_ROLE, NOT_OCCUPANT, OCCUPIED, NOT_ALLOWED, INVALID }
+enum Result { OK, NOT_SERVER, BAD_NATION, BAD_ROLE, NOT_OCCUPANT, OCCUPIED, NOT_ALLOWED, INVALID, NO_AIRCRAFT }
 const RESULT_TEXT := ["ok", "nur Server", "falsche Nation", "unbekannte Rolle", "Rolle nicht besetzt von dir",
-	"Rolle besetzt", "Befehl nicht erlaubt", "ungültig"]
+	"Rolle besetzt", "Befehl nicht erlaubt", "ungültig", "keine Maschine frei"]
 
 ## Befehl angenommen und eingereiht (seq = laufende Nummer, Aktionsprotokoll/Rückgängig).
 signal command_queued(seq: int, nation: int, role: int, peer: int, cmd: Dictionary)

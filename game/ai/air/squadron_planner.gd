@@ -324,6 +324,22 @@ func _on_structure_state(id: int, _old: int, new_state: int) -> void:
 			{structure_id = id, pos = s.position}, 180.0, 0, &"accept")
 
 
+## M4.9: Warum eine angenommene Begleitschutz- bzw. Aufklärungsanfrage nichts starten würde:
+## &"no_aircraft", &"gone" (Kolonne gibt es nicht mehr) oder &"" (geht, auch ohne Planer).
+static func blocked_reason(r: RequestBus.Request) -> StringName:
+	if r == null or (r.kind != &"escort" and r.kind != &"recon_flight"):
+		return &""
+	var sp := of(r.nation)
+	if sp == null:
+		return &""
+	if r.kind == &"escort":
+		var cs := ConvoyService.current
+		var c: Convoy = cs.get_convoy(int(r.payload.get("convoy_id", 0))) if cs != null else null
+		if c == null or c.trucks.is_empty():
+			return &"gone"
+	return &"no_aircraft" if sp.free_aircraft() < 1 else &""
+
+
 ## Angenommene Begleitschutz-Anfrage -> PATROL über der Kolonne (10 min).
 func _on_request(r: RequestBus.Request, choice: StringName) -> void:
 	if r.nation != nation_id or choice != &"accept":

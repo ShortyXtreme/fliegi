@@ -60,6 +60,7 @@ func _process(_dt: float) -> void:
 	var ctx := _context()
 	var flight := ctx == InputBindings.Context.FLIGHT
 	_place_clock(flight)
+	_link_radio(flight)
 	focus.visible = flight
 	if flight and setup != null and setup.game != null:
 		var pl: Aircraft = setup.game.get("player_aircraft")
@@ -68,6 +69,15 @@ func _process(_dt: float) -> void:
 		focus.camera = cam.camera if cam != null else null
 	if view_map != null and ctx != InputBindings.Context.CREW and ctx != InputBindings.Context.DRIVE:
 		close_view_map()
+
+
+## M4.9: offene Anfragen stehen auch im Funkmenü (Controller).
+func _link_radio(flight: bool) -> void:
+	prompt.radio_action = &"radio_flight" if flight else &"crew_wheel"
+	var h = setup.game.get("hud") if setup != null and setup.game != null else null
+	var gh: GroundHud = h.get("ground_hud") if h != null else null
+	if gh != null and gh.radio != null:
+		gh.radio.request_prompt = prompt
 
 
 ## M4.7 (Nebenbefund Feedback M4.6): die Uhr stand oben links am Rand (Anker ohne Größe). Jetzt oben Mitte;
@@ -88,14 +98,17 @@ func _place_clock(flight: bool) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev.is_echo():
 		return
+	var choice := &""
 	if ev.is_action_pressed(&"request_accept"):
-		if prompt.answer(&"accept"):
-			get_viewport().set_input_as_handled()
+		choice = &"accept"
 	elif ev.is_action_pressed(&"request_decline"):
-		if prompt.answer(&"decline"):
-			get_viewport().set_input_as_handled()
+		choice = &"decline"
 	elif ev.is_action_pressed(&"request_ai"):
-		if prompt.answer(&"ai"):
+		choice = &"ai"
+	if choice != &"":
+		# auch wenn die Annahme nicht geht (keine Maschine frei), ist die Taste verbraucht
+		if prompt.current_request() != null:
+			prompt.answer(choice)
 			get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed(&"map_view"):
 		var ctx := _context()
