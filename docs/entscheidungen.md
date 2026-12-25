@@ -37,6 +37,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 20.12.2026 | **Lagetisch + Arbeitsplätze:** Lagetisch (3D) = gemeinsames Lagebild und Ort großer Entscheidungen (Abstimmung bei Lagebesprechung); Rollenarbeit an eigenen Arbeitsplätzen im Zeitstil, getrennt aber kurze Wege (Gefechtsstand mit Lagetisch/Nachschub/Aufklärung, Werkstatt in der Halle, Platzleitung im Turm, Piloten im Bereitschaftsraum); Rollenwahl am Steckbrett am Eingang; Aufklärung muss Ziele auf den Lagetisch stecken; Anforderungen per Laufzettel/Telefon. Details: docs/arbeitsplaetze_konzept.md |
 | 21.12.2026 | **Änderung Arbeitsplätze:** Kein eigenes Gefechtsstand-Gebäude und keine verteilten Orte – **alle Arbeitsplätze als Tische in der Halle rund um den Planungstisch** (abgegrenzter Bereich, Halle bleibt für Flugzeuge nutzbar); Steckbrett in der Halle. Übrige Regeln vom 20.12. bleiben. |
 
+| 25.12.2026 | Hallen + Flugzeuge (PO) | Flugzeuge stehen am Start und nach Neubau in den verschiedenen Hallen des Platzes und müssen hinausgeschleppt werden (KI per Befehl oder selbst ziehen). Der Gefechtsstand (Tische, Steckbrett, Lagetisch) zieht aus der Flugzeughalle in einen Büro-Anbau hinten an der Halle. Halle aufräumen: Lampen hängen an Trägern/stehen auf Tischen, nichts „hineingeworfen“. |
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
 |---|---|---|
