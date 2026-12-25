@@ -183,6 +183,19 @@ static func figure(kind: StringName) -> Mesh:
 			box(st, Vector3(0.0, 0.0032, 0), Vector3(0.046, 0.0005, 0.0012), Color(0.9, 0.88, 0.8))
 			cyl(st, Vector3(0.019, 0.007, 0.014), 0.007, 0.007, 0.012, 12, W, Basis(Vector3(0, 0, 1), PI * 0.5), true)
 			cyl(st, Vector3(-0.02, 0.012, -0.012), 0.0008, 0.0008, 0.024, 6, Color(0.8, 0.8, 0.78))
+		&"pin":
+			# Stecknadel mit rotem Kopf (frisch gesteckt)
+			cyl(st, Vector3(0, 0.014, 0), 0.0006, 0.0003, 0.028, 6, Color(0.8, 0.8, 0.82))
+			cyl(st, Vector3(0, 0.030, 0), 0.0032, 0.0040, 0.0035, 10)
+			cyl(st, Vector3(0, 0.0335, 0), 0.0010, 0.0032, 0.0035, 10)
+		&"melder":
+			# kleine Holzfigur eines Melders: Beine, Mantel, Kopf mit Mütze, Meldetasche
+			box(st, Vector3(-0.0022, 0.006, 0), Vector3(0.0028, 0.012, 0.0032), DARK)
+			box(st, Vector3(0.0022, 0.006, 0), Vector3(0.0028, 0.012, 0.0032), DARK)
+			cyl(st, Vector3(0, 0.019, 0), 0.0036, 0.0055, 0.015, 10)
+			cyl(st, Vector3(0, 0.0295, 0), 0.0030, 0.0030, 0.0055, 10, Color(1.0, 0.82, 0.66))
+			cyl(st, Vector3(0, 0.0335, 0), 0.0032, 0.0034, 0.0025, 10, DARK)
+			box(st, Vector3(0.0055, 0.016, 0), Vector3(0.0022, 0.005, 0.005), Color(0.55, 0.38, 0.22))
 		&"string":
 			box(st, Vector3(0, 0, 0.5), Vector3(0.0009, 0.0009, 1.0))
 		&"slip":

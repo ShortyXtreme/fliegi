@@ -29,7 +29,7 @@ func attach(p_channels: Array, nation: int, peer := 1) -> void:
 	for ch in channels:
 		var c := ch as RadioChannel
 		if c != null and CHANNEL_ROLE.has(c.number):
-			c.receiver = _receive.bind(c)
+			c.receiver = _receive      # M4.9: nicht an c binden – der Kanal hielte sich sonst selbst (Speicherleck)
 			if not c.request_sent.is_connected(_on_request_sent):
 				c.request_sent.connect(_on_request_sent)
 	if not _connected:
@@ -101,7 +101,13 @@ static func _pos_of(target: Node, view: NationView) -> Vector3:
 
 
 ## KI-Empfänger (RadioChannel.receiver): Rückgabe 1 = angenommen.
-func _receive(code: int, target: Node, _channel_id: StringName, ch: RadioChannel) -> int:
+func _receive(code: int, target: Node, channel_id: StringName) -> int:
+	var ch: RadioChannel = null
+	for x in channels:
+		if (x as RadioChannel).id == channel_id:
+			ch = x
+	if ch == null:
+		return 0
 	var role: int = CHANNEL_ROLE.get(ch.number, -1)
 	var b := build(code, target, role)
 	var rs := RoleService.current

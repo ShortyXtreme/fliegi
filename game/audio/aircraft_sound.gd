@@ -98,7 +98,7 @@ static func layer_weight(refs: Array[float], i: int, r: float) -> float:
 static func sound_rpm(rpm: float, lo: float, hi: float, refs: Array[float]) -> float:
 	if refs.is_empty():
 		return rpm
-	var g := log(refs[-1] / refs[0]) / log(hi / lo)
+	var g := log(refs[-1] / refs[0]) / maxf(log(hi / lo), 1e-3)     # M4.9: kein NaN bei hi == lo
 	return refs[0] * pow(maxf(rpm, 1.0) / lo, g)
 
 

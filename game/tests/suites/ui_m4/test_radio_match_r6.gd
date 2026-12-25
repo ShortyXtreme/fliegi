@@ -167,6 +167,7 @@ func test_no_stock_numbers_in_hud() -> Array:
 	p.setup(NationView.new(B), MapAccess.Access.VIEW, 1)
 	if digit.search(p.header_text(0.0)) != null:
 		bad.append(p.header_text(0.0))
+	p.free()          # nie in den Baum gehängt – sonst „41 ObjectDB instances leaked“ am Ende des Testlaufs
 	return [bad.is_empty() and ms.size() == 1, "Texte mit Zahlen: %s, Marker %d" % [bad, ms.size()]]
 
 

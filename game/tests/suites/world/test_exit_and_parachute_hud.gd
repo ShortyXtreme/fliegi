@@ -49,3 +49,21 @@ func test_parachute_hides_flight_data() -> Array:
 	g.queue_free()
 	await _step(2)
 	return [before and hidden, "vorher sichtbar %s, am Fallschirm ausgeblendet %s" % [before, hidden]]
+
+
+## M4.9 (Durchsicht K12, Feedback M4.6 L16): am Wrack laufen keine Flugdaten weiter.
+func test_wreck_hides_flight_data() -> Array:
+	var g: Game = await _game()
+	var pa := g.player_aircraft
+	await _step(10)
+	var ch: CombatHud = g.hud.combat
+	var before: bool = ch.flight_panel.visible
+	pa.damage.is_destroyed = true
+	await _step(5)
+	var burning: bool = ch.flight_panel.visible                 # Ausstieg noch möglich: Daten bleiben
+	pa.damage.outcome = DamageModel.Outcome.CRASHED
+	await _step(5)
+	var hidden: bool = not ch.flight_panel.visible and not ch.switch_panel.visible and not ch.compass.visible
+	g.queue_free()
+	await _step(2)
+	return [before and burning and hidden, "vorher %s, Ausstieg möglich %s, Wrack ausgeblendet %s" % [before, burning, hidden]]
