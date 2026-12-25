@@ -127,6 +127,7 @@ func _markers_changed() -> void:
 			c = ps.instantiate()
 			c.position = p
 			visual.add_child(c)
+			WeatherMaterials.apply(c, "holz")
 		else:
 			c = _box(Vector3(0.6, 0.3, 0.35), p + Vector3(0, 0.15, 0), Color(0.36, 0.4, 0.24))
 		_crate_meshes.append(c)

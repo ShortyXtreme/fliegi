@@ -39,6 +39,7 @@ var age := 0.0
 
 var _model: Node3D
 var _rubble: Node3D
+var _scorch: MeshInstance3D
 var _smoke_p: GPUParticles3D
 var _fire_p: GPUParticles3D
 var _scaffold: Node3D
@@ -241,12 +242,31 @@ func _build_model() -> void:
 	# Gebäude: Halle + Dach, bei Produktion ein Schornstein
 	var hall := _box(Vector3(fp.x, fp.y * 0.8, fp.z), Vector3(0, fp.y * 0.4, 0), col, _model)
 	var roof := _box(Vector3(fp.x * 1.04, fp.y * 0.2, fp.z * 1.04), Vector3(0, fp.y * 0.9, 0), col.darkened(0.35), _model)
+	var production := d != null and d.category == StructureDef.Category.PRODUCTION
 	if at_airfield() and GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG:
 		# M4.1: am Platz Bretterschuppen wie Flugleitung/Schuppen (AirfieldDressing) statt Farbquader
 		hall.material_override = AirfieldDressing.wood_mat("bretter", col, -fp.y * 0.4, true, 2.4)
-		roof.material_override = AirfieldDressing.wood_mat("farbe", col.darkened(0.45), -fp.y * 0.1, false, 2.2)
-	if d != null and d.category == StructureDef.Category.PRODUCTION:
-		_box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25), col.darkened(0.2), _model)
+	elif WeatherMaterials.enabled():
+		# Grafik G9: Werke aus Ziegeln, Lager und Übriges aus Beton bzw. Brettern
+		if production:
+			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
+					Color(0.36, 0.17, 0.11), Color(0.5, 0.47, 0.42), -fp.y * 0.4)
+		elif GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG and d != null \
+				and d.category == StructureDef.Category.STORAGE:
+			hall.material_override = AirfieldDressing.wood_mat("bretter", col, -fp.y * 0.4, true, 2.4)
+		else:
+			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.BETON,
+					col.darkened(0.15), col.lightened(0.1), -fp.y * 0.4)
+	if WeatherMaterials.enabled():
+		var tin := Color(0.24, 0.27, 0.26).lerp(col, 0.25)
+		roof.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.WELLBLECH,
+				tin.darkened(0.2), tin, -fp.y * 0.1, 0.55, Vector3(1, 0, 0))
+	if production:
+		var chimney := _box(Vector3(1.6, fp.y * 1.6, 1.6), Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25),
+				col.darkened(0.2), _model)
+		if WeatherMaterials.enabled():
+			chimney.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
+					Color(0.3, 0.13, 0.09), Color(0.36, 0.33, 0.3), -fp.y * 0.8)
 
 
 ## Höhe der Fahrbahn der Flussbrücke über dem Gebäude-Ursprung (Bauwerk aus Bridges).
@@ -271,6 +291,18 @@ func _apply_model() -> void:
 			_road_bridge.wreck.visible = destroyed
 		return
 	_model.scale = Vector3(1.0, 0.3 if destroyed else 1.0, 1.0)
+	# Grafik G9: Ruß auf den Shader-Flächen, Brandfleck unter der Ruine
+	var scorch := 0.7 if destroyed else (0.25 if visual_state == Structure.State.DAMAGED else 0.0)
+	for n in _model.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).set_instance_shader_parameter(&"scorch", scorch)
+	if destroyed and _scorch == null and structure.def != null:
+		var size := maxf(structure.def.footprint.x, structure.def.footprint.z) * 1.7
+		_scorch = ScorchMark.build(global_position, size, float(structure.id))
+		_scorch.rotation.y = -rotation.y   # Netz liegt in Weltrichtungen
+		add_child(_scorch)
+	elif not destroyed and _scorch != null:
+		_scorch.queue_free()
+		_scorch = null
 	for c in _model.get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
 			var m := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
@@ -289,6 +321,11 @@ func _apply_model() -> void:
 			var s := Vector3(rng.randf_range(1.0, 3.5), rng.randf_range(0.4, 1.6), rng.randf_range(1.0, 3.5))
 			var b := _box(s, Vector3(rng.randf_range(-0.6, 0.6) * fp.x, s.y * 0.4, rng.randf_range(-0.6, 0.6) * fp.z),
 				Color(0.2, 0.18, 0.16), _rubble)
+			if WeatherMaterials.enabled():
+				b.material_override = WeatherMaterials.surface(
+						WeatherMaterials.Surface.ZIEGEL if i % 2 == 0 else WeatherMaterials.Surface.BETON,
+						Color(0.2, 0.11, 0.08) if i % 2 == 0 else Color(0.2, 0.19, 0.17), Color(0.27, 0.25, 0.22))
+				b.set_instance_shader_parameter(&"scorch", 0.3)
 			b.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0, TAU), rng.randf_range(-0.4, 0.4))
 	elif not destroyed and _rubble != null:
 		_rubble.queue_free()

@@ -20,6 +20,10 @@ uniform float mud_h = 0.5;
 // Bodenhöhe im Objektraum (BoxMesh: -Höhe/2)
 uniform float ground_y = 0.0;
 
+// Grafik G9: Verwitterung (vergraute Flecken, Regenläufer, Moos am Sockel) und Ruß nach Treffern
+uniform sampler2D noise_tex : hint_default_black, filter_linear_mipmap, repeat_enable;
+instance uniform float scorch = 0.0;
+
 varying vec3 lpos;
 varying vec3 lnrm;
 
@@ -65,6 +69,19 @@ void fragment() {
 		base *= mix(1.0, nn.a, 0.35);
 		vec3 nobj = normalize(n + g - n * dot(g, n));
 		NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nobj, 0.0)).xyz);
+	}
+	{
+		vec2 w = vec2(abs(n.x) > abs(n.z) ? lpos.z : lpos.x, lpos.y - ground_y);
+		vec4 big = texture(noise_tex, w / 7.0);
+		float side = 1.0 - smoothstep(0.5, 0.8, abs(n.y));
+		float grey = smoothstep(0.45, 0.7, big.r) * 0.55;
+		base = mix(base, vec3(dot(base, vec3(0.21, 0.72, 0.07))) * 1.1, grey);
+		float runs = smoothstep(0.54, 0.8, texture(noise_tex, vec2(w.x * 0.6, w.y * 0.05)).g);
+		base *= 1.0 - 0.35 * runs * side;
+		float moss = (1.0 - smoothstep(0.1, 1.3, w.y + (big.g - 0.5) * 1.6)) * smoothstep(0.45, 0.6, big.a) * side;
+		base = mix(base, vec3(0.04, 0.055, 0.018), moss * 0.7);
+		float s = clamp(scorch * (0.6 + 1.6 * big.r), 0.0, 0.95);
+		base = mix(base, vec3(0.012), s);
 	}
 	// Spritzschmutz unten
 	float mud = (1.0 - smoothstep(0.0, mud_h, lpos.y - ground_y)) * 0.55;

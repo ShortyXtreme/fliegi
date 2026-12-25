@@ -3,7 +3,7 @@ extends SceneTree
 ## leichten Szene (Boden, Himmel, Sonne; ohne Spielwelt).
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 \
 ##   --script res://tools/screenshot_g9.gd -- <ausgabeordner> <präfix> [ansichten] [stufe 0..2]
-## Ansichten: boden, detail, flug, gegner, loecher, wrack, rauch, fahrzeuge, halle, hallein, gebaeude.
+## Ansichten: boden, detail, flug, gegner, loecher, wrack, rauch, fahrzeuge, lkw, halle, hallein, gebaeude.
 ## Hinweis: OpenGL (Compatibility), nicht Vulkan/Forward+ (kein SSAO/TAA; Schatten weicher dort).
 
 var out := "res://../docs/screens_grafik"
@@ -24,7 +24,7 @@ func _run() -> void:
 	if a.size() > 1:
 		prefix = a[1]
 	var views: Array = Array(a[2].split(",")) if a.size() > 2 and a[2] != "" else \
-			["boden", "detail", "flug", "gegner", "loecher", "wrack", "rauch", "fahrzeuge", "halle", "hallein", "gebaeude"]
+			["boden", "detail", "flug", "gegner", "loecher", "wrack", "rauch", "fahrzeuge", "lkw", "halle", "hallein", "gebaeude"]
 	GroundTextures.set_level(int(a[3]) if a.size() > 3 else 2)
 	seed(7)
 	_stage()
@@ -235,6 +235,12 @@ func _weather(n: Node3D, kind: String) -> void:
 	var p := "res://world/materials/weather_materials.gd"
 	if ResourceLoader.exists(p):
 		(load(p) as Script).call("apply", n, kind)
+
+
+func _view_lkw() -> void:
+	_ground()
+	_vehicle("ammo_cart", Vector3.ZERO, deg_to_rad(-70.0))
+	_look(Vector3(-4.4, 2.2, -3.6), Vector3(0, 1.1, 0.4), 48.0)
 
 
 func _hangar() -> Node3D:

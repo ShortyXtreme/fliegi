@@ -66,6 +66,14 @@ func _build(weapon_fx: Node) -> void:
 	pm.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
 	paint.material_override = pm
 	items.append(paint)
+	for sh: Shader in [WeatherMaterials.PROP, WeatherMaterials.SURFACE]:
+		var box := MeshInstance3D.new()
+		box.mesh = BoxMesh.new()
+		var wm := ShaderMaterial.new()
+		wm.shader = sh
+		wm.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
+		box.material_override = wm
+		items.append(box)
 	var k := 0
 	for n in items:
 		add_child(n)
