@@ -4,9 +4,9 @@ extends Node3D
 ## Hintergrund erzeugt von VegetationGen) und Gras-Büschel (GPU, grass.gdshader).
 ## Nur mit Optik (TerrainWorld.build_visuals); headless gibt es keine Vegetation.
 ##
-## Detailstufen je Instanz (tree.gdshader): LOD0 bis NEAR_R um die Kamera (die CPU wählt die
-## Instanzen bis NEAR_SEL_R um einen Bezugspunkt aus, neu ab 25 m Kamera-Weg), LOD1 bis LOD_R, LOD2
-## bis zur Sichtweite.
+## Detailstufen je Instanz (tree.gdshader, tree_far.gdshader): LOD0 bis near_r um die Kamera (die CPU
+## wählt die Instanzen bis near_r + NEAR_PAD um einen Bezugspunkt aus, neu ab 25 m Kamera-Weg), LOD1 bis
+## lod_r, Bildkarten (Grafik G8) bis zur Sichtweite.
 ## M3.18 (G4 „Bäume springen“): die Wechsel LOD0↔LOD1 und LOD1↔LOD2 blenden über FADE_NEAR bzw.
 ## FADE_LOD Meter per Bildschirm-Dither über (beide Stufen zeichnen komplementäre Pixel, Gewicht
 ## aus der Instanz-Lage – kein hartes Umschalten); die MultiMesh-Gruppen einer Zelle entstehen und
@@ -28,24 +28,21 @@ extends Node3D
 
 const LEVELS := ["aus", "niedrig", "mittel", "hoch"]
 const LABELS := ["Aus", "Niedrig", "Mittel", "Hoch"]
-## Je Stufe: [Baum-Sichtweite m, Gras-Radius m, Gras-Raster m]
-const PARAMS := [[0.0, 0.0, 0.0], [1300.0, 24.0, 0.8], [2200.0, 42.0, 0.6], [3200.0, 64.0, 0.5]]
-const LOD_R := 380.0
-const NEAR_R := 110.0
+## Grafik G8: Werte je Stufe (Sichtweite, Gras, Detailradien, Schatten) stehen in GraphicsQuality.VEG.
 ## M3.18 (G4): Die CPU wählt LOD0-Instanzen bis NEAR_SEL_R um den Bezugspunkt (neu ab NEAR_MOVE
 ## Kamera-Weg); der sichtbare Nahring (NEAR_R, Blende FADE_NEAR) folgt im Shader stetig der Kamera.
-## Vorher lag der Ring auf dem Bezugspunkt und sprang alle 25 m – ein ganzer Kranz Bäume in
-## 85–110 m wechselte auf einmal das Modell (der eigentliche „Bäume springen“-Effekt im Tiefflug).
-const NEAR_SEL_R := NEAR_R + 25.0 + 20.0
+## Vorher lag der Ring auf dem Bezugspunkt und sprang alle 25 m – ein ganzer Kranz Bäume wechselte
+## auf einmal das Modell (der eigentliche „Bäume springen“-Effekt im Tiefflug).
+## Auswahlradius = Nahradius + NEAR_PAD.
+const NEAR_PAD := 45.0
 const NEAR_MOVE := 25.0
 const NEAR_MAX_AGL := 260.0
 const COLLIDE_R := 700.0
 const TREE_RADIUS := 0.45
-const MODEL := "res://assets/ground/vegetation.glb"
 ## Gleichzeitige Zell-Aufgaben im WorkerThreadPool (M3.18: nach Kernen, 16 Kerne -> 3).
 var max_tasks := clampi(OS.get_processor_count() / 4, 1, 3)
 const CELL := VegetationGen.CELL
-## M3.18 (G4): Blendbreite (m) LOD1↔LOD2 um LOD_R und LOD0↔LOD1 innen an NEAR_R.
+## M3.18 (G4): Blendbreite (m) LOD1↔Bildkarte um lod_r und LOD0↔LOD1 innen an near_r.
 const FADE_LOD := 70.0
 const FADE_NEAR := 25.0
 ## Hysterese der MultiMesh-Gruppen (m) über den Blendbereich hinaus: anlegen ab, abbauen erst ab.
@@ -67,8 +64,12 @@ static var override_level := -1
 
 var tw: TerrainWorld
 var gen: VegetationGen
-var meshes := []          # je Art [lod0, lod1, lod2]
-var mats: Array[ShaderMaterial] = []
+var meshes := []          # je Art [lod0, lod1, Bildkarte]
+var mats: Array[ShaderMaterial] = []      # nah, mittel
+var far_mats: Array[ShaderMaterial] = []  # Bildkarten je Art
+## Radien der Stufe (m): LOD1 → Bildkarte, Nahring
+var lod_r := 330.0
+var near_r := 95.0
 ## Vector2i -> {node, data, mmi1: [], mmi2: [], body (Halter der Block-Körper), body_g (nächster
 ## Block), body_done}
 var cells := {}
@@ -87,6 +88,9 @@ var _lvl := -1
 var _near_task := -1
 var _near_result: Array = []
 var _near_gen := 0
+## Grafik G8: seit der letzten Nah-Auswahl kamen Zellen im Nahbereich dazu – neu wählen, auch ohne Kamera-Weg
+## (sonst blendet die Mittelstufe Bäume aus, für die es kein volles Modell gibt: gepunktete „Geisterbäume“).
+var _near_dirty := false
 ## M3.18: Zeiger über die Zell-Versätze (nach Abstand sortiert) um die Kamerazelle.
 var _offsets: Array[Vector2i] = []
 var _scan_i := 0
@@ -141,17 +145,28 @@ func _ready() -> void:
 	_ncell = int(ceil(gen.size / CELL))
 	_hcache_task = WorkerThreadPool.add_task(_hcache_build.bind(_ncell), false, "Vegetation Höhen")
 	_load_meshes()
-	for m in 3:
+	var leaf: Texture2D = load(VegetationMeshes.LEAF_TEX)
+	for m in 2:
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://world/vegetation/tree.gdshader")
 		sm.set_shader_parameter("mode", m)
-		sm.set_shader_parameter("lod_r", LOD_R)
 		sm.set_shader_parameter("fade_lod", FADE_LOD)
 		sm.set_shader_parameter("fade_near", FADE_NEAR)
-		# M3.13: Rinde (bark_platanus) an den Stämmen, nur nah (LOD0/LOD1)
-		if m < 2:
-			GroundTextures.bind(sm, "bark")
+		sm.set_shader_parameter("leaf_tex", leaf)
+		# M3.13: Rinde (bark_platanus) an den Stämmen, nur nah
+		GroundTextures.bind(sm, "bark")
 		mats.append(sm)
+	for sp in VegetationGen.SPECIES.size():
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://world/vegetation/tree_far.gdshader")
+		var f := VegetationMeshes.impostor_frame(sp)
+		sm.set_shader_parameter("atlas", load(VegetationMeshes.IMPOSTOR_TEX))
+		sm.set_shader_parameter("frame_size", f.x)
+		sm.set_shader_parameter("frame_mid", f.y)
+		sm.set_shader_parameter("row", float(sp))
+		sm.set_shader_parameter("rows", float(VegetationGen.SPECIES.size()))
+		sm.set_shader_parameter("fade_lod", FADE_LOD)
+		far_mats.append(sm)
 	for s in VegetationGen.SPECIES.size():
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Nah_" + VegetationGen.SPECIES[s]
@@ -178,14 +193,19 @@ func _exit_tree() -> void:
 
 
 func _load_meshes() -> void:
-	var sc: Node = (load(MODEL) as PackedScene).instantiate()
-	for s in VegetationGen.SPECIES:
-		var l := []
-		for lod in 3:
-			var mi := sc.find_child("%s_%d" % [s, lod], true, false) as MeshInstance3D
-			l.append(mi.mesh if mi else BoxMesh.new())
-		meshes.append(l)
-	sc.free()
+	for sp in VegetationGen.SPECIES.size():
+		var f := VegetationMeshes.impostor_frame(sp)
+		var quad := ArrayMesh.new()
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, 1, 0), Vector3(1, 1, 0), Vector3(1, 0, 0), Vector3(-1, 0, 0)])
+		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+		arr[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		# der Shader richtet die Ecken aus: Hülle = Bildkarte in alle Richtungen
+		quad.custom_aabb = AABB(Vector3(-f.x * 0.5, f.y - f.x * 0.5, -f.x * 0.5), Vector3.ONE * f.x)
+		meshes.append([VegetationMeshes.mesh(sp, 0), VegetationMeshes.mesh(sp, 1), quad])
 
 
 func _mm(mesh: Mesh) -> MultiMesh:
@@ -206,17 +226,22 @@ func _apply_level() -> void:
 	_near_gen += 1
 	for m in near_mmis:
 		m.multimesh.instance_count = 0
-	for m in [mats[0], mats[1]]:
+	var p: Dictionary = GraphicsQuality.VEG[level]
+	lod_r = p.lod_r
+	near_r = p.near_r
+	for m in mats:
 		m.set_shader_parameter("near_r", 0.0)
-	var p: Array = PARAMS[level]
-	mats[2].set_shader_parameter("far_r", p[0])
-	tw.set_tree_radius(p[0] * 0.9)
+		m.set_shader_parameter("lod_r", lod_r)
+	for m in far_mats:
+		m.set_shader_parameter("lod_r", lod_r)
+		m.set_shader_parameter("far_r", p.sight)
+	tw.set_tree_radius(p.sight * 0.9)
 	if grass:
 		grass.queue_free()
 		grass = null
-	if p[1] > 0.0:
-		_build_grass(p[1], p[2])
-	_build_offsets(p[0])
+	if p.grass_r > 0.0:
+		_build_grass(p.grass_r, p.grass_grid)
+	_build_offsets(p.sight)
 
 
 ## M3.18: Zell-Versätze um die Kamerazelle bis zur Sichtweite, nächste zuerst.
@@ -251,7 +276,7 @@ func warm_up() -> void:
 		WorkerThreadPool.wait_for_task_completion(_hcache_task)
 		_take_hcache()
 	var p := cam.global_position - tw.origin()
-	var r: float = PARAMS[level][0]
+	var r: float = float(GraphicsQuality.VEG[level].sight)
 	var n := _ncell
 	var k := int(ceil(r / CELL)) + 1
 	var ci := int(floor((p.x + gen.half) / CELL))
@@ -283,7 +308,7 @@ func settled() -> bool:
 
 
 func tree_radius() -> float:
-	return PARAMS[level][0]
+	return float(GraphicsQuality.VEG[level].sight)
 
 
 func cell_count() -> int:
@@ -323,7 +348,7 @@ func _process_inner(_dt: float) -> void:
 	if _hcache_task >= 0 and WorkerThreadPool.is_task_completed(_hcache_task):
 		WorkerThreadPool.wait_for_task_completion(_hcache_task)
 		_take_hcache()
-	var r: float = PARAMS[level][0]
+	var r: float = float(GraphicsQuality.VEG[level].sight)
 	if r <= 0.0:
 		return
 	_deadline_us = t0 + FRAME_BUDGET_US
@@ -429,6 +454,8 @@ func _collect(max_n: int) -> void:
 				node.position = Vector3(key.x * CELL - gen.half, 0, key.y * CELL - gen.half)
 				tw.terrain_root.add_child(node)
 				cells[key] = {"node": node, "data": res, "mmi1": [], "mmi2": [], "body": null, "body_g": 0, "body_done": false}
+				if near_center.x != INF and _flat_dist(key, near_center) < near_r + NEAR_PAD:
+					_near_dirty = true
 
 
 ## Hintergrund: Geländehöhe je Zellmitte.
@@ -451,6 +478,13 @@ func _take_hcache() -> void:
 	_mutex.unlock()
 
 
+## Waagerechter Abstand der Zelle zum Punkt (Gelände-Koordinaten).
+func _flat_dist(key: Vector2i, p: Vector3) -> float:
+	var x0 := key.x * CELL - gen.half
+	var z0 := key.y * CELL - gen.half
+	return Vector2(maxf(maxf(x0 - p.x, p.x - x0 - CELL), 0.0), maxf(maxf(z0 - p.z, p.z - z0 - CELL), 0.0)).length()
+
+
 ## (kleinster, größter) Abstand der Zelle zum Punkt (Gelände-Koordinaten, mit Höhe)
 func _cell_dist(key: Vector2i, p: Vector3) -> Vector2:
 	var x0 := key.x * CELL - gen.half
@@ -466,12 +500,12 @@ func _cell_dist(key: Vector2i, p: Vector3) -> Vector2:
 
 
 ## Detailstufen und Kollision einer Zelle nachführen. false = Aufbau wegen des Budgets verschoben.
-## Mit Hysterese: LOD1 ab nächstem Punkt < LOD_R + Blende + HYST_ON, weg erst ab + HYST_OFF;
-## LOD2 ab fernstem Punkt > LOD_R − Blende − HYST_ON, weg erst ab − HYST_OFF.
+## Mit Hysterese: LOD1 ab nächstem Punkt < lod_r + Blende + HYST_ON, weg erst ab + HYST_OFF;
+## Bildkarten ab fernstem Punkt > lod_r − Blende − HYST_ON, weg erst ab − HYST_OFF.
 func _update_cell(key: Vector2i, d: Vector2) -> bool:
 	var c: Dictionary = cells[key]
-	var edge1 := LOD_R + FADE_LOD * 0.5
-	var edge2 := LOD_R - FADE_LOD * 0.5
+	var edge1 := lod_r + FADE_LOD * 0.5
+	var edge2 := lod_r - FADE_LOD * 0.5
 	var ok := true
 	if d.x < edge1 + HYST_ON:
 		ok = _ensure_mmis(c, "mmi1", 1) and ok
@@ -505,8 +539,8 @@ func _ensure_mmis(c: Dictionary, key: String, lod: int) -> bool:
 			mm.buffer = c.data.bufs[s]
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.material_override = mats[lod]
-			if lod == 2 or s == VegetationGen.BUSCH:
+			mmi.material_override = mats[lod] if lod < 2 else far_mats[s]
+			if lod == 2 or s == VegetationGen.BUSCH or (lod == 1 and not GraphicsQuality.VEG[level].shadow_mid):
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			c.node.add_child(mmi)
 			l.append(mmi)
@@ -596,14 +630,16 @@ func _update_near(p: Vector3, agl: float) -> void:
 			for m in near_mmis:
 				m.multimesh.instance_count = 0
 		return
-	if _near_task >= 0 or Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE:
+	if _near_task >= 0 or (not _near_dirty and Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE):
 		return
+	_near_dirty = false
 	var center := Vector3(p.x, 0, p.z)
 	var src := []
-	var i0 := int(floor((p.x - NEAR_SEL_R + gen.half) / CELL))
-	var i1 := int(floor((p.x + NEAR_SEL_R + gen.half) / CELL))
-	var j0 := int(floor((p.z - NEAR_SEL_R + gen.half) / CELL))
-	var j1 := int(floor((p.z + NEAR_SEL_R + gen.half) / CELL))
+	var sel_r := near_r + NEAR_PAD
+	var i0 := int(floor((p.x - sel_r + gen.half) / CELL))
+	var i1 := int(floor((p.x + sel_r + gen.half) / CELL))
+	var j0 := int(floor((p.z - sel_r + gen.half) / CELL))
+	var j1 := int(floor((p.z + sel_r + gen.half) / CELL))
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
 			var key := Vector2i(i, j)
@@ -613,10 +649,10 @@ func _update_near(p: Vector3, agl: float) -> void:
 	_near_task = WorkerThreadPool.add_task(func(): _near_select(src, center, g), false, "Vegetation nah")
 
 
-## Hintergrund: Instanzen im Umkreis NEAR_SEL_R um center je Art (Puffer mit absoluten Lagen).
+## Hintergrund: Instanzen im Umkreis near_r + NEAR_PAD um center je Art (Puffer mit absoluten Lagen).
 func _near_select(src: Array, center: Vector3, g: int) -> void:
 	var arrs := []
-	var r2 := NEAR_SEL_R * NEAR_SEL_R
+	var r2 := (near_r + NEAR_PAD) * (near_r + NEAR_PAD)
 	var nf := VegetationGen.FLOATS
 	for s in VegetationGen.SPECIES.size():
 		var out := PackedFloat32Array()
@@ -665,8 +701,8 @@ func _apply_near() -> void:
 			near_mmis[s].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# LOD0 und LOD1 bekommen Bezugspunkt und Radius im selben Bild wie die neue Auswahl (Überblendung)
 	for m in [mats[0], mats[1]]:
-		m.set_shader_parameter("near_r", NEAR_R)
-		m.set_shader_parameter("near_sel_r", NEAR_SEL_R)
+		m.set_shader_parameter("near_r", near_r)
+		m.set_shader_parameter("near_sel_r", near_r + NEAR_PAD)
 		m.set_shader_parameter("near_center", near_center + tw.origin())
 
 
@@ -717,8 +753,8 @@ func _build_grass(radius: float, grid: float) -> void:
 func _update_grass(p: Vector3, agl: float, o: Vector3) -> void:
 	if grass == null:
 		return
-	var radius: float = PARAMS[level][1]
-	var grid: float = PARAMS[level][2]
+	var radius: float = float(GraphicsQuality.VEG[level].grass_r)
+	var grid: float = float(GraphicsQuality.VEG[level].grass_grid)
 	grass.visible = agl < radius + 40.0
 	if not grass.visible:
 		return
@@ -738,38 +774,30 @@ func _update_grass(p: Vector3, agl: float, o: Vector3) -> void:
 		grass_mat.set_shader_parameter("af_center", tw.airfield(best).center + o)
 
 
-## Büschel aus 8 Halmen (je 3 Segmente, Spitze), UV.y = Höhe 0..1, Höhe 1 m (Shader skaliert).
+## Büschel aus 13 schmalen Halmen (je 2 Segmente: Viereck + Spitze), UV.y = Höhe 0..1, Höhe 1 m
+## (Shader skaliert). Grafik G8: dichter und weicher bei fast gleicher Dreieckszahl (39 statt 40).
 static func _clump_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for b in 8:
+	for b in 13:
 		var a := rng.randf() * TAU
-		var off := Vector3(rng.randf_range(-0.22, 0.22), 0, rng.randf_range(-0.22, 0.22))
+		var off := Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
 		var side := Vector3(cos(a), 0, sin(a))
 		var fwd := Vector3(-side.z, 0, side.x)
-		var bend := rng.randf_range(0.1, 0.3)
-		var hgt := rng.randf_range(0.7, 1.0)
-		var w := 0.045
-		var rows := []
-		for k in 4:
-			var t := k / 3.0
-			var c := off + Vector3(0, t * hgt, 0) + fwd * bend * t * t
-			var ww := w * (1.0 - t * 0.85)
-			rows.append([c - side * ww, c + side * ww, t])
-		var nrm := fwd
-		for k in 3:
-			var r0: Array = rows[k]
-			var r1: Array = rows[k + 1]
-			var quad := [[r0[0], r0[2]], [r0[1], r0[2]], [r1[1], r1[2]], [r0[0], r0[2]], [r1[1], r1[2]], [r1[0], r1[2]]]
-			if k == 2:   # Spitze als Dreieck
-				var tip: Vector3 = (r1[0] + r1[1]) * 0.5
-				quad = [[r0[0], r0[2]], [r0[1], r0[2]], [tip, 1.0]]
-			for q in quad:
-				st.set_normal(nrm)
-				st.set_uv(Vector2(0.5, q[1]))
-				st.add_vertex(q[0])
+		var bend := rng.randf_range(0.12, 0.45)
+		var hgt := rng.randf_range(0.55, 1.0)
+		var w := rng.randf_range(0.022, 0.034)
+		var mid := off + Vector3(0, 0.55 * hgt, 0) + fwd * bend * 0.3
+		var tip := off + Vector3(0, hgt, 0) + fwd * bend
+		var q := [[off - side * w, 0.0], [off + side * w, 0.0], [mid + side * w * 0.65, 0.55],
+			[off - side * w, 0.0], [mid + side * w * 0.65, 0.55], [mid - side * w * 0.65, 0.55],
+			[mid - side * w * 0.65, 0.55], [mid + side * w * 0.65, 0.55], [tip, 1.0]]
+		for e in q:
+			st.set_normal(fwd)
+			st.set_uv(Vector2(0.5, e[1]))
+			st.add_vertex(e[0])
 	return st.commit()
 
 

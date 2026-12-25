@@ -36,6 +36,41 @@ Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollis
   VRAM +≈ 1,5 MB (Rauschen, Ballen-Atlas, Brandfleck). Beim Spielstart ≈ 0,5 s einmalige Texturerzeugung (gemessen auf dem Build-Rechner: 0,47 s). Teuerster Fall: Kamera mitten in mehreren Rauchsäulen (Überzeichnung).
 - Tests `damage/test_paint_g9.gd` (3). Bilder `docs/screens_grafik/g9_{vorher,nachher}_*.png` (`tools/screenshot_g9.gd`, OpenGL/Compatibility unter xvfb). **Unter Vulkan/Forward+ noch nicht geprüft:** Helligkeit unter AgX/SSAO/TAA, Flimmern der Nieten und Linien, Turbulenz des Rauchs.
 
+## Grafik G8/G10 (Branch grafik-g8, `docs/recherche_grafik.md` § G8, G10)
+
+### G8 Vegetation
+
+- **Bäume:** Modelle mit Blattkarten statt Vertexfarben-Kugeln, zur Laufzeit erzeugt (`VegetationMeshes`): Eiche/Linde, Pappel, Fichte, Kiefer, Busch mit Stamm und Ästen (Rinde wie bisher), runde Kronen-Beleuchtung, Selbstverschattung, Durchscheinen, Farbstreuung je Baum. Atlas prozedural (`tools/gen_vegetation_tex.py`, eigene Werke, keine Downloads). `vegetation.glb` wird nicht mehr geladen.
+- **Fernbäume:** Bildkarten (2 Dreiecke je Baum) mit drei Blickhöhen (`tree_far.gdshader`, Bake `tools/bake_tree_impostors.gd`), Übergang per Bildschirm-Dither wie M3.18; von oben und fern auf die Waldfarbe des Geländes abgedunkelt.
+- **Wind:** Wiegen wie bisher, dazu Flattern je Blattkarte.
+- **Keine „Geisterbäume“:** Die Nah-Auswahl wird jetzt auch erneuert, wenn Zellen im Nahbereich erst danach fertig werden (seit M3.18 blieben solche Bäume bis 25 m Kamera-Weg gepunktet).
+- **Waldrand (Feedback „schnurgerade Waldkante“):** Waldmaske kurzwellig verzogen (Gelände und Bäume gleich), Jungbäume und Büsche vor dem Rand, niedrigere Randbäume, Laubmantel vor Nadelforst, welliges Kronendach. Baumplätze verschieben sich dadurch etwas (damit auch die Kollisionszylinder).
+- **Gras:** 13 schmale statt 8 Halme je Büschel bei fast gleicher Dreieckszahl, engeres Raster, weichere Beleuchtung, fleckenweise höher und trockener, Farbe näher am Boden.
+- **Platzhecke:** seit M3.18 nach Code unsichtbar (Baum-Shader mit Nahstufe ohne Nahring) – zeichnet jetzt (Bild `g8_nachher_platzhecke.png`).
+- **Stufen** (`GraphicsQuality.VEG`, Einstellung „Vegetation“):
+
+| | Niedrig | Mittel | Hoch |
+|---|---|---|---|
+| Sichtweite | 1.300 m | 2.200 m | 3.200 m |
+| volles Modell bis | 55 m | 90 m | 130 m |
+| Blattkarten bis (dann Bildkarte) | 210 m | 320 m | 440 m |
+| Schatten der Mittelstufe | nein | nein | ja |
+| Gras Radius / Raster | 26 m / 0,72 m | 42 m / 0,54 m | 62 m / 0,46 m |
+
+- **Ruckler** (`tests/diag/vegetation_perf_diag.gd`, Stufe Hoch, headless, 2 Kerne, Endstand auf unbelastetem Rechner, je 15 s): CPU-Zeit von `Vegetation._process` p99 0,91–0,95 ms bei Tiefflug, 3.000 m und zu Fuß, Mittel 0,04–0,29 ms; ein einzelnes Bild mit 4,8 ms im Tiefflug, sonst höchstens 1,1 ms; kein Bild über dem 2,2-Fachen des 144-Hz-Takts. Verteilter Aufbau (0,9 ms Budget) unverändert. Baumzahl je Gebiet +0…1 %.
+- **Leistung (geschätzt, nicht gemessen; nur OpenGL/llvmpipe verfügbar):** weniger Geometrie (mittlere Stufe 70–90 statt 80–340 Dreiecke, fern 2 statt 20–32), dafür mehr Alpha-Überzeichnung. Gegenüber M4.7 auf GTX 1660 „Mittel“ etwa +0,5 … +2 ms, RTX 3070 „Hoch“ +0,5 … +1,5 ms (volles Modell 90–370 Dreiecke statt bis 2.600); „Niedrig“ etwa gleich. Ziel ≥ 60 fps auf der 1660 sollte halten – bitte mit F8 bestätigen, besonders im Tiefflug über Wald.
+- Bilder `docs/screens_grafik/g8_vorher_*` / `g8_nachher_*` (`tools/screenshot_g8.gd`).
+
+### G10 Wasser
+
+- **Spiegelung:** Himmel und Wolken aus dem Umgebungs-Cubemap (derselbe Himmel samt Atmosphäre; bisher zusätzlich eine eigene Zwei-Farben-Näherung). Ufer, Bäume und Brücken spiegeln sich per eigenem Strahlmarsch im Bildschirm (Godots SSR wirkt nicht auf durchsichtige Flächen), Treffer ersetzen das Cubemap; bis ~1,8 km.
+- **Farbe und Bewegung:** Tiefenfarbe lehmig → dunkel blaugrün, flache Ränder durchsichtig, ruhigere Strömungs- und Windnormalen, in der Ferne fast glatt (kein Glitzern). Bäche flacher getönt.
+- **Ufer:** feuchter, dunkler, leicht glänzender Saum im Gelände-Shader. Uferlinie, Physik und `water_level_at` unverändert.
+- **Stufen** (`GraphicsQuality.WATER_SSR_STEPS`, gekoppelt an „Umgebungsverdeckung“, also über die Voreinstellung): Niedrig nur Himmel · Mittel 14 Schritte · Hoch 32 Schritte.
+- **Leistung (geschätzt, nicht gemessen):** hängt am Wasseranteil im Bild; GTX 1660 Mittel etwa +0,2 … +0,6 ms, RTX 3070 Hoch +0,3 … +0,7 ms, Niedrig wie bisher.
+- **Offen für den PC-Test (Vulkan):** Die Bildschirm-Spiegelung ist nur unter OpenGL im Bild geprüft; unter Forward+ auf richtige Lage und Körnung achten. Unter Brücken ohne TAA/FSR2 leicht körnig. Am Bachufer bleibt das 19,5-m-Raster des Geländes stellenweise als Rautenmuster erkennbar.
+- Bilder `docs/screens_grafik/g10_vorher_*` / `g10_nachher_*` (vor dem Merge mit G9 und M4.8 aufgenommen). Nach dem Merge: 726/726 schnelle Tests.
+
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 
 - **Feld oben rechts nur noch bei Bedarf (L2):** Das Abfertigungsfeld erscheint erst, wenn eine Abfertigung angefordert ist und läuft, danach 8 s mit Ergebnis (Sterne, Bestzeit) – nicht mehr im Wartezustand „bereit – per Funk anfordern“. Der einmalige Funk-Hinweis („Personal kommt nur auf Funk …“) liegt als Papierzettel unten Mitte über der Tasten-Leiste (`TurnaroundDisplay.notice_slip`). Alarm-Banner unverändert. Test `ui_ground/test_ground_hud::test_turnaround_field_only_when_running_m4_7`.

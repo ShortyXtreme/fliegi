@@ -4,8 +4,11 @@ shader_type spatial;
 // Geländehöhe (dieselbe Höhenkarte und Dreiecksteilung wie Physik/Gelände): Wassertiefe =
 // Spiegel − Boden, ≤ 0 = kein Wasser. Fließrichtung je Vertex (UV2 = Richtung · m/s),
 // Wellen aus zwei gegeneinander versetzten Phasen (Flowmap-Verfahren, kein Strecken),
-// Kräuselung in Windrichtung (globaler Wind), Himmelsspiegelung mit Fresnel,
-// Tiefenfärbung, Uferschaum und weicher Rand.
+// Kräuselung in Windrichtung (globaler Wind), Tiefenfärbung, Uferschaum und weicher Rand.
+// Grafik G10: Himmelsspiegelung kommt aus dem Umgebungs-Cubemap (derselbe Himmel mit Atmosphäre und Wolken,
+// Fresnel rechnet die Engine); Ufer, Bäume und Brücken spiegeln sich per kurzem Strahlmarsch im Bildschirm
+// (ssr_steps je Qualitätsstufe, 0 = aus; Treffer ersetzt das Cubemap über RADIANCE). Flache Ufer
+// durchsichtig (dunkler, nasser Grund scheint durch), ferne Flächen ruhig.
 // Fern (gröbere Gelände-LODs schneiden das Bett nicht mehr ein) wird die Fläche etwas
 // angehoben; die Uferlinie bleibt dank der Höhenkarte trotzdem genau.
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
@@ -19,11 +22,11 @@ uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
 uniform float spacing = 19.53125;
 uniform float half_size = 20000.0;
 uniform int samples = 2049;
-uniform vec3 sky_top : source_color = vec3(0.24, 0.42, 0.72);
-uniform vec3 sky_horizon : source_color = vec3(0.68, 0.75, 0.82);
-uniform vec3 deep_col : source_color = vec3(0.012, 0.03, 0.032);
-uniform vec3 shallow_col : source_color = vec3(0.07, 0.075, 0.05);
-uniform float reflect_gain = 0.42;
+uniform vec3 deep_col : source_color = vec3(0.035, 0.085, 0.085);
+uniform vec3 shallow_col : source_color = vec3(0.17, 0.15, 0.09);
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform int ssr_steps = 14;
 
 varying vec2 tpos;
 varying float level;
@@ -78,6 +81,49 @@ vec2 nrm2(vec2 uv) {
 	return texture(wave_nrm, uv).rg * 2.0 - 1.0;
 }
 
+// Blickraum-z der Szene am Bildschirmpunkt (negativ, Kamera blickt nach −z)
+float scene_z(vec2 uv, mat4 inv_proj) {
+	float d = textureLod(depth_tex, uv, 0.0).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	d = d * 2.0 - 1.0;
+#endif
+	vec4 v = inv_proj * vec4(uv * 2.0 - 1.0, d, 1.0);
+	return v.z / v.w;
+}
+
+// Strahlmarsch im Blickraum mit wachsender Schrittweite (bis ~350 m). rgb = gespiegelte Szene, a = Verlass.
+vec4 trace_reflection(vec3 origin, vec3 dir, mat4 proj, mat4 inv_proj, float jitter) {
+	float reach = 350.0;
+	float grow = pow(reach / 1.2, 1.0 / float(ssr_steps));
+	float t = 1.2 * mix(1.0, grow, jitter * 0.3);   // wenig Streuung: sonst körniges Spiegelbild ohne TAA
+	float prev = 0.0;
+	for (int i = 0; i < ssr_steps; i++) {
+		vec3 p = origin + dir * t;
+		vec4 c = proj * vec4(p, 1.0);
+		if (c.w <= 0.0) break;
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+		float behind = scene_z(uv, inv_proj) - p.z;   // > 0: Szene liegt vor dem Strahlpunkt
+		if (behind > 0.0 && behind < max(3.0, (t - prev) * 1.6)) {
+			// Treffer zwischen den letzten beiden Schritten eingrenzen
+			float a = prev;
+			float b = t;
+			for (int k = 0; k < 5; k++) {
+				float m = 0.5 * (a + b);
+				vec3 q = origin + dir * m;
+				vec4 cq = proj * vec4(q, 1.0);
+				vec2 uq = cq.xy / cq.w * 0.5 + 0.5;
+				if (scene_z(uq, inv_proj) > q.z) { b = m; uv = uq; } else { a = m; }
+			}
+			vec2 e = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
+			return vec4(textureLod(screen_tex, uv, 0.0).rgb, e.x * e.y);
+		}
+		prev = t;
+		t *= grow;
+	}
+	return vec4(0.0);
+}
+
 void fragment() {
 	float depth = level - ground(tpos);
 	// Bach: Uferlinie quer zum Lauf, leicht unregelmäßig
@@ -95,33 +141,31 @@ void fragment() {
 	float bl = abs(1.0 - 2.0 * ph0);
 	vec2 o0 = flow * ph0 * per;
 	vec2 o1 = flow * ph1 * per;
-	vec2 n = mix(nrm2((tpos - o0) / 6.5), nrm2((tpos - o1) / 6.5 + 0.37), bl) * 0.55;
-	n += mix(nrm2((tpos - o0 * 0.7) / 17.0 + 0.11), nrm2((tpos - o1 * 0.7) / 17.0 + 0.61), bl) * 0.45;
+	vec2 n = mix(nrm2((tpos - o0) / 9.0), nrm2((tpos - o1) / 9.0 + 0.37), bl) * 0.5;
+	n += mix(nrm2((tpos - o0 * 0.7) / 27.0 + 0.11), nrm2((tpos - o1 * 0.7) / 27.0 + 0.61), bl) * 0.55;
 	// Kräuselung in Windrichtung (Windstärke aus dem Wetter)
 	vec2 wd = wind_state.xz;
 	float ws = wind_state.y;
 	float rip = clamp(ws / 8.0, 0.0, 1.0) * (0.7 + 0.3 * wind_state.w);
-	vec2 wuv = tpos / 2.4 - wd * TIME * (0.25 + ws * 0.06);
-	n += nrm2(wuv) * rip * 0.8 + nrm2(wuv * 0.43 + 0.29) * rip * 0.5;
-	// Strömung macht unruhiger, Ferne glatter (gegen Flimmern)
-	float rough_k = (0.18 + 0.12 * clamp(spd, 0.0, 2.0) + 0.25 * rip) * mix(1.0, 0.35, far_k);
+	vec2 wuv = tpos / 3.1 - wd * TIME * (0.25 + ws * 0.06);
+	n += nrm2(wuv) * rip * 0.6 + nrm2(wuv * 0.43 + 0.29) * rip * 0.4;
+	// sanfte Strömung; Ferne fast glatt (ruhig, kein Glitzern)
+	float rough_k = (0.09 + 0.06 * clamp(spd, 0.0, 2.0) + 0.16 * rip) * mix(1.0, 0.18, far_k);
 	vec3 nw = normalize(vec3(n.x * rough_k, 1.0, n.y * rough_k));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 
-	// Tiefe: flach schlammig-hell, tief dunkel-grün
+	// Tiefenfarbe: flach lehmig, tief dunkel blaugrün
 	float profile = STREAM_DEPTH_VIS * max(1.0 - across * across, 0.0) + 0.12;
 	float depth_c = mix(depth, profile + clamp(depth, 0.0, 1.5) * 0.1, stream);
-	float dk = smoothstep(0.15, 2.6, depth_c);
+	float dk = 1.0 - exp(-max(depth_c, 0.0) * 1.1);
+	dk *= mix(1.0, 0.72, stream);   // Bäche sind flach: Grund und Lehmfarbe bleiben sichtbar
 	vec3 body = mix(shallow_col, deep_col, dk);
 	// großflächige Tönung (Schwebstoffe, Wasserpflanzen): bricht das gleichmäßige Band auf
 	float tone = texture(foam_tex, tpos / 380.0 + 0.13).r;
 	body *= vec3(0.8 + 0.45 * tone, 0.85 + 0.35 * tone, 0.9 + 0.2 * tone);
-	// Fresnel + Himmel
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);   // zum Betrachter
 	float cosv = clamp(dot(nw, vw), 0.0, 1.0);
 	float fres = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
-	vec3 r = reflect(-vw, nw);
-	vec3 sky = mix(sky_horizon, sky_top, smoothstep(0.0, 0.55, r.y));
 	// Uferschaum: schmaler Saum, wandert mit der Strömung
 	float fn = texture(foam_tex, (tpos - o0 * 0.6) / 1.6).r * (1.0 - bl) + texture(foam_tex, (tpos - o1 * 0.6) / 1.6 + 0.5).r * bl;
 	float edge_d = mix(depth, bank * 1.2, stream);
@@ -132,15 +176,25 @@ void fragment() {
 	float streak = smoothstep(0.66, 0.84, st_tex) * 0.12 * (1.0 - far_k) * dk;
 	foam = clamp(foam + streak * clamp(spd - 0.6, 0.0, 1.0), 0.0, 1.0);
 
-	ALBEDO = mix(body * (1.0 - fres), vec3(0.75, 0.77, 0.75), foam);
-	EMISSION = sky * fres * reflect_gain * (1.0 - foam);
-	ROUGHNESS = mix(0.06, 0.6, foam);
-	SPECULAR = 0.5;
+	ALBEDO = mix(body, vec3(0.75, 0.77, 0.75), foam);
+	ROUGHNESS = mix(mix(0.05, 0.2, far_k), 0.6, foam);
+	SPECULAR = 0.35;
 	METALLIC = 0.0;
-	// Rand: weich auslaufen (keine harte Kante am Ufer)
-	float edge = smoothstep(0.0, 0.12, edge_d);
-	float a = mix(mix(0.5, 0.72, stream), 0.96, dk);
-	ALPHA = clamp(max(a, fres) + foam * 0.6, 0.0, 1.0) * edge * fade;
+	// Rand: weich auslaufen; flach durchsichtig, tief deckend, schräg gesehen spiegelnd
+	float edge = smoothstep(0.0, 0.3, edge_d);
+	float alpha = mix(mix(0.35, 0.6, stream), 0.95, dk);
+	ALPHA = clamp(max(alpha, fres * 1.6) + foam * 0.6, 0.0, 1.0) * edge * fade;
+	// Spiegelung von Ufer, Bäumen, Brücken (nah und mittel)
+	float dist = length(VERTEX);
+	float ssr_k = (1.0 - smoothstep(900.0, 1800.0, dist)) * (1.0 - foam);
+	if (ssr_steps > 0 && ssr_k > 0.01) {
+		// gedämpfte Wellen-Normale: sonst zerreißt das Spiegelbild
+		vec3 ns = normalize((VIEW_MATRIX * vec4(n.x * rough_k * 0.5, 1.0, n.y * rough_k * 0.5, 0.0)).xyz);
+		vec3 rd = reflect(-VIEW, ns);
+		float jit = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		vec4 hit = trace_reflection(VERTEX, rd, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, jit);
+		RADIANCE = vec4(hit.rgb, hit.a * ssr_k);
+	}
 	// Grafik-Schritt 2 (G5): Luftperspektive aus dem gemeinsamen Atmosphärenmodell
 	FOG = atmo_fog((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz);
 }

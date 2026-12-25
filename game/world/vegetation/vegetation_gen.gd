@@ -14,6 +14,8 @@ const SPECIES := ["laub_a", "laub_b", "nadel_a", "nadel_b", "busch"]
 ## Modellhöhe (m) je Art – für Kollisionszylinder
 const HEIGHT := [13.4, 19.0, 16.5, 16.0, 2.3]
 const CELL := 256.0
+## Grafik G8: Verzug der Waldmaske (m, wie terrain.gdshader)
+const FOREST_WARP := 56.0
 const FLOATS := 12   # Transform 3×4 (Farbton und Wind-Phase rechnet der Shader aus der Lage)
 
 var half := 20000.0
@@ -207,9 +209,12 @@ func field_info(x: float, z: float, m: Color) -> Array:
 	return [vc[1], reg[1], fields, vc[2]]
 
 
-## Waldanteil wie fedge im Shader (ausgefranster Rand)
-func forest_at(x: float, z: float, m: Color) -> float:
-	return m.r + (nz(x / 140.0 + 0.4, z / 140.0 + 0.4) - 0.5) * 0.4
+## Waldanteil wie fedge im Shader (ausgefranster Rand). Grafik G8 (Feedback „schnurgerade Waldkante“):
+## die Maske (39 m je Bildpunkt) wird zusätzlich kurzwellig verzogen – Buchten und Nasen von 20–30 m.
+func forest_at(x: float, z: float) -> float:
+	var wx := x + (nz(x / 53.0 + 0.31, z / 53.0 + 0.31) - 0.5) * FOREST_WARP
+	var wz := z + (nz(x / 53.0 + 0.67, z / 53.0 + 0.67) - 0.5) * FOREST_WARP
+	return mask_at(wx, wz).r + (nz(x / 140.0 + 0.4, z / 140.0 + 0.4) - 0.5) * 0.4
 
 
 ## 0 = frei, 1 = nur Büsche erlaubt, 2 = gar nichts (Platz, Schneisen)
@@ -270,8 +275,10 @@ func build_cell(cx: int, cz: int) -> Dictionary:
 				var m := mask_at(x, z)
 				if m.b > 0.7:
 					continue
-				var f := forest_at(x, z, m)
-				if f < 0.42:
+				var f := forest_at(x, z)
+				# Grafik G8: vor dem Rand vereinzelt Jungbäume und Gebüsch (kein harter Übergang)
+				var outlier := f < 0.42
+				if outlier and (f < 0.12 or m.a > 0.5 or rng.randf() > (f - 0.08) * 0.5):
 					continue
 				var ko := keepout(x, z)
 				if ko == 2:
@@ -281,7 +288,7 @@ func build_cell(cx: int, cz: int) -> Dictionary:
 					continue
 				var edge := f < 0.5
 				var sp: int
-				if ko == 1 or (edge and rng.randf() < 0.45):
+				if ko == 1 or (edge and rng.randf() < 0.4) or (outlier and rng.randf() < 0.55):
 					sp = BUSCH
 				else:
 					# Nadelanteil mit Höhe und großflächigem Rauschen (Fichtenforste, Kiefernheide)
@@ -290,7 +297,17 @@ func build_cell(cx: int, cz: int) -> Dictionary:
 						sp = NADEL_A if nz(x / 900.0 + 0.2, z / 900.0 + 0.2) > 0.45 else NADEL_B
 					else:
 						sp = LAUB_A if rng.randf() < 0.85 else LAUB_B
-				_add(bufs, counts, col, sp, x - x0, y, z - z0, rng, ko == 0 and sp != BUSCH, x0, z0)
+					# Grafik G8: Waldmantel – am Rand auch vor Nadelforst Laubbäume (keine Fichtenwand)
+					if f < 0.62 and (sp == NADEL_A or sp == NADEL_B) and rng.randf() < 0.5:
+						sp = LAUB_A
+				# Grafik G8: Kronendach wellig (Altersklassen), zum Rand hin niedrigere Bäume
+				var grow := 0.82 + 0.36 * nz(x / 75.0 + 0.13, z / 75.0 + 0.13)
+				if outlier:
+					grow = rng.randf_range(0.4, 0.75)
+				elif f < 0.62:
+					grow *= lerpf(0.6, 1.0, clampf((f - 0.42) / 0.2, 0.0, 1.0))
+				_add(bufs, counts, col, sp, x - x0, y, z - z0, rng, ko == 0 and sp != BUSCH, x0, z0,
+					1.0 if sp == BUSCH else grow)
 				# Waldmantel: zusätzliche Büsche am Rand
 				if f < 0.58 and sp != BUSCH and rng.randf() < 0.6:
 					var bx := x + rng.randf_range(-3.5, 3.5)
@@ -404,13 +421,14 @@ func _slope(x: float, z: float) -> float:
 
 
 func _add(bufs: Array, counts: Array, col: Array, sp: int, lx: float, y: float, lz: float,
-		rng: RandomNumberGenerator, collide: bool, x0: float, z0: float) -> void:
+		rng: RandomNumberGenerator, collide: bool, x0: float, z0: float, grow := 1.0) -> void:
 	# M3.8: nie im Wasser, nicht auf Brückenrampen (lx/lz lokal zur Zellecke x0/z0)
 	if not water_ok(lx + x0, lz + z0, sp):
 		return
 	var s := rng.randf_range(0.72, 1.18)
 	if sp == BUSCH:
 		s = rng.randf_range(0.6, 1.4)
+	s *= grow
 	var sy := s * rng.randf_range(0.9, 1.12)
 	var a := rng.randf() * TAU
 	var c := cos(a)

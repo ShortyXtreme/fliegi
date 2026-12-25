@@ -12,6 +12,7 @@ const SHADERS := [
 	"res://world/terrain/wood.gdshader",
 	"res://world/terrain/sky_hdri.gdshader",
 	"res://world/vegetation/tree.gdshader",
+	"res://world/vegetation/tree_far.gdshader",
 	"res://world/vegetation/grass.gdshader",
 	"res://world/structures/berm.gdshader",
 ]

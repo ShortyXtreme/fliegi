@@ -44,6 +44,7 @@ func _build(tw: TerrainWorld) -> void:
 	material.set_shader_parameter("half_size", tw.data.size_m * 0.5)
 	material.set_shader_parameter("samples", tw.data.samples)
 	material.render_priority = 1
+	GraphicsQuality.register_water(material)
 	for ci in net.courses.size():
 		var c: Dictionary = net.courses[ci]
 		var pts: PackedVector2Array = c.pts
