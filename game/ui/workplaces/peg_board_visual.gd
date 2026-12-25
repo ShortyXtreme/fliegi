@@ -168,7 +168,11 @@ func refresh() -> void:
 		var row: Dictionary = rows.get(p.role, {})
 		if row.is_empty():
 			continue
-		(row.text as Label3D).text = p.plate
+		var txt: String = p.plate
+		# KI-Mitspieler: Name der Person, die die Rolle führt (Inhaber oder Vertreter)
+		if p.ai and CrewRoster.current != null and CrewRoster.current.role_name(nation_id, p.role) != "":
+			txt = "%s\n(KI)" % CrewRoster.current.role_name(nation_id, p.role)
+		(row.text as Label3D).text = txt
 		(row.plate as MeshInstance3D).material_override = HallProps.mat("schild_ki", Color(0.92, 0.92, 0.90), 0.3) if p.ai \
 			else HallProps.mat("schild_name", Color(0.80, 0.64, 0.30), 0.35, 0.6)
 	# Übergabezettel: nur sichtbar, wenn der lokale Spieler eine Rolle hält

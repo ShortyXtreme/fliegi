@@ -77,6 +77,8 @@ var ais: Array = []
 var _clock: SimClock = null
 ## Position eines Menschen im Gefechtsstand (lokal) für „Komm mit/Hilf hier“: func(peer, nation) -> Vector3 (INF = fern).
 var human_pos_provider: Callable = Callable()
+## nation -> Array[entity_id] der KI-Maschinen (sortiert)
+var fleet_ids := {}
 
 
 func _enter_tree() -> void:
@@ -107,6 +109,7 @@ func setup(clock: SimClock, rs: RoleService, p_ais: Array, fleets: Dictionary, m
 			_make(n, post, 0)
 		var ids: Array = (fleets.get(n, []) as Array).duplicate()
 		ids.sort()
+		fleet_ids[n] = ids
 		for aid in ids:
 			_make(n, Persona.Post.PILOT, int(aid))
 		var mech: Array = []
@@ -870,8 +873,15 @@ func _physics_process(dt: float) -> void:
 					on_landed(n, p.flying_aircraft)
 
 
+## Kompakter Zustand. Maschinen stehen als Platz in der Flotte (Reihenfolge der Ids), nicht als entity_id – die
+## zählt prozessweit weiter und wäre über zwei Läufe verschieden.
 func to_array() -> Array:
 	var out := []
 	for n in Nations.COUNT:
-		out.append(persons(n).map(func(p: Persona): return p.to_array()))
-	return [out, talk_log.size(), _last_seq]
+		var ids: Array = fleet_ids.get(n, [])
+		out.append(persons(n).map(func(p: Persona):
+			var a := p.to_array()
+			a[7] = ids.find(p.aircraft_id)
+			a[15] = ids.find(p.flying_aircraft) if p.flying_aircraft != 0 else -1
+			return a))
+	return [out, talk_log.size()]
