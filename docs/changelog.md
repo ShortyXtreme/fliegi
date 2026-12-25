@@ -1,5 +1,29 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik G8/G10 (Branch grafik-g8, `docs/recherche_grafik.md` § G8, G10)
+
+### G8 Vegetation
+
+- **Bäume:** Modelle mit Blattkarten statt Vertexfarben-Kugeln, zur Laufzeit erzeugt (`VegetationMeshes`): Eiche/Linde, Pappel, Fichte, Kiefer, Busch mit Stamm und Ästen (Rinde wie bisher), runde Kronen-Beleuchtung, Selbstverschattung, Durchscheinen, Farbstreuung je Baum. Atlas prozedural (`tools/gen_vegetation_tex.py`, eigene Werke, keine Downloads). `vegetation.glb` wird nicht mehr geladen.
+- **Fernbäume:** Bildkarten (2 Dreiecke je Baum) mit drei Blickhöhen (`tree_far.gdshader`, Bake `tools/bake_tree_impostors.gd`), Übergang per Bildschirm-Dither wie M3.18; von oben und fern auf die Waldfarbe des Geländes abgedunkelt.
+- **Wind:** Wiegen wie bisher, dazu Flattern je Blattkarte.
+- **Waldrand (Feedback „schnurgerade Waldkante“):** Waldmaske kurzwellig verzogen (Gelände und Bäume gleich), Jungbäume und Büsche vor dem Rand, niedrigere Randbäume, Laubmantel vor Nadelforst, welliges Kronendach. Baumplätze verschieben sich dadurch etwas (damit auch die Kollisionszylinder).
+- **Gras:** 13 schmale statt 8 Halme je Büschel bei fast gleicher Dreieckszahl, engeres Raster, weichere Beleuchtung, fleckenweise höher und trockener, Farbe näher am Boden.
+- **Platzhecke:** seit M3.18 nach Code unsichtbar (Baum-Shader mit Nahstufe ohne Nahring) – zeichnet jetzt. Nicht eigens im Bild geprüft.
+- **Stufen** (`GraphicsQuality.VEG`, Einstellung „Vegetation“):
+
+| | Niedrig | Mittel | Hoch |
+|---|---|---|---|
+| Sichtweite | 1.300 m | 2.200 m | 3.200 m |
+| volles Modell bis | 55 m | 90 m | 130 m |
+| Blattkarten bis (dann Bildkarte) | 210 m | 320 m | 440 m |
+| Schatten der Mittelstufe | nein | nein | ja |
+| Gras Radius / Raster | 26 m / 0,72 m | 42 m / 0,54 m | 62 m / 0,46 m |
+
+- **Ruckler** (`tests/diag/vegetation_perf_diag.gd`, Stufe Hoch, headless, 2 Kerne unter Fremdlast, je 15 s): CPU-Zeit von `Vegetation._process` p99 0,9–1,1 ms bei Tiefflug, 3.000 m und zu Fuß, Stand davor 0,9–1,1 ms; Mittel 0,08–0,25 ms. Verteilter Aufbau (0,9 ms Budget) unverändert. Baumzahl je Gebiet +0…1 %.
+- **Leistung (geschätzt, nicht gemessen; nur OpenGL/llvmpipe verfügbar):** weniger Geometrie (mittlere Stufe 70–90 statt 80–340 Dreiecke, fern 2 statt 20–32), dafür mehr Alpha-Überzeichnung. Gegenüber M4.7 auf GTX 1660 „Mittel“ etwa +0,5 … +2 ms, RTX 3070 „Hoch“ +0,5 … +1,5 ms (volles Modell 90–370 Dreiecke statt bis 2.600); „Niedrig“ etwa gleich. Ziel ≥ 60 fps auf der 1660 sollte halten – bitte mit F8 bestätigen, besonders im Tiefflug über Wald.
+- Bilder `docs/screens_grafik/g8_vorher_*` / `g8_nachher_*` (`tools/screenshot_g8.gd`).
+
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 
 - **Feld oben rechts nur noch bei Bedarf (L2):** Das Abfertigungsfeld erscheint erst, wenn eine Abfertigung angefordert ist und läuft, danach 8 s mit Ergebnis (Sterne, Bestzeit) – nicht mehr im Wartezustand „bereit – per Funk anfordern“. Der einmalige Funk-Hinweis („Personal kommt nur auf Funk …“) liegt als Papierzettel unten Mitte über der Tasten-Leiste (`TurnaroundDisplay.notice_slip`). Alarm-Banner unverändert. Test `ui_ground/test_ground_hud::test_turnaround_field_only_when_running_m4_7`.

@@ -24,7 +24,8 @@ uniform float fade_near = 25.0;
 uniform float wind = 1.0;
 global uniform vec4 wind_state;   // M3.8: x, z Richtung „wohin“, y Stärke m/s, w Böe 0..1
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float leaf_gain = 1.25;
+// Abgestimmt auf die Waldfarbe des Geländes (gedeckt, IL-2): kein Sprung am Rand der Sichtweite
+uniform float leaf_gain = 0.74;
 uniform float bark_gain = 1.6;
 // M3.13: Rinde bark_platanus (Poly Haven, CC0) an den Stämmen – Farbe RGB, Normale RG + Rauheit B + AO A.
 // Triplanar im Objektraum, wirkt als Verhältnis zur Mittelfarbe auf die Vertexfarbe; nur bis ~120 m
@@ -80,7 +81,7 @@ void vertex() {
 	VERTEX *= keep;
 	// Farbton je Baum: meist leicht, einzelne deutlich gelblicher oder dunkler
 	tint = vec3(0.86 + 0.28 * hv.y, 0.9 + 0.2 * hv.z, 0.85 + 0.25 * hv.x);
-	tint *= mix(vec3(1.0), vec3(1.25, 1.1, 0.7), step(0.93, hv.x) * step(0.5, UV2.x));
+	tint *= mix(vec3(1.0), vec3(1.18, 1.06, 0.78), step(0.95, hv.x) * step(0.5, UV2.x));
 }
 
 void fragment() {
@@ -100,7 +101,7 @@ void fragment() {
 		NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 		NORMAL = normalize(NORMAL);
 		// Durchscheinendes Laub im Gegenlicht
-		BACKLIGHT = ALBEDO * 0.45;
+		BACKLIGHT = ALBEDO * 0.14;
 		ROUGHNESS = 0.85;
 		SPECULAR = 0.12;
 	} else {

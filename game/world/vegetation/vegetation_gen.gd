@@ -297,6 +297,9 @@ func build_cell(cx: int, cz: int) -> Dictionary:
 						sp = NADEL_A if nz(x / 900.0 + 0.2, z / 900.0 + 0.2) > 0.45 else NADEL_B
 					else:
 						sp = LAUB_A if rng.randf() < 0.85 else LAUB_B
+					# Grafik G8: Waldmantel – am Rand auch vor Nadelforst Laubbäume (keine Fichtenwand)
+					if f < 0.62 and (sp == NADEL_A or sp == NADEL_B) and rng.randf() < 0.5:
+						sp = LAUB_A
 				# Grafik G8: Kronendach wellig (Altersklassen), zum Rand hin niedrigere Bäume
 				var grow := 0.82 + 0.36 * nz(x / 75.0 + 0.13, z / 75.0 + 0.13)
 				if outlier:

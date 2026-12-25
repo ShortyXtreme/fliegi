@@ -178,7 +178,7 @@ func _oak(lod: int) -> void:
 			_tube(from, from + Vector3(cos(a) * 2.9, rng.randf_range(2.2, 3.4), sin(a) * 2.9), 0.17, 0.05, 4, BARK)
 	var nc := Vector3(0.2, 8.4, 0.1)
 	var nr := Vector3(4.6, 4.8, 4.6)
-	var tint := Color(1.0, 1.0, 1.0)
+	var tint := Color(0.84, 0.87, 0.9)
 	if lod == 0:
 		_crown([[nc + Vector3(0, 2.2, 0), 2.5], [nc + Vector3(2.3, 0.2, 0.6), 2.3], [nc + Vector3(-2.1, 0.4, 1.2), 2.2],
 			[nc + Vector3(0.4, -0.2, -2.4), 2.2], [nc + Vector3(-0.6, 1.0, -1.0), 2.4], [nc + Vector3(0.9, 0.8, 2.0), 2.2],
@@ -200,7 +200,7 @@ func _poplar(lod: int) -> void:
 		var y := lerpf(4.3, 17.6, t)
 		var r := 1.1 + 1.15 * sin(PI * (0.12 + 0.76 * t))
 		blobs.append([Vector3(rng.randf_range(-0.3, 0.3), y, rng.randf_range(-0.3, 0.3)), r])
-	_crown(blobs, 150 if lod == 0 else 34, 0.82 if lod == 0 else 1.45, POPLAR, Color(1.02, 1.04, 0.96), nc, nr)
+	_crown(blobs, 150 if lod == 0 else 34, 0.82 if lod == 0 else 1.45, POPLAR, Color(0.9, 0.93, 0.86), nc, nr)
 
 
 ## Fichte: Kern aus drei stehenden Zweigkarten (Kegelumriss), außen Lagen hängender Zweige.
@@ -209,7 +209,7 @@ func _spruce(lod: int) -> void:
 	_tube(Vector3(0, 9.0, 0), Vector3(0, 15.8, 0), 0.20, 0.03, 5 if lod == 0 else 3, BARK)
 	var nc := Vector3(0, 7.0, 0)
 	var nr := Vector3(3.2, 10.0, 3.2)
-	var tint := Color(0.92, 0.97, 1.0)
+	var tint := Color(0.98, 0.94, 0.86)
 	for i in 3:
 		var a := PI * i / 3.0 + 0.3
 		var ax := Vector3(cos(a), 0, sin(a))
@@ -245,7 +245,7 @@ func _pine(lod: int) -> void:
 			_tube(Vector3(0.25, b[0], 0), Vector3(b[1], b[2], b[3]), 0.12, 0.04, 4, BARK_PINE)
 	var nc := Vector3(0.4, 12.8, 0)
 	var nr := Vector3(4.2, 3.2, 4.2)
-	var tint := Color(0.95, 1.0, 1.04)
+	var tint := Color(0.98, 0.95, 0.92)
 	if lod == 0:
 		_crown([[nc + Vector3(0, 1.3, 0), 1.9], [nc + Vector3(2.1, 0.0, 0.8), 1.6], [nc + Vector3(-1.9, 0.2, -1.0), 1.6],
 			[nc + Vector3(0.5, -0.4, -2.0), 1.4], [nc + Vector3(-0.8, -0.1, 1.8), 1.5], [nc + Vector3(-1.4, -2.4, 0.8), 0.9]],

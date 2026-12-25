@@ -16,7 +16,7 @@ uniform float frame_size = 14.0;   // Quadratseite (m) der Art
 uniform float frame_mid = 7.0;     // Höhe der Mitte über dem Stammfuß (m)
 uniform float row = 0.0;           // Art = Atlaszeile
 uniform float rows = 5.0;
-uniform float gain = 1.25;
+uniform float gain = 0.74;   // wie leaf_gain (tree.gdshader)
 
 varying vec3 tint;
 varying flat float w_far;
@@ -34,11 +34,13 @@ void vertex() {
 	vec3 hv = fract(sin(vec3(dot(io.xz, vec2(12.9898, 78.233)), dot(io.xz, vec2(39.346, 11.135)),
 		dot(io.xz, vec2(73.156, 52.235)))) * 43758.5453);
 	tint = vec3(0.86 + 0.28 * hv.y, 0.9 + 0.2 * hv.z, 0.85 + 0.25 * hv.x);
-	tint *= mix(vec3(1.0), vec3(1.25, 1.1, 0.7), step(0.93, hv.x));
+	tint *= mix(vec3(1.0), vec3(1.18, 1.06, 0.78), step(0.95, hv.x));
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	vec3 centre = io + vec3(0.0, frame_mid * sy, 0.0);
 	vec3 to_cam = normalize(cam - centre);
+	// von oben und in der Ferne auf die Waldfarbe des Geländes abdunkeln (sonst helle Scheibe um die Kamera)
+	tint *= mix(1.0, 0.68, max(smoothstep(0.2, 0.75, to_cam.y), smoothstep(600.0, 1700.0, d)));
 	float el = degrees(asin(clamp(to_cam.y, -1.0, 1.0)));
 	float e = el < 36.0 ? clamp((el - 6.0) / 30.0, 0.0, 1.0) : 1.0 + clamp((el - 36.0) / 36.0, 0.0, 1.0);
 	elev = vec3(min(floor(e), 1.0), e - min(floor(e), 1.0), step(0.5, hv.z));
@@ -75,7 +77,7 @@ void fragment() {
 	vec3 right = normalize(cross((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, VIEW));
 	vec3 up = cross(VIEW, right);
 	NORMAL = normalize(base_n * 0.9 + right * p.x * 0.85 - up * p.y * 0.6);
-	BACKLIGHT = ALBEDO * 0.4;
+	BACKLIGHT = ALBEDO * 0.12;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.08;
 	{

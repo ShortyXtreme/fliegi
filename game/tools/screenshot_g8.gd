@@ -57,6 +57,10 @@ func _run() -> void:
 			c.global_position = from
 			c.look_at(at, Vector3.UP)
 			await process_frame
+		# Nah-Auswahl (Hintergrund-Aufgabe) abwarten, sonst fehlt im Bild die volle Stufe
+		while tw.vegetation.get("_near_task") >= 0:
+			await process_frame
+		await process_frame
 		var img := root.get_texture().get_image()
 		img.convert(Image.FORMAT_RGB8)
 		var path := out_dir.path_join("%s_%s.png" % [prefix, name])
