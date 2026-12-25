@@ -283,10 +283,6 @@ func _make_theme() -> Theme:
 	return PeriodTheme.make(_font_head)
 
 
-static func _sb(bg: Color, edge: Color, bw: int, radius: int) -> StyleBoxFlat:
-	return PeriodTheme.sb(bg, edge, bw, radius)
-
-
 # --- Reiter (Mappen) und Vordrucke ------------------------------------------------------------------------
 
 func occupant_text(role: int) -> String:

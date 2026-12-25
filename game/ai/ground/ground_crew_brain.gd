@@ -57,7 +57,6 @@ const DRIVE_ARRIVE := 2.5
 const VIA_ARRIVE := 5.0
 ## M3.1: Halteabstand Tankwagen–Tanklager-Mitte (Gebäude hat Kollision; FILL_RANGE 10 m).
 const DEPOT_FILL_DIST := 8.5
-const WALK_ROUTE_MIN := 30.0
 ## Festlaufen (Figur schiebt gegen Wand/Fahrzeug): seitlich ausweichen.
 const STUCK_SPEED := 0.3
 const STUCK_TIME := 0.4
@@ -160,7 +159,6 @@ var _prop_said := false
 var _hose_wait_said := false
 
 var _intent := CrewIntent.new()
-var _goal := Vector3.ZERO
 var _legs: Array = []          # [{pos: Vector3, wait: float, teleport: bool}]
 var _leg_left := -1.0
 var _leg_for := ""             # "<job>:<step>", für den die Wege berechnet sind

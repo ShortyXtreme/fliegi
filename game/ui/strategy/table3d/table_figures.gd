@@ -404,7 +404,6 @@ func _rebuild() -> void:
 		_ring.visible = false
 
 
-var _string_from := Vector3.INF
 
 
 ## Schnur vom eigenen Platz zum Schwerpunkt-Fähnchen (wie auf der Lagekarte gespannt).

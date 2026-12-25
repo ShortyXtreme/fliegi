@@ -47,6 +47,9 @@ var _fire_scan := 0.0
 var _gbus: GroundEvents
 ## Zähler (Tests/Diagnose): Klangname -> Anzahl gespielt
 var played := {}
+## M4.9: zuletzt gespielte Klänge (neueste zuletzt, für den F8-Bericht): [[Zeit s, Name]]
+var recent: Array = []
+const RECENT_MAX := 8
 
 
 func _enter_tree() -> void:
@@ -91,7 +94,7 @@ func _loop2d(n: String, bus: String, db: float) -> AudioStreamPlayer:
 
 ## Einmal-Klang ohne Position.
 func play_2d(n: String, bus: String, db := 0.0, pitch := 1.0) -> void:
-	played[n] = int(played.get(n, 0)) + 1
+	_note(n)
 	var s := GameAudio.stream(n)
 	if s == null:
 		return
@@ -107,7 +110,7 @@ func play_2d(n: String, bus: String, db := 0.0, pitch := 1.0) -> void:
 ## Einmal-Klang an einer Weltposition (älteste Stimme wird ersetzt). Rückgabe: der Spieler (zum vorzeitigen
 ## Anhalten, M4.7: Anlasser) oder null.
 func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit := 14.0) -> AudioStreamPlayer3D:
-	played[n] = int(played.get(n, 0)) + 1
+	_note(n)
 	var s := GameAudio.stream(n)
 	if s == null:
 		return null
@@ -123,6 +126,13 @@ func play_3d(n: String, pos: Vector3, bus: String, db := 0.0, pitch := 1.0, unit
 	p.global_position = pos
 	p.play()
 	return p
+
+
+func _note(n: String) -> void:
+	played[n] = int(played.get(n, 0)) + 1
+	recent.append([Time.get_ticks_msec() / 1000.0, n])
+	while recent.size() > RECENT_MAX:
+		recent.pop_front()
 
 
 func voices() -> int:
