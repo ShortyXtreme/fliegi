@@ -48,7 +48,8 @@ const CEILING_Y := 3.0
 const BEAM_Y := 2.78
 const BEAM_Z: Array[float] = [10.4, 12.4, 14.4, 16.4, 18.4]
 ## Fenster: [Wand (&"links"/&"rechts"/&"hinten"), Mitte längs der Wand, Breite]; Brüstung FENSTER_Y.x, Sturz FENSTER_Y.y.
-const WINDOWS := [[&"links", 14.3, 1.4], [&"rechts", 14.3, 1.4], [&"hinten", -7.1, 1.2]]
+## M4.9b: zwei Sprossenfenster in der Hallen-Rückwand („vorn“) – Blick vom Gefechtsstand auf die Maschinen und zurück.
+const WINDOWS := [[&"links", 14.3, 1.4], [&"rechts", 14.3, 1.4], [&"hinten", -7.1, 1.2], [&"vorn", -4.3, 2.2], [&"vorn", 4.9, 2.2]]
 const WINDOW_Y := Vector2(1.0, 2.1)
 ## Lagetisch (Mitte des Anbaus), Knoten 1,0 m über dem Boden wie PlanningTable.
 const TABLE_POS := Vector3(0.0, 1.0, 14.3)

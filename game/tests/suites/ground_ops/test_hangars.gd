@@ -178,7 +178,8 @@ func test_ai_tows_out_and_can_start() -> Array:
 		requested, wall, spot + 1, at_spot, idx_ok, free, guard]]
 
 
-## Hinterer Platz will hinaus, vorn steht eine Maschine: erst die vordere (Kette), dann die hintere.
+## M4.9b: In der größeren Halle kommt die hintere Maschine an der vorderen vorbei (Spannweiten getrennt) – kein Umweg
+## über die vordere; steht etwas im Weg (Kette), wird erst die vordere hinausgeschleppt.
 func test_back_berth_chain() -> Array:
 	var s := _ops()
 	await _step(2)
@@ -191,18 +192,21 @@ func test_back_berth_chain() -> Array:
 	b.place_on_ground(bk[0], bk[1], false)
 	await _step(2)
 	var accepted := hs.request_tow(b, false)
-	var first_is_front := hs.jobs.has(a) and not hs.jobs.has(b) and hs.queue.any(func(q): return q.aircraft == b)
-	hs.finish_now(a)
+	var direct := hs.jobs.has(b) and not hs.jobs.has(a)
+	var j: HangarService.Job = hs.jobs.get(b, null)
+	var hits := hs.path_aircraft_hits(j, 0.5) if j != null else -1
+	hs.finish_now(b)
+	# vorne quer gestellt (im Weg): Kette
 	hs.tug.park()
-	for i in 4:
-		await _step(20)
-	var then_back := hs.jobs.has(b)
-	if then_back:
-		hs.finish_now(b)
-	var both_out := hs.hall_of(a) < 0 and hs.hall_of(b) < 0
-	var ok: bool = accepted and first_is_front and then_back and both_out
+	b.place_on_ground(bk[0], bk[1], false)
+	var mid := hs.hall_xf(0) * Vector3(5.6, 0, -6.0)
+	a.place_on_ground(Vector3(mid.x, 0, mid.z), (hs.hall_xf(0).basis * Vector3(1, 0, 0)).normalized(), false)
+	await _step(2)
+	hs.request_tow(b, false)
+	var chain := hs.jobs.has(a) and hs.queue.any(func(q): return q.aircraft == b)
+	var ok: bool = accepted and direct and hits == 0 and chain
 	await _free(s)
-	return [ok, "angenommen %s, vordere zuerst %s, danach hintere %s, beide draußen %s" % [accepted, first_is_front, then_back, both_out]]
+	return [ok, "angenommen %s, direkt hinaus %s (Berührungen %d), Kette bei Maschine im Weg %s" % [accepted, direct, hits, chain]]
 
 
 ## Spieler zu Fuß am Spornrad: Schieben bewegt die Maschine (Anhänger um das Hauptfahrwerk), seitlich in die Wand
@@ -279,3 +283,128 @@ func test_tow_back_in() -> Array:
 	var ok: bool = ok_req and inside and nose_out
 	await _free(s)
 	return [ok, "angenommen %s, in der Halle %s, Nase zum Tor %s" % [ok_req, inside, nose_out]]
+
+
+## M4.9b: Ausstattung je Halle – feste Teile überlappen sich nicht, liegen in der Halle, keins steht auf einem
+## Stellplatz, Schleppweg oder dem Gang zur Anbau-Tür; die drei Hallen sind verschieden (Art, Seed); jede Hallenlampe
+## hängt am Bogen; Vorfeld vor dem Tor; Platz-Gebäude (Hallen + Anbau-Fläche, Tanklager, Bunker, Abstellplätze,
+## Wagen-Stellplätze) überlappen sich nicht.
+func test_hall_dressing_layout() -> Array:
+	var s := _ops()
+	await _step(2)
+	var ops: AirfieldOps = s.ops
+	var bad := []
+	var kinds := {}
+	var seeds := {}
+	var lamps := 0
+	for k in AirfieldOps.HANGAR_COUNT:
+		var h: Node3D = ops.get_node("hangar" if k == 0 else "hangar_%d" % k)
+		var root := h.get_node_or_null("Ausstattung")
+		if root == null:
+			bad.append("Halle %d ohne Ausstattung" % k)
+			continue
+		kinds[root.get_meta("kind")] = true
+		seeds[root.get_meta("seed")] = true
+		var sol := HangarDressing.solids(h)
+		for i in sol.size():
+			var c: Vector3 = sol[i][0]
+			var z: Vector3 = sol[i][1]
+			if absf(c.x) + z.x * 0.5 > AirfieldOps.HANGAR_HALF_W - 0.3 or absf(c.z) + z.z * 0.5 > AirfieldOps.HANGAR_BACK_Z - 0.3:
+				bad.append("H%d Teil %d an der Wand" % [k, i])
+			for fz in HangarDressing.free_zones():
+				if c.x + z.x * 0.5 > fz[0] and c.x - z.x * 0.5 < fz[1] and c.z + z.z * 0.5 > fz[2] and c.z - z.z * 0.5 < fz[3]:
+					bad.append("H%d Teil %d im Weg %s" % [k, i, fz])
+			for j in range(i + 1, sol.size()):
+				var d: Vector3 = c - (sol[j][0] as Vector3)
+				var hh: Vector3 = (z + (sol[j][1] as Vector3)) * 0.5 - Vector3(0.02, 0.02, 0.02)
+				if absf(d.x) < hh.x and absf(d.y) < hh.y and absf(d.z) < hh.z:
+					bad.append("H%d Teile %d/%d überlappen" % [k, i, j])
+		for l: Light3D in root.find_children("*", "Light3D", true, false):
+			lamps += 1
+			var ay := float(l.get_meta("anchor_y", -1.0))
+			var lx := h.to_local(l.global_position).x
+			if absf(float(l.get_meta("cable_top", -9.0)) - ay) > 0.02 or absf(ay - HangarDressing.arch_height(lx)) > 0.3:
+				bad.append("H%d Lampe ohne Halt" % k)
+	# Platz: Grundflächen (Platz-lokal x/z) der Gebäude und Stellplätze
+	var l: AirfieldLayout = s.l
+	var rects := []
+	for k in AirfieldOps.HANGAR_COUNT:
+		var hz := l.hangar.z - AirfieldOps.HANGAR_SPACING * k
+		var hx := l.hangar.x + AirfieldOps.HANGAR_SHIFT
+		rects.append(["Halle %d" % k, hx - AirfieldOps.HANGAR_BACK_Z - (10.5 if k == 0 else 0.0), hx + AirfieldOps.HANGAR_BACK_Z + 14.0,
+			hz - AirfieldOps.HANGAR_HALF_W - 0.4, hz + AirfieldOps.HANGAR_HALF_W + 0.4])
+	for nm in ["fuel_depot", "ammo_bunker"]:
+		var bb := GroundNav.model_aabb(ops.get_node(nm))
+		var c := l.to_local(ops.get_node(nm).global_transform * bb.get_center())
+		rects.append([nm, c.x - bb.size.z * 0.5, c.x + bb.size.z * 0.5, c.z - bb.size.x * 0.5, c.z + bb.size.x * 0.5])
+	for i in l.parking_count():
+		var p := l.parking_positions[i]
+		rects.append(["Abstellplatz %d" % (i + 1), p.x - 5.4, p.x + 5.4, p.z - 6.0, p.z + 3.0])
+	for i in l.vehicle_spawns.size():
+		var v := l.vehicle_spawns[i]
+		rects.append(["Wagen %d" % i, v.x - 1.5, v.x + 1.5, v.z - 3.5, v.z + 3.5])
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			var a: Array = rects[i]
+			var b: Array = rects[j]
+			if a[1] < b[2] and a[2] > b[1] and a[3] < b[4] and a[4] > b[3]:
+				bad.append("%s überlappt %s" % [a[0], b[0]])
+	var ok: bool = bad.is_empty() and kinds.size() == 3 and seeds.size() == 3 and lamps >= 15
+	await _free(s)
+	return [ok, "Hallenarten %s, Seeds %d, Lampen %d, Fehler %s" % [kinds.keys(), seeds.size(), lamps, bad]]
+
+
+## M4.9b: Schlepper mit Kollision – Körper und Seil auf GROUND_VEHICLE (Strahl trifft), Person vor dem Kühler hält das
+## Schleppen an (danach weiter), fremde Maschine auf dem Anfahrtsweg lässt ihn warten; die Spielerfigur läuft nicht durch.
+func test_tug_collision() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	hs.request_tow(a, false)
+	var j: HangarService.Job = hs.jobs.get(a, null)
+	for i in 200:
+		hs.tug.tick(0.25)
+		hs._tick_job(j, 0.25)
+		if j.phase == 1 and j.s > 3.0:
+			break
+	await _step(2)
+	var space := world.get_world_3d().direct_space_state
+	var tp := hs.tug.global_position
+	var q := PhysicsRayQueryParameters3D.create(tp + Vector3(-4, 0.8, 0.3), tp + Vector3(4, 0.8, 0.3), Layers.GROUND_VEHICLE)
+	var hit_body := not space.intersect_ray(q).is_empty()
+	var rope_on := hs.tug.rope_body.process_mode != Node.PROCESS_MODE_DISABLED
+	# Person vor dem Kühler
+	var fwd := -hs.tug.global_transform.basis.z
+	var ch := CrewTestUtil.make_crew(world, tp + fwd * 2.2)
+	await _step(1)
+	var s0 := j.s
+	for i in 8:
+		hs._tick_job(j, 0.25)
+	var stopped := absf(j.s - s0) < 1e-4 and hs.tug.waited > 0
+	ch.queue_free()
+	await _step(2)
+	for i in 4:
+		hs._tick_job(j, 0.25)
+	var resumed := j.s > s0 + 0.5
+	hs.finish_now(a)
+	# fremde Maschine auf dem Anfahrtsweg (Schlepper fährt zur nächsten)
+	hs.tug.park()
+	var b := _aircraft(s, "Blau 2")
+	b.place_on_ground(hs.berth_pose(0, HangarService.BACK)[0], f[1], false)
+	var blocker := _aircraft(s, "Quer")
+	var mid := (hs.tug.global_position + hs.hall_xf(0) * Vector3(5.6, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)) * 0.5
+	blocker.place_on_ground(Vector3(mid.x, 0, mid.z), (hs.hall_xf(0).basis * Vector3(1, 0, 0)).normalized(), false)
+	await _step(2)
+	hs.request_tow(b, false)
+	var w0 := hs.tug.waited
+	for i in 40:
+		hs.tug.tick(0.25)
+	var waits := hs.tug.waited > w0 and not hs.tug.arrived()
+	var ok: bool = hit_body and rope_on and stopped and resumed and waits
+	await _free(s)
+	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, wartet vor Maschine %s" % [
+		hit_body, rope_on, stopped, resumed, waits]]

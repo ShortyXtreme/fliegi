@@ -14,6 +14,9 @@ const PEG_POS := Vector3(2.9, 0.0, 10.45)
 const PEG_YAW := -PI * 0.5
 ## Oberkante der Bodenplatte im Hallenmodell (frame, y 0 … 0,06 m).
 const HALL_FLOOR_Y := 0.06
+## M4.9b: Der Anbau ist für die Rückwand bei z = +9 gebaut (Workplaces.*); die vergrößerte Halle hat sie bei
+## AirfieldOps.HANGAR_BACK_Z – der Gefechtsstand-Knoten rückt um diesen Betrag nach hinten.
+const HALL_OFFSET_Z := AirfieldOps.HANGAR_BACK_Z - 9.0
 
 var nation_id: int = Nations.BLUE
 var interactive := true
@@ -41,6 +44,8 @@ func _ready() -> void:
 	# Hallenboden: Bodenplatte von hangar.glb (Mesh „frame“) ist 6 cm dick – darauf stehen Dielen und Möbel.
 	if get_parent() != null and get_parent().get_node_or_null("concrete_floor") != null:
 		position.y = HALL_FLOOR_Y
+	if get_parent() != null and get_parent().has_meta("scaled"):
+		position.z = HALL_OFFSET_Z         # M4.9b: Rückwand der größeren Halle
 	_area()
 	if interactive:
 		table = PlanningTable.new()
@@ -285,7 +290,7 @@ func _area() -> void:
 		OfficeAnnex.open_back_wall(hall)
 		if hall.is_inside_tree() and hall.get_parent() is AirfieldOps:
 			# Wegsuche: der Anbau ist ein Gebäude hinter der Halle
-			GroundNav.register_static(hall, Vector3(0, 0, (Workplaces.AREA_Z.x + Workplaces.AREA_Z.y) * 0.5 + 0.1),
+			GroundNav.register_static(hall, Vector3(0, 0, (Workplaces.AREA_Z.x + Workplaces.AREA_Z.y) * 0.5 + 0.1 + position.z),
 				Vector2(Workplaces.AREA_X + 0.3, (Workplaces.AREA_Z.y - Workplaces.AREA_Z.x) * 0.5 + 0.3))
 	# Pulte (Kollision): je Arbeitsplatz eine Box (Workplace legt sie selbst an) – hier nur für die Tests vermerkt
 	for p in Workplaces.DESKS:
@@ -328,6 +333,9 @@ func _ai_figures() -> void:
 			continue
 		var f := DeskFigure.new()
 		f.name = "Figur_%s" % p
+		f.place = p
+		f.role = Workplaces.role_of(p)
+		f.nation_id = nation_id
 		var w: Workplace = workplaces[p]
 		w.add_child(f)
 		f.position = Vector3(0, 0, 0.72)

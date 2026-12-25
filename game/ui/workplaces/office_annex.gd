@@ -47,13 +47,15 @@ static func build(post: Node3D, solid: Callable) -> void:
 		if w[0] == &"hinten":
 			back_opens.append([float(w[1]), float(w[2])])
 	_wall(post, solid, Vector3(0, 0, z1 + t * 0.5), false, -ax, ax, back_opens, out_m, pl, pn, -1.0)
-	# Innenseite der Hallen-Rückwand (Anbau-Seite): Lamberie und Putz, Tür ausgespart
+	# Innenseite der Hallen-Rückwand (Anbau-Seite): Lamberie und Putz, Tür und Hallenfenster (M4.9b) ausgespart
 	var dh := Workplaces.DOOR_HALF
-	for s2 in [-1.0, 1.0]:
-		var w2 := ax - dh
-		var cx: float = s2 * (dh + w2 * 0.5)
-		HallProps.box(post, Vector3(w2, PANEL_H, 0.03), pn, Vector3(cx, PANEL_H * 0.5, z0 + 0.015))
-		HallProps.box(post, Vector3(w2, cy - PANEL_H, 0.03), pl, Vector3(cx, PANEL_H + (cy - PANEL_H) * 0.5, z0 + 0.015))
+	var front_opens := []
+	for w in Workplaces.WINDOWS:
+		if w[0] == &"vorn":
+			front_opens.append([float(w[1]), float(w[2])])
+	for seg in [[-ax, -dh], [dh, ax]]:
+		var op := front_opens.filter(func(o): return float(o[0]) > seg[0] and float(o[0]) < seg[1])
+		_wall(post, solid, Vector3(0, 0, z0 - 0.0375), false, seg[0], seg[1], op, out_m, pl, pn, 1.0, true)
 	HallProps.box(post, Vector3(dh * 2.0, cy - Workplaces.DOOR_H, 0.03), pl, Vector3(0, Workplaces.DOOR_H + (cy - Workplaces.DOOR_H) * 0.5, z0 + 0.015))
 	# Decke, Balken, Dach
 	HallProps.box(post, Vector3(ax * 2.0, 0.04, z1 - z0), HallProps.wood("decke", Color(0.56, 0.45, 0.32), 1.0), Vector3(0, cy + 0.02, (z0 + z1) * 0.5))
@@ -69,7 +71,7 @@ static func build(post: Node3D, solid: Callable) -> void:
 	HallProps.rug(post, Vector3(Workplaces.TABLE_POS.x, 0.04, Workplaces.TABLE_POS.z), Vector2(4.6, 3.6))
 	# Regale an der Hallenwand (Anbau-Seite), Aktenschränke neben den Pulten
 	var i := 0
-	for x in [-4.1, -5.4, -6.7, 4.7, 6.0, 7.3]:
+	for x in [-6.9, 7.3]:              # M4.9b: zwischen den Hallenfenstern nur noch zwei Regale
 		HallProps.shelf(post, Vector3(x, 0.04, z0 + 0.25), 0.0, i)
 		solid.call(Vector3(x, 0.9, z0 + 0.25), Vector3(1.2, 1.8, 0.42))
 		i += 1
@@ -95,7 +97,7 @@ static func build(post: Node3D, solid: Callable) -> void:
 ## Wand mit Fenstern. along_z: Wand läuft längs z (Seitenwand), sonst längs x (Rückwand). a..b = Bereich längs der Wand,
 ## opens = [[Mitte, Breite]], inner = Richtung zum Raum (±1 auf der Querachse).
 static func _wall(post: Node3D, solid: Callable, at: Vector3, along_z: bool, a: float, b: float, opens: Array,
-		out_m: Material, pl: Material, pn: Material, inner: float) -> void:
+		out_m: Material, pl: Material, pn: Material, inner: float, skin_only := false) -> void:
 	var t := Workplaces.WALL_T
 	var cy := Workplaces.CEILING_Y
 	var wy := Workplaces.WINDOW_Y
@@ -118,7 +120,8 @@ static func _wall(post: Node3D, solid: Callable, at: Vector3, along_z: bool, a: 
 		var mid: float = (p[0] + p[1]) * 0.5
 		var y0: float = p[2]
 		var y1: float = p[3]
-		_wall_box(post, at, along_z, mid, l, y0, y1, t * 0.7, -inner * t * 0.15, out_m, true)
+		if not skin_only:
+			_wall_box(post, at, along_z, mid, l, y0, y1, t * 0.7, -inner * t * 0.15, out_m, true)
 		# Innenhaut: Lamberie bis PANEL_H, darüber Putz bis zur Decke
 		var lo := maxf(y0, 0.0)
 		if lo < PANEL_H and y1 > lo:
@@ -127,11 +130,13 @@ static func _wall(post: Node3D, solid: Callable, at: Vector3, along_z: bool, a: 
 		var hi1 := minf(y1, cy)
 		if hi1 > hi0:
 			_wall_box(post, at, along_z, mid, l, hi0, hi1, t * 0.3, inner * t * 0.35, pl, false)
+		if skin_only:
+			continue
 		var c := Vector3(at.x, (y0 + y1) * 0.5, mid) if along_z else Vector3(mid, (y0 + y1) * 0.5, at.z)
 		var sz := Vector3(t + 0.05, y1 - y0, l) if along_z else Vector3(l, y1 - y0, t + 0.05)
 		solid.call(c, sz, true)
 	for o in opens:
-		_window(post, at, along_z, float(o[0]), float(o[1]), inner)
+		_window(post, at if not skin_only else Vector3(at.x, at.y, at.z - 0.06), along_z, float(o[0]), float(o[1]), inner)
 
 
 static func _wall_box(post: Node3D, at: Vector3, along_z: bool, mid: float, l: float, y0: float, y1: float, thick: float,
@@ -148,7 +153,7 @@ static func _window(post: Node3D, at: Vector3, along_z: bool, mid: float, w: flo
 	var fr := HallProps.wood("fensterrahmen", Color(0.86, 0.84, 0.78), 3.0)
 	var n := Node3D.new()
 	n.name = "Fenster"
-	post.add_child(n)
+	post.add_child(n, true)
 	n.position = Vector3(at.x, wy.x, mid) if along_z else Vector3(mid, wy.x, at.z)
 	n.rotation.y = PI * 0.5 if along_z else 0.0
 	# lokal: x längs der Wand (bei along_z gedreht), z quer
@@ -158,15 +163,42 @@ static func _window(post: Node3D, at: Vector3, along_z: bool, mid: float, w: flo
 		HallProps.box(n, Vector3(0.07, h, 0.12), fr, Vector3(sx, h * 0.5, 0))
 	HallProps.box(n, Vector3(0.05, h, 0.06), fr, Vector3(0, h * 0.5, 0))
 	HallProps.box(n, Vector3(w, 0.05, 0.06), fr, Vector3(0, h * 0.6, 0))
-	var g := StandardMaterial3D.new()
-	g.albedo_color = Color(0.70, 0.80, 0.78, 0.22)
-	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	g.roughness = 0.05
-	g.metallic_specular = 0.8
-	var glass := HallProps.box(n, Vector3(w - 0.1, h - 0.06, 0.01), g, Vector3(0, h * 0.5, 0))
+	var glass := HallProps.box(n, Vector3(w - 0.1, h - 0.06, 0.01), glass_mat(), Vector3(0, h * 0.5, 0))
 	glass.set_meta("keep", true)
 	var sill_z := inner * 0.14            # lokales +z zeigt (gedreht) nach +x bzw. +z: Fensterbank zur Raumseite
 	HallProps.box(n, Vector3(w + 0.1, 0.04, 0.2), HallProps.wood("fensterbank", Color(0.50, 0.36, 0.22), 2.0), Vector3(0, -0.02, sill_z))
+
+
+## M4.9b: Fensterglas mit leichter Spiegelung und Schmutzschleier (Rauschtextur in Farbe und Deckkraft), gemeinsam.
+static var _glass: StandardMaterial3D = null
+
+
+static func glass_mat() -> StandardMaterial3D:
+	if _glass != null:
+		return _glass
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.78, 0.84, 0.80, 0.30)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.12
+	g.metallic = 0.15
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var nt := NoiseTexture2D.new()
+	nt.width = 128
+	nt.height = 128
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03
+	nt.noise = fn
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.95, 0.97, 0.95, 0.55))
+	grad.set_color(1, Color(0.70, 0.66, 0.55, 1.0))
+	nt.color_ramp = grad
+	g.albedo_texture = nt
+	g.uv1_triplanar = true
+	g.uv1_scale = Vector3(0.8, 0.8, 0.8)
+	_glass = g
+	return g
 
 
 static func _door(post: Node3D) -> void:
@@ -244,6 +276,12 @@ static func open_back_wall(hall: Node3D) -> bool:
 	xs.sort()
 	var dh := Workplaces.DOOR_HALF
 	var dy := Workplaces.DOOR_H + Gefechtsstand.HALL_FLOOR_Y
+	# Öffnungen [x0, x1, y0, y1]: Tür und (M4.9b) die Fenster zum Anbau
+	var opens := [[-dh, dh, 0.0, dy]]
+	for w in Workplaces.WINDOWS:
+		if w[0] == &"vorn":
+			opens.append([float(w[1]) - float(w[2]) * 0.5, float(w[1]) + float(w[2]) * 0.5,
+				Workplaces.WINDOW_Y.x + Gefechtsstand.HALL_FLOOR_Y, Workplaces.WINDOW_Y.y + Gefechtsstand.HALL_FLOOR_Y])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in xs.size() - 1:
@@ -251,27 +289,41 @@ static func open_back_wall(hall: Node3D) -> bool:
 		var xb: float = xs[i + 1]
 		var ya: float = tops[xa]
 		var yb: float = tops[xb]
-		# Abschnitte ohne Tür und Türbereich (nur über dem Sturz)
 		var cuts := [xa]
-		for e in [-dh, dh]:
-			if e > xa and e < xb:
-				cuts.append(e)
+		for o in opens:
+			for e in [o[0], o[1]]:
+				if e > xa and e < xb and not cuts.has(e):
+					cuts.append(e)
 		cuts.append(xb)
+		cuts.sort()
 		for c in cuts.size() - 1:
 			var p0: float = cuts[c]
 			var p1: float = cuts[c + 1]
 			var h0 := lerpf(ya, yb, (p0 - xa) / maxf(xb - xa, 1e-4))
 			var h1 := lerpf(ya, yb, (p1 - xa) / maxf(xb - xa, 1e-4))
 			var mid := (p0 + p1) * 0.5
-			var bottom := dy if absf(mid) < dh else 0.0
-			if h0 <= bottom and h1 <= bottom:
-				continue
-			for z in [zmin, zmax]:
-				_quad(st, Vector3(p0, bottom, z), Vector3(p1, bottom, z), Vector3(p1, h1, z), Vector3(p0, h0, z), z > (zmin + zmax) * 0.5)
-	# Türlaibung und Sturz-Unterseite
-	for e in [-dh, dh]:
-		_quad(st, Vector3(e, 0, zmin), Vector3(e, 0, zmax), Vector3(e, dy, zmax), Vector3(e, dy, zmin), e < 0.0)
-	_quad(st, Vector3(-dh, dy, zmin), Vector3(dh, dy, zmin), Vector3(dh, dy, zmax), Vector3(-dh, dy, zmax), true)
+			var bands := [[0.0, 99.0]]
+			for o in opens:
+				if mid > o[0] and mid < o[1]:
+					bands = [[0.0, o[2]], [o[3], 99.0]]
+			for bd in bands:
+				var lo: float = bd[0]
+				var hi: float = bd[1]
+				if lo >= minf(h0, h1) and lo >= maxf(h0, h1):
+					continue
+				var t0 := minf(h0, hi)
+				var t1 := minf(h1, hi)
+				if t0 <= lo and t1 <= lo:
+					continue
+				for z in [zmin, zmax]:
+					_quad(st, Vector3(p0, lo, z), Vector3(p1, lo, z), Vector3(p1, maxf(t1, lo), z), Vector3(p0, maxf(t0, lo), z), z > (zmin + zmax) * 0.5)
+	# Laibungen (Seiten, Sturz, Brüstung)
+	for o in opens:
+		for e in [o[0], o[1]]:
+			_quad(st, Vector3(e, o[2], zmin), Vector3(e, o[2], zmax), Vector3(e, o[3], zmax), Vector3(e, o[3], zmin), e == o[0])
+		_quad(st, Vector3(o[0], o[3], zmin), Vector3(o[1], o[3], zmin), Vector3(o[1], o[3], zmax), Vector3(o[0], o[3], zmax), true)
+		if o[2] > 0.01:
+			_quad(st, Vector3(o[0], o[2], zmin), Vector3(o[1], o[2], zmin), Vector3(o[1], o[2], zmax), Vector3(o[0], o[2], zmax), false)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "RueckwandMitTuer"

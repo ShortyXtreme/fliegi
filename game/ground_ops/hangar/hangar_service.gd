@@ -23,12 +23,13 @@ static var _all: Array = []
 
 ## Stellplätze je Halle (Hallen-lokal: x, z des Hauptfahrwerks; Nase zum Tor −Z): vorn links, hinten rechts.
 ## Geprüft mit HangarGeometry: beide passen nebeneinander, die vordere kommt mit der hinteren drin hinaus.
-const BERTHS := [Vector2(-3.6, -3.4), Vector2(4.8, 2.6)]
+## M4.9b (größere Halle, Tor 22,4 m): beide fahren geradeaus hinaus, ohne sich zu berühren (Spannweiten getrennt).
+const BERTHS := [Vector2(-5.6, -5.0), Vector2(5.6, 4.6)]
 const FRONT := 0
 const BACK := 1
 ## Weg: vor dem Tor (Hallen-lokal z) bis die Maschine ganz draußen ist, Hermite-Tangenten je Stellplatz.
-const EXIT_Z := -17.0
-const BERTH_T := [6.0, 7.8]
+const EXIT_Z := -21.5
+const BERTH_T := [6.0, 6.0]
 ## Fahrspur: so weit neben den Abstellplätzen (m, zur Halle hin), Einfädeln (m längs).
 const LANE_OFFSET := 11.0
 const LANE_IN := 10.0
@@ -100,6 +101,7 @@ func setup(l: AirfieldLayout, hall_nodes: Array, on: bool) -> void:
 		tug.name = "Schlepper%d" % l.airfield_index
 		add_child(tug)
 		tug.home = _tug_home()
+		tug.halls_xf = hall_xforms()
 		tug.park()
 
 
@@ -284,8 +286,12 @@ func request_tow(a: Aircraft, into_hall := false, peer := 0) -> bool:
 		_say("Bodenpersonal: %s steht schon in der Halle." % _name(a), a)
 		return false
 	# Kette: hinterer Platz will hinaus, vorn steht eine Maschine – erst die vordere hinaus, dann diese
-	if not into_hall and _berth_of(a, hi) == BACK:
-		var front := berth_taken(hi, FRONT, a)
+	if not into_hall:
+		var front: Node3D = null
+		for o in _aircraft():
+			if o != a and hall_of(o) == hi and not jobs.has(o) and _blocks(a, hi, o):
+				front = o
+				break
 		if front is Aircraft:
 			if not is_pending(front):
 				_say("Bodenpersonal: %s steht davor – wird zuerst hinausgeschleppt." % _name(front as Aircraft), a)
@@ -303,6 +309,25 @@ func request_tow(a: Aircraft, into_hall := false, peer := 0) -> bool:
 		return true
 	_start(j)
 	return true
+
+
+## Stünde other auf dem Weg von a hinaus (Grundriss)?
+func _blocks(a: Aircraft, hi: int, other: Node3D) -> bool:
+	var j := Job.new()
+	j.aircraft = a
+	j.hall = hi
+	j.berth = _berth_of(a, hi)
+	j.spot = _target_spot(a, hi)
+	if j.spot < 0:
+		return false
+	_path_out(j, a.global_position, _nose(a))
+	var s := 0.0
+	while s <= j.length:
+		var pd := pose_at(j, s)
+		if HangarGeometry.aircraft_overlap(pd[0], pd[1], other.global_position, _nose(other)):
+			return true
+		s += 1.0
+	return false
 
 
 func _plan(a: Aircraft, into_hall: bool, hi: int) -> Job:
@@ -372,7 +397,7 @@ func _berth_for_in() -> Array:
 
 ## Freier Abstellplatz „stromab“ der Halle (genug Weg für Kurve und Einfädeln), der nächste zuerst.
 func _target_spot(a: Node3D, hi: int) -> int:
-	var e0 := _exit_point(hi)
+	var e0 := _exit_point(hi, _berth_of(a, hi))
 	var best := -1
 	var bd := INF
 	var sm := SpawnManager.current
@@ -403,8 +428,9 @@ func _near_spot(a: Node3D) -> int:
 	return -1
 
 
-func _exit_point(hi: int) -> Vector3:
-	var p := hall_xf(hi) * Vector3(0, 0, EXIT_Z)
+## Punkt vor dem Tor in der Flucht des Stellplatzes (M4.9b: geradeaus hinaus).
+func _exit_point(hi: int, berth := FRONT) -> Vector3:
+	var p := hall_xf(hi) * Vector3((BERTHS[berth] as Vector2).x, 0, EXIT_Z)
 	p.y = 0.0
 	return p
 
@@ -424,7 +450,7 @@ func _path_out(j: Job, from: Vector3, nose: Vector3) -> void:
 	var door_dir := xf.basis * Vector3(0, 0, -1)
 	door_dir.y = 0.0
 	door_dir = door_dir.normalized()
-	var e0 := _exit_point(j.hall)
+	var e0 := _exit_point(j.hall, maxi(j.berth, 0))
 	_hermite(pts, Vector3(from.x, 0, from.z), nose, e0, door_dir, float(BERTH_T[j.berth]))
 	var sxf := layout.parking_transform(j.spot)
 	var sp := Vector3(sxf.origin.x, 0, sxf.origin.z)
@@ -592,6 +618,15 @@ func _tick_job(j: Job, dt: float) -> void:
 				j.phase = 1
 		1:
 			var v := TOW_SPEED * dt
+			# M4.9b: Schlepper hält, wenn vor ihm jemand steht oder eine fremde Maschine im Weg ist
+			if tug != null:
+				tug.towed = a
+				var nxt := pose_at(j, minf(j.s + v, j.length) + (TUG_LEAD if not j.into else 0.0))
+				var tp: Vector3 = nxt[0] if not j.into else (nxt[0] as Vector3) + (nxt[1] as Vector3) * TUG_LEAD
+				var td: Vector3 = nxt[1] if not j.into else -(nxt[1] as Vector3)
+				if not tug.path_clear(tp, td, []):
+					tug.waited += 1
+					return
 			j.s = minf(j.s + v, j.length)
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])
@@ -656,7 +691,7 @@ func finish_now(a: Aircraft) -> void:
 
 
 func _tug_home() -> Vector3:
-	var p := hall_xf(0) * Vector3(10.5, 0, -13.0)
+	var p := hall_xf(0) * Vector3(AirfieldOps.HANGAR_HALF_W - 2.5, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)
 	return Vector3(p.x, 0, p.z)
 
 
@@ -666,7 +701,7 @@ func _tug_hook(j: Job) -> Array:
 	var front: Vector3 = (pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD
 	var via := front
 	if j.hall >= 0 and not j.into:
-		via = hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, -13.0)
+		via = hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)
 	return [Vector3(via.x, 0, via.z), front]
 
 
@@ -693,9 +728,9 @@ static func open_doors(h: Node3D) -> int:
 		if mi != null and mi.mesh != null:
 			var bb := OfficeAnnex._rel(h, leaf) * mi.mesh.get_aabb()
 			c = bb.get_center()
-		if absf(c.x) + 2.0 > AirfieldOps.HANGAR_DOOR_HALF_W + 0.5:
+		if absf(c.x) + AirfieldOps.HANGAR_LEAF_HALF > AirfieldOps.HANGAR_DOOR_HALF_W + 0.5:
 			continue
-		var dx := (AirfieldOps.HANGAR_HALF_W - 2.0) - c.x       # Mitte hinter dem rechten Pfeiler
+		var dx := (AirfieldOps.HANGAR_HALF_W - AirfieldOps.HANGAR_LEAF_HALF) - c.x       # Mitte hinter dem rechten Pfeiler
 		leaf.position.x += dx
 		leaf.set_meta("opened", true)
 		moved += 1
@@ -703,7 +738,7 @@ static func open_doors(h: Node3D) -> int:
 	if body != null:
 		for cs: CollisionShape3D in body.get_children():
 			var bs := cs.shape as BoxShape3D
-			if bs != null and is_equal_approx(bs.size.x, 4.0) and cs.position.z < AirfieldOps.HANGAR_FRONT_Z + 0.5:
+			if bs != null and is_equal_approx(bs.size.x, AirfieldOps.HANGAR_LEAF_HALF * 2.0) and cs.position.z < AirfieldOps.HANGAR_FRONT_Z + 0.5:
 				body.remove_child(cs)
 				cs.queue_free()
 	return moved
