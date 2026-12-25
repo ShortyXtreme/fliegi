@@ -213,7 +213,7 @@ func test_hangar_collision() -> Array:
 	var closed: bool = ray.call(Vector3(4, 2, -15), Vector3(4, 2, 0))
 	var open: bool = ray.call(Vector3(-4, 2, -15), Vector3(-4, 2, 0))
 	var side: bool = ray.call(Vector3(-18, 2, 0), Vector3(-6, 2, 0))
-	var apron: bool = ray.call(Vector3(-16, 1.5, -13), Vector3(16, 1.5, -13))
+	var apron: bool = ray.call(Vector3(-20, 1.5, -18), Vector3(20, 1.5, -18))     # M4.9b: Halle ×1,4
 	var lintel: bool = ray.call(Vector3(-4, 7, -15), Vector3(-4, 7, 0))
 	var have := h != null
 	await _free(s)

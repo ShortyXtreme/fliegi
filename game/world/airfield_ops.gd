@@ -42,7 +42,10 @@ static func load_model(n: String) -> Node3D:
 	if not ResourceLoader.exists(p):
 		return null
 	var ps := load(p) as PackedScene
-	return ps.instantiate() as Node3D if ps != null else null
+	var m := ps.instantiate() as Node3D if ps != null else null
+	if n == "hangar":
+		scale_hangar(m)          # M4.9b: größere Halle überall gleich (Spiel, Menü, Werkzeuge, Tests)
+	return m
 
 
 static func mesh_count(n: Node) -> int:
@@ -139,8 +142,10 @@ func _buildings() -> void:
 	# M3.1: alle Hallen als Modell (vorher Halle 1/2 und Turm graue Platzhalter in TerrainWorld)
 	for k in HANGAR_COUNT:
 		var key := "hangar" if k == 0 else "hangar_%d" % k
-		var h := _put(load_model("hangar"), key, layout.to_scene(layout.hangar + Vector3(0, 0, -HANGAR_SPACING * k)), FACE_EAST)
+		var h := _put(load_model("hangar"), key, layout.to_scene(layout.hangar + Vector3(HANGAR_SHIFT, 0, -HANGAR_SPACING * k)), FACE_EAST)
 		dress_hangar(h)
+		if h != null:
+			HangarDressing.dress(h, k, layout.airfield_index * 31 + k * 7 + 3, decor_only)   # M4.9b: Ausstattung je Halle
 		if h == null or decor_only:
 			continue
 		GroundNav.register_model(h)
@@ -162,12 +167,31 @@ func _buildings() -> void:
 ## Torflügel (door_leaf_* in der Öffnung) als eigene Boxen – der offene Teil des Tors bleibt
 ## Durchgang für Figur, Wagen und Flugzeug. Vorher fehlte die Torwand ganz, und die Seitenwände
 ## ragten 6 m über die Vorderkante hinaus (unsichtbare Wände auf dem Vorfeld).
-const HANGAR_HALF_W := 12.0
-const HANGAR_FRONT_Z := -9.0
-const HANGAR_BACK_Z := 9.0
-const HANGAR_H := 8.5
-const HANGAR_DOOR_HALF_W := 8.0
-const HANGAR_DOOR_H := 5.6
+## M4.9b (PO 25.12.: „Halle wirkt mit den Flugzeugen eng“): das Modell wird beim Aufstellen vergrößert (HANGAR_SCALE:
+## Breite/Tiefe ×1,4, Höhe ×1,25) – 33,6 × 25,2 m, First 10,6 m, Tor 22,4 × 7,0 m. Die Halle rückt um HANGAR_SHIFT nach
+## hinten (Westen), damit das Tor an derselben Stelle bleibt (Fahrspur, Abstellplätze unverändert).
+const HANGAR_SCALE := Vector3(1.4, 1.25, 1.4)
+const HANGAR_HALF_W := 12.0 * 1.4
+const HANGAR_FRONT_Z := -9.0 * 1.4
+const HANGAR_BACK_Z := 9.0 * 1.4
+const HANGAR_H := 8.5 * 1.25
+const HANGAR_DOOR_HALF_W := 8.0 * 1.4
+const HANGAR_DOOR_H := 5.6 * 1.25
+## Torflügel (Modell 4 m breit) nach dem Vergrößern.
+const HANGAR_LEAF_HALF := 2.0 * 1.4
+## Mitte der Halle gegenüber layout.hangar (Platz-lokal x, Westen negativ).
+const HANGAR_SHIFT := -(9.0 * 1.4 - 9.0)
+
+
+## Hallenmodell vergrößern (alle Kinder des Modells, Wurzel bleibt unskaliert – Anbau, Requisiten, Kollision liegen in
+## Metern darunter). Einmal je Modell.
+static func scale_hangar(h: Node3D) -> void:
+	if h == null or h.has_meta("scaled"):
+		return
+	h.set_meta("scaled", true)
+	for c in h.get_children():
+		if c is Node3D:
+			(c as Node3D).transform = Transform3D(Basis.from_scale(HANGAR_SCALE), Vector3.ZERO) * (c as Node3D).transform
 func _hangar_collision(h: Node3D) -> void:
 	var body := StaticBody3D.new()
 	body.name = "HangarCollision"
@@ -189,9 +213,9 @@ func _hangar_collision(h: Node3D) -> void:
 	]
 	for leaf: Node3D in h.find_children("door_leaf_*", "Node3D", true, false):
 		var c := h.to_local(leaf.global_position)
-		if absf(c.x) + 2.0 > HANGAR_DOOR_HALF_W + 0.5:
+		if absf(c.x) + HANGAR_LEAF_HALF > HANGAR_DOOR_HALF_W + 0.5:
 			continue        # aufgeschobener Flügel hinter dem Pfeiler
-		boxes.append([Vector3(4.0, HANGAR_DOOR_H, 0.4), Vector3(c.x, HANGAR_DOOR_H * 0.5, c.z)])
+		boxes.append([Vector3(HANGAR_LEAF_HALF * 2.0, HANGAR_DOOR_H, 0.4), Vector3(c.x, HANGAR_DOOR_H * 0.5, c.z)])
 	for w in boxes:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
