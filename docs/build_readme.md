@@ -1,4 +1,4 @@
-# Flugkern M4.7 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.8 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.7“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.8“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,6 +17,12 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.8 (Weihnachts-Paket)
+
+- **Alle Pulte in der Halle bedienbar:** Schreibstube (Fähnchen aufs Fahrtenbrett schickt Kolonnen), Auswertung (Leuchttisch, Horchfunk), Flugleitung (Bauplan, Flak-Fernsprecher, Alarmglocke mit Ton), Werkstatt (Reparaturzeiten, Forschungsvorschläge), Einsatztafel der Piloten. Waffenstillstand: der Gegner entscheidet jetzt wirklich.
+- **Grafik:** Bäume mit Blättern im Wind, natürlichere Waldränder, dichteres Gras, Platzhecke wieder sichtbar; Fluss und Bäche spiegeln; Flugzeuge mit verwittertem Lack, ausgebrannte Wracks mit Rauch im Wind, Rost/Schlamm/Wellblech an Fahrzeugen und Hallen.
+- **Bitte prüfen:** Bildrate (F8) besonders im Tiefflug über Wald und in der Halle; Spiegelungen auf dem Wasser; Lack und Nieten flimmern?
 
 ## Neu in M4.7 (dein Test vom 23.12.)
 
@@ -33,7 +39,7 @@
 - **Betriebsakte:** Am Werkstattbüro liegt links statt der Kreidetafel eine Akte mit Formblatt: Einsatzbereitschaft als Balken, Wartungskarte je Maschine (Schäden rot schraffiert, Sprit/Munition/Zelle), Platz-Lager als Säulen. Die anderen Plätze zeigen ihre Meldungen in derselben Mappe (Diagramme folgen).
 - **HUD:** Das Feld „Abfertigung“ oben rechts kommt nur noch, wenn eine Abfertigung läuft (und kurz mit dem Ergebnis) – nicht mehr im Wartezustand. Der Funk-Hinweis liegt einmalig als Zettel unten. Feindmeldungen nennen jetzt den **Ort vom Platz aus** („etwa 8 km südwestlich vom Platz (D6), Richtung Platz“) statt nur den Kurs. Die **Kniekarte** ist ein Kartenbrett in Klarsichthülle mit Lederband.
 
-## Neu: Arbeitsplätze Teil B (Branch m4-8-teilb, noch nicht gebaut)
+## Neu in M4.8: Arbeitsplätze Teil B
 
 Jedes Pult hat jetzt eine eigene, **bedienbare Betriebsakte** (links), oft mit mehreren Blättern (Reiter oben).
 - **Bedienung:** ↑↓ / Steuerkreuz / linker Stick wählen ein Feld (erst auf dem Blatt, dann in der Mappe), Enter bzw. A
