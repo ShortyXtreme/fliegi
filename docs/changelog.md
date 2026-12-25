@@ -1,5 +1,15 @@
 # Änderungsprotokoll Flugkern
 
+## M4.9 Prüfung und Fehlerbehebung (Branch pruefung-m4-9, `docs/pruefung_m4_9.md`)
+
+- **Speicherlecks:** Funk-Kanäle 5–8 hielten sich über `receiver.bind(kanal)` selbst (`RadioRoleAdapter`); die Abfertigungsanzeige ließ ihre zwei nicht eingehängten Controls liegen; ein Test gab seine Karte nicht frei.
+- **Wrack ohne Flugdaten (L16):** Nach dem Aufschlag laufen Fahrt, G (−98), Schalter, Waffen und Kompass nicht weiter; solange noch ausgestiegen werden kann, bleiben sie.
+- **Pause:** verzögerte Klänge (Schalllaufzeit, Vorbeizischen) und die Windmeldung beim Start ruhen jetzt im Pausenmenü. Kein NaN-Klang bei gleicher Leerlauf- und Höchstdrehzahl.
+- **Lagetisch (Teil B Punkt 6):** rote Stecknadel an frisch gesteckten Feindzielen (120 s); steckt der Melder der KI, steht seine Figur 20 s daneben.
+- **Laufzettel (Teil B Punkt 7):** neuer Zettel „Begleitschutz für eine Kolonne“ (Nachschub → Einsatzleiter); abgelehnt darf erneut gefragt werden.
+- **F8-Bericht:** neue Abschnitte „Ton“ (aktive Stimmen, zuletzt und am häufigsten gespielt) und „Bodenaufträge“ (Schritt, Bearbeiter, Sperr-/Wartegrund).
+- **Aufgeräumt:** unbenutzte Variablen/Funktionen und drei verwaiste `.uid`-Dateien entfernt; `test_help_rows` läuft auch einzeln.
+
 ## M4.8 Arbeitsplätze Teil B (Branch m4-8-teilb, `docs/arbeitsplaetze_konzept.md` Teil B)
 
 - **Betriebsakte bedienbar (Muster für alle Plätze):** Formblätter haben bedienbare Stellen (`AkteSpot`): Befehl (Klick, Enter, A), in die Hand nehmen und ablegen (Klick/A auf Quelle, dann Ziel; mit der Maus auch ziehen und fallen lassen), Regler (←/→ bzw. Steuerkreuz, Mausrad, Klick auf die Höhe). Die Stellen stehen vorn in der Fokuskette (↑↓, Tab, Kreuz, linker Stick), mehrere Blätter je Akte mit Reitern (Bild↑/Bild↓, LB/RB, Klick). Esc/B legt zuerst zurück, was in der Hand ist. Bedienbar nur für den Rolleninhaber (Piloten: jeder), alle Befehle über `Workplace.request` → `RoleService.submit` (server-autoritativ).
