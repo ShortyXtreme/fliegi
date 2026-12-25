@@ -157,7 +157,10 @@ func test_key_bar_shows_funk_in_flight_within_six() -> Array:
 
 ## M4.9: offene Anfrage steht im Funkmenü (L3), Kreuz + A beantwortet sie; ohne Anfrage keine Einträge.
 func test_radio_answers_request_with_pad() -> Array:
+	var kind := Game.scenario_kind
+	Game.scenario_kind = Game.SCENARIO_MATCH     # Anfragen gibt es nur in der Partie (MatchHud)
 	var g := await _game()
+	Game.scenario_kind = kind
 	var gh: GroundHud = g.hud.ground_hud
 	var bus := RequestBus.current
 	var n: int = gh.radio.request_prompt.nation_id
