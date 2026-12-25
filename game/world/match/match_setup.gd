@@ -527,6 +527,9 @@ func _setup_table() -> void:
 		table.global_position = p + Vector3(0, 1.0, 0)
 	table.opened.connect(_on_table_opened)
 	table.closed.connect(_on_table_closed)
+	# M4.9: Meldungen des Schleppens (Platz Blau) ins Meldungsfeld
+	if ops.hangars != null and ops.hangars.enabled:
+		ops.hangars.message.connect(func(t: String, _a: Node3D): _feed(t, &"tow"))
 	var af = game.get("airfields")
 	if af is Dictionary:
 		for k in af:

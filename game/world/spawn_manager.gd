@@ -21,6 +21,7 @@ signal respawn_scheduled(aircraft: Node3D, delay: float)
 
 ## aircraft -> {"controller", "respawn", "timer" (-1 = keiner), "down_since", "down_xf"}
 var entries := {}
+static var current: SpawnManager = null
 ## Erzeugte Wracks (noch lebend).
 var wrecks: Array[Wreck] = []
 ## M3.5: Spieler – Neustart-Zeit läuft nicht, solange das abgeschossene Flugzeug noch fällt
@@ -37,6 +38,15 @@ var lost_hook: Callable = Callable()
 const GATE_RETRY_S := 15.0
 ## Signal: Neustart verschoben (keine Maschine frei).
 signal respawn_blocked(aircraft: Node3D)
+
+
+func _enter_tree() -> void:
+	current = self
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
 
 
 func _ready() -> void:
@@ -106,7 +116,13 @@ func spawn_on_ground(aircraft: Node3D, layout: AirfieldLayout, kind: int, spot: 
 		s = _least_crowded_spot(layout, aircraft)
 	var xf := layout.parking_transform(s)
 	if aircraft is Aircraft:
-		(aircraft as Aircraft).place_on_ground(xf.origin, -xf.basis.z, false, ServiceState.for_start(kind))
+		# M4.9 (PO 25.12.): Partiestart und Neubau stehen in einer Halle des Platzes (HangarService), nach der Landung
+		# (AFTER_LANDING) bleibt die Maschine draußen am Abstellplatz.
+		var hs := HangarService.for_layout(layout)
+		var in_hall := spot < 0 and kind != MatchRules.StartKind.AFTER_LANDING and hs != null and hs.enabled \
+			and hs.place_in_hall(aircraft as Aircraft, ServiceState.for_start(kind))
+		if not in_hall:
+			(aircraft as Aircraft).place_on_ground(xf.origin, -xf.basis.z, false, ServiceState.for_start(kind))
 		EngineControl.of(aircraft).cold()        # M3.5: am Abstellplatz steht der Motor
 	var c = entries[aircraft]["controller"] if entries.has(aircraft) else null
 	if c is AIPilotBrain:
@@ -122,20 +138,26 @@ func spawn_on_ground(aircraft: Node3D, layout: AirfieldLayout, kind: int, spot: 
 ## einer heimkehrenden KI belegt). -1 = alle belegt.
 const PARKING_CLEARANCE := 14.0
 func free_spot(layout: AirfieldLayout, exclude: Node3D = null) -> int:
-	var others := _ground_bodies(exclude)
-	var reserved := AirfieldPhases.reserved_spots(layout, exclude)
 	for s in layout.parking_count():
-		if s in reserved:
-			continue
-		var p := layout.parking_transform(s).origin
-		var ok := true
-		for o in others:
-			if Vector2(o.x - p.x, o.z - p.z).length() < PARKING_CLEARANCE:
-				ok = false
-				break
-		if ok:
+		if spot_free(layout, s, exclude):
 			return s
 	return -1
+
+
+## M4.9: Abstellplatz s frei (kein Flugzeug/Wrack näher als PARKING_CLEARANCE, keine heimkehrende KI, kein
+## Schlepp-Auftrag dorthin)?
+func spot_free(layout: AirfieldLayout, s: int, exclude: Node3D = null) -> bool:
+	var others := _ground_bodies(exclude)
+	if s in AirfieldPhases.reserved_spots(layout, exclude):
+		return false
+	var hs := HangarService.for_layout(layout)
+	if hs != null and hs.reserved.has(s) and hs.reserved[s] != exclude:
+		return false
+	var p := layout.parking_transform(s).origin
+	for o in others:
+		if Vector2(o.x - p.x, o.z - p.z).length() < PARKING_CLEARANCE:
+			return false
+	return true
 
 
 func _least_crowded_spot(layout: AirfieldLayout, exclude: Node3D) -> int:

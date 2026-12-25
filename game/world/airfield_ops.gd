@@ -33,6 +33,8 @@ var decor_only := false
 ## eigener M3-Lager – gleiches Objekt für Bodenbetrieb und Wirtschaft. Vor setup() setzen.
 var preset_depot: FuelDepot = null
 var preset_bunker: AmmoBunker = null
+## M4.9: Flugzeuge in den Hallen, Schlepper (nur in der Partie, HangarService.start_in_hall).
+var hangars: HangarService = null
 
 
 static func load_model(n: String) -> Node3D:
@@ -68,6 +70,14 @@ func setup(l: AirfieldLayout, b: JobBoard, host: Node, player_aircraft: Array = 
 	_vehicles(host)
 	for k in CREW_COUNT:
 		_crew(host, k)
+	hangars = HangarService.new()
+	add_child(hangars)
+	var halls := []
+	for k in HANGAR_COUNT:
+		var h := get_node_or_null("hangar" if k == 0 else "hangar_%d" % k)
+		if h != null:
+			halls.append(h)
+	hangars.setup(l, halls, HangarService.start_in_hall and MatchSetup.current != null and not MatchSetup.zeitraffer)
 
 
 ## M3.3: Kulisse fürs Hauptmenü – dieselbe Aufstellung wie im Spiel (Gebäude, Hallen,
