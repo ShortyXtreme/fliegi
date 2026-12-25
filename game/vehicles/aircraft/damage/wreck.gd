@@ -156,24 +156,20 @@ func _build_visual() -> void:
 			add_child(_flame)
 	else:
 		_char()
-		var smoke := DamageFx.make_smoke(true)
-		smoke.position = Vector3(0, 1, 0)
+		# Grafik G9: dünner Schwelrauch (die große Säule kommt von CrashFx)
+		var smoke := SmokeFx.column(Color(0.16, 0.155, 0.15, 0.55), 28, 8.0, 3.0, 1.3)
+		smoke.position = Vector3(0, 0.6, 0)
 		smoke.emitting = true
 		smoke.amount_ratio = 1.0 if burning else 0.4
 		smoke.name = "GroundSmoke"
 		add_child(smoke)
 
 
-## Verkohlt: dunkle Überlagerung auf allen Teilen.
+## Grafik G9: verkohlt, abgeplatzt, verbogen (WreckLook).
 func _char() -> void:
 	if _model == null:
 		return
-	var ov := StandardMaterial3D.new()
-	ov.albedo_color = Color(0.02, 0.02, 0.02, 0.6)
-	ov.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ov.roughness = 1.0
-	for n in _model.find_children("*", "MeshInstance3D", true, false):
-		(n as MeshInstance3D).material_overlay = ov
+	WreckLook.apply(_model, burning, int(absf(global_position.x * 7.0 + global_position.z * 13.0)) + 1)
 
 
 func start_fade() -> void:

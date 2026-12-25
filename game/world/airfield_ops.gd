@@ -89,6 +89,7 @@ func setup_decor(l: AirfieldLayout, parked := 3) -> void:
 			break
 		if l.nation_id != Nations.BLUE:
 			AircraftVisual._apply_enemy_skin(m)
+		AircraftPaint.apply(m, l.nation_id != Nations.BLUE)
 		var holder := Node3D.new()
 		holder.name = "parked_%d" % i
 		add_child(holder)
@@ -111,6 +112,8 @@ func _put(model: Node3D, key: String, pos: Vector3, yaw: float) -> Node3D:
 	model.name = key
 	add_child(model)
 	model.global_transform = Transform3D(Basis(Vector3.UP, yaw), _ground(pos))
+	if not key.begins_with("hangar"):   # Halle: dress_hangar
+		WeatherMaterials.apply(model, "gebaeude")
 	model_meshes[key] = mesh_count(model)
 	return model
 
@@ -193,14 +196,23 @@ func _hangar_collision(h: Node3D) -> void:
 static func dress_hangar(h: Node3D) -> void:
 	if h == null:
 		return
-	hangar_floor(h)
+	var floor_mi := hangar_floor(h)
+	# Grafik G9: Betonboden mit Fugen und Ölflecken, Dach aus Wellblech, Gerippe/Beschläge verwittert
+	if WeatherMaterials.enabled():
+		floor_mi.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.BODEN,
+				Color(0.56, 0.52, 0.45), Color(0.65, 0.6, 0.52))
+		for mi in h.find_children("roof*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = WeatherMaterials.surface(WeatherMaterials.Surface.WELLBLECH,
+					Color(0.27, 0.31, 0.27), Color(0.36, 0.39, 0.35), 0.0, 0.25)
 	if GroundTextures.effective_level() == GroundTextures.Level.NIEDRIG:
+		WeatherMaterials.apply(h, "gebaeude")
 		return
 	var m := AirfieldDressing.wood_mat("bretter", Color(0.45, 0.40, 0.33), 0.0, true, 2.4)
 	for mi in h.find_children("*", "MeshInstance3D", true, false):
 		var n := String(mi.name)
 		if n.begins_with("front_wall") or n.begins_with("back_wall") or n.begins_with("door_leaf"):
 			(mi as MeshInstance3D).material_override = m
+	WeatherMaterials.apply(h, "gebaeude")
 
 
 ## M3.16 (Durchsicht S11/K8): Der Boden der Halle kommt aus dem Atlas des Meshes „frame“ und wirkt

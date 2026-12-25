@@ -122,8 +122,9 @@ func _entry(mi: MeshInstance3D) -> Dictionary:
 		return _meshes[mi]
 	var e := {"mats": {}, "orig": {}, "holes": PackedVector4Array(), "info": PackedVector4Array()}
 	for si in mi.mesh.get_surface_count():
-		var src := mi.get_active_material(si) as StandardMaterial3D
-		if src == null or not (StringName(src.resource_name) in SKIN_MATERIALS):
+		var src := mi.get_active_material(si)
+		if src == null or not (StringName(src.resource_name) in SKIN_MATERIALS) \
+				or not (src is StandardMaterial3D or AircraftPaint.is_paint(src)):
 			continue
 		var sm := make_material(src)
 		e.orig[si] = mi.get_surface_override_material(si)
@@ -133,16 +134,15 @@ func _entry(mi: MeshInstance3D) -> Dictionary:
 	return e
 
 
-## Lochshader mit den Texturen eines Bake-Materials (auch Gegner-Bemalung).
-static func make_material(src: StandardMaterial3D) -> ShaderMaterial:
+## Lochshader mit den Texturen eines Bake- bzw. Lackmaterials (auch Gegner-Bemalung).
+static func make_material(src: Material) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = SHADER
 	sm.resource_name = String(src.resource_name) + "_Holes"
-	if src != null:
-		sm.set_shader_parameter(&"albedo_tex", src.albedo_texture)
-		sm.set_shader_parameter(&"normal_tex", src.normal_texture)
-		sm.set_shader_parameter(&"orm_tex", src.roughness_texture)
-		sm.set_shader_parameter(&"albedo_color", src.albedo_color)
+	# Grafik G9: ohne Lackmaterial (headless) entsteht es hier aus dem Bake
+	var paint: ShaderMaterial = src if AircraftPaint.is_paint(src) else AircraftPaint.build(src as StandardMaterial3D)
+	AircraftPaint.copy_params(paint, sm)
+	GroundTextures.bind(sm, "paint")
 	return sm
 
 
@@ -243,6 +243,7 @@ func hole_count(mi: MeshInstance3D) -> int:
 static func warmup_material() -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = SHADER
+	sm.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
 	var h := PackedVector4Array()
 	h.append(Vector4(0, 0, 0, 0.02))
 	var i := PackedVector4Array()

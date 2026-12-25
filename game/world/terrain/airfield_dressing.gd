@@ -389,6 +389,7 @@ static func wood_mat(art: String, tint: Color, ground_y: float, vertical := fals
 		m.set_shader_parameter("ground_y", ground_y)
 		m.set_shader_parameter("vertical", vertical)
 		m.set_shader_parameter("size", size)
+		m.set_shader_parameter("noise_tex", WeatherNoise.texture())
 		_mats[key] = GroundTextures.bind(m, art)
 	return _mats[key]
 
