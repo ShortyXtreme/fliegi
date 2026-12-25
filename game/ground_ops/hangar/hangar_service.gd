@@ -101,6 +101,7 @@ func setup(l: AirfieldLayout, hall_nodes: Array, on: bool) -> void:
 		tug.name = "Schlepper%d" % l.airfield_index
 		add_child(tug)
 		tug.home = _tug_home()
+		tug.halls_xf = hall_xforms()
 		tug.park()
 
 
@@ -617,6 +618,15 @@ func _tick_job(j: Job, dt: float) -> void:
 				j.phase = 1
 		1:
 			var v := TOW_SPEED * dt
+			# M4.9b: Schlepper hält, wenn vor ihm jemand steht oder eine fremde Maschine im Weg ist
+			if tug != null:
+				tug.towed = a
+				var nxt := pose_at(j, minf(j.s + v, j.length) + (TUG_LEAD if not j.into else 0.0))
+				var tp: Vector3 = nxt[0] if not j.into else (nxt[0] as Vector3) + (nxt[1] as Vector3) * TUG_LEAD
+				var td: Vector3 = nxt[1] if not j.into else -(nxt[1] as Vector3)
+				if not tug.path_clear(tp, td, []):
+					tug.waited += 1
+					return
 			j.s = minf(j.s + v, j.length)
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])

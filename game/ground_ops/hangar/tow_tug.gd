@@ -2,7 +2,10 @@ class_name TowTug
 extends Node3D
 ## M4.9: Schlepper des Platzes (kleiner Zugwagen der späten 1930er, im Code gebaut) – fährt zur Maschine, zieht sie am
 ## Seil (Hinausschleppen) bzw. schiebt sie (Hineinschleppen) und fährt zurück an seinen Stellplatz neben der ersten
-## Halle. Nur Darstellung (keine Kollision); die Maschine bewegt HangarService auf dem geprüften Weg.
+## Halle. Die Maschine bewegt HangarService auf dem geprüften Weg.
+## M4.9b (PO 25.12.): Kollision – Fahrzeug und Seil sind AnimatableBody3D (Schicht GROUND_VEHICLE: Spielerfigur läuft
+## nicht hindurch, Maschinen-Fahrwerk sieht es); vor jedem Schritt prüft der Schlepper den Weg (path_clear): Person
+## vor dem Kühler, fremde Maschine (Grundriss) oder Hallenwand – dann wartet er (auch beim Schleppen).
 
 enum State { PARKED, TO_HOOK, TOWING, RETURNING }
 
@@ -12,6 +15,14 @@ var _way: Array = []
 var rope: MeshInstance3D
 var _rope_to: Node3D = null
 var driver: DeskFigure = null
+var body: AnimatableBody3D = null
+var rope_body: AnimatableBody3D = null
+## Schritte, in denen der Weg versperrt war (Tests).
+var waited := 0
+## Maschine am Seil (wird bei der Weg-Prüfung nicht als Hindernis gezählt).
+var towed: Node3D = null
+const SIZE := Vector3(1.6, 1.4, 3.0)
+const CLEAR_AHEAD := 1.6
 
 
 func _ready() -> void:
@@ -40,6 +51,31 @@ func _ready() -> void:
 	m.visible = false
 	add_child(m)
 	rope = m
+	body = AnimatableBody3D.new()
+	body.name = "Kollision"
+	body.collision_layer = Layers.GROUND_VEHICLE
+	body.collision_mask = 0
+	body.sync_to_physics = false
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = SIZE
+	cs.shape = bs
+	cs.position = Vector3(0, SIZE.y * 0.5, 0.05)
+	body.add_child(cs)
+	add_child(body)
+	rope_body = AnimatableBody3D.new()
+	rope_body.name = "SeilKollision"
+	rope_body.collision_layer = Layers.GROUND_VEHICLE
+	rope_body.collision_mask = 0
+	rope_body.sync_to_physics = false
+	rope_body.top_level = true
+	var rcs := CollisionShape3D.new()
+	var rb := BoxShape3D.new()
+	rb.size = Vector3(0.12, 0.12, 1.0)
+	rcs.shape = rb
+	rope_body.add_child(rcs)
+	rope_body.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(rope_body)
 	driver = DeskFigure.new()
 	driver.name = "Fahrer"
 	add_child(driver)
@@ -73,6 +109,7 @@ func go_home() -> void:
 ## Während des Schleppens: Lage vorgeben (Position, Fahrtrichtung) und Seil zur Maschine.
 func hold_at(p: Vector3, dir: Vector3, a: Node3D) -> void:
 	state = State.TOWING
+	towed = a
 	_way.clear()
 	_place_at(p, dir)
 	_rope_to = a
@@ -81,8 +118,47 @@ func hold_at(p: Vector3, dir: Vector3, a: Node3D) -> void:
 
 func release_rope() -> void:
 	_rope_to = null
+	towed = null
 	if rope != null:
 		rope.visible = false
+	if rope_body != null:
+		rope_body.process_mode = Node.PROCESS_MODE_DISABLED
+		rope_body.global_position = Vector3(0, -500, 0) if rope_body.is_inside_tree() else Vector3.ZERO
+
+
+## Weg frei für den Schlepper bei Lage p (Boden) und Fahrtrichtung dir? Person vor dem Kühler, fremde Maschine im
+## Grundriss des Schleppers, Hallenwand. halls = globale Hallen-Lagen.
+func path_clear(p: Vector3, dir: Vector3, halls: Array = []) -> bool:
+	var f := Vector3(dir.x, 0, dir.z).normalized() if Vector3(dir.x, 0, dir.z).length() > 1e-4 else -global_transform.basis.z
+	var r := Vector3(-f.z, 0, f.x)
+	for w in GroundNav.walkers:
+		if not is_instance_valid(w) or not (w is Node3D) or w == driver:
+			continue
+		var d := (w as Node3D).global_position - p
+		d.y = 0.0
+		var ahead := d.dot(f)
+		if ahead > -SIZE.z * 0.5 and ahead < SIZE.z * 0.5 + CLEAR_AHEAD and absf(d.dot(r)) < SIZE.x * 0.5 + 0.4:
+			return false
+	var pts := PackedVector2Array()
+	for lx in [-SIZE.x * 0.5, 0.0, SIZE.x * 0.5]:
+		for lz in [-SIZE.z * 0.5, 0.0, SIZE.z * 0.5]:
+			var q: Vector3 = p + r * lx + f * lz
+			pts.append(Vector2(q.x, q.z))
+	for m in GroundNav.movers:
+		if m is Aircraft and is_instance_valid(m) and m != towed and m.is_inside_tree():
+			var nose := -(m as Aircraft).global_transform.basis.z
+			for q in pts:
+				if HangarGeometry.inside_aircraft(q, (m as Node3D).global_position, nose, 0.3):
+					return false
+	for xf: Transform3D in halls:
+		var inv := xf.affine_inverse()
+		for q in pts:
+			if HangarGeometry.in_wall(inv, q):
+				return false
+	return true
+
+
+var halls_xf: Array = []
 
 
 func tick(dt: float) -> void:
@@ -97,6 +173,10 @@ func tick(dt: float) -> void:
 	var cur := Vector3(global_position.x, 0, global_position.z)
 	var d := Vector3(to.x, 0, to.z) - cur
 	var step := HangarService.TUG_SPEED * dt
+	var nxt := cur + d.normalized() * minf(step, d.length())
+	if d.length() > 0.05 and not path_clear(nxt + d.normalized() * 0.5, d, halls_xf):
+		waited += 1
+		return
 	if d.length() <= step:
 		_place_at(to, d if d.length() > 0.05 else -global_transform.basis.z)
 		_way.pop_front()
@@ -128,6 +208,10 @@ func _update_rope() -> void:
 		rope.visible = false
 		return
 	rope.visible = true
+	if rope_body != null:
+		rope_body.process_mode = Node.PROCESS_MODE_INHERIT
+		rope_body.global_transform = Transform3D(Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT), (a + b) * 0.5)
+		((rope_body.get_child(0) as CollisionShape3D).shape as BoxShape3D).size = Vector3(0.12, 0.12, d.length())
 	var up := d.normalized()
 	var side := up.cross(Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD).normalized()
 	var fwd := side.cross(up).normalized()

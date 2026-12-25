@@ -352,3 +352,59 @@ func test_hall_dressing_layout() -> Array:
 	var ok: bool = bad.is_empty() and kinds.size() == 3 and seeds.size() == 3 and lamps >= 15
 	await _free(s)
 	return [ok, "Hallenarten %s, Seeds %d, Lampen %d, Fehler %s" % [kinds.keys(), seeds.size(), lamps, bad]]
+
+
+## M4.9b: Schlepper mit Kollision – Körper und Seil auf GROUND_VEHICLE (Strahl trifft), Person vor dem Kühler hält das
+## Schleppen an (danach weiter), fremde Maschine auf dem Anfahrtsweg lässt ihn warten; die Spielerfigur läuft nicht durch.
+func test_tug_collision() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	hs.request_tow(a, false)
+	var j: HangarService.Job = hs.jobs.get(a, null)
+	for i in 200:
+		hs.tug.tick(0.25)
+		hs._tick_job(j, 0.25)
+		if j.phase == 1 and j.s > 3.0:
+			break
+	await _step(2)
+	var space := world.get_world_3d().direct_space_state
+	var tp := hs.tug.global_position
+	var q := PhysicsRayQueryParameters3D.create(tp + Vector3(-4, 0.8, 0.3), tp + Vector3(4, 0.8, 0.3), Layers.GROUND_VEHICLE)
+	var hit_body := not space.intersect_ray(q).is_empty()
+	var rope_on := hs.tug.rope_body.process_mode != Node.PROCESS_MODE_DISABLED
+	# Person vor dem Kühler
+	var fwd := -hs.tug.global_transform.basis.z
+	var ch := CrewTestUtil.make_crew(world, tp + fwd * 2.2)
+	await _step(1)
+	var s0 := j.s
+	for i in 8:
+		hs._tick_job(j, 0.25)
+	var stopped := absf(j.s - s0) < 1e-4 and hs.tug.waited > 0
+	ch.queue_free()
+	await _step(2)
+	for i in 4:
+		hs._tick_job(j, 0.25)
+	var resumed := j.s > s0 + 0.5
+	hs.finish_now(a)
+	# fremde Maschine auf dem Anfahrtsweg (Schlepper fährt zur nächsten)
+	hs.tug.park()
+	var b := _aircraft(s, "Blau 2")
+	b.place_on_ground(hs.berth_pose(0, HangarService.BACK)[0], f[1], false)
+	var blocker := _aircraft(s, "Quer")
+	var mid := (hs.tug.global_position + hs.hall_xf(0) * Vector3(5.6, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)) * 0.5
+	blocker.place_on_ground(Vector3(mid.x, 0, mid.z), (hs.hall_xf(0).basis * Vector3(1, 0, 0)).normalized(), false)
+	await _step(2)
+	hs.request_tow(b, false)
+	var w0 := hs.tug.waited
+	for i in 40:
+		hs.tug.tick(0.25)
+	var waits := hs.tug.waited > w0 and not hs.tug.arrived()
+	var ok: bool = hit_body and rope_on and stopped and resumed and waits
+	await _free(s)
+	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, wartet vor Maschine %s" % [
+		hit_body, rope_on, stopped, resumed, waits]]
