@@ -26,7 +26,7 @@ func _shot(name: String, frames := 4) -> void:
 	var img := root.get_texture().get_image()
 	var p := out_dir.path_join("m4_9_%s.png" % name)
 	img.save_png(p)
-	print("gespeichert: ", p)
+	print("gespeichert: ", p, " nach ", Time.get_ticks_msec() / 1000.0, " s")
 
 
 func _wait(s: float) -> void:
@@ -122,10 +122,17 @@ func _aircraft(pos: Vector3, nose: Vector3, nm: String) -> Aircraft:
 	return a
 
 
+func _log(t: String) -> void:
+	print("[%.1f s] %s" % [Time.get_ticks_msec() / 1000.0, t])
+
+
 func _run() -> void:
 	InputBindings.setup()
+	_log("Dienste")
 	_services()
+	_log("Raum")
 	_room()
+	_log("Anbau")
 	var post := Gefechtsstand.new()
 	post.nation_id = B
 	post.services_ready = true
@@ -141,7 +148,9 @@ func _run() -> void:
 	aw.aircraft_of = func(_n: int, p: int) -> int: return a1.entity_id if p == 1 else 0
 	aw.wish(1, B, &"hmg_127")
 	aw.wish(1, B, &"jabo_light")
+	_log("Szene fertig")
 	await _wait(1.2)
+	_log("erstes Bild")
 	# 1: Halle von vorn – Maschinen in der Halle, Tor offen, Tür zum Anbau hinten
 	_camera(hall.to_global(Vector3(3.0, 2.2, -19.0)), hall.to_global(Vector3(0.0, 2.0, 6.0)), 60.0)
 	await _wait(1.0)
