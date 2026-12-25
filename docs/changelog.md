@@ -46,7 +46,7 @@ Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollis
 - **Keine „Geisterbäume“:** Die Nah-Auswahl wird jetzt auch erneuert, wenn Zellen im Nahbereich erst danach fertig werden (seit M3.18 blieben solche Bäume bis 25 m Kamera-Weg gepunktet).
 - **Waldrand (Feedback „schnurgerade Waldkante“):** Waldmaske kurzwellig verzogen (Gelände und Bäume gleich), Jungbäume und Büsche vor dem Rand, niedrigere Randbäume, Laubmantel vor Nadelforst, welliges Kronendach. Baumplätze verschieben sich dadurch etwas (damit auch die Kollisionszylinder).
 - **Gras:** 13 schmale statt 8 Halme je Büschel bei fast gleicher Dreieckszahl, engeres Raster, weichere Beleuchtung, fleckenweise höher und trockener, Farbe näher am Boden.
-- **Platzhecke:** seit M3.18 nach Code unsichtbar (Baum-Shader mit Nahstufe ohne Nahring) – zeichnet jetzt. Nicht eigens im Bild geprüft.
+- **Platzhecke:** seit M3.18 nach Code unsichtbar (Baum-Shader mit Nahstufe ohne Nahring) – zeichnet jetzt (Bild `g8_nachher_platzhecke.png`).
 - **Stufen** (`GraphicsQuality.VEG`, Einstellung „Vegetation“):
 
 | | Niedrig | Mittel | Hoch |
@@ -69,7 +69,7 @@ Nur Darstellung (Materialien, Shader, Effekte); Spiel- und Schadenslogik, Kollis
 - **Stufen** (`GraphicsQuality.WATER_SSR_STEPS`, gekoppelt an „Umgebungsverdeckung“, also über die Voreinstellung): Niedrig nur Himmel · Mittel 14 Schritte · Hoch 32 Schritte.
 - **Leistung (geschätzt, nicht gemessen):** hängt am Wasseranteil im Bild; GTX 1660 Mittel etwa +0,2 … +0,6 ms, RTX 3070 Hoch +0,3 … +0,7 ms, Niedrig wie bisher.
 - **Offen für den PC-Test (Vulkan):** Die Bildschirm-Spiegelung ist nur unter OpenGL im Bild geprüft; unter Forward+ auf richtige Lage und Körnung achten. Unter Brücken ohne TAA/FSR2 leicht körnig. Am Bachufer bleibt das 19,5-m-Raster des Geländes stellenweise als Rautenmuster erkennbar.
-- Bilder `docs/screens_grafik/g10_vorher_*` / `g10_nachher_*` (vor dem Merge mit G9 und M4.8 aufgenommen).
+- Bilder `docs/screens_grafik/g10_vorher_*` / `g10_nachher_*` (vor dem Merge mit G9 und M4.8 aufgenommen). Nach dem Merge: 726/726 schnelle Tests.
 
 ## M4.7 Paket 2 „Lagetisch, Akte, HUD“ (Branch m4-7-tisch, `docs/feedback_m4_6_analyse.md` L2, L3, L5, L6, L13, L17, L18, L19, L22, L23; PO-Antworten 23.12.)
 
