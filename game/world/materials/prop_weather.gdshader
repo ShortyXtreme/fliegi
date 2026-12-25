@@ -28,6 +28,10 @@ void fragment() {
 	float rough = orm.g;
 	float metal = orm.b;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	// Grafik-Reste: Scheinwerfergläser (hell und glatt im Bake) wirkten reinweiß – gelbliches Streuglas
+	float lens = step(orm.g, 0.2) * step(0.35, dot(alb, vec3(0.2126, 0.7152, 0.0722))) * step(alb.b, alb.r * 0.85);
+	alb = mix(alb, vec3(0.42, 0.31, 0.13), lens);
+	rough = mix(rough, 0.3, lens);
 	float height = 0.0;
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
