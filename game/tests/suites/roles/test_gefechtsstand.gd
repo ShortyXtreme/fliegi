@@ -515,7 +515,7 @@ func test_gefechtsstand_layout_in_hall() -> Array:
 	for p in Workplaces.DESKS:
 		in_area = in_area and Workplaces.in_area(Workplaces.DESK_POS[p])
 		far = maxf(far, (Workplaces.DESK_POS[p] as Vector3).distance_to(Workplaces.TABLE_POS))
-	var behind_hall: bool = Workplaces.AREA_Z.x >= AirfieldOps.HANGAR_BACK_Z and Workplaces.AREA_X + Workplaces.WALL_T <= AirfieldOps.HANGAR_HALF_W
+	var behind_hall: bool = Workplaces.AREA_Z.x + Gefechtsstand.HALL_OFFSET_Z >= AirfieldOps.HANGAR_BACK_Z and Workplaces.AREA_X + Workplaces.WALL_T <= AirfieldOps.HANGAR_HALF_W
 	var points := Interactable.all().filter(func(i): return g.is_ancestor_of(i)).size()
 	var table_ok: bool = g.table != null and g.table.lagetisch
 	var meshes := g.find_children("*", "MeshInstance3D", true, false).filter(func(m): return not g._under_table(m)).size()
@@ -548,7 +548,7 @@ func test_annex_door_lamps_figures() -> Array:
 	var overlaps := g.overlapping_boxes()
 	var space := world.get_world_3d().direct_space_state
 	var ray := func(x: float) -> bool:
-		var q := PhysicsRayQueryParameters3D.create(h.to_global(Vector3(x, 1.0, 7.0)), h.to_global(Vector3(x, 1.0, 11.0)), Layers.WORLD)
+		var q := PhysicsRayQueryParameters3D.create(g.to_global(Vector3(x, 1.0, 7.0)), g.to_global(Vector3(x, 1.0, 11.0)), Layers.WORLD)
 		return not space.intersect_ray(q).is_empty()
 	var door_open: bool = not ray.call(0.0)
 	var wall_closed: bool = ray.call(5.0)

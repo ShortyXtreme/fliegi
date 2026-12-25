@@ -11,11 +11,11 @@ extends RefCounted
 const RECTS := [[-5.35, 5.35, -0.5, 1.7], [-0.55, 0.55, -2.9, 5.5], [-1.9, 1.9, 4.7, 5.9], [-1.5, 1.5, -3.0, -2.8]]
 const STEP := 0.25
 ## Wandflächen der Halle (Hallen-lokal): Innenmaß und Außenmaß mit etwas Luft.
-const INNER_X := 11.6
-const INNER_Z := 8.6
-const OUTER_X := 12.35
-const OUTER_Z := 9.4
-const DOOR_X := 7.9
+const INNER_X := AirfieldOps.HANGAR_HALF_W - 0.4
+const INNER_Z := AirfieldOps.HANGAR_BACK_Z - 0.4
+const OUTER_X := AirfieldOps.HANGAR_HALF_W + 0.35
+const OUTER_Z := AirfieldOps.HANGAR_BACK_Z + 0.4
+const DOOR_X := AirfieldOps.HANGAR_DOOR_HALF_W - 0.1
 
 
 ## Punkte des Grundrisses einer Maschine (Welt-XZ als Vector2) für Lage pos (Welt) und Nasenrichtung nose.

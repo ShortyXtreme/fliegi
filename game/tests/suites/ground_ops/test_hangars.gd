@@ -178,7 +178,8 @@ func test_ai_tows_out_and_can_start() -> Array:
 		requested, wall, spot + 1, at_spot, idx_ok, free, guard]]
 
 
-## Hinterer Platz will hinaus, vorn steht eine Maschine: erst die vordere (Kette), dann die hintere.
+## M4.9b: In der größeren Halle kommt die hintere Maschine an der vorderen vorbei (Spannweiten getrennt) – kein Umweg
+## über die vordere; steht etwas im Weg (Kette), wird erst die vordere hinausgeschleppt.
 func test_back_berth_chain() -> Array:
 	var s := _ops()
 	await _step(2)
@@ -191,18 +192,21 @@ func test_back_berth_chain() -> Array:
 	b.place_on_ground(bk[0], bk[1], false)
 	await _step(2)
 	var accepted := hs.request_tow(b, false)
-	var first_is_front := hs.jobs.has(a) and not hs.jobs.has(b) and hs.queue.any(func(q): return q.aircraft == b)
-	hs.finish_now(a)
+	var direct := hs.jobs.has(b) and not hs.jobs.has(a)
+	var j: HangarService.Job = hs.jobs.get(b, null)
+	var hits := hs.path_aircraft_hits(j, 0.5) if j != null else -1
+	hs.finish_now(b)
+	# vorne quer gestellt (im Weg): Kette
 	hs.tug.park()
-	for i in 4:
-		await _step(20)
-	var then_back := hs.jobs.has(b)
-	if then_back:
-		hs.finish_now(b)
-	var both_out := hs.hall_of(a) < 0 and hs.hall_of(b) < 0
-	var ok: bool = accepted and first_is_front and then_back and both_out
+	b.place_on_ground(bk[0], bk[1], false)
+	var mid := hs.hall_xf(0) * Vector3(5.6, 0, -6.0)
+	a.place_on_ground(Vector3(mid.x, 0, mid.z), (hs.hall_xf(0).basis * Vector3(1, 0, 0)).normalized(), false)
+	await _step(2)
+	hs.request_tow(b, false)
+	var chain := hs.jobs.has(a) and hs.queue.any(func(q): return q.aircraft == b)
+	var ok: bool = accepted and direct and hits == 0 and chain
 	await _free(s)
-	return [ok, "angenommen %s, vordere zuerst %s, danach hintere %s, beide draußen %s" % [accepted, first_is_front, then_back, both_out]]
+	return [ok, "angenommen %s, direkt hinaus %s (Berührungen %d), Kette bei Maschine im Weg %s" % [accepted, direct, hits, chain]]
 
 
 ## Spieler zu Fuß am Spornrad: Schieben bewegt die Maschine (Anhänger um das Hauptfahrwerk), seitlich in die Wand
