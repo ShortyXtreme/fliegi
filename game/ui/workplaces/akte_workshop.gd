@@ -7,7 +7,11 @@ extends RefCounted
 ## seit M4.8 die Reparaturzeit je Maschine (OperationsFile.repair_estimate).
 ## Personal ausbilden: im Vertrag nicht vorbereitet (plan_m4 Frage 10: „später, zusammen mit dem Anwerben“) – kein Blatt.
 
-const PAGES := ["Maschinen", "Zeichenbrett"]
+const PAGES := ["Maschinen", "Zeichenbrett", "Wünsche"]
+## M4.9 (PO-Zusatzauftrag 25.12.): Blatt „Wünsche“ – Bewaffnungswünsche der Piloten (ArmsWishes) mit Bestätigen,
+## anderem Satz (Vorschlag der Werkstatt) oder Ablehnen (Grund Lager/Forschung). Pseudo-Befehl am Pult:
+const ARMS_DECIDE := &"arms_decide"          ## {aircraft_id, choice, gun, loadout, reason}
+const MAX_WISHES := 6
 const MAX_DRAFTS := 6
 
 
@@ -42,6 +46,89 @@ static func fill(out: Dictionary, view: NationView, _now_s: float, opts: Diction
 				cmd = RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = id})}
 		sec.drafts.append(dr)
 	out.sections.append(sec)
+	out.sections.append(wishes_section(view.nation_id, holder))
+
+
+## Abschnitt „Wünsche“ (Blatt 3): je Wunsch Maschine, Pilot, Wunsch, Stand, und – für den Rolleninhaber bei offenen
+## Wünschen – Knöpfe Bestätigen / anderer Satz / Ablehnen (mit Grund, wenn Forschung oder Lager fehlen).
+static func wishes_section(nation: int, holder: bool) -> Dictionary:
+	var sec := {kind = &"wishes", page = 2, title = "Bewaffnungswünsche der Piloten" + (" · Sie entscheiden" if holder else " · die KI entscheidet nach Lager und Forschung"), rows = []}
+	var aw := ArmsWishes.current
+	if aw == null:
+		return sec
+	for w in aw.list(nation):
+		if (sec.rows as Array).size() >= MAX_WISHES:
+			break
+		var st := int(w.state)
+		var row := {aircraft = ArmsBoard._aircraft_name(int(w.aircraft_id)), pilot = ServerRequests.name_of(int(w.peer)),
+			wish = ArmsWishes.wish_text(w.gun, int(w.loadout)), state = ArmsWishes.STATE_NAMES[st],
+			result = ArmsWishes.wish_text(w.gun_out, int(w.loadout_out)) if st in [ArmsWishes.State.CONFIRMED, ArmsWishes.State.CHANGED, ArmsWishes.State.APPLIED] else String(w.reason),
+			blocker = aw.blocker(nation, w.gun, int(w.loadout)), choices = []}
+		if holder and st == ArmsWishes.State.OPEN:
+			var aid := int(w.aircraft_id)
+			if String(row.blocker) == "":
+				row.choices.append({label = "Bestätigen", cmd = {kind = ARMS_DECIDE, aircraft_id = aid, choice = ArmsWishes.CONFIRM}})
+			var alt := _alternative(nation, w)
+			if not alt.is_empty():
+				row.choices.append({label = "Anderer Satz: %s" % ArmsWishes.wish_text(alt.gun, int(alt.loadout)),
+					cmd = {kind = ARMS_DECIDE, aircraft_id = aid, choice = ArmsWishes.CHANGE, gun = alt.gun, loadout = int(alt.loadout)}})
+			var why := String(row.blocker) if String(row.blocker) != "" else "Werkstatt braucht die Maschine anders"
+			row.choices.append({label = "Ablehnen (%s)" % why, cmd = {kind = ARMS_DECIDE, aircraft_id = aid, choice = ArmsWishes.REJECT, reason = why}})
+		sec.rows.append(row)
+	return sec
+
+
+## Vorschlag der Werkstatt: stärkste erforschte Waffe bzw. ohne Bomben, wenn der Wunsch so nicht geht.
+static func _alternative(nation: int, w: Dictionary) -> Dictionary:
+	var gun: StringName = w.gun
+	var lo := int(w.loadout)
+	var best := WeaponUpgrades.best_wing_gun(nation)
+	var g2: StringName = best if gun != &"" and gun != best else (&"" if gun == &"" else gun)
+	if gun != &"" and not WeaponCatalog.is_available(nation, gun):
+		g2 = best
+	var l2 := lo
+	if ArmsWishes.BOMBS.has(lo) and ArmsWishes.current != null and ArmsWishes.current.blocker(nation, &"", lo) != "":
+		l2 = StoresState.Loadout.FIGHTER
+	if g2 == gun and l2 == lo:
+		return {}
+	return {gun = g2, loadout = l2}
+
+
+static func draw_wishes(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	var yy := y + 8.0
+	var rows: Array = sec.get("rows", [])
+	if rows.is_empty():
+		f.draw_string(f.font_type, Vector2(x, yy + 12), "Keine Wünsche angeheftet – die Piloten heften sie an die Bewaffnungstafel im Anbau.",
+			HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		return yy + 24.0
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var h := 44.0 + 20.0 * ((r.choices as Array).size())
+		if yy + h > y_max:
+			break
+		var card := Rect2(Vector2(x, yy), Vector2(w, h - 6.0))
+		f.draw_rect(Rect2(card.position + Vector2(2, 2), card.size), Color(0, 0, 0, 0.12))
+		f.draw_rect(card, Color(0.98, 0.95, 0.86))
+		f.draw_rect(card, OperationsFile.INK_SOFT, false, 1.0)
+		f.draw_string(f.font_head, card.position + Vector2(8, 16), "%s · %s" % [String(r.aircraft), String(r.pilot)], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, OperationsFile.INK)
+		var col := OperationsFile.GREEN_OK if String(r.state) in ["bestätigt", "eingerüstet", "geändert"] else (OperationsFile.RED if String(r.state) == "abgelehnt" else OperationsFile.BLUE_PENCIL)
+		f.draw_string(f.font_head, card.position + Vector2(w * 0.62, 16), String(r.state).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w * 0.36, 13, col)
+		var sub := "Wunsch: %s" % String(r.wish)
+		if String(r.result) != "":
+			sub += "  →  %s" % String(r.result)
+		elif String(r.blocker) != "":
+			sub += "  (%s)" % String(r.blocker)
+		f.draw_string(f.font_type, card.position + Vector2(8, 32), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 16, 11, OperationsFile.INK)
+		for k in (r.choices as Array).size():
+			var c: Dictionary = r.choices[k]
+			var br := Rect2(card.position + Vector2(8, 40 + k * 20), Vector2(w * 0.7, 16))
+			f.draw_rect(br, Color(0.99, 0.98, 0.94, 0.9))
+			f.draw_rect(br, OperationsFile.INK_SOFT, false, 1.0)
+			f.draw_string(f.font_type, br.position + Vector2(4, 12), String(c.label), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 8, 10,
+				OperationsFile.RED if String(c.label).begins_with("Ablehnen") else OperationsFile.BLUE_PENCIL)
+			f.spot("wunsch:%d:%d" % [i, k], br, {cmd = c.cmd, label = String(c.label)})
+		yy += h
+	return yy
 
 
 static func effects_text(nd: ResearchNodeDef) -> String:

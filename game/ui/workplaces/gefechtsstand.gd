@@ -1,16 +1,17 @@
 class_name Gefechtsstand
 extends Node3D
-## Gefechtsstand in der Halle (docs/arbeitsplaetze_konzept.md, PO-Änderung 21.12.2026): abgegrenzter Bereich im hinteren
-## Teil der ersten Halle eines Platzes – Holzboden, Bretterwand mit Durchgang und Regalen, Emaille-Lampen, Schild
-## „GEFECHTSSTAND“. In der Mitte der Lagetisch (PlanningTable im Lagetisch-Modus: Lagebild + große Entscheidungen),
-## ringsum die Arbeitsplätze (Workplace): links Schreibstube Nachschub und Auswertung Aufklärung, rechts Flugleitung
-## (Platzleitung) und Werkstattbüro, hinten die Einsatztafel der Piloten. Steckbrett am Durchgang (Rollenwahl).
-## Vorn bleiben ≈ 9,5 m Hallentiefe frei (eine Maschine, Wagen, Personal) – Kollision nur an Wand, Pulten, Brett.
-## Wird als Kind des Hallenmodells angelegt (Hallen-lokale Koordinaten, Workplaces.*). interactive = false: nur
-## Kulisse (Nation ohne Spieler), ohne Papierkarte und Interaktion.
+## Gefechtsstand (docs/arbeitsplaetze_konzept.md). M4.9 (PO 25.12.2026): eigener Büro-Anbau hinten an der ersten Halle
+## eines Platzes (OfficeAnnex: Tür in der Hallen-Rückwand, niedrige Decke auf Balken, Fenster, Lamberie, Teppich,
+## Regale/Aktenschränke, Ofen) – die Halle selbst bleibt ganz frei für Flugzeuge. In der Mitte der Lagetisch
+## (PlanningTable im Lagetisch-Modus: Lagebild + große Entscheidungen), ringsum die Arbeitsplätze (Workplace) als Ecken
+## an den Wänden: links Schreibstube Nachschub und Auswertung Aufklärung, rechts Flugleitung (Platzleitung) und
+## Werkstattbüro, hinten die Einsatztafel der Piloten, Lage-, Forschungs- und Bewaffnungstafel. Steckbrett gleich
+## hinter der Tür (Rollenwahl, Partiestart). Wird als Kind des Hallenmodells angelegt (Hallen-lokale Koordinaten,
+## Workplaces.*). interactive = false: nur Kulisse (Nation ohne Spieler), ohne Papierkarte und Interaktion.
 
-const PEG_POS := Vector3(2.4, 0.0, 0.5)
-const SIGN_Y := 2.35
+## M4.9: gleich hinter der Tür rechts, Vorderseite zur Tür (−X) – wer hereinkommt, sieht es; Startplatz davor.
+const PEG_POS := Vector3(2.9, 0.0, 10.45)
+const PEG_YAW := -PI * 0.5
 ## Oberkante der Bodenplatte im Hallenmodell (frame, y 0 … 0,06 m).
 const HALL_FLOOR_Y := 0.06
 
@@ -23,6 +24,8 @@ var peg_board: PegBoardVisual
 var workplaces := {}
 ## Hallen-lokale Kollisionsboxen (Mitte, Größe) – Tests prüfen damit den freien Vorderteil der Halle.
 var solid_boxes: Array = []
+## M4.9: Wandteile des Anbaus (getrennt: stoßen an den Ecken aneinander).
+var wall_boxes: Array = []
 ## M4.8 (Teil B Punkt 6): Lagebesprechung als sichtbare Szene – Tischglocke (Ton) und Stimmkarten der Rollen am
 ## Tischrand (Rolle, Ja/Nein/Enthaltung, KI oder Spieler; „?“ solange offen). Zähler für Tests.
 var council_bell: Node3D = null
@@ -57,7 +60,7 @@ func _ready() -> void:
 	peg_board.interactive = interactive
 	add_child(peg_board)
 	peg_board.position = PEG_POS
-	peg_board.rotation.y = PI          # Vorderseite zum Hallentor (−Z)
+	peg_board.rotation.y = PEG_YAW     # Vorderseite zur Tür
 	for p in Workplaces.DESKS:
 		var w := Workplace.new()
 		w.place_id = p
@@ -72,6 +75,8 @@ func _ready() -> void:
 			ServerRequests.current.register_workplace(w)
 	if interactive:
 		_council_props()
+	_boards()
+	_ai_figures()
 	merged = HallProps.merge_static(self)
 	for l: Label3D in find_children("*", "Label3D", true, false):
 		if not _under_table(l):
@@ -136,6 +141,10 @@ func _process(dt: float) -> void:
 		council_bell.position.y = Workplaces.TABLE_POS.y + PlanningTable3D.TOP_Y + 0.05 * clampf(1.0 - _bell_anim / 1.3, 0.0, 1.0)
 		if _bell_anim > 1.3:
 			_bell_anim = -1.0
+	_fig_t += dt
+	if _fig_t >= 1.0:
+		_fig_t = 0.0
+		update_figures()
 	_council_t += dt
 	if _council_t >= 0.5:
 		_council_t = 0.0
@@ -198,7 +207,7 @@ func workplace(place: StringName) -> Workplace:
 
 
 ## Dienste des Gefechtsstands anlegen (Server, nach RoleDesk.create): Council (Lagebesprechung), ReconPins (Aufklärung
-## steckt), Laufzettel; Aufklärung wird am Steckbrett übernehmbar.
+## steckt), Laufzettel, M4.9 ArmsWishes (Bewaffnungswünsche); Aufklärung wird am Steckbrett übernehmbar.
 static func create_services(parent: Node, clock: SimClock, rs: RoleService, _bus: RequestBus = null) -> Dictionary:
 	var co := Council.new()
 	co.name = "Lagebesprechung"
@@ -220,13 +229,19 @@ static func create_services(parent: Node, clock: SimClock, rs: RoleService, _bus
 	hf.setup(clock)
 	if rs != null and not rs.extra_human_roles.has(RoleService.Role.RECON):
 		rs.extra_human_roles.append(RoleService.Role.RECON)
-	return {council = co, pins = pins, slips = lz, intercept = hf}
+	var aw := ArmsWishes.new()               # M4.9: Bewaffnungs-Wunschliste (Tafel im Anbau, Blatt am Werkstattbüro)
+	parent.add_child(aw)
+	aw.setup(clock)
+	return {council = co, pins = pins, slips = lz, intercept = hf, wishes = aw}
 
 
 # --- Bereich ------------------------------------------------------------------------------------------------------
 
-func _solid(center: Vector3, size: Vector3) -> void:
-	solid_boxes.append([center, size])
+func _solid(center: Vector3, size: Vector3, wall := false) -> void:
+	if wall:
+		wall_boxes.append([center, size])
+	else:
+		solid_boxes.append([center, size])
 	var b := StaticBody3D.new()
 	b.collision_layer = Layers.WORLD
 	b.collision_mask = 0
@@ -240,53 +255,92 @@ func _solid(center: Vector3, size: Vector3) -> void:
 
 
 func _area() -> void:
-	var z0 := Workplaces.AREA_Z.x
-	var z1 := Workplaces.AREA_Z.y
-	var ax := Workplaces.AREA_X
-	var dh := Workplaces.DOOR_HALF
-	# Holzboden
-	HallProps.box(self, Vector3(ax * 2.0, 0.04, z1 - z0), HallProps.wood("dielen", Color(0.55, 0.40, 0.26), 0.8),
-		Vector3(0, 0.02, (z0 + z1) * 0.5))
-	# Bretterwand mit Durchgang
-	var wall := HallProps.wood("wand", Color(0.50, 0.38, 0.25), 1.2)
-	var wall_h := 1.7
-	var seg := ax - dh
-	for sx in [-1.0, 1.0]:
-		var cx: float = sx * (dh + seg * 0.5)
-		HallProps.box(self, Vector3(seg, wall_h, 0.08), wall, Vector3(cx, wall_h * 0.5, z0), Vector3.ZERO, true)
-		HallProps.box(self, Vector3(seg, 0.06, 0.14), HallProps.wood("leiste", Color(0.38, 0.26, 0.15), 2.0), Vector3(cx, wall_h, z0))
-		_solid(Vector3(cx, wall_h * 0.5, z0), Vector3(seg, wall_h, 0.12))
-	# Torbalken mit Schild über dem Durchgang
-	var post := HallProps.wood("pfosten", Color(0.42, 0.29, 0.17), 2.0)
-	for sx in [-dh, dh]:
-		HallProps.box(self, Vector3(0.12, SIGN_Y + 0.2, 0.12), post, Vector3(sx, (SIGN_Y + 0.2) * 0.5, z0))
-	HallProps.box(self, Vector3(dh * 2.0 + 0.3, 0.32, 0.06), HallProps.wood("schild", Color(0.30, 0.20, 0.11), 2.5), Vector3(0, SIGN_Y, z0 - 0.05))
-	HallProps.label(self, "GEFECHTSSTAND", Vector3(0, SIGN_Y, z0 - 0.085), 0.0045, 52, Color(0.95, 0.90, 0.75), 0, Vector3(0, PI, 0))
-	# Regale an der Innenseite der Wand
-	var i := 0
-	for x in [-7.2, -4.6, 4.6, 7.2]:
-		HallProps.shelf(self, Vector3(x, 0.04, z0 + 0.3), 0.0, i)
-		_solid(Vector3(x, 0.9, z0 + 0.3), Vector3(1.2, 1.8, 0.42))
-		i += 1
+	OfficeAnnex.build(self, _solid)
+	var hall := get_parent() as Node3D
+	if hall != null:
+		OfficeAnnex.open_back_wall(hall)
+		if hall.is_inside_tree() and hall.get_parent() is AirfieldOps:
+			# Wegsuche: der Anbau ist ein Gebäude hinter der Halle
+			GroundNav.register_static(hall, Vector3(0, 0, (Workplaces.AREA_Z.x + Workplaces.AREA_Z.y) * 0.5 + 0.1),
+				Vector2(Workplaces.AREA_X + 0.3, (Workplaces.AREA_Z.y - Workplaces.AREA_Z.x) * 0.5 + 0.3))
 	# Pulte (Kollision): je Arbeitsplatz eine Box (Workplace legt sie selbst an) – hier nur für die Tests vermerkt
 	for p in Workplaces.DESKS:
 		var c: Vector3 = Workplaces.DESK_POS[p]
-		solid_boxes.append([c + Vector3(0, 0.5, 0), Vector3(1.8, 1.0, 1.8) if p != Workplaces.PILOTS else Vector3(3.2, 1.0, 1.0)])
-	# Lampen
-	HallProps.lamp(self, Vector3(-8.4, 2.9, 4.75), 1.6, 6.0)
-	HallProps.lamp(self, Vector3(8.4, 2.9, 4.75), 1.6, 6.0)
-	HallProps.lamp(self, Vector3(-3.6, 3.0, 7.0), 1.2, 5.0)
-	# Lagetafel (Kriegskraft) hinten rechts – Kulisse; Zahlen nur am Lagetisch selbst
-	var b := HallProps.board(self, 2.2, 1.2, Color(0.14, 0.20, 0.17), "LAGE", Vector3(3.6, 1.75, z1 + 0.05), PI)
-	HallProps.chalk_grid(b, 2.2, 1.2, 3, 4)
-	HallProps.box(self, Vector3(2.4, 0.04, 0.06), post, Vector3(3.6, 1.05, z1 + 0.05))
+		solid_boxes.append([c + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.8) if p != Workplaces.PILOTS else Vector3(3.2, 1.0, 1.0)])
 
 
-## Freier Vorderteil der Halle (Hallen-lokal): keine Kollisionsbox ragt vor die Trennwand.
+## Wandtafeln an der Rückwand: Lage (Kulisse), Forschung und Bewaffnung (M4.9, ResearchBoard/ArmsBoard).
+var research_board: Node3D = null
+var arms_board: Node3D = null
+
+
+func _boards() -> void:
+	var z := Workplaces.AREA_Z.y - 0.06
+	var lb := HallProps.board(self, Workplaces.BOARD_LAGE.y, 1.2, Color(0.14, 0.20, 0.17), "LAGE", Vector3(Workplaces.BOARD_LAGE.x, 1.75, z), PI)
+	HallProps.chalk_grid(lb, Workplaces.BOARD_LAGE.y, 1.2, 3, 4)
+	HallProps.board_cleats(lb, Workplaces.BOARD_LAGE.y, 1.2, 0.04)
+	research_board = ResearchBoard.new()
+	research_board.nation_id = nation_id
+	add_child(research_board)
+	research_board.position = Vector3(Workplaces.BOARD_RESEARCH.x, 0.0, z)
+	research_board.rotation.y = PI
+	arms_board = ArmsBoard.new()
+	arms_board.nation_id = nation_id
+	arms_board.interactive = interactive
+	add_child(arms_board)
+	arms_board.position = Vector3(Workplaces.BOARD_ARMS.x, 0.0, z)
+	arms_board.rotation.y = PI
+	HallProps.wall_lamp(self, Vector3((Workplaces.BOARD_RESEARCH.x + Workplaces.BOARD_ARMS.x) * 0.5, 2.62, z - 0.02), PI, 1.6)
+
+
+## KI-Figuren an den Pulten, deren Rolle die KI hält (sitzen auf dem Stuhl, arbeiten). Aktualisiert je Sekunde.
+var figures := {}
+var _fig_t := 0.0
+
+
+func _ai_figures() -> void:
+	for p in Workplaces.DESKS:
+		if p == Workplaces.PILOTS:
+			continue
+		var f := DeskFigure.new()
+		f.name = "Figur_%s" % p
+		var w: Workplace = workplaces[p]
+		w.add_child(f)
+		f.position = Vector3(0, 0, 0.72)
+		f.rotation.y = 0.0
+		figures[p] = f
+	update_figures()
+
+
+## Figur sichtbar, wenn die KI die Rolle des Pultes hält (Kulisse: immer).
+func update_figures() -> void:
+	var rs := RoleService.current
+	for p in figures:
+		var f: Node3D = figures[p]
+		var role := Workplaces.role_of(p)
+		var ai := not interactive or rs == null or rs.occupant(nation_id, role) == 0
+		f.visible = ai
+
+
+## M4.9: Halle ganz frei (Hallen-lokal): keine Kollisionsbox des Gefechtsstands ragt in die Halle (vor die Rückwand).
 func front_is_free() -> bool:
 	for sb in solid_boxes:
 		var c: Vector3 = sb[0]
 		var s: Vector3 = sb[1]
-		if c.z - s.z * 0.5 < Workplaces.AREA_Z.x - 0.1:
+		if c.z - s.z * 0.5 < Workplaces.AREA_Z.x - 0.05:
 			return false
 	return true
+
+
+## M4.9 (Tests): Kollisionsboxen überlappen sich nicht (außer Wandteile untereinander an den Ecken). Rückgabe: Paare.
+func overlapping_boxes(margin := 0.02) -> Array:
+	var out := []
+	for i in solid_boxes.size():
+		for j in range(i + 1, solid_boxes.size()):
+			var a: Array = solid_boxes[i]
+			var b: Array = solid_boxes[j]
+			var d: Vector3 = (a[0] as Vector3) - (b[0] as Vector3)
+			var h: Vector3 = ((a[1] as Vector3) + (b[1] as Vector3)) * 0.5 - Vector3(margin, margin, margin)
+			if absf(d.x) < h.x and absf(d.y) < h.y and absf(d.z) < h.z:
+				out.append([i, j])
+	return out

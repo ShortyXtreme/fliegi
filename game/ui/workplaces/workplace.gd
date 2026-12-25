@@ -420,6 +420,13 @@ func request(peer: int, cmd: Dictionary) -> int:
 			if r == null or r.to_role != RoleService.Role.PILOT or r.nation != nation_id:
 				return RoleService.Result.INVALID
 			return RoleService.Result.OK if bus.answer(r.id, StringName(cmd.get("choice", &"")), peer) else RoleService.Result.INVALID
+	if k == AkteWorkshop.ARMS_DECIDE:
+		# M4.9: Bewaffnungswunsch entscheiden (nur Werkstattbüro, nur Rolleninhaber – prüft ArmsWishes.decide)
+		if place_id != Workplaces.WORKSHOP:
+			return RoleService.Result.NOT_ALLOWED
+		var c2 := cmd.duplicate()
+		c2.erase("kind")
+		return ServerRequests.arms_decide(peer, nation_id, int(cmd.get("aircraft_id", 0)), StringName(cmd.get("choice", &"")), c2)
 	if k == Council.PROPOSE:
 		# M4.8 (Teil B Punkt 4): Werkstattbüro schlägt am Zeichenbrett eine Forschungsrichtung vor – entschieden wird
 		# am Lagetisch (Abstimmung, Glocke). Andere Themen und Plätze: nur am Lagetisch.
@@ -445,7 +452,7 @@ func _build_props() -> void:
 	match place_id:
 		Workplaces.SUPPLY:
 			HallProps.desk(props)
-			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
 			var b := HallProps.board(props, 1.4, 0.9, Color(0.14, 0.20, 0.17), "LAGER", Vector3(-0.45, 1.75, -0.55))
 			# M4.8: echte Kreidezahlen statt Raster (nur der Nachschub kann sie lesen)
@@ -470,14 +477,14 @@ func _build_props() -> void:
 			phone = HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
 		Workplaces.RECON:
 			HallProps.light_table(props)
-			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(0.62, 0.82, 0.18))
 			HallProps.receiver(props, Vector3(0.5, 0.82, -0.18))
 			var b := HallProps.board(props, 1.5, 0.95, Color(0.20, 0.24, 0.22), "ZIELKARTEI", Vector3(0, 1.8, -0.55))
 			HallProps.chalk_grid(b, 1.5, 0.95, 4, 3)
 		Workplaces.FIELD:
 			HallProps.desk(props)
-			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
 			phone = HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
 			HallProps.phone(props, Vector3(0.2, 0.78, -0.25), 0.1)
@@ -487,7 +494,7 @@ func _build_props() -> void:
 			bell = HallProps.alarm_bell(props, Vector3(-1.32, 1.95, -0.52))
 		Workplaces.WORKSHOP:
 			HallProps.desk(props)
-			HallProps.chair(props, Vector3(0, 0, 0.75), PI)
+			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
 			var b := HallProps.board(props, 1.5, 0.95, Color(0.14, 0.20, 0.17), "WARTUNG", Vector3(0, 1.8, -0.55))
 			HallProps.chalk_grid(b, 1.5, 0.95, 5, 4)
@@ -497,3 +504,30 @@ func _build_props() -> void:
 			HallProps.chalk_grid(b, 3.0, 1.3, 4, 5)
 			HallProps.bench(props, Vector3(0, 0, 1.6), PI, 2.4)
 			HallProps.box(props, Vector3(3.2, 0.9, 0.35), HallProps.wood("pult", Color(0.62, 0.44, 0.28), 1.6), Vector3(0, 0.45, -0.3))
+			HallProps.wall_lamp(props, Vector3(0, 2.55, -0.5), 0.0, 1.5)
+			HallProps.mug(props, Vector3(1.1, 0.9, -0.3))
+	_dress_desk(props)
+
+
+## M4.9 (PO 25.12.: geordnete Ecken, Kleinkram, Lampen stehen auf den Pulten): Tafeln mit Wandhaltern an der Wand des
+## Anbaus, Schreibtischlampe, Tasse, Papiere, Schreibmaschine (Schreibstube, Flugleitung).
+func _dress_desk(props: Node3D) -> void:
+	for t: Node3D in props.find_children("Tafel", "Node3D", true, false):
+		if t.has_meta("size"):
+			var sz: Vector2 = t.get_meta("size")
+			HallProps.board_cleats(t, sz.x, sz.y, 0.05)
+	if place_id == Workplaces.PILOTS:
+		return
+	var top := 0.82 if place_id == Workplaces.RECON else 0.78
+	HallProps.desk_lamp(props, Vector3(-0.74, top, -0.33) if place_id == Workplaces.RECON else Vector3(-0.25, top, -0.3), 0.5)
+	HallProps.mug(props, Vector3(0.12, top, 0.18) if place_id != Workplaces.RECON else Vector3(0.25, top, 0.3))
+	match place_id:
+		Workplaces.SUPPLY:
+			HallProps.typewriter(props, Vector3(0.05, top, -0.12), 0.08)
+			HallProps.papers(props, Vector3(0.62, top, 0.12), 5)
+		Workplaces.FIELD:
+			HallProps.typewriter(props, Vector3(-0.2, top, 0.05), -0.1)
+		Workplaces.WORKSHOP:
+			HallProps.papers(props, Vector3(0.3, top, -0.05), 6)
+		Workplaces.RECON:
+			HallProps.papers(props, Vector3(0.62, top, -0.1), 3)

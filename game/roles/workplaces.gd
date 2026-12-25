@@ -1,8 +1,9 @@
 class_name Workplaces
 extends RefCounted
-## Gefechtsstand in der Halle (docs/arbeitsplaetze_konzept.md, PO-Änderung 21.12.2026): Arbeitsplätze der Rollen RUND UM
-## den Lagetisch in einem abgegrenzten Bereich der ersten Halle. Diese Datei hält nur Daten und Regeln (headless prüfbar):
-##  * Orte (Hallen-lokal, Modell hangar.glb: Breite x ±12, Tor vorn bei z = −9, Rückwand z = +9), Rolle je Ort, Titel.
+## Gefechtsstand (docs/arbeitsplaetze_konzept.md): Arbeitsplätze der Rollen RUND UM den Lagetisch – seit M4.9 (PO 25.12.)
+## im Büro-Anbau hinter der ersten Halle (vorher abgegrenzter Bereich in der Halle). Diese Datei hält nur Daten und Regeln (headless prüfbar):
+##  * Orte (Hallen-lokal, Modell hangar.glb: Breite x ±12, Tor vorn bei z = −9, Rückwand z = +9, Anbau dahinter), Rolle je
+##    Ort, Titel.
 ##  * Sichtbarkeitsregel: Jeder Arbeitsplatz zeigt nur die Daten seiner Rolle (CATEGORIES); das Gesamtbild gibt es nur
 ##    am Lagetisch. lines() baut die Tafel-Zeilen eines Ortes ausschließlich aus erlaubten Kategorien.
 
@@ -32,24 +33,41 @@ const HINTS := {
 	&"bereitschaft": "Aufträge, Kopfgelder und Anfragen an die Piloten; Bericht nach der Landung auf Blatt 2.",
 }
 
-## Abgegrenzter Bereich (Hallen-lokal): hinterer Teil der Halle, vorn bleibt Platz für eine Maschine.
-const AREA_Z := Vector2(0.6, 8.7)
-const AREA_X := 11.0
-## Trennwand mit Durchgang (|x| < DOOR_HALF) bei z = AREA_Z.x.
-const DOOR_HALF := 1.4
-## Lagetisch (Mitte des Bereichs), Knoten 1,0 m über dem Hallenboden wie PlanningTable.
-const TABLE_POS := Vector3(0.0, 1.0, 4.7)
-## Arbeitsplätze: Mitte des Pults (Boden) und Blickrichtung des Bedieners (Einheitsvektor waagerecht, zum Pult hin).
+## M4.9 (PO 25.12.2026): Büro-Anbau HINTER der ersten Halle (eigener Raum, Tür in der Hallen-Rückwand bei z = +9).
+## Hallen-lokal: Innenraum x ±AREA_X, z AREA_Z.x (Rückwand der Halle) … AREA_Z.y (Rückwand des Anbaus); Decke CEILING_Y
+## über dem Dielenboden. Die Halle selbst bleibt ganz frei (Flugzeuge, Wagen, Personal).
+const AREA_Z := Vector2(9.0, 19.3)
+const AREA_X := 8.85
+## Wandstärke des Anbaus (Außenwände aus Brettern).
+const WALL_T := 0.15
+## Durchgang in der Hallen-Rückwand (|x| < DOOR_HALF, Höhe DOOR_H) – kurze Wege zwischen Halle und Gefechtsstand.
+const DOOR_HALF := 1.1
+const DOOR_H := 2.3
+## Decke (Unterkante der Bretterdecke) und Deckenbalken (quer, Unterkante BEAM_Y) über dem Anbau-Boden.
+const CEILING_Y := 3.0
+const BEAM_Y := 2.78
+const BEAM_Z: Array[float] = [10.4, 12.4, 14.4, 16.4, 18.4]
+## Fenster: [Wand (&"links"/&"rechts"/&"hinten"), Mitte längs der Wand, Breite]; Brüstung FENSTER_Y.x, Sturz FENSTER_Y.y.
+const WINDOWS := [[&"links", 14.3, 1.4], [&"rechts", 14.3, 1.4], [&"hinten", -7.1, 1.2]]
+const WINDOW_Y := Vector2(1.0, 2.1)
+## Lagetisch (Mitte des Anbaus), Knoten 1,0 m über dem Boden wie PlanningTable.
+const TABLE_POS := Vector3(0.0, 1.0, 14.3)
+## Arbeitsplätze als geordnete Ecken an den Wänden (Pult mit dem Rücken zur Wand, Tafel an der Wand): Mitte des Pults
+## (Boden) und Blickrichtung des Bedieners (Einheitsvektor waagerecht, zum Pult und zur Wand hin).
 const DESK_POS := {
-	&"schreibstube": Vector3(-9.3, 0.0, 2.9), &"auswertung": Vector3(-9.3, 0.0, 6.6),
-	&"flugleitung": Vector3(9.3, 0.0, 2.9), &"werkstattbuero": Vector3(9.3, 0.0, 6.6),
-	&"bereitschaft": Vector3(-3.6, 0.0, 8.0),
+	&"schreibstube": Vector3(-8.23, 0.0, 11.7), &"auswertung": Vector3(-8.23, 0.0, 16.9),
+	&"flugleitung": Vector3(8.23, 0.0, 11.7), &"werkstattbuero": Vector3(8.23, 0.0, 16.9),
+	&"bereitschaft": Vector3(-3.6, 0.0, 18.78),
 }
 const DESK_FACING := {
 	&"schreibstube": Vector3(-1, 0, 0), &"auswertung": Vector3(-1, 0, 0),
 	&"flugleitung": Vector3(1, 0, 0), &"werkstattbuero": Vector3(1, 0, 0),
 	&"bereitschaft": Vector3(0, 0, 1),
 }
+## Wandtafeln an der Rückwand (Mitte x, Breite): Lage, Forschung (M4.9), Bewaffnung/Wunschliste (M4.9).
+const BOARD_LAGE := Vector2(0.4, 2.0)
+const BOARD_RESEARCH := Vector2(3.1, 2.0)
+const BOARD_ARMS := Vector2(6.1, 2.6)
 
 ## Datenkategorien (Sichtbarkeitsregel).
 const STOCKS := &"stocks"                 ## alle Lager mit Zahlen
@@ -95,7 +113,7 @@ static func can_see(place: StringName, category: StringName) -> bool:
 	return (CATEGORIES.get(place, []) as Array).has(category)
 
 
-## Liegt ein Hallen-lokaler Punkt im abgegrenzten Bereich?
+## Liegt ein Hallen-lokaler Punkt im Büro-Anbau?
 static func in_area(local: Vector3) -> bool:
 	return local.z >= AREA_Z.x - 0.05 and local.z <= AREA_Z.y + 0.3 and absf(local.x) <= AREA_X + 0.3
 

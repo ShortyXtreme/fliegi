@@ -138,6 +138,7 @@ static func board(parent: Node3D, w: float, h: float, face: Color, title := "", 
 	parent.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
+	n.set_meta("size", Vector2(w, h))
 	var fr := wood("rahmen", Color(0.45, 0.30, 0.17), 3.0)
 	box(n, Vector3(w, h, 0.03), mat("tafel_%s" % face.to_html(), face, 0.95), Vector3.ZERO)
 	box(n, Vector3(w + 0.1, 0.05, 0.05), fr, Vector3(0, h * 0.5, 0.01))
@@ -185,11 +186,17 @@ static func shelf(parent: Node3D, pos: Vector3, yaw: float, seed_i := 0) -> Node
 	return n
 
 
-## Emaille-Hängelampe (grün) mit Glühbirne und OmniLight (ohne Schatten).
-static func lamp(parent: Node3D, pos: Vector3, energy := 1.4, rng := 6.5) -> OmniLight3D:
+## Emaille-Hängelampe (grün) mit Glühbirne und OmniLight (ohne Schatten). M4.9 (PO 25.12.: „nichts schwebt“): das Kabel
+## reicht von der Lampe bis anchor_y (Unterkante Deckenbalken/Decke im selben Knoten-System) und endet an einer
+## Deckenrosette; die Lampe trägt Meta mount = &"decke" und anchor_y (Tests prüfen, dass jede Lampe an etwas hängt).
+static func lamp(parent: Node3D, pos: Vector3, energy := 1.4, rng := 6.5, anchor_y := NAN) -> OmniLight3D:
 	var shade := mat("emaille", Color(0.10, 0.28, 0.18), 0.4)
 	cyl(parent, 0.06, 0.28, 0.18, shade, pos)
-	cyl(parent, 0.004, 0.004, 1.2, mat("kabel", Color(0.05, 0.05, 0.05)), pos + Vector3(0, 0.69, 0))
+	var top := pos.y + 0.09
+	var ay := anchor_y if not is_nan(anchor_y) else top + 1.2
+	var len := maxf(ay - top, 0.02)
+	cyl(parent, 0.004, 0.004, len, mat("kabel", Color(0.05, 0.05, 0.05)), Vector3(pos.x, top + len * 0.5, pos.z))
+	cyl(parent, 0.05, 0.05, 0.03, mat("rosette", Color(0.80, 0.78, 0.72), 0.5), Vector3(pos.x, ay - 0.015, pos.z))
 	var bulb := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.05
@@ -199,13 +206,259 @@ static func lamp(parent: Node3D, pos: Vector3, energy := 1.4, rng := 6.5) -> Omn
 	bulb.position = pos + Vector3(0, -0.08, 0)
 	parent.add_child(bulb)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.86, 0.66)
+	l.light_color = Color(1.0, 0.80, 0.56)
 	l.light_energy = energy
 	l.omni_range = rng
+	l.omni_attenuation = 1.4
 	l.shadow_enabled = false
 	l.position = pos + Vector3(0, -0.15, 0)
+	l.set_meta("mount", &"decke")
+	l.set_meta("anchor_y", ay)
+	l.set_meta("cable_top", top + len)
 	parent.add_child(l)
 	return l
+
+
+## M4.9: Schreibtischlampe (Messingfuß, grüner Schirm) auf einer Pultplatte; pos = Fuß auf der Platte. SpotLight nach
+## unten auf das Pult (warm, ohne Schatten). Meta mount = &"pult", base_y = Höhe des Fußes.
+static func desk_lamp(parent: Node3D, pos: Vector3, yaw := 0.0, energy := 2.2) -> SpotLight3D:
+	var n := Node3D.new()
+	n.name = "Tischlampe"
+	parent.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	var brass := mat("messing", Color(0.72, 0.56, 0.26), 0.35, 0.8)
+	cyl(n, 0.07, 0.08, 0.025, brass, Vector3(0, 0.0125, 0))
+	cyl(n, 0.008, 0.008, 0.36, brass, Vector3(0, 0.2, 0.0))
+	box(n, Vector3(0.012, 0.012, 0.2), brass, Vector3(0, 0.38, 0.1))
+	var shade := cyl(n, 0.035, 0.09, 0.08, mat("emaille", Color(0.10, 0.28, 0.18), 0.4), Vector3(0, 0.36, 0.2))
+	shade.rotation.x = -0.35
+	var bulb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.025
+	sm.height = 0.05
+	bulb.mesh = sm
+	bulb.material_override = mat("birne", Color(1, 0.95, 0.8), 0.3, 0.0, Color(1.0, 0.85, 0.55))
+	bulb.position = Vector3(0, 0.33, 0.21)
+	n.add_child(bulb)
+	var l := SpotLight3D.new()
+	l.light_color = Color(1.0, 0.78, 0.52)
+	l.light_energy = energy
+	l.spot_range = 2.6
+	l.spot_angle = 58.0
+	l.spot_attenuation = 1.2
+	l.shadow_enabled = false
+	l.position = Vector3(0, 0.32, 0.22)
+	l.rotation.x = -PI * 0.5 + 0.25
+	l.set_meta("mount", &"pult")
+	l.set_meta("base_y", pos.y)
+	n.add_child(l)
+	return l
+
+
+## M4.9: Bilderlampe über einer Wandtafel (Messingarm an der Wand). Meta mount = &"wand".
+static func wall_lamp(parent: Node3D, pos: Vector3, yaw := 0.0, energy := 1.4) -> SpotLight3D:
+	var n := Node3D.new()
+	n.name = "Tafellampe"
+	parent.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	var brass := mat("messing", Color(0.72, 0.56, 0.26), 0.35, 0.8)
+	box(n, Vector3(0.12, 0.12, 0.02), brass, Vector3(0, 0, 0.01))
+	box(n, Vector3(0.015, 0.015, 0.32), brass, Vector3(0, 0.02, 0.17))
+	var shade := cyl(n, 0.03, 0.07, 0.1, mat("emaille", Color(0.10, 0.28, 0.18), 0.4), Vector3(0, 0.0, 0.33))
+	shade.rotation.x = 0.9
+	var l := SpotLight3D.new()
+	l.light_color = Color(1.0, 0.80, 0.56)
+	l.light_energy = energy
+	l.spot_range = 3.2
+	l.spot_angle = 50.0
+	l.shadow_enabled = false
+	l.position = Vector3(0, -0.02, 0.33)
+	l.rotation.x = -PI * 0.5 - 0.55
+	l.set_meta("mount", &"wand")
+	n.add_child(l)
+	return l
+
+
+## M4.9: Staub im Lichtkegel – heller, fast durchsichtiger Kegel (additiv, unbeleuchtet) und ein paar schwebende
+## Staubkörnchen. top = Spitze (Lampe), Kegel nach unten.
+static func dust_cone(parent: Node3D, top: Vector3, h := 1.6, r := 0.9, alpha := 0.045) -> MeshInstance3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	m.albedo_color = Color(1.0, 0.86, 0.62, alpha)
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.6
+	var mi := MeshInstance3D.new()
+	mi.name = "Lichtkegel"
+	var c := CylinderMesh.new()
+	c.top_radius = 0.06
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 20
+	c.rings = 1
+	c.cap_top = false
+	c.cap_bottom = false
+	mi.mesh = c
+	mi.material_override = m
+	mi.position = top - Vector3(0, h * 0.5, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	parent.add_child(mi)
+	var p := CPUParticles3D.new()
+	p.name = "Staub"
+	p.amount = 24
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(r * 0.5, h * 0.4, r * 0.5)
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 180.0
+	p.gravity = Vector3(0, -0.004, 0)
+	p.initial_velocity_min = 0.005
+	p.initial_velocity_max = 0.03
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.0
+	var pm := QuadMesh.new()
+	pm.size = Vector2(0.006, 0.006)
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dm.albedo_color = Color(1.0, 0.9, 0.7, 0.7)
+	pm.material = dm
+	p.mesh = pm
+	p.position = top - Vector3(0, h * 0.55, 0)
+	p.visibility_range_end = 25.0
+	parent.add_child(p)
+	return mi
+
+
+## M4.9: Wandhalter einer Tafel (zwei dunkle Leisten zwischen Tafel und Wand) – Tafel hängt sichtbar an der Wand.
+static func board_cleats(b: Node3D, w: float, h: float, gap: float) -> void:
+	var m := wood("leiste", Color(0.30, 0.20, 0.12), 2.0)
+	for sy in [-0.3, 0.3]:
+		box(b, Vector3(w * 0.8, 0.06, gap), m, Vector3(0, h * sy, -0.015 - gap * 0.5))
+
+
+## M4.9: Aktenschrank (Blech, 4 Schubladen) – Ursprung Boden Mitte, Vorderseite +Z.
+static func cabinet(parent: Node3D, pos: Vector3, yaw := 0.0) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Aktenschrank"
+	parent.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	var gm := mat("blech_oliv", Color(0.30, 0.33, 0.27), 0.55, 0.45)
+	box(n, Vector3(0.48, 1.32, 0.6), gm, Vector3(0, 0.66, 0), Vector3.ZERO, true)
+	var brass := mat("messing", Color(0.72, 0.56, 0.26), 0.35, 0.8)
+	for i in 4:
+		var y := 0.18 + i * 0.32
+		box(n, Vector3(0.44, 0.005, 0.005), mat("fuge", Color(0.1, 0.1, 0.1)), Vector3(0, y + 0.15, 0.301))
+		box(n, Vector3(0.12, 0.02, 0.02), brass, Vector3(0, y + 0.02, 0.31))
+		box(n, Vector3(0.08, 0.035, 0.004), mat("papier", Color(0.94, 0.91, 0.83), 0.9), Vector3(0, y + 0.08, 0.302))
+	box(n, Vector3(0.22, 0.08, 0.3), mat("ordner_1", Color(0.22, 0.28, 0.36), 0.9), Vector3(-0.05, 1.36, 0.0), Vector3(0, 0.2, 0))
+	return n
+
+
+## M4.9: Schreibmaschine (schwarz, Walze, Tasten) – Ursprung auf der Pultplatte.
+static func typewriter(parent: Node3D, pos: Vector3, yaw := 0.0) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Schreibmaschine"
+	parent.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	var bk := mat("bakelit", Color(0.05, 0.05, 0.05), 0.3)
+	box(n, Vector3(0.34, 0.07, 0.28), bk, Vector3(0, 0.035, 0))
+	box(n, Vector3(0.30, 0.06, 0.12), bk, Vector3(0, 0.09, -0.08), Vector3(0.35, 0, 0))
+	cyl(n, 0.025, 0.025, 0.42, mat("walze", Color(0.12, 0.12, 0.12), 0.4), Vector3(0, 0.14, -0.1), Vector3(0, 0, PI * 0.5))
+	box(n, Vector3(0.21, 0.16, 0.003), mat("papier", Color(0.94, 0.91, 0.83), 0.9), Vector3(0, 0.22, -0.11), Vector3(-0.2, 0, 0))
+	var key := mat("taste", Color(0.85, 0.83, 0.78), 0.5)
+	for r in 3:
+		box(n, Vector3(0.26 - r * 0.02, 0.012, 0.03), key, Vector3(0, 0.075 + r * 0.012, 0.08 - r * 0.04))
+	return n
+
+
+## M4.9: Kaffeetasse (Porzellan) – Ursprung auf der Platte.
+static func mug(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Tasse"
+	parent.add_child(n)
+	n.position = pos
+	var por := mat("porzellan", Color(0.92, 0.90, 0.85), 0.3)
+	cyl(n, 0.04, 0.035, 0.08, por, Vector3(0, 0.04, 0))
+	cyl(n, 0.035, 0.035, 0.005, mat("kaffee", Color(0.18, 0.10, 0.05), 0.2), Vector3(0, 0.077, 0))
+	box(n, Vector3(0.012, 0.04, 0.03), por, Vector3(0.05, 0.045, 0))
+	return n
+
+
+## M4.9: Teppich (dunkelrot mit Rand) – Ursprung Boden Mitte.
+static func rug(parent: Node3D, pos: Vector3, size: Vector2) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Teppich"
+	parent.add_child(n)
+	n.position = pos
+	box(n, Vector3(size.x, 0.012, size.y), mat("teppich", Color(0.36, 0.12, 0.09), 1.0), Vector3(0, 0.006, 0))
+	var edge := mat("teppich_rand", Color(0.62, 0.48, 0.25), 1.0)
+	for sz in [-1.0, 1.0]:
+		box(n, Vector3(size.x - 0.2, 0.014, 0.08), edge, Vector3(0, 0.007, sz * (size.y * 0.5 - 0.16)))
+	for sx in [-1.0, 1.0]:
+		box(n, Vector3(0.08, 0.014, size.y - 0.2), edge, Vector3(sx * (size.x * 0.5 - 0.16), 0.007, 0))
+	box(n, Vector3(size.x * 0.4, 0.013, size.y * 0.35), mat("teppich_mitte", Color(0.22, 0.10, 0.08), 1.0), Vector3(0, 0.0065, 0))
+	return n
+
+
+## M4.9: Kabel am Boden (Feldtelefon → Wand): Punkte auf dem Boden (y wird 0,01), dünne schwarze Stücke.
+static func floor_cable(parent: Node3D, pts: PackedVector3Array) -> void:
+	var cm := mat("kabel", Color(0.05, 0.05, 0.05))
+	for i in pts.size() - 1:
+		var a := Vector3(pts[i].x, 0.01, pts[i].z)
+		var b := Vector3(pts[i + 1].x, 0.01, pts[i + 1].z)
+		var d := b - a
+		if d.length() < 0.01:
+			continue
+		var mi := box(parent, Vector3(0.012, 0.012, d.length()), cm, (a + b) * 0.5)
+		mi.rotation.y = atan2(d.x, d.z)
+
+
+## M4.9: Kanonenofen mit Rohr bis zur Decke (warmer Schein) – Ursprung Boden Mitte.
+static func stove(parent: Node3D, pos: Vector3, ceiling_y: float) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Ofen"
+	parent.add_child(n)
+	n.position = pos
+	var iron := mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
+	cyl(n, 0.24, 0.26, 0.85, iron, Vector3(0, 0.5, 0))
+	box(n, Vector3(0.5, 0.06, 0.5), iron, Vector3(0, 0.05, 0))
+	box(n, Vector3(0.16, 0.1, 0.01), mat("glut", Color(0.9, 0.35, 0.1), 0.5, 0.0, Color(1.0, 0.35, 0.08)), Vector3(0, 0.35, 0.255))
+	cyl(n, 0.07, 0.07, ceiling_y - 0.92, iron, Vector3(0, 0.92 + (ceiling_y - 0.92) * 0.5, 0))
+	return n
+
+
+## M4.9: Garderobe (Ständer mit Mänteln und Mützen) – Ursprung Boden.
+static func coat_rack(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Garderobe"
+	parent.add_child(n)
+	n.position = pos
+	var wm := wood("stuhl", Color(0.50, 0.34, 0.20), 2.0)
+	cyl(n, 0.025, 0.03, 1.8, wm, Vector3(0, 0.9, 0))
+	cyl(n, 0.22, 0.25, 0.04, wm, Vector3(0, 0.02, 0))
+	var coat := mat("mantel", Color(0.30, 0.31, 0.26), 0.95)
+	box(n, Vector3(0.38, 0.85, 0.16), coat, Vector3(0.12, 1.25, 0.05), Vector3(0, 0.4, 0.05))
+	cyl(n, 0.11, 0.12, 0.08, mat("muetze", Color(0.22, 0.24, 0.20), 0.9), Vector3(-0.1, 1.8, 0))
+	return n
+
+
+## M4.9: Kartenstapel/Akten auf dem Pult (ein paar Blätter, leicht verdreht).
+static func papers(parent: Node3D, pos: Vector3, n := 4) -> void:
+	for i in n:
+		box(parent, Vector3(0.21, 0.003, 0.297), mat("papier_%d" % (i % 2), [Color(0.94, 0.91, 0.83), Color(0.88, 0.86, 0.74)][i % 2], 0.9),
+			pos + Vector3(0.004 * i, 0.002 + i * 0.003, -0.003 * i), Vector3(0, 0.15 * (i % 3) - 0.12, 0))
 
 
 ## Eingangskorb (Drahtkorb) mit bis zu 6 Laufzetteln; Ursprung auf der Pultplatte.
