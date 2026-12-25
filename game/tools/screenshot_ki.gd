@@ -57,6 +57,8 @@ func _run() -> void:
 	g = (load("res://world/main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
 	await _frames(30)
+	for lc in root.find_children("*", "LoadCover", true, false):
+		lc.queue_free()
 	var m := g.m4
 	if m == null or m.post == null or m.crewmates == null:
 		push_error("keine Partie/Kameraden")
@@ -81,12 +83,16 @@ func _run() -> void:
 		_look(gs.to_global(Vector3(-6.8, 1.75, 10.2)), gs.to_global(Vector3(1.5, 0.9, 16.5)), 68.0)
 		await _shot("1_anbau_personen")
 	if _want("2"):
-		var sup := ro.holder(B, RoleService.Role.SUPPLY)
-		if sup.spot != CrewSpots.desk_spot(Workplaces.SUPPLY):
+		# wer gerade (laut Sim) am Pult der Schreibstube sitzt – Inhaber oder Vertreter; sonst den Inhaber hinsetzen
+		var sup := ro.seated_at(B, Workplaces.SUPPLY)
+		if sup == null:
+			sup = ro.holder(B, RoleService.Role.SUPPLY)
 			ro._put(sup, CrewMind.ACT_DESK, CrewSpots.desk_spot(Workplaces.SUPPLY), SimClock.now_s(), SimClock.now_s() + 90.0, 0.0)
 			await _frames(3)
 			cf.snap_all()
 			gs.update_figures()
+		for p in ro.persons(B):
+			ro.bubbles.erase(B * 100000 + p.id)
 		ro._say(sup, &"desk_decision", {what = CommandText.verb(&"dispatch_convoy"), reason = "Tanklager wird knapp"}, SimClock.now_s())
 		var chair := CrewSpots.transform_of(CrewSpots.desk_spot(Workplaces.SUPPLY)).origin
 		_look(gs.to_global(chair + Vector3(3.2, 1.7, 1.6)), gs.to_global(chair + Vector3(-0.4, 1.2, 0)), 55.0)
@@ -99,6 +105,8 @@ func _run() -> void:
 		cf.snap_all()
 		gs.update_figures()
 		gs.update_vote_cards()
+		for p in ro.persons(B):
+			ro.bubbles.erase(B * 100000 + p.id)
 		var vr := ro.holder(B, RoleService.Role.RECON)
 		ro._say(vr, &"vote", {choice = &"ja", reason = "Forschung bringt uns weiter"}, SimClock.now_s())
 		_look(gs.to_global(Workplaces.TABLE_POS + Vector3(-3.6, 1.2, -2.6)), gs.to_global(Workplaces.TABLE_POS + Vector3(0, 0.1, 0.3)), 60.0)
@@ -118,7 +126,7 @@ func _run() -> void:
 	if _want("5"):
 		var pil: Persona = null
 		for p in ro.persons(B):
-			if p.post == Persona.Post.PILOT and CrewSpots.in_annex(p.spot):
+			if CrewSpots.in_annex(p.spot) and p.status == Persona.Status.ACTIVE and (pil == null or p.post == Persona.Post.PILOT):
 				pil = p
 		if pil != null:
 			var fig := cf.figure_of(pil.id)

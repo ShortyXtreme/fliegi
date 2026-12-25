@@ -169,10 +169,14 @@ func refresh() -> void:
 		if row.is_empty():
 			continue
 		var txt: String = p.plate
-		# KI-Mitspieler: Name der Person, die die Rolle führt (Inhaber oder Vertreter)
+		var px := 0.0025
+		# KI-Mitspieler: Nachname der Person, die die Rolle führt (Inhaber oder Vertreter), kleiner, passt aufs Schild
 		if p.ai and CrewRoster.current != null and CrewRoster.current.role_name(nation_id, p.role) != "":
-			txt = "%s\n(KI)" % CrewRoster.current.role_name(nation_id, p.role)
+			var nm := CrewRoster.current.role_name(nation_id, p.role)
+			txt = "%s (KI)" % nm.substr(nm.find(" ") + 1)
+			px = minf(0.0025, 0.36 / maxf(txt.length() * 0.55 * 44.0, 1.0))
 		(row.text as Label3D).text = txt
+		(row.text as Label3D).pixel_size = px
 		(row.plate as MeshInstance3D).material_override = HallProps.mat("schild_ki", Color(0.92, 0.92, 0.90), 0.3) if p.ai \
 			else HallProps.mat("schild_name", Color(0.80, 0.64, 0.30), 0.35, 0.6)
 	# Übergabezettel: nur sichtbar, wenn der lokale Spieler eine Rolle hält

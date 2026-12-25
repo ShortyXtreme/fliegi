@@ -633,6 +633,32 @@ func desk_occupied(place: StringName) -> bool:
 	return false
 
 
+## Bilder/Tests: alle Figuren sofort an ihr Ziel stellen (wie nach dem Gehen), dann ein Schritt zum Hinsetzen.
+func snap_all() -> void:
+	var ro := CrewRoster.current
+	if ro == null:
+		return
+	var now := SimClock.now_s()
+	for p in ro.persons(nation_id):
+		var f: Fig = figs.get(p.id, null)
+		if f == null:
+			f = _make(p)
+		f.settled = false
+		_update(f, p, now, 0.0, Vector3.INF, {})
+		f.legs = []
+		if not f.path.is_empty():
+			f.root.position = f.path[f.path.size() - 1]
+			f.path = PackedVector3Array()
+		f.settled = false
+		f.yaw = (CrewSpots.transform_of(p.spot).basis.get_euler().y if CrewSpots.in_annex(p.spot) else f.yaw)
+		f.root.rotation.y = f.yaw
+		var keep: float = p.arrive_s
+		p.arrive_s = minf(p.arrive_s, now)
+		_update(f, p, now, 0.0, Vector3.INF, {})
+		p.arrive_s = keep
+	_frame_body(0.0)
+
+
 func is_seated(pid: int) -> bool:
 	var f: Fig = figs.get(pid, null)
 	return f != null and f.seated

@@ -730,7 +730,8 @@ func _decide(p: Persona, now: float) -> void:
 		CrewMind.ACT_STOVE:
 			spot = _free_slot(p, CrewSpots.STOVE, CrewSpots.STOVE_SLOTS.size())
 		CrewMind.ACT_PEG:
-			spot = CrewSpots.PEG
+			var who := int((_taken[n] as Dictionary).get(CrewSpots.PEG, -1))
+			spot = CrewSpots.PEG if who < 0 or who == p.id else _free_slot(p, CrewSpots.TABLE, CrewSpots.TABLE_SLOTS.size(), 1)
 		_:
 			spot = p.spot if p.spot != &"" else CrewSpots.DOOR
 	if spot == &"":
@@ -804,8 +805,10 @@ func _desk_talk(n: int, now: float) -> void:
 		var reason := ""
 		if n < ais.size() and ais[n] != null:
 			var b = (ais[n] as NationAI).brains.get(role, null)
-			if b != null and (b as RoleBrain).suggestion.has("reason"):
-				reason = String((b as RoleBrain).suggestion.reason)
+			# Grund nur, wenn der Vorschlag der Rollen-KI zu genau diesem Befehl gehört
+			var sg: Dictionary = (b as RoleBrain).suggestion if b != null else {}
+			if sg.has("reason") and sg.has("cmd") and StringName((sg.cmd as Dictionary).get("kind", &"")) == StringName(e.kind):
+				reason = String(sg.reason)
 		p.remember(&"desk_talk", now + DESK_TALK_GAP_S)
 		for q in persons(n):
 			q.remember(&"news", now + 90.0)
