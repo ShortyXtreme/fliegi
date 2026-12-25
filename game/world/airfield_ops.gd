@@ -144,6 +144,8 @@ func _buildings() -> void:
 		var key := "hangar" if k == 0 else "hangar_%d" % k
 		var h := _put(load_model("hangar"), key, layout.to_scene(layout.hangar + Vector3(HANGAR_SHIFT, 0, -HANGAR_SPACING * k)), FACE_EAST)
 		dress_hangar(h)
+		if h != null:
+			HangarDressing.dress(h, k, layout.airfield_index * 31 + k * 7 + 3, decor_only)   # M4.9b: Ausstattung je Halle
 		if h == null or decor_only:
 			continue
 		GroundNav.register_model(h)

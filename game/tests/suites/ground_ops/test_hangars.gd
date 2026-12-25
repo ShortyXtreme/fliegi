@@ -283,3 +283,72 @@ func test_tow_back_in() -> Array:
 	var ok: bool = ok_req and inside and nose_out
 	await _free(s)
 	return [ok, "angenommen %s, in der Halle %s, Nase zum Tor %s" % [ok_req, inside, nose_out]]
+
+
+## M4.9b: Ausstattung je Halle – feste Teile überlappen sich nicht, liegen in der Halle, keins steht auf einem
+## Stellplatz, Schleppweg oder dem Gang zur Anbau-Tür; die drei Hallen sind verschieden (Art, Seed); jede Hallenlampe
+## hängt am Bogen; Vorfeld vor dem Tor; Platz-Gebäude (Hallen + Anbau-Fläche, Tanklager, Bunker, Abstellplätze,
+## Wagen-Stellplätze) überlappen sich nicht.
+func test_hall_dressing_layout() -> Array:
+	var s := _ops()
+	await _step(2)
+	var ops: AirfieldOps = s.ops
+	var bad := []
+	var kinds := {}
+	var seeds := {}
+	var lamps := 0
+	for k in AirfieldOps.HANGAR_COUNT:
+		var h: Node3D = ops.get_node("hangar" if k == 0 else "hangar_%d" % k)
+		var root := h.get_node_or_null("Ausstattung")
+		if root == null:
+			bad.append("Halle %d ohne Ausstattung" % k)
+			continue
+		kinds[root.get_meta("kind")] = true
+		seeds[root.get_meta("seed")] = true
+		var sol := HangarDressing.solids(h)
+		for i in sol.size():
+			var c: Vector3 = sol[i][0]
+			var z: Vector3 = sol[i][1]
+			if absf(c.x) + z.x * 0.5 > AirfieldOps.HANGAR_HALF_W - 0.3 or absf(c.z) + z.z * 0.5 > AirfieldOps.HANGAR_BACK_Z - 0.3:
+				bad.append("H%d Teil %d an der Wand" % [k, i])
+			for fz in HangarDressing.free_zones():
+				if c.x + z.x * 0.5 > fz[0] and c.x - z.x * 0.5 < fz[1] and c.z + z.z * 0.5 > fz[2] and c.z - z.z * 0.5 < fz[3]:
+					bad.append("H%d Teil %d im Weg %s" % [k, i, fz])
+			for j in range(i + 1, sol.size()):
+				var d: Vector3 = c - (sol[j][0] as Vector3)
+				var hh: Vector3 = (z + (sol[j][1] as Vector3)) * 0.5 - Vector3(0.02, 0.02, 0.02)
+				if absf(d.x) < hh.x and absf(d.y) < hh.y and absf(d.z) < hh.z:
+					bad.append("H%d Teile %d/%d überlappen" % [k, i, j])
+		for l: Light3D in root.find_children("*", "Light3D", true, false):
+			lamps += 1
+			var ay := float(l.get_meta("anchor_y", -1.0))
+			var lx := h.to_local(l.global_position).x
+			if absf(float(l.get_meta("cable_top", -9.0)) - ay) > 0.02 or absf(ay - HangarDressing.arch_height(lx)) > 0.3:
+				bad.append("H%d Lampe ohne Halt" % k)
+	# Platz: Grundflächen (Platz-lokal x/z) der Gebäude und Stellplätze
+	var l: AirfieldLayout = s.l
+	var rects := []
+	for k in AirfieldOps.HANGAR_COUNT:
+		var hz := l.hangar.z - AirfieldOps.HANGAR_SPACING * k
+		var hx := l.hangar.x + AirfieldOps.HANGAR_SHIFT
+		rects.append(["Halle %d" % k, hx - AirfieldOps.HANGAR_BACK_Z - (10.5 if k == 0 else 0.0), hx + AirfieldOps.HANGAR_BACK_Z + 14.0,
+			hz - AirfieldOps.HANGAR_HALF_W - 0.4, hz + AirfieldOps.HANGAR_HALF_W + 0.4])
+	for nm in ["fuel_depot", "ammo_bunker"]:
+		var bb := GroundNav.model_aabb(ops.get_node(nm))
+		var c := l.to_local(ops.get_node(nm).global_transform * bb.get_center())
+		rects.append([nm, c.x - bb.size.z * 0.5, c.x + bb.size.z * 0.5, c.z - bb.size.x * 0.5, c.z + bb.size.x * 0.5])
+	for i in l.parking_count():
+		var p := l.parking_positions[i]
+		rects.append(["Abstellplatz %d" % (i + 1), p.x - 5.4, p.x + 5.4, p.z - 6.0, p.z + 3.0])
+	for i in l.vehicle_spawns.size():
+		var v := l.vehicle_spawns[i]
+		rects.append(["Wagen %d" % i, v.x - 1.5, v.x + 1.5, v.z - 3.5, v.z + 3.5])
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			var a: Array = rects[i]
+			var b: Array = rects[j]
+			if a[1] < b[2] and a[2] > b[1] and a[3] < b[4] and a[4] > b[3]:
+				bad.append("%s überlappt %s" % [a[0], b[0]])
+	var ok: bool = bad.is_empty() and kinds.size() == 3 and seeds.size() == 3 and lamps >= 15
+	await _free(s)
+	return [ok, "Hallenarten %s, Seeds %d, Lampen %d, Fehler %s" % [kinds.keys(), seeds.size(), lamps, bad]]
