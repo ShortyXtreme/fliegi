@@ -9,6 +9,53 @@ ist eine **Person** (Mensch oder Kamerad) mit Namen.
 
 ---
 
+## 0. PO-Antworten vom 25.12.2026 (gelten vor dem Rest dieses Plans)
+
+Quelle: `docs/entscheidungen.md`, Eintrag „Piloten-Karriere + Namen (PO)“. **Gebaut wird erst nach den Paketen K0–K7
+der KI-Mitspieler**; bis dahin sind nur die Hooks vorgesehen (§0.2).
+
+| Frage | Antwort | Folge für den Plan |
+|---|---|---|
+| 1 Härtegrad | **Standard**, Arcade/Hart als Lobby-Option | §3.6 Spalte „Standard“ ist die Vorgabe |
+| 2 Eigenes Gebiet | **Bergungsfahrzeug** (R2) | wie R2; Körperwechsel M2 gegen Wartezeit bleibt Vorschlag |
+| 3 Gefangenschaft | für die Partie verloren, **Austausch bei Waffenstillstand** (R5 c) | wie empfohlen |
+| 4 Flucht zu Fuß | **keine Flucht zu Fuß** – nur Rettungstrupp oder Gefangennahme; darf **nicht lange dauern** (Ablauf noch offen) | R3 entfällt; Vorschlag „Wettlauf“ in §0.1 |
+| 5 Fähigkeiten | die 6 Fähigkeiten aus §4.1, ohne Wirkung auf Schaden/Munition/Tempo | wie §4.1 |
+| 6 Verdienen | **nur durch Tun** (V2) | V1/V3/V4 entfallen; Level bleibt Anzeige der Erfahrung |
+| 7 PvP | mild ±12 %, Lobby „aus“ | wie §4.3 |
+| 8 Namen | frei wählbar mit Vorschlag aus der Nationsliste, Nachfolger „II“ | `CrewNames` (zwei Klangfamilien) liefert Vorschläge und „II/III“ |
+| 9 Erbe | **kein Erbe – der Neue beginnt bei null** | E0 + E3 (Rufzeichen „II“ ist nur kosmetisch); E1/E2/E4 entfallen |
+| 10 Ehrentafel | lokal über Partien (nur Ansehen) | wie §5.4 |
+| 11 Forschung | Fliegerschule + Sanitätswesen, ohne Verlängerung des Wegs zu Tier II | §5.2: nur diese beiden; „Fliegerschule“ wirkt **nicht** als Startpunkte (kein Vorsprung), sondern verkürzt die Zeit, bis ein Ersatzpilot eintrifft, und macht Rekruten im ersten Einsatz ruhiger (Grauschleier-Erholung) – Vorschlag, siehe §0.1 |
+| 12 Wrack bergen | per Tieflader, eigenes Gebiet, ≥ 15 min | wie R7 |
+| 13 Luftrettung | nach M5 | wie R4 |
+| 14 Gegnerische Asse | ab Level 5 im Funk | wie §2.2/Nemesis-light |
+
+### 0.1 Vorschlag „kurzer Ablauf“ über Feindgebiet (offen, zur Entscheidung)
+
+Ziel des PO: kein langes Warten, keine Flucht zu Fuß. Vorschlag **„Wettlauf mit Deckel“**:
+1. Absprung bzw. Notlandung über Feindgebiet → der Pilot ist sofort „vermisst“; Funk „Pilot über Feindgebiet“.
+2. Die eigene Platzleitung (Mensch oder KI) kann einen **Rettungstrupp** schicken, aber nur, wenn der Ort ≤ 3 km hinter
+   der Front/dem Fluss liegt (sonst ist Rettung ausgeschlossen, der Spieler erfährt es sofort).
+3. Der Gegner erfährt den Ort nur, wenn ein Posten/Pilot den Schirm gesehen hat; dann fährt sein **Suchtrupp**.
+4. Wer zuerst da ist, gewinnt; **spätestens nach 4 min Partiezeit** gilt der Pilot als gefangen (Einheimische melden
+   ihn). Der Spieler wartet also höchstens 4 min und kann in dieser Zeit sofort einen neuen Piloten nehmen bzw. eine
+   Rolle übernehmen (Grundregel „jeder kann jederzeit fliegen“).
+5. Gefangen: für die Partie verloren, Austausch bei Waffenstillstand; der Gegner erhält „Verhör“ (kleine
+   Forschungspunkte + ein Standort als Intel, `IntelService.Source.PRISONER`).
+
+### 0.2 Hooks im Code (vorbereitet mit den KI-Mitspielern)
+
+- **Person = Pilot:** Jede `Persona` (Posten PILOT, aber auch fliegende Rolleninhaber) ist der Pilot ihrer Maschine
+  (`CrewRoster.pilot_of`). Die Karriere hängt die Fähigkeiten an die Person (`Persona` bekommt später `skills`, wie
+  `PilotRecord`), KI-Werte werden je Person aus den Fähigkeiten auf `AIDifficulty` abgebildet (§4.4).
+- **Status:** `Persona.Status {ACTIVE, AWAY, LOST}` – AWAY = vermisst/in Bergung (heute feste Rückkehr nach 3 min als
+  Platzhalter), LOST = gefallen/gefangen; Ersatz kommt als neue Person (Dienstgrad niedrig, **bei null**) an die Tür.
+- **Verlust-Hook:** `MatchSetup._on_lost` → `CrewRoster.on_lost(nation, aircraft_id, überlebt)`.
+- **Namen:** `CrewNames.pick` liefert Vorschläge und Nachfolger „II/III“.
+
+---
+
 ## 1. Ziel und Grundsätze
 
 PO-Wünsche (25.12.):
@@ -128,7 +175,7 @@ zurückmeldet.
 - *Abhilfe Wartezeit:* Der Mensch kann **in einen Kameraden am Platz wechseln** (§3.5) oder eine Tischrolle übernehmen;
   dann wartet sein Pilot als KI.
 
-**R3 – Zu Fuß durchschlagen / Verstecken (Feindgebiet).** Der Pilot (Mensch in Third-Person oder Kamerad) versteckt sich
+**R3 – ~~Zu Fuß durchschlagen / Verstecken (Feindgebiet).~~ (PO 25.12.: entfällt – keine Flucht zu Fuß)** Der Pilot (Mensch in Third-Person oder Kamerad) versteckt sich
 (Wald senkt die Entdeckung wie der Wald-Halt der Kolonnen, ×0,3), bewegt sich bei Gefahr nicht und läuft Richtung Front
 bzw. Fluss. Der Gegner erfährt von ihm über seine Posten oder Piloten (Sicht auf den Schirm, Intel-Meldung „Feindpilot
 abgesprungen, Raum …“) und schickt einen **Suchtrupp** (Lkw mit Soldaten, `RoadNet`, KI-Platzleitung oder Mensch per
