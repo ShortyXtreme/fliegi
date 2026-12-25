@@ -8,6 +8,42 @@ Branch `m4-9-hallen` (Hallen, Anbau, Schlepper) wurde nur gelesen.
 
 ---
 
+## 0. PO-Antworten vom 25.12.2026 (gelten vor dem Rest dieses Plans)
+
+Quelle: `docs/entscheidungen.md`, Einträge „KI-Mitspieler (PO)“ und „Piloten-Karriere + Namen (PO)“.
+
+| Frage | Antwort | Wirkung auf den Plan / Umsetzung |
+|---|---|---|
+| F1 Personen | 5 Rollen + Melder + Pilot je Maschine; Mechaniker bekommen Namen, bleiben Bodenpersonal | `CrewRoster.setup` legt genau das an; `mechanic_name()` |
+| F2 Alarmstart | Bereitschaftsrotte wartet an der Maschine | `CrewRoster.STANDBY_COUNT = 2`, Wechsel alle 10 min, bei Alarm Sitzbereitschaft im Cockpit |
+| F3 Ortsregel | zuerst **nein**, später Option | Rollen-KIs befehlen wie bisher unabhängig vom Ort (Balance-Stufe A) |
+| F4/F5 Sprechen | Sprechzettel über dem Kopf + Gemurmel/Funkrauschen | `CrewFigures` (Papierstreifen, ≤ 16 m), `CrewSounds` (synthetisiert); draußen/fliegend als Funkzeile mit Rauschen |
+| F6 Gesprächigkeit | Lobby gesprächig/normal/still, Standard normal | `[m4] gespraechig=` bzw. `--gespraechig=`, `CrewTalk.level` |
+| F7 Namen | zwei fiktive Klangfamilien, Listen zur Freigabe | §4.7 unten, Daten `ai/crewmates/crew_names.gd` |
+| F8 Fehler | nur kosmetische | verspätet zur Glocke (innerhalb der Frist), Mütze vergessen, Wahl unter den besten drei |
+| **F9 (Abweichung)** | Rolleninhaber fliegen **häufig** selbst; der Melder vertritt; nie zwei Vertretungen ohne Vertreter; die Lagebesprechung ruft sie zurück | Bei jeder Sortie-Zuteilung fliegt mit 45 % ein ausgeruhter Rolleninhaber statt des Piloten, aber nur wenn der Melder frei ist (oder ein Mensch die Rolle hält); höchstens eine Melder-Vertretung zugleich; fliegt jemand bei der Glocke, wird er „zurückgerufen“ und geht nach der Landung zuerst an den Lagetisch (seine Stimme gibt bis dahin die KI wie bisher). Die Rollen-KI führt die Rolle in dieser Zeit unverändert (Stufe A) |
+| **Persönlichkeiten** | PO: „Vergiss die Persönlichkeiten“ – **keine** Persönlichkeitswerte, keine persönlichkeitsabhängige Färbung (weder Fachentscheidungen noch Verhalten) | Alle Personen eines Postens haben dieselben Gewichte. Menschliches Verhalten bleibt: Ermüdung, Wahl unter den besten drei, kleine kosmetische Fehler, Gedächtnis für Zeilen. Abschnitte §3.3/§4.2/§4.4/§6.6 sind entsprechend zu lesen |
+| F11 Befehle | Ansprechen-Menü „Komm mit / Hilf hier / Vertritt mich“ jetzt, Rottenflieger später | `CrewTalkMenu`, `ServerRequests.crew_talk` (RPC), `CrewRoster.talk_to` |
+| F12 | KI vor M5 (Absichten-Replikation vorbereiten) | Absicht = `{activity, spot, since_s, arrive_s, until_s}` je Person in `to_array()` |
+| F13 | **Freigabe** einer CC0-Animationsbibliothek (z. B. Quaternius) für Gehen, Sitzen, Gesten + eigene IK-Feinarbeit; nur offizielle Quelle, Lizenz prüfen und vermerken, Download in eigenen leeren Ordner, nichts daraus ausführen, Paketgrenze ≤ 30 MB | noch offen (siehe Stand unten) |
+| F14 | feindliche Personen nur als Figuren ohne Intel | Kameraden Rot laufen im roten Anbau als Kulisse (ohne Ansprechen), liefern kein Wissen |
+
+### 0.1 Umsetzungsstand (Branch `ki-mitspieler`)
+
+| Paket | Stand |
+|---|---|
+| K0 Schnitt | ✅ `ai/crewmates/` (Persona, CrewRoster, CrewMind, CrewSpots, CrewTalk, CrewNames, AnnexPaths), `ui/crewmates/` (CrewFigures, CrewTalkMenu), `audio/crew_sounds.gd` |
+| K1 Identität | ✅ Namen, Dienstgrad, Posten, Steckbrett „Name (KI)“, Sitzfigur = Person am Pult, Funkzeilen mit Absender |
+| K2 Wege | ✅ Anbau (Sichtgraph `AnnexPaths` aus den Kollisionsboxen des Gefechtsstands); ✅ Halle/Vorfeld (Tür → freier Gang `HangarDressing.WALK_HALF` → Tor → `GroundNav` → Einstieg; Maschine in einer anderen Halle: durch deren Tor) |
+| K3 Animation | ◐ vorhandene Clips (idle/walk/run/work) + Sitzpose (`DeskFigure`, Pult und Bank). **CC0-Bibliothek:** Quaternius „Universal Animation Library“ geprüft – Lizenz **CC0** (quaternius.com, Godot Asset Store, Standard-1.0, 14,5 MB, Formate GLB/FBX, enthält u. a. Sitzen, 8-Richtungs-Gehen, Emotes). Der Download von der offiziellen Quelle (`store.godotengine.org/…/download/44/`) wird von den Netzwerk-Einstellungen dieser Sitzung **gesperrt** (Host nicht freigegeben; die Seite quaternius.com verlinkt nur auf itch.io-Schaltflächen). Braucht: Freigabe des Hosts `store.godotengine.org` (oder `quaternius.itch.io`) durch den PO in den Claude-Einstellungen; danach Download in eigenen leeren Ordner, Lizenzvermerk in `docs/asset_lizenzen.md`, Retarget auf `crew_mechanic.glb` (beide humanoid), Clips sitzen/aufstehen/zeigen/winken/reden. Blick-/Hand-IK offen |
+| K4 Kopf | ✅ Vorrangschicht, Utility Top-3, Mindestdauer, Vertretung (F9), Bereitschaftsrotte (F2), Melder trägt Laufzettel, Lagebesprechung mit Rückruf |
+| K5 Sprechen | ✅ Zeilen-Datenbank (Ruskin-Prinzip, ~110 Zeilen), Sprechzettel, Gemurmel, Funkrauschen, Gesprächigkeit; ✅ Ansprechen-Menü |
+| K6 Flugzeug-Kette | ✅ zur Maschine gehen, einsteigen (Figur verschwindet), nach der Landung aussteigen und zurück; Startsperre „Pilot an Bord“ bewusst **nicht** (Stufe A) |
+| K7 Messen | ✅ Stufe-A-Hash (mit/ohne Kameraden gleich), Determinismus der Personen; Leistung siehe Changelog |
+| K8 Mehrspieler | vorbereitet (Absichten in `to_array`, Ansprechen als RPC), Replikation mit M5 |
+
+---
+
 ## 1. Ziel
 
 Der PO wünscht sich (25.12.): KI-Mitspieler sind **echte, sichtbare Personen mit Namen**, die die Rollen halten. Sie sitzen
@@ -230,9 +266,8 @@ fehlen. Eine Sprachausgabe für Personen fehlt; es gibt nur Funk-Textzeilen ohne
 - `id` (je Nation fortlaufend, feste Erzeugungsreihenfolge), `nation_id`, `name` (Namensliste je Nation, §4.7),
   `rank` (Dienstgrad, kosmetisch), `look` (Gesichts-/Kleidungsvariante, Mütze, Schnurrbart … aus `SimRng`).
 - `post`: Rolle (`RoleService.Role`) oder `PILOT` oder `HELPER` (Schreiber, Melder, Hilfskraft).
-- `traits` (Persönlichkeit, je 0..1, fest für die Partie): **Pflichtgefühl**, **Wagemut**, **Geselligkeit**,
-  **Sorgfalt**, **Gemüt** (ruhig ↔ nervös). Sie wirken auf Gewichte (§4.4), Zeilen (§6.2), Gangart (Tempo ±8 %,
-  Haltung) und Fehler (§6.6), **nie auf Fachwerte** wie Reaktionszeit oder Befehlswahl.
+- ~~`traits` (Persönlichkeit)~~ – **gestrichen (PO 25.12.: „Vergiss die Persönlichkeiten“).** Alle Personen eines
+  Postens verhalten sich nach denselben Gewichten; Unterschiede entstehen nur aus Lage, Ermüdung und Zufall (Top-3).
 - `drives` (laufende Werte): **Ermüdung** (steigt im Flug und bei Arbeit, sinkt bei Pause), **Flugdrang** (steigt am
   Boden bei Piloten, sinkt nach dem Flug), **Anspannung** (Angriff, Verluste; sinkt mit Zeit und Gesellschaft).
 - `pilot`: `PilotRecord` (bei Piloten, siehe Karriereplan), `memory`: Fakten mit Ablauf-Tick (Zeilen-Gedächtnis).
@@ -292,7 +327,7 @@ und teilt Aufträge zu, statt dass jede Person dasselbe ausrechnet:
 | Landung beobachten / Heimkehrer begrüßen | alle am Platz | eigene Maschine im Anflug, Anspannung |
 | Pause / Kaffee | alle | Ermüdung |
 
-- **Bewertung:** `score = Rollengewicht × Π Kurve(Consideration) × (1 + Persönlichkeitsfaktor)`, Kurven als Daten
+- **Bewertung:** `score = Rollengewicht × Π Kurve(Consideration)` (PO: ohne Persönlichkeitsfaktor), Kurven als Daten
   (linear, Logistik, Stufe) in `.tres` wie `AIDifficulty`.
 - **Zusammenhalt:** Die laufende Tätigkeit bekommt +15 % Bonus und hat eine Mindestdauer, damit niemand zappelt.
 - **Nicht zu gut (Sims):** Gewählt wird gewichtet aus den besten drei mit `SimRng`, nie streng das Maximum.
@@ -346,8 +381,22 @@ Stufe A kommt zuerst und wird einzeln abgenommen. B und C sind Lobby-Optionen, b
 
 ### 4.7 Namen und Aussehen
 
-- Je Nation eine **fiktive Namensliste** (60–80 Nachnamen, 30 Vornamen, Dienstgrade), aus `SimRng` gezogen, ohne
-  Doppelte in der Partie. Der Klang je Nation folgt der PO-Vorgabe (Frage 7).
+- Je Nation eine **fiktive Namensliste**, aus `SimRng` gezogen, ohne Doppelte in der Partie (Nachfolger „II“, „III“).
+  **Zwei erfundene Klangfamilien (PO F7, zur Freigabe):**
+  - **Blau „Nordmark-Klang“** – harte Anlaute, kurze Silben, Endungen -ak/-ek/-and/-holt/-mar/-vik/-und.
+    Nachnamen: Brannak, Torvund, Haldmar, Kessvik, Ostrand, Vennholt, Raldek, Fjornak, Grimsand, Hegmund, Arnvik,
+    Skaldt, Tolmar, Brekholt, Dranvik, Eskmar, Faldek, Gundvar, Hossand, Jorvek, Karstund, Lennak, Morvik, Norrholt,
+    Orvand, Pellmar, Ragnek, Steinvik, Tarnholt, Ulvmar, Valdek, Wennsand, Askholt, Bardvik, Corvand, Dalmund, Eldvik,
+    Frostak, Gorrmar, Hjalvek. Vornamen: Arnulf, Bjarn, Edmar, Folke, Gunnar, Halvard, Ivar, Jostein, Kettil, Lennart,
+    Magnar, Orvald, Ragnar, Sigvard, Torleif, Ulvar.
+  - **Rot „Südküsten-Klang“** – weiche Anlaute, offene Vokale, Endungen -ari/-eno/-esca/-ovi/-ell/-anto.
+    Nachnamen: Varenti, Castrell, Moravi, Delsano, Pelanto, Soravi, Liverno, Tassari, Benesca, Corvello, Damiano,
+    Esperi, Ferrano, Galvesca, Ilmari, Lunetti, Marveno, Nerissi, Orlanto, Paveri, Quessari, Rosvelli, Sabrano,
+    Tolvesca, Umbretti, Valsano, Zarelli, Abrenti, Bellovi, Calvari, Doressi, Elvano, Fiorell, Granesca, Imbari,
+    Lorvetti, Mersano, Novelli, Ostrari, Pirovi. Vornamen: Adriano, Benedo, Cassio, Dario, Emilio, Fausto, Giano,
+    Ilario, Leandro, Marzio, Nerio, Orsino, Pietro, Renzo, Silvano, Tullio.
+  - Einzelne Vornamen klingen an reale Namen an (Gunnar, Emilio …) – für die Epoche gewollt; die Nachnamen sind
+    erfunden. Austausch einzelner Namen ist reine Datenpflege.
 - Aussehen: 3–4 Gesichter bzw. Kopf-Varianten, Mütze/Haube/Feldmütze, Schnurrbart, Brille, Fliegerkombi vs.
   Uniformrock vs. Mechaniker-Overall. Vorhandenes Modell `crew_mechanic.glb` plus Kleidungs-Varianten (Grafik-Strang).
 - Namen erscheinen auf dem Steckbrett, auf Stimmkarten (`ServerRequests.name_of`-Fallback), auf dem
@@ -462,7 +511,7 @@ Abstimmung wird ein Halbkreis am Lagetisch mit Handzeichen und je einer Zeile. E
 eine Ruskin-Kette mit höchstens 3 Zeilen; es bricht ab, wenn die Lage sich ändert (Glocke, Alarm). **Inhaltlich** ändert
 das nichts: Die Fachhirne reden weiter über `RequestBus`/`Laufzettel`.
 
-### 6.6 Persönlichkeit und Fehler (nur sichtbar und klein)
+### 6.6 Fehler (nur sichtbar und klein; PO: keine Persönlichkeiten – Auslöser sind nur Zufall und Lage)
 
 | Fehler/Eigenart | Auslöser | Wirkung | Grenze |
 |---|---|---|---|

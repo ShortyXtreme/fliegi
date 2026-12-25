@@ -10,7 +10,11 @@ extends RefCounted
 
 static func nodes_of(m: MatchSetup) -> Array[Node]:
 	var roots: Array = [m, m.clock, m.dispatcher, m.ordnance_planner, m.fires, m.ordnance, m.structure_visuals,
-		m.convoy_visual, m.flak, m.hud, m.table]
+		m.convoy_visual, m.flak, m.hud, m.table, m.crewmates]
+	# KI-Mitspieler: Figuren im Anbau beider Nationen
+	for gs in [m.post, m.red_post]:
+		if gs != null and is_instance_valid(gs) and gs.crew_figures != null:
+			roots.append(gs.crew_figures)
 	var g := m.game
 	for ops in (g.get("airfields") as Dictionary).values():
 		for v in [ops.truck, ops.cart]:

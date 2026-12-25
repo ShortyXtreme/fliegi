@@ -87,6 +87,10 @@ static func run(tree: SceneTree, opts: Dictionary = {}) -> Dictionary:
 		hash = bus.log_hash(),
 		events = bus.event_log.size(),
 		real_ms = Time.get_ticks_msec() - t0,
+		# KI-Mitspieler: Zustand der Personen (Determinismus), Anzahl Sprechzeilen
+		crew_hash = hash(str(m.crewmates.to_array())) if ok_setup and m.crewmates != null else 0,
+		crew_lines = m.crewmates.talk_log.size() if ok_setup and m.crewmates != null else 0,
+		crew_array = m.crewmates.to_array() if ok_setup and m.crewmates != null else [],
 	}
 	bus.damage_applied.disconnect(on_dmg)
 	g.queue_free()

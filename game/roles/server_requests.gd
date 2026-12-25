@@ -229,6 +229,22 @@ func _rpc_tow(aircraft_id: int, into_hall: bool) -> void:
 		_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
 
 
+## KI-Mitspieler (PO F11): eine Person ansprechen – „Komm mit“, „Hilf hier“, „Vertritt mich“, „Vertretung beenden“
+## (CrewRoster.talk_to prüft).
+static func crew_talk(peer: int, nation: int, persona_id: int, kind: StringName) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_crew_talk", nation, persona_id, String(kind))
+		return PENDING
+	return CrewRoster.current.talk_to(peer, nation, persona_id, kind) if CrewRoster.current != null else RoleService.Result.INVALID
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_crew_talk(nation: int, persona_id: int, kind: String) -> void:
+	if Authority.is_server():
+		_reply("crew_talk", CrewRoster.current.talk_to(_sender(), nation, persona_id, StringName(kind)) \
+			if CrewRoster.current != null else RoleService.Result.INVALID)
+
+
 @rpc("authority", "call_remote", "reliable")
 func _rpc_result(tag: String, r: int) -> void:
 	last_result[tag] = r

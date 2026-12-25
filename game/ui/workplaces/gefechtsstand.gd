@@ -171,7 +171,7 @@ func _process(dt: float) -> void:
 		if _bell_anim > 1.3:
 			_bell_anim = -1.0
 	_fig_t += dt
-	if _fig_t >= 1.0:
+	if _fig_t >= (0.2 if crew_figures != null else 1.0):
 		_fig_t = 0.0
 		update_figures()
 	_council_t += dt
@@ -325,6 +325,8 @@ func _boards() -> void:
 ## KI-Figuren an den Pulten, deren Rolle die KI hält (sitzen auf dem Stuhl, arbeiten). Aktualisiert je Sekunde.
 var figures := {}
 var _fig_t := 0.0
+## KI-Mitspieler (docs/ki_mitspieler_plan.md): Personen im Anbau (gehen, sitzen, sprechen) – gesetzt von der Partie.
+var crew_figures: CrewFigures = null
 
 
 func _ai_figures() -> void:
@@ -352,6 +354,9 @@ func update_figures() -> void:
 		var role := Workplaces.role_of(p)
 		var ai := not interactive or rs == null or rs.occupant(nation_id, role) == 0
 		var w: Workplace = workplaces.get(p, null)
+		# KI-Mitspieler: sitzt die Person (Inhaber oder Vertreter) sichtbar am Pult? (CrewFigures, Sim-Uhr führt)
+		if crew_figures != null and is_instance_valid(crew_figures):
+			ai = crew_figures.desk_occupied(p)
 		f.visible = ai and (w == null or not w.is_open())       # wer am Pult arbeitet, sitzt selbst dort
 
 

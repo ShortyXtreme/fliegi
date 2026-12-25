@@ -65,6 +65,8 @@ var slips: Laufzettel
 var wishes: ArmsWishes
 var hud: MatchHud
 var adapter: RadioRoleAdapter
+## KI-Mitspieler als Personen (docs/ki_mitspieler_plan.md, K0–K7): Namen, Orte, Vertretung, Sprechzettel.
+var crewmates: CrewRoster
 ## Lokaler Spieler (offline Peer 1).
 var peer := 1
 ## Übergabezettel beim Einsteigen ins Cockpit (RoleService.Policy).
@@ -185,6 +187,10 @@ func _services() -> void:
 		sp.register(clock)
 		planners.append(sp)
 	dispatcher.register(clock)
+	# KI-Mitspieler (Roster: BRAINS Id 2, nach NationAI und Staffelplaner). Personen entstehen in start() (Flotten).
+	if CrewRoster.enabled:
+		crewmates = _add(CrewRoster.new(), "CrewRoster")
+		CrewTalk.level = load_talk_level()
 	build.onsite_provider = _field_onsite
 	if DisplayServer.get_name() != "headless":
 		MapRelief.prepare(td)     # Kartenhintergrund im Hintergrund rechnen
@@ -257,6 +263,12 @@ func start() -> void:
 				WeaponUpgrades.equip_best(a, eco)
 				dispatcher.add(n, a, pair[1], home)
 	dispatcher.abstract_flights = abstract_flights
+	if crewmates != null:
+		var fl := {}
+		for n in [BLUE, RED]:
+			fl[n] = dispatcher.entries(n).map(func(e): return (e.aircraft as Aircraft).entity_id)
+		crewmates.setup(clock, roles, ais, fl)
+		crewmates.attach_dispatcher(dispatcher)
 	if sm != null:
 		sm.spawn_gate = _spawn_gate
 		sm.lost_hook = _on_lost
@@ -291,6 +303,9 @@ func _on_lost(a: Node3D) -> void:
 		return
 	_lost[ac.entity_id] = true
 	ne.aircraft.lose(ac.entity_id)
+	if crewmates != null:
+		var rec: PilotRecord = ac.pilot
+		crewmates.on_lost(ac.nation_id, ac.entity_id, rec != null and rec.alive)
 
 
 ## Neustart nur mit freier Maschine (PO 05.12. Antwort 3: Spieler löst sonst einen KI-Piloten ab).
@@ -512,9 +527,10 @@ func _setup_table() -> void:
 			if p == peer:
 				handover_policy = pol)
 		post.arms_board.message.connect(func(t: String): _feed(t))
+		_add_crew_figures(post, BLUE, true)
 		for w in post.workplaces.values():
 			(w as Workplace).nation_ai = ais[BLUE] if BLUE < ais.size() else null
-			(w as Workplace).opened.connect(_on_workplace_opened)
+			(w as Workplace).opened.connect(_on_workplace_opened.bind((w as Workplace).place_id))
 			(w as Workplace).closed.connect(_on_table_closed)
 	else:
 		table = PlanningTable.new()
@@ -539,10 +555,48 @@ func _setup_table() -> void:
 				red_post.nation_id = RED
 				red_post.interactive = false
 				o.get_node("hangar").add_child(red_post)
+				_add_crew_figures(red_post, RED, false)
 				break
 
 
-func _on_workplace_opened(_p: int, _character: Node) -> void:
+## KI-Mitspieler: Figuren der Personen in den Anbau (Kulisse Rot: ohne Ansprechen).
+func _add_crew_figures(gs: Gefechtsstand, nation: int, interactive: bool) -> void:
+	if crewmates == null or gs == null:
+		return
+	var cf := CrewFigures.new()
+	cf.nation_id = nation
+	cf.interactive = interactive
+	cf.local_peer = peer
+	gs.add_child(cf)
+	gs.crew_figures = cf
+	if nation == BLUE:
+		crewmates.human_pos_provider = func(p: int, n: int) -> Vector3:
+			var ch = game.get("crew")
+			if p != peer or n != BLUE or not (ch is Node3D) or not is_instance_valid(ch) or not (ch as Node3D).is_inside_tree():
+				return Vector3.INF
+			var lp := gs.to_local((ch as Node3D).global_position)
+			return lp if Workplaces.in_area(lp) else Vector3.INF
+		crewmates.said.connect(_on_crew_said)
+
+
+## Sprechzeile einer Person: in der Nähe als Sprechzettel (CrewFigures); fliegt sie oder ist sie draußen, als
+## Funkzeile mit Rauschen im Meldungsfeld (nur eigene Nation, nicht im EconomyEvents-Hash).
+func _on_crew_said(nation: int, pid: int, text: String, concept: StringName) -> void:
+	if nation != BLUE or crewmates == null:
+		return
+	var p := crewmates.get_person(nation, pid)
+	if p == null or CrewSpots.in_annex(p.spot):
+		return
+	if CrewTalk.IMPORTANT.has(concept):
+		_feed("Funk %s: %s" % [p.display_name(), text], &"crew_radio")
+		var sd := SoundDirector.instance
+		if sd != null and is_instance_valid(sd):
+			sd.play_2d("radio_static", "UI", -14.0)
+
+
+func _on_workplace_opened(_p: int, _character: Node, place: StringName = &"") -> void:
+	if crewmates != null and place != &"":
+		crewmates.on_human_at_desk(BLUE, place, _p)
 	CrewPlayerController.input_blocked = true
 	var h = game.get("hud")
 	if h is CanvasLayer:
@@ -624,4 +678,17 @@ func to_array() -> Array:
 	return [clock.to_array(), eco.to_array(), convoys.to_array(), build.to_array(), intel.to_array(),
 		roles.to_array(), requests.to_array(), desk.to_array(), planners.map(func(p): return p.to_array()),
 		council.to_array() if council != null else [], pins.to_array() if pins != null else [],
-		slips.to_array() if slips != null else []]
+		slips.to_array() if slips != null else [], crewmates.to_array() if crewmates != null else []]
+
+
+## Lobby-Einstellung Gesprächigkeit der Kameraden (PO F6): [m4] gespraechig = gespraechig|normal|still bzw.
+## --gespraechig=… (Kommandozeile gewinnt). Standard normal.
+static func load_talk_level(path: String = MatchRules.CONFIG_PATH, args: PackedStringArray = OS.get_cmdline_user_args()) -> int:
+	var v := ""
+	var cf := ConfigFile.new()
+	if cf.load(path) == OK and cf.has_section_key("m4", "gespraechig"):
+		v = str(cf.get_value("m4", "gespraechig"))
+	for a in args:
+		if a.begins_with("--gespraechig="):
+			v = a.substr(14)
+	return CrewTalk.parse_level(v) if v != "" else CrewTalk.Level.NORMAL
