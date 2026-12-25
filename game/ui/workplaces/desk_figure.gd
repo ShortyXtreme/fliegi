@@ -11,6 +11,11 @@ const SEAT_Y := 0.50
 const VIS_RANGE := 45.0
 
 var model: Node3D = null
+## M4.9b (Vorarbeit für „KI-Mitspieler als Personen“): Arbeitsplatz und Rolle (RoleService.Role), deren KI hier sitzt.
+## Noch kein Verhalten – der Gefechtsstand blendet die Figur nur ein/aus.
+var place: StringName = &""
+var role: int = -1
+var nation_id: int = Nations.BLUE
 var seated := false
 ## Lage der Hüfte und des Knies (Figur-lokal) nach dem Hinsetzen – Tests prüfen die Sitzhaltung.
 var hip_local := Vector3.ZERO

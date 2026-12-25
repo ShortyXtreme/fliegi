@@ -333,6 +333,9 @@ func _ai_figures() -> void:
 			continue
 		var f := DeskFigure.new()
 		f.name = "Figur_%s" % p
+		f.place = p
+		f.role = Workplaces.role_of(p)
+		f.nation_id = nation_id
 		var w: Workplace = workplaces[p]
 		w.add_child(f)
 		f.position = Vector3(0, 0, 0.72)

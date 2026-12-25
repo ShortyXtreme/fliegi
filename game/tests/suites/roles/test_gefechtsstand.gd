@@ -553,6 +553,23 @@ func test_annex_door_lamps_figures() -> Array:
 	var door_open: bool = not ray.call(0.0)
 	var wall_closed: bool = ray.call(5.0)
 	var replaced := h.get_node_or_null("RueckwandMitTuer") != null
+	# M4.9b: Fenster Anbau ↔ Halle – in der Ersatz-Rückwand kein Dreieck vor der Fenstermitte, Glas im Rahmen
+	var holes := 0
+	var wall_mi := h.get_node_or_null("RueckwandMitTuer") as MeshInstance3D
+	for w in Workplaces.WINDOWS:
+		if w[0] != &"vorn" or wall_mi == null:
+			continue
+		var pc := Vector2(float(w[1]), (Workplaces.WINDOW_Y.x + Workplaces.WINDOW_Y.y) * 0.5 + Gefechtsstand.HALL_FLOOR_Y)
+		var covered := false
+		var faces := wall_mi.mesh.get_faces()
+		for fi in range(0, faces.size(), 3):
+			if Geometry2D.point_is_inside_triangle(pc, Vector2(faces[fi].x, faces[fi].y), Vector2(faces[fi + 1].x, faces[fi + 1].y), Vector2(faces[fi + 2].x, faces[fi + 2].y)):
+				covered = true
+				break
+		if not covered:
+			holes += 1
+	var panes := g.find_children("*", "Node3D", true, false).filter(func(n): return String(n.name).contains("Fenster")).size()
+	replaced = replaced and holes == 2 and panes >= 5
 	var peg_near := Vector2(Gefechtsstand.PEG_POS.x, Gefechtsstand.PEG_POS.z - Workplaces.AREA_Z.x).length() < 4.0
 	var start_l := g.to_local(g.start_spot().origin)
 	var start_in := Workplaces.in_area(start_l) and start_l.z > Workplaces.AREA_Z.x + 0.5
@@ -585,7 +602,7 @@ func test_annex_door_lamps_figures() -> Array:
 	var supply_hidden := not (g.figures[Workplaces.SUPPLY] as Node3D).visible and (g.figures[Workplaces.FIELD] as Node3D).visible
 	var ok: bool = overlaps.is_empty() and door_open and wall_closed and replaced and peg_near and start_in and bad.is_empty() \
 		and lamps >= 6 and seated and all_ai and supply_hidden
-	return [ok, "Überlappungen %s, Tür frei %s, Wand daneben %s, Rückwand ersetzt %s, Steckbrett an der Tür %s, Start im Anbau %s (%.1f/%.1f), Lampen %d (ohne Halt %s), Figuren sitzen %s, KI-Rollen besetzt %s, Spieler-Rolle ohne Figur %s" % [
+	return [ok, "Überlappungen %s, Tür frei %s, Wand daneben %s, Rückwand mit Tür und 2 Hallenfenstern %s, Steckbrett an der Tür %s, Start im Anbau %s (%.1f/%.1f), Lampen %d (ohne Halt %s), Figuren sitzen %s, KI-Rollen besetzt %s, Spieler-Rolle ohne Figur %s" % [
 		overlaps, door_open, wall_closed, replaced, peg_near, start_in, start_l.x, start_l.z, lamps, bad, seated, all_ai, supply_hidden]]
 
 

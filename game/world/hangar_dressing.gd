@@ -383,7 +383,7 @@ static func _deco_einsatz(root: Node3D, rng: RandomNumberGenerator, coll: bool) 
 	drums(root, Vector3(-9.8, 0, 6.0), 3, rng, coll)
 	spare_prop(root, Vector3(-9.6, 0, 11.8), PI)
 	extinguisher(root, Vector3(-2.2, 0, 12.15), PI)
-	wall_sign(root, Vector3(-5.0, 2.8, 12.2), PI, "RAUCHEN VERBOTEN")
+	wall_sign(root, Vector3(-8.9, 2.8, 12.2), PI, "RAUCHEN VERBOTEN")
 
 
 ## Halle 2 (Werkstatt): Motorständer mit Kettenzug, zwei Werkbänke, Ersatzpropeller, Werkzeugwagen.
