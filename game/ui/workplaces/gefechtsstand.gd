@@ -50,6 +50,7 @@ func _ready() -> void:
 		table.lagetisch = true
 		add_child(table)
 		table.position = Workplaces.TABLE_POS
+		_fit_table_lamp()
 	else:
 		var d := HallProps.desk(self, 2.4, 1.5, 0.94)
 		d.position = Vector3(Workplaces.TABLE_POS.x, 0.0, Workplaces.TABLE_POS.z)
@@ -85,6 +86,29 @@ func _ready() -> void:
 		o.distance_fade_enabled = true
 		o.distance_fade_begin = 60.0
 		o.distance_fade_length = 20.0
+
+
+## M4.9 („nichts schwebt“): Die Hängelampe des Lagetischs (PlanningTable3D, Schnur 2 m) hängt im Anbau am Deckenbalken
+## über dem Tisch – Schnur auf die Höhe der Balken-Unterkante kürzen; Meta wie HallProps.lamp (Gefechtsstand-lokal).
+func _fit_table_lamp() -> void:
+	if table == null:
+		return
+	for l: SpotLight3D in table.find_children("Lamp", "SpotLight3D", true, false):
+		var par := l.get_parent() as Node3D
+		var beam_l := par.to_local(to_global(Vector3(0, Workplaces.BEAM_Y, Workplaces.TABLE_POS.z))).y if is_inside_tree() \
+			else Workplaces.BEAM_Y - Workplaces.TABLE_POS.y
+		var top := 0.0
+		for mi: MeshInstance3D in par.get_children().filter(func(c): return c is MeshInstance3D):
+			var cm := mi.mesh as CylinderMesh
+			if cm != null and is_equal_approx(cm.top_radius, 0.004) and cm.height > 1.5:
+				var shade_top := mi.position.y - cm.height * 0.5
+				cm.height = maxf(beam_l - shade_top, 0.05)
+				mi.position.y = shade_top + cm.height * 0.5
+				top = shade_top + cm.height
+		var ay := Workplaces.BEAM_Y
+		l.set_meta("mount", &"decke")
+		l.set_meta("anchor_y", ay)
+		l.set_meta("cable_top", to_local(par.to_global(Vector3(0, top, 0))).y if is_inside_tree() and top > 0.0 else ay)
 
 
 ## Anzahl zusammengefasster Requisiten-Kästen (Leistung, Tests).
@@ -270,8 +294,8 @@ func _area() -> void:
 
 
 ## Wandtafeln an der Rückwand: Lage (Kulisse), Forschung und Bewaffnung (M4.9, ResearchBoard/ArmsBoard).
-var research_board: Node3D = null
-var arms_board: Node3D = null
+var research_board: ResearchBoard = null
+var arms_board: ArmsBoard = null
 
 
 func _boards() -> void:
