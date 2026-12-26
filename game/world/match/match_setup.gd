@@ -508,6 +508,11 @@ func _on_alarm_ordered(nation: int, _count: int) -> void:
 
 
 func _on_match_ended(winner: int, reason: StringName) -> void:
+	# Piloten-Karriere: Gefallene und Gefangene der eigenen Nation in die lokale Chronik (nur Ansehen)
+	if career != null and not zeitraffer:
+		var mine: Array = career.honor.filter(func(e): return int(e.nation) == BLUE)
+		if not mine.is_empty():
+			HonorRoll.append(mine, Time.get_date_string_from_system())
 	print("Partie beendet: Sieger %s, Grund %s, Kriegskraft Blau %.0f / Rot %.0f" % [
 		Nations.display_name(winner) if winner >= 0 else "keiner", reason,
 		eco.nation(BLUE).war_power, eco.nation(RED).war_power])
@@ -550,6 +555,11 @@ func _setup_table() -> void:
 				handover_policy = pol)
 		post.arms_board.message.connect(func(t: String): _feed(t))
 		_add_crew_figures(post, BLUE, true)
+		if career != null:     # Piloten-Karriere: Ehrentafel an der Hallenwand über den Regalen (links der Tür)
+			var hb := HonorBoard.new()
+			hb.nation_id = BLUE
+			post.add_child(hb)
+			hb.position = Vector3(-5.4, 2.3, Workplaces.AREA_Z.x + Workplaces.WALL_T * 0.5 + 0.06)
 		for w in post.workplaces.values():
 			(w as Workplace).nation_ai = ais[BLUE] if BLUE < ais.size() else null
 			(w as Workplace).opened.connect(_on_workplace_opened.bind((w as Workplace).place_id))

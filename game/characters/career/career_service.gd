@@ -391,24 +391,30 @@ func _handle(e: Array, now: float) -> void:
 				return
 			var a: Aircraft = e[1]
 			var pos: Vector3 = a.global_position if is_instance_valid(a) else Vector3.ZERO
-			var chute = e[3]
-			cases.append({rec = rec, chute = chute, pos = pos, kind = &"chute", start_s = now, until_s = -1.0, outcome = &"",
-				wounded = is_instance_valid(a) and a.damage != null and a.damage.pilot_state == DamageModel.PilotState.WOUNDED})
-			_set_status(rec, PilotRecord.Status.MISSING, -1.0, now)
+			report_down(rec, pos, &"chute", is_instance_valid(a) and a.damage != null
+				and a.damage.pilot_state == DamageModel.PilotState.WOUNDED, e[3])
 		&"belly":
 			var rec: PilotRecord = e[2]
 			var pos: Vector3 = e[3]
 			var a: Aircraft = e[1]
-			cases.append({rec = rec, chute = null, pos = pos, kind = &"belly", start_s = now, until_s = -1.0, outcome = &"",
-				wounded = is_instance_valid(a) and a.damage != null and a.damage.pilot_state == DamageModel.PilotState.WOUNDED})
-			_set_status(rec, PilotRecord.Status.MISSING, -1.0, now)
-			if Territory.behind_m(rec.nation_id, pos) <= 0.0:
-				salvage.append({nation = rec.nation_id, at_s = now + CareerRules.SALVAGE_S})
-				_post(rec.nation_id, &"wreck_salvage", {}, 0)
+			report_down(rec, pos, &"belly", is_instance_valid(a) and a.damage != null
+				and a.damage.pilot_state == DamageModel.PilotState.WOUNDED)
 		&"kia":
 			_kia(e[2], now, "abgeschossen")
 		&"swap":
 			swap_with(int(e[3]), int(e[1]), int(e[2]))
+
+
+## Pilot ist unten (Fallschirm gelandet bzw. Notlandung) – Fall anlegen (öffentlich für Tests/Werkzeuge).
+## chute: Fallschirm-Knoten (Ort erst nach der Landung fest) oder null. Notlandung im eigenen Gebiet: Wrack bergen.
+func report_down(rec: PilotRecord, pos: Vector3, kind: StringName = &"chute", wounded := false, chute = null) -> void:
+	var now := SimClock.now_s()
+	cases.append({rec = rec, chute = chute, pos = pos, kind = kind, start_s = now, until_s = -1.0, outcome = &"",
+		wounded = wounded})
+	_set_status(rec, PilotRecord.Status.MISSING, -1.0, now)
+	if kind == &"belly" and Territory.behind_m(rec.nation_id, pos) <= 0.0:
+		salvage.append({nation = rec.nation_id, at_s = now + CareerRules.SALVAGE_S})
+		_post(rec.nation_id, &"wreck_salvage", {}, 0)
 
 
 ## Fälle „vermisst“: Ort bestimmen (Fallschirm gelandet), dann Bergung/Wettlauf ansetzen, bei Ablauf entscheiden.
@@ -455,15 +461,19 @@ func _plan(c: Dictionary, now: float) -> void:
 	# Feindgebiet: Wettlauf (PO: nur ≤ 3 km hinter der Front, höchstens 4 min, sonst gefangen)
 	var enemy := _enemy_of(n)
 	var known := enemy_sees(enemy, pos)
-	var enemy_eta := CareerRules.SEARCH_REACT_S + rescue_eta(enemy, pos) * 0.5 if known else INF
+	# Wer zuerst beim Piloten ist: eigener Rettungstrupp von der nächsten eigenen Stellung (Posten/Anlage) gegen den
+	# Suchtrupp des Gegners (nur wenn er den Absprung gesehen hat); spätestens nach RACE_MAX_S melden ihn Einheimische.
+	var own_arrival := race_arrival(n, pos)
+	var enemy_arrival := CareerRules.SEARCH_REACT_S + race_arrival(enemy, pos) if known else INF
 	var deadline := CareerRules.RACE_MAX_S
 	var can_rescue := behind <= CareerRules.RESCUE_BEHIND_M
-	if can_rescue and own_eta < minf(enemy_eta, deadline):
+	c.race = [own_arrival if can_rescue else INF, enemy_arrival, deadline]
+	if can_rescue and own_arrival < minf(enemy_arrival, deadline):
 		c.outcome = &"rescued"
-		c.until_s = now + own_eta
+		c.until_s = now + own_arrival * 2.0      # zurück über die Front
 	else:
 		c.outcome = &"captured"
-		c.until_s = now + minf(enemy_eta, deadline)
+		c.until_s = now + minf(enemy_arrival, deadline)
 	c.enemy = enemy
 	_post(n, &"pilot_enemy_land", {name = rec.display_name, rescue = can_rescue}, 1)
 	if known:
@@ -492,6 +502,24 @@ func rescue_eta(n: int, pos: Vector3) -> float:
 				off = Vector2(pos.x - nb.x, pos.z - nb.z).length()
 	var one_way := road / (CareerRules.RESCUE_ROAD_MPS * mul) + off / (CareerRules.RESCUE_FIELD_MPS * mul)
 	return one_way * 2.0 + CareerRules.RESCUE_PICKUP_S
+
+
+## Rettungs-/Suchtrupp: Ankunft (s) von der nächsten eigenen Stellung (Anlage oder Beobachtungsposten) – Geländewagen,
+## Umweg-Faktor 1,3, Sanitätswesen schneller; Aufsitzen eingerechnet.
+func race_arrival(n: int, pos: Vector3) -> float:
+	var d := Territory.nearest(n, pos)
+	var eco := Economy.current
+	var mul := 1.0
+	if eco != null:
+		for ps in eco.sites_of(&"post_slot", n):
+			var pp: Vector3 = ps.get("pos", Vector3.INF)
+			if pp != Vector3.INF:
+				d = minf(d, Vector2(pp.x - pos.x, pp.z - pos.z).length())
+		if eco.nation(n) != null:
+			mul = eco.nation(n).research.mul(&"career", &"rescue_speed")
+	if d == INF:
+		return INF
+	return d * 1.3 / (CareerRules.RESCUE_ROAD_MPS * mul) + CareerRules.RESCUE_PICKUP_S
 
 
 ## Sieht der Gegner den Ort? (eigene Maschine ≤ 4 km oder besetzter Posten ≤ 8 km) – Fairness: nur echte Sicht.
