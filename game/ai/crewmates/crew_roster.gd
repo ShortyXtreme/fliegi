@@ -326,6 +326,50 @@ func talk_to(peer: int, nation: int, persona_id: int, kind: StringName) -> int:
 	return RoleService.Result.OK
 
 
+# --- Piloten-Karriere (CareerService) ---------------------------------------------------------------------------
+
+## Person ist vermisst/im Lazarett (nicht im Anbau).
+func career_away(nation: int, pid: int, now: float) -> void:
+	var p := get_person(nation, pid)
+	if p == null or p.status == Persona.Status.LOST:
+		return
+	if p.flying_aircraft != 0:
+		p.flying_aircraft = 0
+		_release_deputy(p, now, false)
+	p.status = Persona.Status.AWAY
+	_put(p, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, INF)
+
+
+## Person ist zurück (gerettet, genesen, ausgetauscht): erscheint an der Tür.
+func career_return(nation: int, pid: int, now: float) -> void:
+	var p := get_person(nation, pid)
+	if p == null or p.status == Persona.Status.ACTIVE:
+		return
+	p.status = Persona.Status.ACTIVE
+	_put(p, CrewMind.ACT_IDLE, CrewSpots.DOOR, now, now + 5.0, 0.0)
+	_say(p, &"chat", {}, now + 2.0)
+
+
+## Person verloren (gefallen/gefangen): Ersatz von der Schule nach delay_s. Rückgabe: die neue Person (oder null).
+func career_lost(nation: int, pid: int, now: float, delay_s: float, captured: bool) -> Persona:
+	var p := get_person(nation, pid)
+	if p == null or p.status == Persona.Status.LOST:
+		return null
+	p.status = Persona.Status.LOST
+	p.flying_aircraft = 0
+	_put(p, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, INF)
+	var sp := _first(nation, func(q: Persona): return (q != p and q.status == Persona.Status.ACTIVE
+		and CrewSpots.in_annex(q.spot)))
+	if sp != null:
+		_say(sp, &"lost", {who = p.display_name()}, now + 2.0)
+	var r := _make(nation, p.post, p.aircraft_id)
+	r.rank = 0 if p.post == Persona.Post.PILOT else maxi(p.rank - 1, 1)
+	r.status = Persona.Status.AWAY
+	_put(r, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, now + delay_s)
+	r.memory[&"arrives"] = now + delay_s
+	return r
+
+
 # --- SimClock -------------------------------------------------------------------------------------------------
 
 func tick(_step := 0) -> void:
@@ -471,6 +515,11 @@ func _lose(p: Persona, survived: bool, now: float) -> void:
 		and not q.is_traveling(now) and CrewSpots.in_annex(q.spot)))
 	if sp != null:
 		_say(sp, &"lost", {who = who}, now + 2.0)
+	if CareerService.current != null and CareerRules.enabled:
+		# Piloten-Karriere entscheidet (Bergung, Wettlauf, Lazarett, Gefangenschaft, Tod): bis dahin „nicht da“
+		p.status = Persona.Status.AWAY
+		_put(p, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, INF)
+		return
 	if survived:
 		p.status = Persona.Status.AWAY
 		_put(p, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, now + REPLACE_S)
@@ -669,7 +718,7 @@ func _update(p: Persona, now: float) -> void:
 	if p.flying_aircraft == 0 and p.activity != CrewMind.ACT_AWAY:
 		p.fatigue = maxf(p.fatigue - FATIGUE_REST_PER_S, 0.0)
 	if p.status == Persona.Status.AWAY:
-		if now >= p.until_s:     # gerettet / zurückgekehrt (Karriere-Teil: Bergung folgt)
+		if now >= p.until_s:     # zurückgekehrt (ohne Karriere: feste Zeit; mit Karriere: career_return)
 			p.status = Persona.Status.ACTIVE
 			_put(p, CrewMind.ACT_IDLE, CrewSpots.DOOR, now, now + 5.0, 0.0)
 		return

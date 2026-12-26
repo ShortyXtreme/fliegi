@@ -39,6 +39,8 @@ var grey := 0.0
 var black := 0.0
 var red := 0.0
 var arcade := false
+## Piloten-Karriere: Fähigkeit „G-Toleranz“ (PilotRecord.g_tolerance_mul) – Schwellen ×, Standard 1,0.
+var tol_mul := 1.0
 var _hold := 0.0
 
 
@@ -57,8 +59,9 @@ func tick(dt: float, g: float, is_arcade: bool) -> void:
 	g_eff += (g - g_eff) * (1.0 - exp(-dt / tau))
 	g_neg += (minf(g, 0.0) - g_neg) * (1.0 - exp(-dt / TAU_NEG))
 	var sh := ARCADE_SHIFT if is_arcade else 0.0
-	var grey_t := clampf((g_eff - GREY_START - sh) / (GREY_FULL - GREY_START), 0.0, 1.0)
-	var black_t := clampf((g_eff - BLACK_START - sh) / (BLACK_FULL - BLACK_START), 0.0, 1.0)
+	var k := tol_mul
+	var grey_t := clampf((g_eff - GREY_START * k - sh) / ((GREY_FULL - GREY_START) * k), 0.0, 1.0)
+	var black_t := clampf((g_eff - BLACK_START * k - sh) / ((BLACK_FULL - BLACK_START) * k), 0.0, 1.0)
 	var red_t := clampf((g_neg - RED_START + sh * 0.5) / (RED_FULL - RED_START), 0.0, 1.0)
 	if black >= 0.99 and black_t >= 0.99:
 		_hold = HOLD_AFTER_BLACK      # läuft erst ab, wenn die Last nachlässt

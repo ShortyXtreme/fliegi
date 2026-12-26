@@ -50,8 +50,17 @@ static func spot_range(viewer: Node3D, target: Node3D, mode: int = -1) -> float:
 		mode = MatchRules.spot_mode
 	var lvl = viewer.get("crew_level") if viewer != null else null
 	var level: int = lvl if lvl is int else 1
-	return base(mode) * aircraft_visibility(viewer) * crew_level_mul(level) \
+	return base(mode) * aircraft_visibility(viewer) * crew_level_mul(level) * pilot_mul(viewer) \
 		+ radar_bonus(viewer, target)
+
+
+## Piloten-Karriere (angehängt, Integration): Fähigkeit „Beobachtung“ des Piloten (PilotRecord.spot_range_mul,
+## Lobby „aus“ = 1,0). Ohne Karriere-Pilot 1,0 (Verhalten wie bisher).
+static func pilot_mul(viewer: Node) -> float:
+	var rec = viewer.get("pilot") if viewer != null else null
+	if rec is PilotRecord and CareerRules.enabled and (rec as PilotRecord).surname != "":
+		return (rec as PilotRecord).spot_range_mul()
+	return 1.0
 
 
 static func can_spot(viewer: Node3D, target: Node3D, mode: int = -1) -> bool:

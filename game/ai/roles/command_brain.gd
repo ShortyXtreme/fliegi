@@ -11,7 +11,7 @@ extends RoleBrain
 ##  * Anfragen an den Einsatzleiter (Begleitschutz, Aufklärung): annehmen, wenn Maschinen frei sind.
 
 const RESEARCH_ORDER: Array[StringName] = [&"high_octane", &"belt_production", &"convoy_command", &"tier2",
-	&"rapid_build", &"flak_director", &"weapon_127", &"weapon_20"]
+	&"rapid_build", &"flak_director", &"weapon_127", &"weapon_20", &"flight_school", &"medical"]
 const KEY: Array[StringName] = [&"refinery", &"depot", &"ammo_factory", &"aircraft_factory"]
 const RAID_CP := [3, 5, 3]
 

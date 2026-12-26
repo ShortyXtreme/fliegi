@@ -227,6 +227,37 @@ static func text(r: RadioReport) -> String:
 				"Auftrag bleibt offen" if bool(a.get("open", true)) else "entfällt"]
 		&"slip_declined":
 			return "%s hat den Laufzettel nicht erledigt: %s" % [_role_word(int(a.get("to_role", -1))), Laufzettel.title(StringName(a.get("kind", &"")))]
+		# Piloten-Karriere
+		&"pilot_missing":
+			return "%s ist abgesprungen – %s" % [String(a.get("name", "Ein Pilot")),
+				"Bergungswagen fährt los" if bool(a.get("own", true)) else "über Feindgebiet"]
+		&"pilot_enemy_land":
+			return "%s ist über Feindgebiet unten – %s" % [String(a.get("name", "Ein Pilot")),
+				"Rettungstrupp ist unterwegs, es wird knapp" if bool(a.get("rescue", false)) else "zu tief drin, keine Rettung möglich"]
+		&"enemy_pilot_down":
+			return "Feindpilot abgesprungen – Suchtrupp ist unterwegs"
+		&"pilot_rescued":
+			return "%s ist geborgen und auf dem Rückweg" % String(a.get("name", "Der Pilot"))
+		&"pilot_captured":
+			return "%s ist in Gefangenschaft geraten" % String(a.get("name", "Der Pilot"))
+		&"prisoner_talks":
+			return "Ein gefangener Feindpilot hat beim Verhör geredet – neues Ziel auf dem Lagetisch"
+		&"pilot_kia":
+			return "%s ist gefallen" % String(a.get("name", "Ein Pilot"))
+		&"pilot_hospital":
+			return "%s ist verwundet – Lazarett" % String(a.get("name", "Der Pilot"))
+		&"pilot_back":
+			return "%s ist wieder einsatzbereit" % String(a.get("name", "Der Pilot"))
+		&"pilot_exchanged":
+			return "%s ist beim Gefangenenaustausch zurückgekommen" % String(a.get("name", "Der Pilot"))
+		&"pilot_skill":
+			return "%s hat dazugelernt: %s" % [String(a.get("name", "Der Pilot")), String(a.get("skill", ""))]
+		&"wreck_salvage":
+			return "Bauchlandung im eigenen Gebiet – der Tieflader holt das Wrack"
+		&"wreck_salvaged":
+			return "Wrack geborgen und instand gesetzt – Maschine wieder im Hangar"
+		&"enemy_ace":
+			return "Achtung: das Ass %s ist in der Luft" % String(a.get("name", "des Gegners"))
 	return String(r.key)
 
 

@@ -117,6 +117,20 @@ func focus_marks() -> Array:
 	return out
 
 
+## Piloten-Karriere: Radius des Koppelorts (m, 0 = keiner) aus der Fähigkeit „Navigation“ des Piloten.
+func nav_radius() -> float:
+	var rec = aircraft.get("pilot") if aircraft != null else null
+	return (rec as PilotRecord).nav_radius_m() if rec is PilotRecord and CareerRules.enabled else 0.0
+
+
+## Geschätzter Standort: wahre Lage, um einen langsam wandernden Fehler (bis 60 % des Radius) verschoben.
+func nav_estimate() -> Vector3:
+	var ap := aircraft.global_position
+	var t := SimClock.now_s() / 90.0
+	var e := Vector3(sin(t * 1.3 + 0.7), 0, cos(t * 0.9)) * nav_radius() * 0.6
+	return ap + e
+
+
 ## Die eigene Position erscheint nur im Arcade-Flug UND wenn die Lobby es erlaubt.
 func shows_own_position() -> bool:
 	return MatchRules.knee_map_position and aircraft != null and HudContacts.arcade(aircraft)
@@ -364,6 +378,14 @@ func _draw_land() -> void:
 		var p := _w2m(Vector2(fm.pos.x, fm.pos.z), r)
 		_land.draw_polyline(grease_circle(p, 14.0, int(fm.slot)), GREASE, 2.8, true)    # Fettstift (M4.7 L19)
 		_land.draw_string(f, p + Vector2(-6, -19), "S%d" % (int(fm.slot) + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GREASE.darkened(0.2))
+	# Piloten-Karriere: Koppelort (Fähigkeit „Navigation“) – geschätzter Standort als Kreis, nie exakt
+	var nav_r := nav_radius()
+	if nav_r > 0.0 and not shows_own_position():
+		var est := nav_estimate()
+		var pc := _w2m(Vector2(est.x, est.z), r)
+		var pr := nav_r / r.size.x * sz.x
+		_land.draw_arc(pc, pr, 0.0, TAU, 40, Color(0.1, 0.2, 0.7, 0.8), 2.0, true)
+		_land.draw_string(f, pc + Vector2(pr * 0.7, -pr * 0.7), "Koppelort", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.1, 0.2, 0.7, 0.9))
 	# Eigene Position: nur wenn erlaubt (Arcade + Lobby-Option)
 	if shows_own_position():
 		var ap := aircraft.global_position

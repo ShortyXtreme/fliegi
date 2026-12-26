@@ -37,7 +37,7 @@ func test_research_36min() -> Array:
 		if ne.research.tier >= 2 and reached < 0:
 			reached = clock.step_index
 	var m := reached / 60.0
-	var ok: bool = m >= 33.0 and m <= 40.0 and ne.research.nodes.size() == 8 and ne.research.is_done(&"tier2") \
+	var ok: bool = m >= 33.0 and m <= 40.0 and ne.research.nodes.size() == 10 and ne.research.is_done(&"tier2") \
 		and is_equal_approx(ne.research.mul(&"refinery", &"output.aviation"), 1.25)
 	return [ok, "Übergang Tier II nach %.1f min (Soll 33–40), Knoten %s" % [m, ne.research.done]]
 
