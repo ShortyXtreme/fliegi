@@ -10,6 +10,7 @@
 - **Asse im Funk:** Ein Feindpilot mit Rang 5 wird beim ersten Sichtkontakt mit Namen gemeldet („Achtung: das Ass … ist in der Luft“), höchstens alle 10 min.
 - **Forschung:** Fliegerschule (Ersatzpilot schneller) und Sanitätswesen (Lazarett kürzer, Bergung schneller) – nicht Voraussetzung für Tier II; die Einsatzleiter-KI forscht sie zuletzt.
 - **Ehrentafel:** Tafel im Büro-Anbau (Hallenwand über den Regalen) mit den Gefallenen, Gefangenen und Vermissten der Partie; lokale Chronik über Partien (`user://ehrentafel.cfg`, nur Ansehen).
+- **Bilder** `docs/screens_karriere/` (`tools/screenshot_karriere.gd`): Ehrentafel, Anbau mit Ehrentafel, Funkzeilen im Meldungsfeld.
 - **Eingefrorene Datei:** `core/spotting.gd` bekommt den angehängten Faktor `pilot_mul()` (Vermerk `docs/m4_vertrag.md` §14).
 - **Tests** `tests/suites/career/` (13): Front/Gebiet, Bergung eigenes Gebiet, Wettlauf 3 km/4 min, Gefangenschaft + Verhör + Austausch, Hart/Arcade, Fähigkeiten mit Obergrenzen und „aus“, Tod → Nachfolger bei null, Wrack 15 min, Rang/Ass + Lazarett, Ass im Funk, lokale Chronik, Determinismus, echte Partie (Akten, Ehrentafel, Neustart-Sperre, Tausch). Angepasst: `test_research_36min` (10 Knoten). Suite fast: 771/771 grün.
 

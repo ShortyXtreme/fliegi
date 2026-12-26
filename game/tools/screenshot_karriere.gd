@@ -59,10 +59,10 @@ func _run() -> void:
 	r1.sorties = 3
 	r1.kills = 1
 	cs._kia(r1, SimClock.now_s(), "abgeschossen")
-	var r2 := cs.record_of(m.crewmates.pilot_of(B, ids[1]))
+	var r2 := cs.record_of(m.crewmates.pilot_of(B, ids[1 % ids.size()]) if ids.size() > 1 else m.crewmates.holder(B, RoleService.Role.FIELD))
 	r2.sorties = 2
 	cs._capture(r2, Nations.RED, SimClock.now_s())
-	var r3 := cs.record_of(m.crewmates.pilot_of(B, ids[2]))
+	var r3 := cs.record_of(m.crewmates.holder(B, RoleService.Role.RECON))
 	cs.report_down(r3, Vector3(0, 0, 0))
 	m.clock.advance_steps(2)
 	var hb := gs.find_child("Ehrentafel", true, false) as HonorBoard

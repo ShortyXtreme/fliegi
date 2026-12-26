@@ -326,3 +326,45 @@ func test_enemy_ace_named_on_radio() -> Array:
 	var text := RadioReports.text(t[0]) if not t.is_empty() else ""
 	var ok: bool = t.size() == 1 and t2.size() == 1 and text.contains("Varenti")
 	return [ok, "Meldungen %d (Neuling danach %d): „%s“" % [t.size(), t2.size(), text]]
+
+
+## Echte Partie: Spieler hat einen benannten Piloten, KI-Maschinen tragen die Akte ihrer Person, Ehrentafel hängt im
+## Anbau; vermisst → Neustart gesperrt, Angebot „als Kamerad weiterfliegen“ → Tausch der Akten → Start wieder frei.
+func test_match_career_wiring_and_swap() -> Array:
+	Game.scenario_kind = Game.SCENARIO_MATCH
+	var g: Game = (load("res://world/main.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(g)
+	await _step(40)
+	var m := g.m4
+	if m == null or m.career == null:
+		g.queue_free()
+		await _step(3)
+		Game.scenario_kind = &""
+		return [false, "keine Karriere in der Partie"]
+	var cs := m.career
+	var pl: Aircraft = g.player_aircraft
+	var named: bool = pl.pilot is PilotRecord and (pl.pilot as PilotRecord).surname != "" and (pl.pilot as PilotRecord).human
+	var ai_ok := true
+	for e in m.dispatcher.entries(Nations.BLUE):
+		var a: Aircraft = e.aircraft
+		var p := m.crewmates.pilot_of(Nations.BLUE, a.entity_id)
+		ai_ok = ai_ok and p != null and a.pilot == cs.record_of(p)
+	var board := m.post.find_child("Ehrentafel", true, false) != null
+	var me: PilotRecord = pl.pilot
+	cs.report_down(me, pl.global_position + Vector3(0, 0, 400))
+	await _step(70)
+	var gate_closed := not m._spawn_gate(pl)
+	var reqs: Array = RequestBus.current.open_for_all(&"career_swap")
+	var offered := not reqs.is_empty()
+	if offered:
+		RequestBus.current.answer((reqs[0] as RequestBus.Request).id, &"accept", m.peer)
+	await _step(70)
+	var now_rec: PilotRecord = cs.human.get(m.peer, null)
+	var swapped := now_rec != null and now_rec != me and now_rec.available() and pl.pilot == now_rec
+	var gate_open := cs.player_can_fly()
+	var ok: bool = named and ai_ok and board and gate_closed and offered and swapped and gate_open
+	g.queue_free()
+	await _step(3)
+	Game.scenario_kind = &""
+	return [ok, "Spieler „%s“ %s, KI-Akten %s, Ehrentafel %s, Neustart gesperrt %s, Angebot %s, Tausch → „%s“ %s, frei %s" % [
+		me.display_name, named, ai_ok, board, gate_closed, offered, now_rec.display_name if now_rec != null else "", swapped, gate_open]]
