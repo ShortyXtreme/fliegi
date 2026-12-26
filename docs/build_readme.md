@@ -1,4 +1,4 @@
-# Flugkern M4.9 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.10 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.9“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.10“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,6 +17,12 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.10
+
+- **KI-Mitspieler als echte Personen:** Rolleninhaber, Melder und Piloten mit Namen und Dienstgrad. Sie sitzen an den Pulten, gehen zur Maschine, fliegen, kommen zur Lagebesprechung zurück, reden über Sprechzettel/Funk. Ansprechen: „Komm mit / Hilf hier / Vertritt mich“. Gesprächigkeit in der Einstellungsdatei: `[m4] gespraechig` (gespraechig/normal/still).
+- **Piloten-Karriere:** Pilotenakte mit 6 Fähigkeiten (wachsen durch Tun), Härtegrade, Bergung über eigenem Gebiet, Rettungswettlauf über Feindgebiet (3 km / 4 min), Gefangenschaft, Lazarett, Tod → neuer Pilot bei null, Ehrentafel im Anbau, Wrackbergung, gegnerische Asse im Funk. Pilotname vorerst in der Einstellungsdatei: `[m4] pilotname`.
+- **Bitte prüfen:** Laufen die Kameraden glaubwürdig? Bildrate im Anbau mit Figuren. Abschuss/Notlandung und Rückkehr.
 
 ## Neu in M4.9 (Hallen und Büro-Anbau, noch nicht gebaut)
 
