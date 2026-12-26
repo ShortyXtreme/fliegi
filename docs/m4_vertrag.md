@@ -481,3 +481,15 @@ Ergänzungen an eingefrorenen Dateien (nur angehängt, keine Signatur geändert;
    `RoleDesk.create`.
 5. Darstellung: `TableFigures.figures_for` und `StrategyMap.visible_entries` zeigen Feindziele nur gesteckt
    (`ReconPins`, ohne Dienst wie bisher); `NationView`/`Intel` unverändert.
+
+## 14. Piloten-Karriere (Branch ki-mitspieler, `docs/piloten_karriere_plan.md`)
+
+Ergänzung an einer eingefrorenen Datei (nur angehängt, keine Signatur geändert; Vertragstests unverändert grün):
+1. `core/spotting.gd`: neue statische Funktion `pilot_mul(viewer)` und Faktor `× pilot_mul(viewer)` in `spot_range()`.
+   Der Faktor ist die Fähigkeit „Beobachtung“ des Piloten (`PilotRecord.spot_range_mul()`, höchstens +12 %, Lobby
+   „Fähigkeiten: aus“ = 1,0). Ohne Karriere-Piloten (kein `PilotRecord` mit Namen, `CareerRules.enabled = false`,
+   M2/M3-Szenarien) ist er 1,0 – das bisherige Verhalten. Der Rang des Piloten wirkt nicht mehr auf die Sicht:
+   `CareerService.board()` setzt `Aircraft.crew_level = 1`, damit `crew_level_mul` nicht doppelt zählt.
+2. Nicht eingefroren, aber berührt: `vehicles/aircraft/pilot_g_tolerance.gd` (`tol_mul`), `vehicles/aircraft/damage/damage_model.gd`
+   (`wound_mul`), `ground_ops/jobs/repair_job.gd` (Reparatur × Fähigkeit „Mechanik“), `ui/combat/knee_map.gd` (Koppelort),
+   `economy/research/research.gd` (`NODE_IDS` + Fliegerschule, Sanitätswesen), `roles/radio_reports.gd` (Texte).

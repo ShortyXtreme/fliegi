@@ -44,6 +44,31 @@ Ziel des PO: kein langes Warten, keine Flucht zu Fuß. Vorschlag **„Wettlauf m
 5. Gefangen: für die Partie verloren, Austausch bei Waffenstillstand; der Gegner erhält „Verhör“ (kleine
    Forschungspunkte + ein Standort als Intel, `IntelService.Source.PRISONER`).
 
+### 0.1a Entscheidung zum Ablauf über Feindgebiet (PO 25.12.: ja) und Umsetzung
+
+Der Wettlauf ist so gebaut: Der eigene Rettungstrupp startet von der **nächsten eigenen Stellung** (Anlage oder
+Beobachtungsposten; Geländewagen, Umwegfaktor 1,3), der gegnerische Suchtrupp nur, wenn der Gegner den Absprung gesehen
+hat (eigene Maschine ≤ 4 km oder besetzter Posten ≤ 8 km), mit 45 s Reaktion. Wer zuerst beim Piloten ist, gewinnt;
+nach **4 min** gilt er als gefangen. Rettung nur **≤ 3 km hinter der Front** (Front = Mittelsenkrechte zwischen den
+nächsten Anlagen beider Nationen, `Territory`).
+
+### 0.1b Umsetzungsstand (Branch `ki-mitspieler`)
+
+| Teil | Stand |
+|---|---|
+| Akte (`PilotRecord`) | ✅ Name/Dienstgrad, Zustand (im Dienst, vermisst, Lazarett, gefangen, gefallen), 6 Fähigkeiten, Einsätze/Abschüsse, Verlauf |
+| Fähigkeiten (`PilotSkills`) | ✅ nur durch Tun (Sicht als Erster, G-Last ohne Blackout, Treffer, weiter Heimflug, beschädigt heim, Treffer überstanden), je Flug gedeckelt, bei der Landung gutgeschrieben; Wirkung 4 %/Stufe, höchstens 12 %; Lobby `faehigkeiten = aus`; KI-Werte je Pilot (Anker = Grundwert der Lobby) |
+| Härtegrade (`CareerRules`) | ✅ `[m4] haerte = arcade|standard|hart` bzw. `--haerte=`, für alle gleich |
+| Bergung eigenes Gebiet | ✅ Bergungsfahrzeug (Straßennetz + Gelände, hin und zurück, Sanitätswesen schneller), Arcade Zeitsprung; Spieler: Neustart gesperrt, Angebot „als Kamerad weiterfliegen“ (Tausch der Akten) |
+| Feindgebiet | ✅ Rettungswettlauf (3 km / 4 min), sonst gefangen; Verhör (8 Forschungspunkte + ein eigener Standort als Intel), Austausch bei Waffenstillstand (nicht „Hart“) |
+| Lazarett | ✅ 5/10 min nach Schwere, Sanitätswesen ×0,7 |
+| Tod | ✅ gefallen → Ehrentafel; Spieler: neuer Pilot bei null (Name aus `[m4] pilotname`/`--pilotname=` bzw. Vorschlag, Nachfolger „II“, „III“); KI: Ersatz von der Schule (Fliegerschule ×0,6 schneller) |
+| Ehrentafel | ✅ Tafel im Anbau (Hallenwand über den Regalen), lokale Chronik `user://ehrentafel.cfg` (Ansehen, keine Wirkung) |
+| Wrack bergen | ✅ Notlandung im eigenen Gebiet → nach 15 min Maschine zurück in den Hangar |
+| Asse | ✅ Rang 5 (fünf Abschüsse) → beim ersten Sichtkontakt mit Namen im Funk (je 10 min einmal) |
+| Forschung | ✅ Fliegerschule, Sanitätswesen (nicht Voraussetzung für Tier II; die Einsatzleiter-KI forscht sie zuletzt) |
+| Offen | sichtbares Bergungsfahrzeug auf der Straße (heute Sim-Fahrt mit Funk), Namenseingabe im Spiel (heute Einstellung), Luftrettung (nach M5) |
+
 ### 0.2 Hooks im Code (vorbereitet mit den KI-Mitspielern)
 
 - **Person = Pilot:** Jede `Persona` (Posten PILOT, aber auch fliegende Rolleninhaber) ist der Pilot ihrer Maschine
