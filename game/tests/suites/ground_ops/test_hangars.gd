@@ -669,3 +669,65 @@ func test_tow_rpc_checks_sender() -> Array:
 	sr.queue_free()
 	await _free(s)
 	return [ok, txt]
+
+
+## M4.11 (Tester „Flugzeug in Tanker“): Tank-/Munitionswagen stehen nicht auf Schleppwegen. Für jede Halle, jeden
+## Stellplatz und jeden Abstellplatz stromab: entlang des ganzen Schleppwegs ≥ 2 m zwischen Maschine und den Wagen
+## an ihren Stellplätzen sowie den Wällen ihrer Splitterschutz-Buchten (EarthBerm, Standort = Wagen-Stellplatz);
+## am Abstellplatz beim Abfertigen ≥ 2 m zwischen Wagen und Flügelspitze.
+func test_vehicles_park_clear_of_tow_paths() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var l: AirfieldLayout = s.l
+	var ops: AirfieldOps = s.ops
+	var rects := HangarGeometry.vehicle_rects([hs.tug])
+	# Wälle der Buchten als Rechtecke (Standort = Wagen-Stellplatz, Drehung wie MapPlanner: PI/2)
+	for k in mini(2, l.vehicle_spawns.size()):
+		var site := Transform3D(Basis(Vector3.UP, PI * 0.5), l.to_scene(l.vehicle_spawns[k]))
+		var hl := EarthBerm.INNER_HL_TRUCK if k == 0 else EarthBerm.INNER_HL_CART
+		for seg in EarthBerm.revetment_segments(hl):
+			var a := site * Vector3((seg.a as Vector2).x, 0, (seg.a as Vector2).y)
+			var b := site * Vector3((seg.b as Vector2).x, 0, (seg.b as Vector2).y)
+			var d := Vector2(b.x - a.x, b.z - a.z)
+			var c := (a + b) * 0.5
+			rects.append([Vector2(c.x, c.z), d.normalized(), EarthBerm.BASE_HW, d.length() * 0.5 + EarthBerm.BASE_HW])
+	var bad := []
+	var paths := 0
+	for h in hs.halls.size():
+		for berth in HangarService.BERTHS.size():
+			var bp := hs.berth_pose(h, berth)
+			for sp in l.parking_count():
+				var j := HangarService.Job.new()
+				j.hall = h
+				j.berth = berth
+				j.spot = sp
+				var xf := l.parking_transform(sp)
+				var hd := -xf.basis.z
+				if hd.dot(hs._exit_point(h, berth) - xf.origin) > -(HangarService.LANE_IN + HangarService.S_LEN + 1.0):
+					continue                                   # nicht stromab (wählt _target_spot nie)
+				hs._path_out(j, bp[0], bp[1])
+				paths += 1
+				var t := 0.0
+				while t <= j.length:
+					var pd := HangarService.pose_at(j, t)
+					if HangarGeometry.aircraft_vehicle_hit(pd[0], pd[1], rects, 2.0):
+						bad.append("H%d/%d → %d bei %.0f m" % [h, berth, sp, t])
+						break
+					t += 0.5
+	# Abfertigung: Wagen am Halteplatz neben der Maschine
+	var a := _aircraft(s, "Blau 1")
+	var sxf: Transform3D = l.parking_transform(2)
+	a.place_on_ground(sxf.origin, -sxf.basis.z, false)
+	await _step(2)
+	var svc := []
+	for cart in [false, true]:
+		var p = ops.dispatch.vehicle_spot(a, cart)
+		if p is Vector3:
+			var v: GroundVehicle = ops.cart if cart else ops.truck
+			svc.append([Vector2(p.x, p.z), Vector2(-sxf.basis.z.x, -sxf.basis.z.z).normalized(), maxf(v.body_radius, 1.12), v.body_length * 0.5])
+	var svc_hit := HangarGeometry.aircraft_vehicle_hit(a.global_position, HangarService._nose(a), svc, 2.0)
+	var ok: bool = bad.is_empty() and paths >= 6 and svc.size() == 2 and not svc_hit
+	var txt := "Schleppwege %d, zu nah an Wagen/Wall: %s; Abfertigung: Wagen ≥ 2 m zur Flügelspitze %s" % [paths, bad.slice(0, 6), not svc_hit]
+	await _free(s)
+	return [ok, txt]
