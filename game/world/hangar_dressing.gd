@@ -192,7 +192,7 @@ static func _lights(root: Node3D, rng: RandomNumberGenerator) -> void:
 ## unregelmäßige Gruppen kleiner, matter, ungleich gestreckter Flecken (Tropfstelle unter dem Motor) und weniger lose.
 static func _stains(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.05, 0.04, 0.03, 0.28)
+	m.albedo_color = Color(0.05, 0.04, 0.03, 0.18)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 0.75
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
