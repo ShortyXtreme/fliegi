@@ -216,3 +216,42 @@ func test_talk_lines_no_digits_and_quiet() -> Array:
 	CrewTalk.level = prev
 	var ok: bool = not digits and spec.contains("zu teuer") and not spec.begins_with("Ich bin dafür") and not quiet_chat and quiet_vote
 	return [ok, "Ziffern %s, spezifisch „%s“, still: Plaudern %s/Stimme %s" % [digits, spec, quiet_chat, quiet_vote]]
+
+
+## M4.11 M8: Ein Pilot, der schon eine andere Maschine fliegt, wird nicht zusätzlich in seine eigene gesetzt.
+func test_pilot_not_two_aircraft_m4_11() -> Array:
+	_setup()
+	clock.advance_steps(5)
+	var now := SimClock.now_s()
+	for p in roster.persons(B):
+		if p.is_role_holder():
+			p.last_flight_end_s = now     # Rolleninhaber ruhen: nur Piloten kommen in Frage
+	var own := roster.pilot_of(B, 10)
+	own.flying_aircraft = 12             # fliegt gerade die Maschine eines Kameraden
+	roster._assign_flight(B, 0, 10, now)
+	var flyers: Array = roster.persons(B).filter(func(p: Persona): return p.flying_aircraft == 10)
+	var ok: bool = own.flying_aircraft == 12 and flyers.size() == 1 and flyers[0] != own
+	return [ok, "eigener Pilot fliegt %d, Maschine 10 fliegt %s" % [own.flying_aircraft,
+		flyers.map(func(p: Persona): return p.display_name())]]
+
+
+## M4.11 M9: Fällt der fliegende Rolleninhaber, hält der Melder die Vertretung, bis der Ersatz da ist – dann endet sie.
+func test_deputy_held_until_replacement_m4_11() -> Array:
+	_setup()
+	clock.advance_steps(5)
+	var now := SimClock.now_s()
+	var role := RoleService.Role.SUPPLY
+	var h := roster.holder(B, role)
+	var m := roster.melder(B)
+	h.flying_aircraft = 10
+	m.deputy_for = role
+	roster._put(m, CrewMind.ACT_DEPUTY, CrewRoster._desk_of(role), now, INF)
+	roster.on_lost(B, 10, false)
+	clock.advance_steps(2)
+	var held := m.deputy_for == role and h.status == Persona.Status.LOST
+	clock.advance_steps(int(CrewRoster.REPLACE_S) + 10)
+	var nh := roster.holder(B, role)
+	var ended := nh != null and nh != h and nh.status == Persona.Status.ACTIVE and m.deputy_for == -1 \
+		and m.activity != CrewMind.ACT_DEPUTY
+	var ok: bool = held and ended
+	return [ok, "Vertretung nach Verlust gehalten %s, nach Ersatz beendet %s (Melder %s)" % [held, ended, m.activity]]

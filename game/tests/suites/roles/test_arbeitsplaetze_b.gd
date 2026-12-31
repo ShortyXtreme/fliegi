@@ -683,3 +683,46 @@ func test_ceasefire_acceptance_m4_8() -> Array:
 	var ok := refused and ai_yes and quiet and red_session and v == RoleService.Result.OK and human_yes and radio
 	return [ok, "stark: abgelehnt %s, geschwächt: KI ja %s, Angriffsruhe %s, Rot-Abstimmung %s („%s“), Mensch ja %s, Funk %s" % [
 		refused, ai_yes, quiet, red_session, title, human_yes, radio]]
+
+
+## M4.11 M2: Annahme ohne echtes Angebot nicht erzwingbar – ein Mensch darf „accept_from“ nicht selbst stellen, und eine
+## Annahme-Sitzung ohne offenes Angebot des Gegners bewirkt nichts.
+func test_ceasefire_accept_needs_offer_m4_11() -> Array:
+	_setup()
+	rs.request_take(5, R, C)
+	council.set_present(5, R, true)
+	var forged := council.propose(5, R, Council.Topic.CEASEFIRE, {accept_from = B})
+	clock.advance_steps(2)
+	var s := Council.Session.new()
+	s.nation = R
+	s.topic = Council.Topic.CEASEFIRE
+	s.cmd = {accept_from = B}
+	var direct := council._ceasefire(s)
+	var quiet := not Council.ceasefire_active(R)
+	var ok: bool = forged == RoleService.Result.INVALID and direct == RoleService.Result.INVALID and quiet
+	return [ok, "gefälschter Antrag %d, Annahme ohne Angebot %d, Ruhe %s" % [forged, direct, not quiet]]
+
+
+## M4.11 M3: Tagt die Gegennation gerade, wird das Angebot nach ihrem Beschluss vorgelegt (früher still verloren).
+func test_ceasefire_offer_waits_for_session_m4_11() -> Array:
+	_setup()
+	rs.request_take(1, B, C)
+	rs.request_take(5, R, C)
+	rs.request_take(6, R, S)
+	council.set_present(5, R, true)
+	council.set_present(6, R, true)
+	var neb := eco.nation(B)
+	neb.war_power_peak = maxf(neb.war_power_peak, 100.0)
+	neb.war_power = neb.war_power_peak * 0.3
+	var p := council.propose(5, R, Council.Topic.RESEARCH, {kind = &"choose_research", node = &"rapid_build"})
+	neb.war_power = neb.war_power_peak * 0.3
+	council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	clock.advance_steps(1)
+	var offered := council.ceasefire_offered.has(B)
+	var red_busy := council.session(R) != null and council.session(R).topic == Council.Topic.RESEARCH
+	council.vote(6, R, S, Council.NO)
+	clock.advance_steps(1)
+	var now_s := council.session(R)
+	var later := now_s != null and now_s.topic == Council.Topic.CEASEFIRE and int(now_s.cmd.get("accept_from", -1)) == B
+	var ok: bool = p == RoleService.Result.OK and offered and red_busy and later
+	return [ok, "Rot tagt %s, Angebot Blau %s, danach vorgelegt %s" % [red_busy, offered, later]]
