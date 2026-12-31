@@ -486,8 +486,9 @@ func _update_anim(dt: float) -> void:
 		s = AnimState.ENTER
 	elif working:
 		s = AnimState.WORK
-	elif kind == &"hose":
+	elif kind == &"hose" or kind == &"tow":
 		# M4.3 (K6): Geh-Zyklus nur bei tatsächlicher Bewegung, im Stand die Trage-Pose
+		# M4.11: Spornrad schieben/ziehen wie den Schlauch (eine Hand an der Deichsel, nicht Kiste vor der Brust)
 		s = AnimState.HOSE if anim_speed > 0.2 else AnimState.HOSE_IDLE
 	elif kind != &"":
 		s = AnimState.CARRY if anim_speed > 0.2 else AnimState.CARRY_IDLE

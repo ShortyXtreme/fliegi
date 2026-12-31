@@ -34,8 +34,10 @@ var _crash_orbit := 0.0
 ## dem Gelände und vor Gebäuden. Kugel (ARM_RADIUS) vom Flugzeug zur Wunschposition gegen WORLD (Boden,
 ## Hallen, Gebäude) und Wracks – die Kamera rückt vor den Treffer; dazu Mindesthöhe über WorldGround.
 const GROUND_CLEAR := 0.6
-const ARM_RADIUS := 0.3
-const ARM_MIN := 2.0
+## M4.11 (Prüfung 31.12. M7): Kugel mindestens so groß wie die halbe Diagonale der Nahebene (near 0,3 m, Sichtfeld bis
+## 80°, 16:9 → 0,50 m), sonst schneidet die Nahebene die Wand an, obwohl die Kugel davor hält. arm_radius() rechnet mit
+## dem aktuellen Sichtfeld/Seitenverhältnis nach.
+const ARM_RADIUS := 0.55
 const MASK_ARM := Layers.WORLD | Layers.WRECK
 ## Wurde die Kamera im letzten Bild vor Gelände/Gebäude gezogen (Tests)?
 var arm_pulled := false
@@ -131,13 +133,32 @@ func _process(dt: float) -> void:
 		global_transform = Transform3D(b.orthonormalized(), global_position + b.y * sx * a * 0.4)
 
 
+## Halbe Diagonale der Nahebene (m) für Abstand near, senkrechtes Sichtfeld fov_deg und Seitenverhältnis aspect.
+static func near_half_diagonal(near: float, fov_deg: float, aspect: float) -> float:
+	var hh := near * tan(deg_to_rad(fov_deg) * 0.5)
+	return sqrt(hh * hh + hh * aspect * hh * aspect)
+
+
+## Radius der Arm-Kugel: ARM_RADIUS, mindestens die halbe Nahebenen-Diagonale der Kamera (+2 cm).
+func arm_radius() -> float:
+	if camera == null:
+		return ARM_RADIUS
+	var vp := get_viewport() if is_inside_tree() else null
+	var aspect := 16.0 / 9.0
+	if vp != null and vp.get_visible_rect().size.y > 0.0:
+		aspect = maxf(aspect, vp.get_visible_rect().size.x / vp.get_visible_rect().size.y)
+	return maxf(ARM_RADIUS, near_half_diagonal(maxf(camera.near, 0.3), camera.fov, aspect) + 0.02)
+
+
 ## Kameraposition `to` (Blick auf `pivot`) vor Gelände und Gebäuden halten: Spring-Arm vom Flugzeug aus,
 ## danach mindestens GROUND_CLEAR über dem Gelände an der Stelle.
+## M4.11 (M7): Die Kamera rückt nur bis vor den Treffer – vorher hob ein Mindestabstand (2 m) sie bei einer Wand näher als
+## 2 m wieder auf 2 m, also hinter die Wand. Gilt auch für Absturz- und Fallschirmkamera.
 func clear_view(pivot: Vector3, to: Vector3) -> Vector3:
 	arm_pulled = false
 	var pos := to
 	if is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null:
-		_arm_shape.radius = ARM_RADIUS
+		_arm_shape.radius = arm_radius()
 		var q := PhysicsShapeQueryParameters3D.new()
 		q.shape = _arm_shape
 		q.transform = Transform3D(Basis(), pivot)
@@ -148,7 +169,7 @@ func clear_view(pivot: Vector3, to: Vector3) -> Vector3:
 		var r := get_world_3d().direct_space_state.cast_motion(q)
 		if r.size() >= 2 and r[0] < 1.0:
 			var d := (to - pivot).length()
-			pos = pivot + (to - pivot).normalized() * maxf(r[0] * d, minf(ARM_MIN, d))
+			pos = pivot + (to - pivot).normalized() * (r[0] * d)
 			arm_pulled = true
 	var g := WorldGround.height_at(pos.x, pos.z) + GROUND_CLEAR
 	if pos.y < g:
@@ -192,9 +213,14 @@ func _update_crash_cam(xf: Transform3D, dt: float) -> void:
 	var pos := global_position.lerp(want, k) if global_position.distance_to(want) < 200.0 else want
 	if pos.distance_to(p) < 1.0:
 		pos = want
-	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)
 	camera.near = 0.3
 	camera.fov = 65.0
+	# M4.11 (M7): nicht hinter Hallen/Gebäude; Arm von 2 m über dem Wrack (liegt es halb im Boden, startete die Kugel
+	# sonst im Gelände und bliebe am Wrack hängen)
+	pos = clear_view(p + Vector3.UP * 2.0, pos)
+	if pos.distance_to(p) < 0.5:
+		pos = p + Vector3.UP * 0.5
+	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)
 
 
 ## Fallschirm des ausgestiegenen Piloten von a (null = keiner, gelandet und verschwunden).
@@ -227,6 +253,9 @@ func _update_chute_cam(chute: Node3D, dt: float) -> void:
 	var pos := global_position.lerp(want, k) if global_position.distance_to(want) < 60.0 else want
 	if pos.distance_to(p) < 1.0:
 		pos = want
-	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)
 	camera.near = 0.2
 	camera.fov = 65.0
+	pos = clear_view(p, pos)                 # M4.11 (M7): nicht hinter Hallen/Gebäude
+	if pos.distance_to(p) < 0.5:
+		pos = p + Vector3.UP * 0.5
+	global_transform = Transform3D(Basis.looking_at(p - pos, Vector3.UP), pos)

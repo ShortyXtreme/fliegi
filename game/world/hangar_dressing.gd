@@ -93,7 +93,6 @@ static func _paint(root: Node3D, a: Vector3, b: Vector3, w: float, m: Material) 
 static func _markings(root: Node3D, index: int, rng: RandomNumberGenerator) -> void:
 	var yel := HallProps.mat("farbe_gelb_%d" % (index % 2), Color(0.86, 0.72, 0.22).darkened(rng.randf_range(0.0, 0.25)), 0.9)
 	var wht := HallProps.mat("farbe_weiss", Color(0.88, 0.86, 0.80), 0.9)
-	var red := HallProps.mat("farbe_rot", Color(0.70, 0.14, 0.10), 0.9)
 	for i in HangarService.BERTHS.size():
 		var b: Vector2 = HangarService.BERTHS[i]
 		var x0 := b.x - 5.7
@@ -108,12 +107,18 @@ static func _markings(root: Node3D, index: int, rng: RandomNumberGenerator) -> v
 		while z > AirfieldOps.HANGAR_FRONT_Z + 0.6:
 			_paint(root, Vector3(b.x, 0, z), Vector3(b.x, 0, z - 1.2), 0.12, wht)
 			z -= 2.2
-		# Radstopper-Punkte: Haupträder und Spornrad
+		# M4.11 (Tester „Stellplatz-Markierungen wirken wie Fehler“): statt roter Platten unter den Rädern, rotem Kreis am
+		# Spornrad und loser schwarzer Klötze auf leerem Platz – aufgemalte Haltebalken (gelb, wie der Rahmen) vor den
+		# Haupträdern und ein Querstrich am Spornrad; die Radkeile liegen paarweise neben dem Rahmen bereit.
 		for sx in [-1.55, 1.55]:
-			HallProps.box(root, Vector3(0.45, 0.006, 0.45), red, Vector3(b.x + sx, FLOOR_Y + 0.003, b.y - 0.6))
-			HallProps.box(root, Vector3(0.16, 0.12, 0.3), HallProps.wood("radkeil", Color(0.42, 0.30, 0.18), 2.0),
-				Vector3(b.x + sx * 1.35, FLOOR_Y + 0.06, b.y - 0.95))
-		HallProps.cyl(root, 0.3, 0.3, 0.006, red, Vector3(b.x, FLOOR_Y + 0.003, b.y + 5.84))
+			_paint(root, Vector3(b.x + sx - 0.35, 0, b.y - 0.85), Vector3(b.x + sx + 0.35, 0, b.y - 0.85), 0.08, yel)
+		_paint(root, Vector3(b.x - 0.3, 0, b.y + 5.84), Vector3(b.x + 0.3, 0, b.y + 5.84), 0.06, yel)
+		var wedge := HallProps.wood("radkeil", Color(0.56, 0.42, 0.26), 2.0)
+		var cx := x1 + 0.45 if b.x < 0.0 else x0 - 0.45
+		for k in 2:
+			var w := HallProps.box(root, Vector3(0.3, 0.12, 0.16), wedge, Vector3(cx + (k - 0.5) * 0.06, FLOOR_Y + 0.06, z0 + 0.6 + k * 0.22),
+				Vector3(0, 0.15 * (k * 2 - 1), 0))
+			w.set_meta("keep", true)
 		var n := HallProps.label(root, str(index * 2 + i + 1), Vector3(b.x, FLOOR_Y + 0.008, z0 - 1.6), 0.02, 64, Color(0.88, 0.86, 0.80),
 			0, Vector3(-PI * 0.5, 0, 0))
 		n.double_sided = true
@@ -182,18 +187,30 @@ static func _lights(root: Node3D, rng: RandomNumberGenerator) -> void:
 	root.add_child(fill)
 
 
+## Ölflecken. M4.11 (Tester „gelbes Ding“/„grauer Kreis um die Figur“): vorher je Stellplatz eine glänzende, halb
+## durchsichtige Scheibe (r 0,9 m, Rauheit 0,25) – spiegelte die Halle und wirkte als grauer Kreis um die Figur. Jetzt
+## unregelmäßige Gruppen kleiner, matter, ungleich gestreckter Flecken (Tropfstelle unter dem Motor) und weniger lose.
 static func _stains(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.06, 0.05, 0.04, 0.55)
+	m.albedo_color = Color(0.05, 0.04, 0.03, 0.18)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.25
+	m.roughness = 0.75
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for b: Vector2 in HangarService.BERTHS:
-		var s := HallProps.cyl(root, 0.9, 0.9, 0.004, m, Vector3(b.x + rng.randf_range(-0.3, 0.3), FLOOR_Y + 0.002, b.y - 2.4))
+		_stain_cluster(root, m, Vector3(b.x + rng.randf_range(-0.2, 0.2), 0, b.y - 2.5), 0.55, rng)
+	for i in rng.randi_range(3, 6):
+		_stain_cluster(root, m, Vector3(rng.randf_range(-14.0, 14.0), 0, rng.randf_range(-10.0, 10.0)), rng.randf_range(0.2, 0.4), rng)
+
+
+static func _stain_cluster(root: Node3D, m: Material, c: Vector3, size: float, rng: RandomNumberGenerator) -> void:
+	for k in rng.randi_range(3, 5):
+		var r := size * rng.randf_range(0.35, 0.7)
+		var off := Vector3(rng.randf_range(-1.0, 1.0), 0, rng.randf_range(-1.0, 1.0)) * size * 0.6
+		var s := HallProps.cyl(root, r, r, 0.002, m, c + off + Vector3(0, FLOOR_Y + 0.002 + k * 0.0004, 0), Vector3(0, rng.randf_range(0.0, PI), 0))
+		s.scale = Vector3(rng.randf_range(0.6, 1.0), 1.0, rng.randf_range(1.0, 1.7))
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.set_meta("keep", true)
-	for i in rng.randi_range(4, 10):
-		var r := rng.randf_range(0.2, 0.7)
-		var s2 := HallProps.cyl(root, r, r, 0.004, m, Vector3(rng.randf_range(-15.0, 15.0), FLOOR_Y + 0.002, rng.randf_range(-11.0, 11.0)))
-		s2.set_meta("keep", true)
 
 
 # --- Deko -------------------------------------------------------------------------------------------------

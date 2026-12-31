@@ -225,6 +225,9 @@ static func make_default(index: int, runway_length_m: float, runway_width_m: flo
 	l.hangar = Vector3(-88.0 + wx, 0, sz - 120.0)  # M3.1: Tor bei x = -83, Fahrspur x = -74 frei
 	# M3.1: Personal und Wagen warten westlich der Fahrspur auf Höhe der Abstellplätze (vorher
 	# Wagen am Lager/Bunker, bis 245 m Anfahrt); zum Nachfüllen fahren sie zum Lager.
-	l.crew_spawn = Vector3(-70.0 + wx, 0, sz - 70.0)
-	l.vehicle_spawns = PackedVector3Array([Vector3(-70.0 + wx, 0, sz - 55.0), Vector3(-70.0 + wx, 0, sz - 85.0)])
+	# M4.11 (Tester „Flugzeug in Tanker“): 4,5 m weiter westlich. Die Schleppspur der Hallen (HangarService, 11 m neben
+	# den Plätzen) überstrich mit der Tragfläche (bis x = -78,4) die Wälle der Splitterschutz-Buchten (Armende -76,8)
+	# und kam den Wagen auf 0,5 m nahe; jetzt ≥ 2,9 m Luft zu Wall und Wagen.
+	l.crew_spawn = Vector3(-73.0 + wx, 0, sz - 70.0)
+	l.vehicle_spawns = PackedVector3Array([Vector3(-74.5 + wx, 0, sz - 55.0), Vector3(-74.5 + wx, 0, sz - 85.0)])
 	return l

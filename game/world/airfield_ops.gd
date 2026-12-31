@@ -192,7 +192,35 @@ static func scale_hangar(h: Node3D) -> void:
 	for c in h.get_children():
 		if c is Node3D:
 			(c as Node3D).transform = Transform3D(Basis.from_scale(HANGAR_SCALE), Vector3.ZERO) * (c as Node3D).transform
+## M4.11 (Prüfung 31.12. S1/S2, Tester „kann in Wand schauen“): Die Kollision folgt dem Bogen des Modells
+## (HangarDressing.ARCH). Seiten und Dach sind eine Kette dünner Platten entlang der Dachhaut (Außenfläche = Bogen,
+## ARCH_T nach innen), Rückwand, Torpfeiler und Sturz senkrechte Streifen bis zur Bogenhöhe. Vorher: Quader bis 10,6 m
+## über die ganze Breite – außen unsichtbare Wände über dem flachen Bogenfuß, innen lag die Dachhaut nahe der Seiten
+## unter dem Kollisionsdach, die Kamera trat hindurch. Geschlossene Torflügel tragen die Markierung „door_leaf“
+## (open_doors entfernt nur diese; vorher wurden sie an der Breite erkannt – die Torpfeiler sind genauso breit).
+const ARCH_T := 0.4
+const WALL_T := 0.6
+## Breite der senkrechten Streifen (Rückwand, Pfeiler, Sturz).
+const WALL_SLICE := 1.4
+
+
+## Höhe der Dach-Außenhaut über dem Hallenboden an Hallen-lokal x (0 außerhalb).
+static func arch_outer(x: float) -> float:
+	var ux := absf(x) / HANGAR_SCALE.x
+	var arch: Array = HangarDressing.ARCH
+	for i in arch.size() - 1:
+		var a: Array = arch[i]
+		var b: Array = arch[i + 1]
+		if ux <= b[0]:
+			return lerpf(a[1], b[1], (ux - a[0]) / (b[0] - a[0])) * HANGAR_SCALE.y
+	return 0.0
+
+
 func _hangar_collision(h: Node3D) -> void:
+	build_hangar_collision(h)
+
+
+static func build_hangar_collision(h: Node3D) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "HangarCollision"
 	body.collision_layer = Layers.WORLD
@@ -200,29 +228,86 @@ func _hangar_collision(h: Node3D) -> void:
 	h.add_child(body)
 	var depth := HANGAR_BACK_Z - HANGAR_FRONT_Z
 	var mid_z := (HANGAR_BACK_Z + HANGAR_FRONT_Z) * 0.5
-	var pier := HANGAR_HALF_W - HANGAR_DOOR_HALF_W
-	var boxes := [
-		[Vector3(HANGAR_HALF_W * 2.0, HANGAR_H, 0.6), Vector3(0, HANGAR_H * 0.5, HANGAR_BACK_Z)],        # Rückwand
-		[Vector3(0.6, HANGAR_H, depth), Vector3(-HANGAR_HALF_W, HANGAR_H * 0.5, mid_z)],               # Seiten
-		[Vector3(0.6, HANGAR_H, depth), Vector3(HANGAR_HALF_W, HANGAR_H * 0.5, mid_z)],
-		[Vector3(HANGAR_HALF_W * 2.0 + 0.6, 0.6, depth + 0.6), Vector3(0, HANGAR_H - 0.2, mid_z)],     # Dach
-		[Vector3(pier, HANGAR_H, 0.6), Vector3(-HANGAR_HALF_W + pier * 0.5, HANGAR_H * 0.5, HANGAR_FRONT_Z)],  # Torpfeiler
-		[Vector3(pier, HANGAR_H, 0.6), Vector3(HANGAR_HALF_W - pier * 0.5, HANGAR_H * 0.5, HANGAR_FRONT_Z)],
-		[Vector3(HANGAR_DOOR_HALF_W * 2.0, HANGAR_H - HANGAR_DOOR_H, 0.6),
-			Vector3(0, (HANGAR_H + HANGAR_DOOR_H) * 0.5, HANGAR_FRONT_Z)],                              # Sturz
-	]
+	# Seiten und Dach: Platten entlang des Bogens (beide Hälften)
+	var arch: Array = HangarDressing.ARCH
+	for side in [-1.0, 1.0]:
+		for i in arch.size() - 1:
+			var p0 := Vector2(float(arch[i][0]) * HANGAR_SCALE.x * side, float(arch[i][1]) * HANGAR_SCALE.y)
+			var p1 := Vector2(float(arch[i + 1][0]) * HANGAR_SCALE.x * side, float(arch[i + 1][1]) * HANGAR_SCALE.y)
+			var d := p1 - p0
+			var n := Vector2(-d.y, d.x).normalized()
+			if n.y < 0.0 or (absf(n.y) < 1e-3 and n.x * side < 0.0):
+				n = -n                                   # nach außen
+			var c := (p0 + p1) * 0.5 - n * ARCH_T * 0.5
+			var cs := _shape(body, Vector3(d.length() + 0.12, ARCH_T, depth + WALL_T), Vector3(c.x, c.y, mid_z), "Bogen")
+			cs.rotation.z = atan2(d.y, d.x)
+	# Rückwand (Streifen bis zur Bogenhöhe)
+	add_back_wall(body)
+	# Torpfeiler und Sturz
+	for x0 in _slices(-HANGAR_HALF_W, HANGAR_HALF_W, [-HANGAR_DOOR_HALF_W, HANGAR_DOOR_HALF_W]):
+		var xa: float = x0[0]
+		var xb: float = x0[1]
+		var top := arch_outer((xa + xb) * 0.5)
+		var lo := HANGAR_DOOR_H - 0.05 if absf((xa + xb) * 0.5) < HANGAR_DOOR_HALF_W else 0.0     # Sturz 5 cm in die Öffnung
+		if top - lo < 0.05:
+			continue
+		var cs := _shape(body, Vector3(xb - xa + 0.02, top - lo, WALL_T), Vector3((xa + xb) * 0.5, (lo + top) * 0.5, HANGAR_FRONT_Z),
+			"Sturz" if lo > 0.0 else "Torpfeiler")
+		cs.set_meta("front", true)
 	for leaf: Node3D in h.find_children("door_leaf_*", "Node3D", true, false):
 		var c := h.to_local(leaf.global_position)
 		if absf(c.x) + HANGAR_LEAF_HALF > HANGAR_DOOR_HALF_W + 0.5:
 			continue        # aufgeschobener Flügel hinter dem Pfeiler
-		boxes.append([Vector3(HANGAR_LEAF_HALF * 2.0, HANGAR_DOOR_H, 0.4), Vector3(c.x, HANGAR_DOOR_H * 0.5, c.z)])
-	for w in boxes:
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = w[0]
-		cs.shape = bs
-		cs.position = w[1]
-		body.add_child(cs)
+		var cs := _shape(body, Vector3(HANGAR_LEAF_HALF * 2.0, HANGAR_DOOR_H, 0.4), Vector3(c.x, HANGAR_DOOR_H * 0.5, c.z), "Torfluegel")
+		cs.set_meta("door_leaf", true)
+	return body
+
+
+## Rückwand als Streifen bis zur Bogenhöhe; door_half > 0: Öffnung |x| < door_half bis door_h (Anbau-Tür).
+static func add_back_wall(body: StaticBody3D, door_half := 0.0, door_h := 0.0) -> void:
+	for cs in body.get_children():
+		if cs.has_meta("back_wall"):
+			body.remove_child(cs)
+			cs.queue_free()
+	var cuts := [-door_half, door_half] if door_half > 0.0 else []
+	for s in _slices(-HANGAR_HALF_W, HANGAR_HALF_W, cuts):
+		var xa: float = s[0]
+		var xb: float = s[1]
+		var mid := (xa + xb) * 0.5
+		var top := arch_outer(mid)
+		var lo := door_h if door_half > 0.0 and absf(mid) < door_half else 0.0
+		if top - lo < 0.05:
+			continue
+		var cs := _shape(body, Vector3(xb - xa + 0.02, top - lo, WALL_T), Vector3(mid, (lo + top) * 0.5, HANGAR_BACK_Z), "Rueckwand")
+		cs.set_meta("back_wall", true)
+
+
+## Streifen [x0, x1] von a bis b (Breite ≤ WALL_SLICE), an den Schnittstellen cuts geteilt.
+static func _slices(a: float, b: float, cuts: Array) -> Array:
+	var edges := [a, b]
+	for c in cuts:
+		if c > a and c < b:
+			edges.append(c)
+	edges.sort()
+	var out := []
+	for i in edges.size() - 1:
+		var e0: float = edges[i]
+		var e1: float = edges[i + 1]
+		var n := maxi(1, ceili((e1 - e0) / WALL_SLICE - 1e-3))
+		for k in n:
+			out.append([lerpf(e0, e1, float(k) / n), lerpf(e0, e1, float(k + 1) / n)])
+	return out
+
+
+static func _shape(body: StaticBody3D, size: Vector3, pos: Vector3, nm: String) -> CollisionShape3D:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = pos
+	cs.name = "%s_%d" % [nm, body.get_child_count()]
+	body.add_child(cs)
+	return cs
 
 
 ## M3.13: Stirnwände und Torflügel der Halle mit weathered_brown_planks (senkrechte Bretter, triplanar)
