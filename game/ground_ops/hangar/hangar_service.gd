@@ -261,6 +261,49 @@ static func request_tow_id(aircraft_id: int, into_hall: bool, peer := 0) -> int:
 	return RoleService.Result.OK if h.request_tow(a, into_hall, peer) else RoleService.Result.NOT_ALLOWED
 
 
+## M4.11 (Prüfung 31.12. M1): Darf peer (echter Absender eines RPCs) die Maschine schleppen lassen? Nur die eigene
+## Nation (Figur, Sitz oder Rolle des Peers), und nicht, wenn ein anderer Mensch im Pilotensitz sitzt.
+## Rückgabe RoleService.Result (OK, INVALID, BAD_NATION, OCCUPIED).
+static func tow_permission(peer: int, a: Aircraft) -> int:
+	if a == null or not is_instance_valid(a):
+		return RoleService.Result.INVALID
+	var n := peer_nation(peer)
+	if n == Nations.NONE or n != a.nation_id:
+		return RoleService.Result.BAD_NATION
+	var c := a.pilot_seat.controller
+	if c != null and not c.is_ai() and c.peer_id != peer:
+		return RoleService.Result.OCCUPIED
+	return RoleService.Result.OK
+
+
+## Nation eines Peers (Server): Figur zu Fuß, Sitz in Flugzeug/Wagen oder gehaltene Rolle. Nations.NONE = unbekannt.
+static func peer_nation(peer: int) -> int:
+	if peer <= 0:
+		return Nations.NONE
+	for w in GroundNav.walkers:
+		if is_instance_valid(w) and _seat_peer(w.get("crew_seat")) == peer and w.get("nation_id") is int:
+			return int(w.get("nation_id"))
+	for m in GroundNav.movers:
+		if not is_instance_valid(m) or not (m.get("nation_id") is int):
+			continue
+		for sn in ["pilot_seat", "driver_seat", "passenger_seat"]:
+			if _seat_peer(m.get(sn)) == peer:
+				return int(m.get("nation_id"))
+	var rs := RoleService.current
+	if rs != null:
+		for n in [Nations.BLUE, Nations.RED]:
+			for r in RoleService.Role.values():
+				if rs.occupant(n, r) == peer:
+					return n
+	return Nations.NONE
+
+
+static func _seat_peer(seat) -> int:
+	if seat is Seat and (seat as Seat).controller != null and not (seat as Seat).controller.is_ai():
+		return (seat as Seat).controller.peer_id
+	return -1
+
+
 ## Maschine nach Kennung (alle Bewegten der Wegsuche – unabhängig von Trefferzonen).
 static func find(entity_id: int) -> Aircraft:
 	for m in GroundNav.movers:

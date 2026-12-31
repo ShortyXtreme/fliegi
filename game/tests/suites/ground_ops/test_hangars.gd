@@ -251,8 +251,10 @@ func test_push_by_hand_and_radio() -> Array:
 	await _step(2)
 	var sr := ServerRequests.new()
 	world.add_child(sr)
+	var ch2 := CrewTestUtil.make_crew(world, f[0] + Vector3(0, 0, 0), 2)       # M4.11 (M1): Absender mit Figur (Blau)
 	sr.simulate_rpc("_rpc_tow", 2, [a.entity_id, false])
 	var rpc_ok := hs.jobs.has(a) and int(sr.last_result.get("tow", -1)) == RoleService.Result.OK
+	ch2.queue_free()
 	var ok: bool = grabbed and moved > 3.0 and wall == 0 and blocked and engine and released and radio and rpc_ok
 	var steps := th.blocked_steps
 	ch.queue_free()
@@ -625,3 +627,45 @@ func test_tow_and_push_respect_vehicles() -> Array:
 	await _free(s)
 	return [ok, "Schleppen wartet vor Wagen %s (Schritte im Wagen %d, Wegpunkte im Wagen %d), danach am Platz %s; Schieben in Wagen gesperrt %s, weg davon frei %s; Platz frei ohne/mit Wagen %s/%s; Schlepper hält vor Wagen %s" % [
 		waited, in_truck, vh, done, push_block, push_free, free_before, free_with, tug_stops]]
+
+
+## M4.11 (Prüfung 31.12. M1): Schlepp-RPC prüft den echten Absender – ohne Figur/Rolle (Nation unbekannt) und aus der
+## anderen Nation abgewiesen, ebenso wenn ein anderer Mensch im Pilotensitz sitzt; eigene Nation mit freiem Sitz: Auftrag.
+func test_tow_rpc_checks_sender() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	var sr := ServerRequests.new()
+	world.add_child(sr)
+	var res := func(peer: int) -> int:
+		sr.last_result.erase("tow")
+		sr.simulate_rpc("_rpc_tow", peer, [a.entity_id, false])
+		return int(sr.last_result.get("tow", -1))
+	var unknown: int = res.call(5)
+	var job_unknown := hs.jobs.has(a)
+	var red := CrewTestUtil.make_crew(world, f[0] + Vector3(30, 0, 0), 3)
+	red.nation_id = Nations.RED
+	var r_red: int = res.call(3)
+	var blue := CrewTestUtil.make_crew(world, f[0] + Vector3(32, 0, 0), 2)
+	var pilot := Controller.new()
+	pilot.peer_id = 4
+	a.add_child(pilot)
+	a.pilot_seat.possess(pilot)
+	var r_seat: int = res.call(2)
+	var job_seat := hs.jobs.has(a)
+	a.pilot_seat.release()
+	var r_ok: int = res.call(2)
+	var job_ok := hs.jobs.has(a)
+	var ok: bool = unknown == RoleService.Result.BAD_NATION and not job_unknown and r_red == RoleService.Result.BAD_NATION \
+		and r_seat == RoleService.Result.OCCUPIED and not job_seat and r_ok == RoleService.Result.OK and job_ok
+	var txt := "ohne Figur %d (Auftrag %s), Rot %d, anderer Mensch im Sitz %d (Auftrag %s), eigene Nation %d (Auftrag %s)" % [
+		unknown, job_unknown, r_red, r_seat, job_seat, r_ok, job_ok]
+	red.queue_free()
+	blue.queue_free()
+	sr.queue_free()
+	await _free(s)
+	return [ok, txt]

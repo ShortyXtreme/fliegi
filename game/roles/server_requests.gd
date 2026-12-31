@@ -225,8 +225,15 @@ func _rpc_arms_decide(nation: int, aircraft_id: int, choice: String, cmd: Dictio
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_tow(aircraft_id: int, into_hall: bool) -> void:
-	if Authority.is_server():
-		_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
+	if not Authority.is_server():
+		return
+	# M4.11 (Prüfung 31.12. M1): nur Maschinen der eigenen Nation, nicht unter einem anderen Menschen im Pilotensitz
+	var a := HangarService.find(aircraft_id)
+	var perm := HangarService.tow_permission(_sender(), a)
+	if perm != RoleService.Result.OK:
+		_reply("tow", perm)
+		return
+	_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
 
 
 ## KI-Mitspieler (PO F11): eine Person ansprechen – „Komm mit“, „Hilf hier“, „Vertritt mich“, „Vertretung beenden“
