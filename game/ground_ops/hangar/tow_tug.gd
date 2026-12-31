@@ -34,23 +34,70 @@ var rope_body: AnimatableBody3D = null
 var waited := 0
 ## Maschine am Seil (wird bei der Weg-Prüfung nicht als Hindernis gezählt).
 var towed: Node3D = null
-const SIZE := Vector3(1.6, 1.4, 3.0)
+const SIZE := Vector3(1.8, 1.5, 3.1)
 const CLEAR_AHEAD := 1.6
+## Sitz (Oberkante, Mitte längs) und Zughaken hinten (Schlepper-lokal, −Z = vorn).
+const SEAT_TOP := 1.105
+const SEAT_Z := 0.86
+const HITCH := Vector3(0, 0.5, 1.68)
+
+
+## M4.11 (Tester „Typ sitzt im Schlepper“, „kein Klotz“): kleiner Radschlepper der späten 1930er (Bauart Ackerschlepper
+## mit Zughaken): lange Motorhaube mit Kühlergrill und Scheinwerfern, kleine Vorder-, große Hinterräder mit Kotflügeln,
+## Trittblech, Schalensitz auf einem Pfosten, schräge Lenksäule, stehender Auspuff, Zugmaul hinten.
+func _build_model() -> void:
+	var paint := HallProps.mat("schlepper", Color(0.30, 0.34, 0.24), 0.7, 0.2)
+	var paint_d := HallProps.mat("schlepper_dunkel", Color(0.22, 0.25, 0.18), 0.75, 0.2)
+	var iron := HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
+	var steel := HallProps.mat("stahl_blank", Color(0.45, 0.45, 0.43), 0.4, 0.8)
+	var tyre := HallProps.mat("reifen", Color(0.06, 0.06, 0.06), 0.9)
+	var rim := HallProps.mat("felge_rot", Color(0.45, 0.12, 0.08), 0.6, 0.3)
+	var leather := HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7)
+	var glass := HallProps.mat("lampenglas", Color(0.85, 0.82, 0.7), 0.2, 0.0, Color(0.15, 0.14, 0.1))
+	HallProps.box(self, Vector3(0.8, 0.18, 2.75), iron, Vector3(0, 0.52, 0.08), Vector3.ZERO, true)       # Rahmen
+	HallProps.box(self, Vector3(0.86, 0.6, 1.45), paint, Vector3(0, 0.95, -0.62), Vector3.ZERO, true)    # Motorhaube
+	HallProps.box(self, Vector3(0.66, 0.1, 1.42), paint, Vector3(0, 1.3, -0.62), Vector3.ZERO, true)     # Haubenrücken
+	for sx in [-1.0, 1.0]:
+		for k in 4:
+			HallProps.box(self, Vector3(0.01, 0.3, 0.05), paint_d, Vector3(sx * 0.435, 1.0, -0.95 + k * 0.14))   # Lüftungsschlitze
+		HallProps.cyl(self, 0.09, 0.09, 0.08, iron, Vector3(sx * 0.5, 1.12, -1.28), Vector3(PI * 0.5, 0, 0))   # Scheinwerfer
+		HallProps.cyl(self, 0.075, 0.075, 0.02, glass, Vector3(sx * 0.5, 1.12, -1.33), Vector3(PI * 0.5, 0, 0))
+		HallProps.box(self, Vector3(0.05, 0.05, 0.2), iron, Vector3(sx * 0.47, 1.12, -1.18))
+	HallProps.box(self, Vector3(0.9, 0.72, 0.07), iron, Vector3(0, 0.95, -1.37), Vector3.ZERO, true)     # Kühler
+	for k in 7:
+		HallProps.box(self, Vector3(0.025, 0.6, 0.02), steel, Vector3(-0.33 + k * 0.11, 0.95, -1.41))     # Grillstäbe
+	HallProps.cyl(self, 0.05, 0.05, 0.06, steel, Vector3(0, 1.38, -1.2))                                  # Kühlerdeckel
+	HallProps.cyl(self, 0.05, 0.05, 0.85, iron, Vector3(-0.28, 1.72, -1.0))                               # Auspuff
+	HallProps.cyl(self, 0.07, 0.05, 0.08, iron, Vector3(-0.28, 2.17, -1.0))
+	# Räder: vorn klein, hinten groß (mit Felge), Achsen
+	for sx in [-1.0, 1.0]:
+		HallProps.cyl(self, 0.34, 0.34, 0.16, tyre, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
+		HallProps.cyl(self, 0.17, 0.17, 0.17, rim, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
+		HallProps.cyl(self, 0.58, 0.58, 0.3, tyre, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
+		HallProps.cyl(self, 0.3, 0.3, 0.31, rim, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
+		# Kotflügel über dem Hinterrad (drei Bleche im Bogen)
+		HallProps.box(self, Vector3(0.36, 0.035, 0.62), paint, Vector3(sx * 0.72, 1.24, 0.72))
+		HallProps.box(self, Vector3(0.36, 0.035, 0.42), paint, Vector3(sx * 0.72, 1.06, 0.2), Vector3(-0.75, 0, 0))
+		HallProps.box(self, Vector3(0.36, 0.035, 0.42), paint, Vector3(sx * 0.72, 1.06, 1.24), Vector3(0.75, 0, 0))
+	HallProps.box(self, Vector3(1.0, 0.05, 0.08), iron, Vector3(0, 0.34, -0.95))                          # Vorderachse
+	HallProps.box(self, Vector3(1.15, 0.1, 0.12), iron, Vector3(0, 0.58, 0.72))                           # Hinterachse
+	HallProps.box(self, Vector3(1.0, 0.04, 0.62), HallProps.mat("riffelblech", Color(0.25, 0.25, 0.24), 0.5, 0.7),
+		Vector3(0, 0.62, 0.42))                                                                             # Trittblech
+	# Sitz auf Pfosten, Rückenlehne
+	HallProps.cyl(self, 0.04, 0.05, 0.42, iron, Vector3(0, 0.85, SEAT_Z))
+	HallProps.box(self, Vector3(0.48, 0.07, 0.42), leather, Vector3(0, SEAT_TOP - 0.035, SEAT_Z))
+	HallProps.box(self, Vector3(0.46, 0.3, 0.06), leather, Vector3(0, SEAT_TOP + 0.17, SEAT_Z + 0.24), Vector3(-0.2, 0, 0))
+	# Lenksäule schräg nach hinten oben, Lenkrad senkrecht zur Säule
+	HallProps.cyl(self, 0.03, 0.03, 0.62, iron, Vector3(0, 1.17, 0.22), Vector3(0.75, 0, 0))
+	HallProps.cyl(self, 0.19, 0.19, 0.03, iron, Vector3(0, 1.4, 0.43), Vector3(0.75, 0, 0))
+	HallProps.cyl(self, 0.03, 0.03, 0.035, steel, Vector3(0, 1.4, 0.43), Vector3(0.75, 0, 0))
+	# Zugmaul hinten
+	HallProps.box(self, Vector3(0.14, 0.14, 0.36), iron, Vector3(0, HITCH.y, HITCH.z - 0.2))
+	HallProps.cyl(self, 0.07, 0.07, 0.04, iron, Vector3(0, HITCH.y, HITCH.z))
 
 
 func _ready() -> void:
-	var paint := HallProps.mat("schlepper", Color(0.30, 0.34, 0.24), 0.7, 0.2)
-	var iron := HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
-	var tyre := HallProps.mat("reifen", Color(0.06, 0.06, 0.06), 0.9)
-	HallProps.box(self, Vector3(1.3, 0.7, 1.6), paint, Vector3(0, 0.75, -0.6), Vector3.ZERO, true)     # Motorhaube vorn (−Z)
-	HallProps.box(self, Vector3(1.4, 0.15, 2.8), iron, Vector3(0, 0.42, 0.0), Vector3.ZERO, true)       # Rahmen
-	HallProps.box(self, Vector3(0.5, 0.12, 0.45), HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7), Vector3(0, 0.95, 0.75))
-	HallProps.box(self, Vector3(0.5, 0.5, 0.08), HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7), Vector3(0, 1.2, 1.0))
-	HallProps.cyl(self, 0.18, 0.18, 0.04, iron, Vector3(0, 1.25, 0.25), Vector3(-0.9, 0, 0))            # Lenkrad
-	HallProps.cyl(self, 0.06, 0.06, 0.9, iron, Vector3(0.45, 1.4, -0.9))                                  # Auspuff
-	for w in [[-0.75, -0.9, 0.36], [0.75, -0.9, 0.36], [-0.8, 0.9, 0.48], [0.8, 0.9, 0.48]]:
-		HallProps.cyl(self, w[2], w[2], 0.3, tyre, Vector3(w[0], w[2], w[1]), Vector3(0, 0, PI * 0.5))
-	HallProps.box(self, Vector3(0.12, 0.12, 0.5), iron, Vector3(0, 0.45, 1.55))                          # Zughaken hinten
+	_build_model()
 	var m := MeshInstance3D.new()
 	m.name = "Seil"
 	var c := CylinderMesh.new()
@@ -89,10 +136,14 @@ func _ready() -> void:
 	rope_body.add_child(rcs)
 	rope_body.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(rope_body)
+	# M4.11 (Tester „Typ sitzt im Schlepper“): Fahrer mit der Hüfte auf der Sitzfläche (SEAT_TOP), Füße auf dem
+	# Trittblech, Hände am Lenkrad (vorher saß die Figur zu tief und vor dem Sitz, Beine im Motorblock).
 	driver = DeskFigure.new()
 	driver.name = "Fahrer"
 	add_child(driver)
-	driver.position = Vector3(0, 0.45, 0.72)
+	driver.position = Vector3(0, SEAT_TOP + 0.03 - DeskFigure.SEAT_Y, SEAT_Z + 0.04)
+	if is_inside_tree():
+		GroundNav.register_static(self, Vector3(0, 0, 0.05), Vector2(SIZE.x * 0.5, SIZE.z * 0.5))
 
 
 func _enter_tree() -> void:
@@ -265,7 +316,7 @@ func _update_rope() -> void:
 		if rope != null:
 			rope.visible = false
 		return
-	var a := global_transform * Vector3(0, 0.45, 1.75)
+	var a := global_transform * HITCH
 	var b := _rope_to.global_transform * Vector3(0, -0.75, -0.6)
 	var d := b - a
 	if d.length() < 0.1:
