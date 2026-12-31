@@ -493,3 +493,10 @@ Ergänzung an einer eingefrorenen Datei (nur angehängt, keine Signatur geänder
 2. Nicht eingefroren, aber berührt: `vehicles/aircraft/pilot_g_tolerance.gd` (`tol_mul`), `vehicles/aircraft/damage/damage_model.gd`
    (`wound_mul`), `ground_ops/jobs/repair_job.gd` (Reparatur × Fähigkeit „Mechanik“), `ui/combat/knee_map.gd` (Koppelort),
    `economy/research/research.gd` (`NODE_IDS` + Fliegerschule, Sanitätswesen), `roles/radio_reports.gd` (Texte).
+
+## 15. M4.11 Fehlerbehebung (Branch fix-ki-netz, `docs/pruefung_gesamt_31_12.md` S7)
+
+Ergänzung an einer eingefrorenen Datei (nur angehängt, keine Signatur geändert):
+1. `core/app_shutdown.gd`: `reset_session()` setzt zusätzlich `EntityIds.reset()` und `Aircraft._next_entity_id = 1`
+   (Id-Räume für die nächste Partie derselben Sitzung). Dasselbe macht `Game._ready()` beim Partiestart. `aircraft.gd`
+   und `entity_ids.gd` bleiben unverändert.
