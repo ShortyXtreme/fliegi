@@ -64,6 +64,11 @@ void fragment() {
 	// M4.7: wie terrain.gdshader – kleine Schläge in der Ferne zur mittleren Feldfarbe
 	float foot = length(fwidth(tpos));
 	col = mix(col, grass * vec3(1.35, 1.18, 1.0) + vec3(0.012, 0.006, 0.0), smoothstep(10.0, 60.0, foot) * 0.65);
+	// Grafik „Rauschen“: dieselbe großflächige Farbvariation wie im Gelände-Shader (ohne die feine Lage)
+	float v2 = nz(mat2(vec2(0.276, -0.961), vec2(0.961, 0.276)) * tpos / 157.0 + 0.08) - 0.5;
+	float v3 = nz(mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799)) * tpos / 790.0 + 0.66) - 0.5;
+	float hue = clamp((v2 - v3) * 1.6, -0.5, 0.5);
+	col *= (1.0 + v2 * 0.26 + v3 * 0.2) * vec3(1.0 + 0.22 * hue, 1.0 + 0.04 * hue, 1.0 - 0.16 * hue);
 	float wood = smoothstep(0.58, 0.66, nz(tpos / 4100.0 + 0.77) * 0.8 + nz(tpos / 900.0 + 0.4) * 0.3);
 	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), 0.5 + 0.3 * (n1 - 0.5)) * (0.8 + 0.4 * n2);
 	col = mix(col, forest, wood);
