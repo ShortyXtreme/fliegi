@@ -24,6 +24,22 @@ void vertex() {
 	th = VERTEX.y;
 }
 
+// wie terrain.gdshader: Wert-Rauschen ohne Periode (−0,5..0,5), Hash wie gd_hash2
+float vhash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float vnoise_aa(vec2 p, float a, float px) {
+	vec2 q = p / a;
+	vec2 i = floor(q);
+	vec2 f = q - i;
+	f = f * f * (3.0 - 2.0 * f);
+	float v = mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x), mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return (v - 0.5) * (1.0 - smoothstep(0.15, 0.4, px / a));
+}
+
 void fragment() {
 	float n1 = nz(tpos / 2300.0);
 	float n2 = nz(tpos / 610.0 + 0.37);
@@ -65,10 +81,10 @@ void fragment() {
 	float foot = length(fwidth(tpos));
 	col = mix(col, grass * vec3(1.35, 1.18, 1.0) + vec3(0.012, 0.006, 0.0), smoothstep(10.0, 60.0, foot) * 0.65);
 	// Grafik „Rauschen“: dieselbe großflächige Farbvariation wie im Gelände-Shader (ohne die feine Lage)
-	float v2 = nz(mat2(vec2(0.276, -0.961), vec2(0.961, 0.276)) * tpos / 157.0 + 0.08) - 0.5;
-	float v3 = nz(mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799)) * tpos / 790.0 + 0.66) - 0.5;
+	float v2 = vnoise_aa(mat2(vec2(0.276, -0.961), vec2(0.961, 0.276)) * tpos, 47.0, max(foot, 0.001));
+	float v3 = vnoise_aa(tpos, 210.0, max(foot, 0.001));
 	float hue = clamp((v2 - v3) * 1.6, -0.5, 0.5);
-	col *= (1.0 + v2 * 0.26 + v3 * 0.2) * vec3(1.0 + 0.22 * hue, 1.0 + 0.04 * hue, 1.0 - 0.16 * hue);
+	col *= (1.0 + v2 * 0.24 + v3 * 0.2) * vec3(1.0 + 0.22 * hue, 1.0 + 0.04 * hue, 1.0 - 0.16 * hue);
 	float wood = smoothstep(0.58, 0.66, nz(tpos / 4100.0 + 0.77) * 0.8 + nz(tpos / 900.0 + 0.4) * 0.3);
 	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), 0.5 + 0.3 * (n1 - 0.5)) * (0.8 + 0.4 * n2);
 	col = mix(col, forest, wood);

@@ -1,5 +1,25 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: prozedurales Rauschen (Branch grafik-noise, PO-Wunsch 31.12.)
+
+Gegen die sichtbare Texturwiederholung am Boden. Nur Shader, keine neuen Dateien, keine CPU-Kosten je Bild.
+
+- **Ursachen:** (1) Der nahe Texturmaßstab A (Kacheln 2,5–6 m) stand auf „Mittel“ starr nebeneinander (Hex-Tiling nur für Maßstab B). (2) Die kleinen Rausch-Kacheln (`detail_tex`/`cell_tex`, 0,9–8 m) wiederholten sich auf allen Stufen, ebenso `noise_tex` bei kurzem Maßstab (13 m Platzrasen, 8 m Kronen). (3) Auf Äckern zerhackte das 8-bit-Verzerrungsrauschen die Furchen in Stufen (Karomuster).
+- **Kachelung:** Maßstab A auf „Mittel“ jetzt hex-gekachelt mit 2 Abfragen (die schwächste Ecke entfällt), „Hoch“ wie bisher mit 3. Die kleinen Rausch-Kacheln bekommen zufällige Versätze mit weicher Überblendung (`tex_nr`, nach I. Quilez). Kurze `noise_tex`-Kacheln mit zweiter gedrehter Lage (`nz2`). Hex-Hash ohne `sin` (bei großen Zellnummern auf manchen GPUs grob).
+- **Variation:** Helligkeit und Farbton (trocken ↔ saftig) in drei Größen (Flecken etwa 11 m, 47 m, 210 m) aus gerechnetem Wert-Rauschen ohne Periode; die beiden großen auch im Außenring. Lagen unter etwa drei Pixeln blenden aus. Leichte Bodenwellen in der Normale bis 300 m (ab „Mittel“).
+- **Äcker:** Furchen gerade aus der Weltlage mit sanfter Krümmung, fleckenweise deutlich oder verschlämmt, etwas schwächer.
+- **Stufen:** Niedrig bekommt Versätze und Farbvariation (ohne echte Texturen, ohne Hex), Mittel zusätzlich Hex 2+3 und Bodenwellen, Hoch Hex 3+3.
+- **Leistung (geschätzt, 1080p, nicht gemessen):**
+
+| Anteil | Niedrig | Mittel (GTX 1660) | Hoch (RTX 3070) |
+|---|---|---|---|
+| Versätze der Rausch-Kacheln (nur bis 400 m) | +0,3 … +0,8 ms | +0,2 … +0,4 ms | +0,1 … +0,3 ms |
+| Hex für Maßstab A (bis 450 m) | – | +0,2 … +0,5 ms | ≈ 0 |
+| Farbvariation, Bodenwellen | +0,1 ms | +0,1 … +0,2 ms | ≤ +0,1 ms |
+
+- **Offen:** Auf dem Tester-PC unter Forward+ ansehen (Bilder nur OpenGL/llvmpipe). Flimmern in Bewegung ist nicht geprüft, nur durch Aufbau begrenzt (`textureGrad`, Mips, Ausblenden mit der Entfernung).
+- Bilder `docs/screens_grafik/noise_*` (`tools/screenshot_noise.gd`, 1280 × 720, ohne Vegetation).
+
 ## Piloten-Karriere (Branch ki-mitspieler, `docs/piloten_karriere_plan.md`, PO-Antworten 25.12.2026)
 
 - **Pilotenakte (`PilotRecord`):** Name und Dienstgrad (KI: die Person aus dem CrewRoster; Spieler: `[m4] pilotname` bzw. `--pilotname=`, sonst Vorschlag aus der Namensliste der Nation), Zustand (im Dienst, vermisst, Lazarett, gefangen, gefallen), Einsätze, Abschüsse, Rang (Anzeige, ab fünf Abschüssen „Ass“), Verlauf. Die Mechaniker nennen den Piloten beim Namen.
