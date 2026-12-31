@@ -37,7 +37,56 @@ func attach(p_channels: Array, nation: int, peer := 1) -> void:
 		EconomyEvents.bus().radio_report.connect(_on_report)
 		if RequestBus.current != null:
 			RequestBus.current.resolved.connect(_on_resolved)
+		if ServerRequests.current != null and not ServerRequests.current.result_received.is_connected(_on_server_result):
+			ServerRequests.current.result_received.connect(_on_server_result)
 	refresh()
+
+
+## M4.11 M11: Server-seitiger Empfänger für Funksprüche entfernter Piloten (ServerRequests.radio_role) – ohne Kanäle,
+## hört nur auf die Antworten der eigenen (remote) Anfragen.
+var remote := false
+
+
+func listen() -> void:
+	remote = true
+	if not _connected and RequestBus.current != null:
+		_connected = true
+		RequestBus.current.resolved.connect(_on_resolved)
+
+
+## Funkspruch eines entfernten Piloten auf dem Server: Mensch am Tisch → Anfrage an ihn, sonst führt die KI aus.
+func remote_send(peer: int, number: int, code: int, target: Node) -> int:
+	var role: int = CHANNEL_ROLE.get(number, -1)
+	var rs := RoleService.current
+	var b := build(code, target, role)
+	if b.is_empty() or rs == null:
+		return RoleService.Result.INVALID
+	var occ := rs.occupant(nation_id, role)
+	if occ != 0 and occ != peer and not rs.is_away(occ):
+		if RequestBus.current == null:
+			return RoleService.Result.INVALID
+		RequestBus.current.post(nation_id, RoleService.Role.PILOT, int(b.role), &"radio",
+			{cmd = b.cmd, channel = number, label = CommandText.verb(b.cmd.kind), from_peer = peer, remote = true},
+			REQUEST_S, 0, &"decline")
+		return RoleService.Result.OK
+	return rs.submit(0, nation_id, int(b.role), b.cmd)
+
+
+## Client: Funkspruch geht an den Server; die Antwort kommt über ServerRequests.result_received.
+var _pending_ch: RadioChannel = null
+
+
+func _forward(ch: RadioChannel, code: int, target: Node) -> void:
+	var aid := int(target.get("entity_id")) if target != null and target.get("entity_id") is int else 0
+	_pending_ch = ch
+	ServerRequests.radio_role(pilot_peer, nation_id, ch.number, code, aid)
+
+
+func _on_server_result(tag: String, r: int) -> void:
+	if tag != "radio_role" or _pending_ch == null:
+		return
+	_pending_ch.answer("%s: %s" % [_pending_ch.speaker, "verstanden" if r == RoleService.Result.OK else "nicht möglich"])
+	_pending_ch = null
 
 
 ## Wer bedient den Kanal? Mensch am Tisch (nicht im Flug) = Anfrage, sonst KI.
@@ -108,6 +157,9 @@ func _receive(code: int, target: Node, channel_id: StringName) -> int:
 			ch = x
 	if ch == null:
 		return 0
+	if ServerRequests._is_client():           # M4.11 M11: nie am Server vorbei
+		_forward(ch, code, target)
+		return 1
 	var role: int = CHANNEL_ROLE.get(ch.number, -1)
 	var b := build(code, target, role)
 	var rs := RoleService.current
@@ -123,6 +175,9 @@ func _receive(code: int, target: Node, channel_id: StringName) -> int:
 
 ## Mensch am Tisch: Funkspruch als Anfrage an ihn.
 func _on_request_sent(ch: RadioChannel, cmd: RadioCommand, target: Node) -> void:
+	if ServerRequests._is_client():           # M4.11 M11: der Server stellt die Anfrage
+		_forward(ch, cmd.command, target)
+		return
 	var role: int = CHANNEL_ROLE.get(ch.number, -1)
 	var b := build(cmd.command, target, role)
 	if b.is_empty() or RequestBus.current == null:
@@ -134,8 +189,8 @@ func _on_request_sent(ch: RadioChannel, cmd: RadioCommand, target: Node) -> void
 
 ## Antwort des Menschen auf eine Funk-Anfrage: angenommen -> unter seinem Namen ausführen.
 func _on_resolved(r: RequestBus.Request, choice: StringName) -> void:
-	if r.nation != nation_id or r.kind != &"radio":
-		return
+	if r.nation != nation_id or r.kind != &"radio" or bool(r.payload.get("remote", false)) != remote:
+		return                               # M4.11 M11: Host-Adapter und Server-Empfänger teilen sich die Anfragen
 	var ch := _channel(int(r.payload.get("channel", 0)))
 	if choice == &"accept" and r.answered_by > 0 and RoleService.current != null:
 		var res := RoleService.current.submit(r.answered_by, nation_id, r.to_role, r.payload.cmd)

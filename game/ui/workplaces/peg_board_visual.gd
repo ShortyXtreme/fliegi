@@ -119,8 +119,8 @@ func handover_of(peer: int) -> int:
 ## Übergabezettel auf die nächste Anweisung umschreiben (rundum). Rückgabe RoleService.Result.
 func cycle_handover(peer: int) -> int:
 	var nxt := PegBoard.next_handover(handover_of(peer))
-	var r := PegBoard.set_handover(RoleService.current, peer, nation_id, nxt)
-	if r == RoleService.Result.OK:
+	var r := ServerRequests.handover(peer, nation_id, nxt)    # M4.11 M12: offline direkt, Client per RPC
+	if r == RoleService.Result.OK or r == ServerRequests.PENDING:
 		handover[peer] = nxt
 		handover_changed.emit(peer, nxt)
 	refresh()

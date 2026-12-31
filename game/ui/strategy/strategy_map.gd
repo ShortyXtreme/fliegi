@@ -289,7 +289,7 @@ func toggle_take() -> int:
 	var rs := RoleService.current
 	if rs == null or view == null or not MapAccess.can_plan(access) or lagetisch:
 		return RoleService.Result.NOT_ALLOWED      # Gefechtsstand: Rollen nur am Steckbrett
-	var r := rs.release(peer, view.nation_id, tab) if is_occupant() else rs.request_take(peer, view.nation_id, tab)
+	var r := ServerRequests.toggle_role(peer, view.nation_id, tab)     # M4.11 M13: offline direkt, Client per RPC
 	refresh()
 	return r
 
