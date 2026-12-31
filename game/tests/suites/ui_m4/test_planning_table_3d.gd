@@ -344,3 +344,22 @@ func test_table_figures_buildings_stay_put_m4_7() -> Array:
 	var ok := still and dodge and apart and ref_untouched and conv_lift
 	return [ok, "Anlagen fest %s, Kolonne/Verband weichen aus %s, Anlagen auseinander %s, Raffinerie unberührt %s, Ortswechsel hebt an %s" % [
 		still, dodge, apart, ref_untouched, conv_lift]]
+
+
+## M4.11 M14: Neuaufbau der Mappe (Abstimmung alle 5 s, Befehl gestempelt) behält den Controller-Fokus auf dem Vordruck.
+func test_table3d_focus_survives_refresh_m4_11() -> Array:
+	_setup()
+	var tv := _open()
+	await _frames(2)
+	tv.handle_pad(_pad(JOY_BUTTON_Y))     # Rolle übernehmen: Vordrucke erscheinen
+	await _frames(1)
+	for i in 3:
+		tv.handle_pad(_pad(JOY_BUTTON_DPAD_DOWN))
+	var fo := tv.get_viewport().gui_get_focus_owner()
+	var before: String = (fo as Button).text if fo is Button else "-"
+	tv.refresh()
+	await _frames(1)
+	var fo2 := tv.get_viewport().gui_get_focus_owner()
+	var after: String = (fo2 as Button).text if fo2 is Button and is_instance_valid(fo2) else "-"
+	var ok: bool = before != "-" and after == before and tv.is_ancestor_of(fo2)
+	return [ok, "Fokus vorher „%s“, nach Neuaufbau „%s“" % [before, after]]
