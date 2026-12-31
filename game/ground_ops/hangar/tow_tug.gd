@@ -7,7 +7,20 @@ extends Node3D
 ## nicht hindurch, Maschinen-Fahrwerk sieht es); vor jedem Schritt prüft der Schlepper den Weg (path_clear): Person
 ## vor dem Kühler, fremde Maschine (Grundriss) oder Hallenwand – dann wartet er (auch beim Schleppen).
 
+## M4.11 (Prüfung 31.12. S3, Tester „Schlepper bleibt hängen“): Heimweg nicht mehr per Luftlinie (die führte durch die
+## eben abgestellte Maschine, der Schlepper wartete ewig und alle weiteren Aufträge stauten sich), sondern auf
+## Wegpunkten über die Schleppspur (HangarService._home_route). Ein neuer Auftrag während der Heimfahrt übernimmt die
+## restlichen Wegpunkte (ohne den Stellplatz). Rückfall: nach FALLBACK_WAITS Wartezyklen in Folge überspringt der
+## Schlepper den versperrten Wegpunkt; auf dem Heimweg ohne weitere Punkte stellt er sich an seinen Stellplatz, auf dem
+## Weg zum Haken an den Haken, wenn dort frei ist. S4: Wagen (GroundVehicle) zählen bei path_clear als Hindernis.
+
 enum State { PARKED, TO_HOOK, TOWING, RETURNING }
+const FALLBACK_WAITS := 180
+## Alle Schlepper im Baum (Fahrzeug-Prüfungen in HangarGeometry.vehicle_rects).
+static var all_tugs: Array = []
+## Wartezyklen in Folge (Rückfall) und wie oft der Rückfall gegriffen hat (Tests).
+var blocked_run := 0
+var fallbacks := 0
 
 var state := State.PARKED
 var home := Vector3.ZERO
@@ -82,6 +95,15 @@ func _ready() -> void:
 	driver.position = Vector3(0, 0.45, 0.72)
 
 
+func _enter_tree() -> void:
+	if not all_tugs.has(self):
+		all_tugs.append(self)
+
+
+func _exit_tree() -> void:
+	all_tugs.erase(self)
+
+
 func busy() -> bool:
 	return state == State.TO_HOOK or state == State.TOWING
 
@@ -95,15 +117,28 @@ func park() -> void:
 	_place_at(home, Vector3(1, 0, 0))
 
 
-## Zur Maschine fahren: Wegpunkte (letzter = Haken vor der Nase).
+## Zur Maschine fahren: Wegpunkte (letzter = Haken vor der Nase). Unterwegs nach Hause: erst die restlichen Punkte des
+## Heimwegs (ohne den Stellplatz), dann die neuen.
 func go_to(points: Array) -> void:
-	_way = points.duplicate()
+	var pre := []
+	if state == State.RETURNING and _way.size() > 1:
+		pre = _way.slice(0, _way.size() - 1)
+	_way = pre + points.duplicate()
 	state = State.TO_HOOK
+	blocked_run = 0
 
 
-func go_home() -> void:
-	_way = [home]
+## Heimfahrt über die Wegpunkte via, zuletzt der Stellplatz.
+func go_home(via: Array = []) -> void:
+	_way = via.duplicate()
+	_way.append(home)
 	state = State.RETURNING
+	blocked_run = 0
+
+
+## Restliche Wegpunkte (Tests).
+func way() -> Array:
+	return _way.duplicate()
 
 
 ## Während des Schleppens: Lage vorgeben (Position, Fahrtrichtung) und Seil zur Maschine.
@@ -155,6 +190,11 @@ func path_clear(p: Vector3, dir: Vector3, halls: Array = []) -> bool:
 		for q in pts:
 			if HangarGeometry.in_wall(inv, q):
 				return false
+	# M4.11 (S4): Tank-/Munitionswagen
+	for vr in HangarGeometry.vehicle_rects([self]):
+		for q in pts:
+			if HangarGeometry.in_vehicle(q, vr, 0.3):
+				return false
 	return true
 
 
@@ -176,13 +216,37 @@ func tick(dt: float) -> void:
 	var nxt := cur + d.normalized() * minf(step, d.length())
 	if d.length() > 0.05 and not path_clear(nxt + d.normalized() * 0.5, d, halls_xf):
 		waited += 1
+		blocked_run += 1
+		if blocked_run >= FALLBACK_WAITS:
+			_fallback()
 		return
+	blocked_run = 0
 	if d.length() <= step:
 		_place_at(to, d if d.length() > 0.05 else -global_transform.basis.z)
 		_way.pop_front()
 	else:
 		_place_at(cur + d.normalized() * step, d)
 
+
+
+## Rückfall nach FALLBACK_WAITS Wartezyklen: versperrten Wegpunkt überspringen; Heimweg ohne weitere Punkte → an den
+## Stellplatz; letzter Punkt zum Haken → dorthin, wenn der Haken frei ist (sonst weiter warten).
+func _fallback() -> void:
+	blocked_run = 0
+	fallbacks += 1
+	if _way.size() > 1:
+		_way.pop_front()
+		return
+	if state == State.RETURNING:
+		_way.clear()
+		park()
+		return
+	if state == State.TO_HOOK and _way.size() == 1:
+		var to: Vector3 = _way[0]
+		var d := Vector3(to.x - global_position.x, 0, to.z - global_position.z)
+		if path_clear(to, d if d.length() > 0.05 else -global_transform.basis.z, halls_xf):
+			_place_at(to, d if d.length() > 0.05 else -global_transform.basis.z)
+			_way.clear()
 
 
 func _place_at(p: Vector3, dir: Vector3) -> void:

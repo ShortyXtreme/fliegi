@@ -145,7 +145,9 @@ func free_spot(layout: AirfieldLayout, exclude: Node3D = null) -> int:
 
 
 ## M4.9: Abstellplatz s frei (kein Flugzeug/Wrack näher als PARKING_CLEARANCE, keine heimkehrende KI, kein
-## Schlepp-Auftrag dorthin)?
+## Schlepp-Auftrag dorthin)? M4.11 (S4): kein Tank-/Munitionswagen oder Schlepper näher als VEHICLE_CLEARANCE am
+## Grundriss der Maschine auf dem Platz.
+const VEHICLE_CLEARANCE := 2.0
 func spot_free(layout: AirfieldLayout, s: int, exclude: Node3D = null) -> bool:
 	var others := _ground_bodies(exclude)
 	if s in AirfieldPhases.reserved_spots(layout, exclude):
@@ -153,15 +155,18 @@ func spot_free(layout: AirfieldLayout, s: int, exclude: Node3D = null) -> bool:
 	var hs := HangarService.for_layout(layout)
 	if hs != null and hs.reserved.has(s) and hs.reserved[s] != exclude:
 		return false
-	var p := layout.parking_transform(s).origin
+	var xf := layout.parking_transform(s)
+	var p := xf.origin
 	for o in others:
 		if Vector2(o.x - p.x, o.z - p.z).length() < PARKING_CLEARANCE:
 			return false
+	if HangarGeometry.aircraft_vehicle_hit(p, -xf.basis.z, HangarGeometry.vehicle_rects([exclude]), VEHICLE_CLEARANCE):
+		return false
 	return true
 
 
 func _least_crowded_spot(layout: AirfieldLayout, exclude: Node3D) -> int:
-	var others := _ground_bodies(exclude)
+	var others := _ground_bodies(exclude, true)
 	var best := 0
 	var best_d := -1.0
 	for s in layout.parking_count():
@@ -175,8 +180,12 @@ func _least_crowded_spot(layout: AirfieldLayout, exclude: Node3D) -> int:
 	return best
 
 
-func _ground_bodies(exclude: Node3D) -> PackedVector3Array:
+## Lagen der Flugzeuge, Wracks und (vehicles, M4.11 S4) der Tank-/Munitionswagen und Schlepper am Boden.
+func _ground_bodies(exclude: Node3D, vehicles := false) -> PackedVector3Array:
 	var out := PackedVector3Array()
+	if vehicles:
+		for r in HangarGeometry.vehicle_rects([exclude]):
+			out.append(Vector3((r[0] as Vector2).x, 0.0, (r[0] as Vector2).y))
 	var seen := {}
 	for a in entries.keys():
 		if is_instance_valid(a) and a != exclude:

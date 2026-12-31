@@ -70,6 +70,8 @@ class Job:
 	## Phase: 0 Schlepper fährt vor, 1 schleppen, 2 Schlepper zurück, 3 fertig.
 	var phase := 0
 	var by_peer := 0
+	## M4.11 (S4): Schritte, in denen die Maschine wegen eines Wagens/einer Maschine im Weg gewartet hat.
+	var blocked := 0
 
 
 func _enter_tree() -> void:
@@ -571,6 +573,30 @@ func path_aircraft_hits(j: Job, step := 1.0) -> int:
 	return n
 
 
+## M4.11 (S4): Weg-Punkte, an denen die Maschine einen Tank-/Munitionswagen oder den Schlepper berührt (Tests).
+func path_vehicle_hits(j: Job, step := 1.0, margin := 0.3) -> int:
+	var n := 0
+	var rects := HangarGeometry.vehicle_rects([tug])
+	var s := 0.0
+	while s <= j.length:
+		var pd := pose_at(j, s)
+		if HangarGeometry.aircraft_vehicle_hit(pd[0], pd[1], rects, margin):
+			n += 1
+		s += step
+	return n
+
+
+## M4.11 (S4): Lage frei von Wagen (ohne Schlepper) und anderen Maschinen? Prüft die geschleppte Maschine vor jedem
+## Schritt – sie fährt kinematisch und würde sonst durch einen Wagen geschoben.
+func tow_pose_free(a: Aircraft, pos: Vector3, nose: Vector3) -> bool:
+	if HangarGeometry.aircraft_vehicle_hit(pos, nose, HangarGeometry.vehicle_rects([tug]), 0.3):
+		return false
+	for o in _aircraft():
+		if o != a and HangarGeometry.aircraft_overlap(pos, nose, o.global_position, _nose(o)):
+			return false
+	return true
+
+
 # --- Ablauf (Server) ----------------------------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
@@ -627,6 +653,15 @@ func _tick_job(j: Job, dt: float) -> void:
 				if not tug.path_clear(tp, td, []):
 					tug.waited += 1
 					return
+			# M4.11 (S4): Maschine selbst nicht in einen Wagen oder eine andere Maschine schieben
+			var nx := pose_at(j, minf(j.s + v, j.length))
+			if not tow_pose_free(a, nx[0], nx[1]):
+				j.blocked += 1
+				if tug != null:
+					tug.waited += 1
+				if j.blocked == 1:
+					_say("Bodenpersonal: Weg für %s versperrt – wir warten, bis er frei ist." % _name(a), a)
+				return
 			j.s = minf(j.s + v, j.length)
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])
@@ -665,7 +700,7 @@ func _finish(j: Job, ok: bool) -> void:
 	reserved.erase(j.spot)
 	if tug != null:
 		tug.release_rope()
-		tug.go_home()
+		tug.go_home(_home_route(j))
 	if not is_instance_valid(j.aircraft):
 		return
 	var a := j.aircraft
@@ -696,13 +731,73 @@ func _tug_home() -> Vector3:
 
 
 ## Haken-Punkt des Schleppers: vor der Nase (hinaus) bzw. vor der Nase am Abstellplatz (hinein).
+## M4.11 (S3): Hinein – über die Schleppspur bis vor den Abstellplatz, dann schräg vor die Nase (vorher Luftlinie quer
+## über das Vorfeld, an abgestellten Maschinen und Wagen vorbei).
 func _tug_hook(j: Job) -> Array:
 	var pd := pose_at(j, 0.0)
 	var front: Vector3 = (pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD
-	var via := front
+	front.y = 0.0
 	if j.hall >= 0 and not j.into:
-		via = hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)
-	return [Vector3(via.x, 0, via.z), front]
+		var via := hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)
+		return [Vector3(via.x, 0, via.z), front]
+	var ln := _lane(j)
+	if ln.is_empty():
+		return [front]
+	var sp: Vector3 = ln[0]
+	var h: Vector3 = ln[1]
+	var lane0: Vector3 = ln[3]
+	var out := []
+	if tug != null:
+		var tp := Vector3(tug.global_position.x, 0, tug.global_position.z)
+		out.append(lane0 + h * clampf(h.dot(tp - sp), -60.0, TUG_LEAD + 4.0))      # auf die Spur
+	out.append(lane0 + h * (TUG_LEAD + 4.0))
+	out.append(front)
+	return out
+
+
+## Schleppspur am Abstellplatz eines Auftrags: [Platz (Boden, y 0), Nasenrichtung h, Seite zur Halle, Spur-Ursprung,
+## Spur-Länge bis vor das Tor (t1)] oder [] ohne Platz.
+func _lane(j: Job) -> Array:
+	if j.spot < 0 or layout == null:
+		return []
+	var sxf := layout.parking_transform(j.spot)
+	var sp := Vector3(sxf.origin.x, 0, sxf.origin.z)
+	var h := -sxf.basis.z
+	h.y = 0.0
+	h = h.normalized()
+	var hall := maxi(j.hall, 0)
+	var e0 := _exit_point(hall, maxi(j.berth, 0))
+	var perp := Vector3(h.z, 0, -h.x)
+	if perp.dot(e0 - sp) < 0.0:
+		perp = -perp
+	return [sp, h, perp, sp + perp * LANE_OFFSET, h.dot(e0 - sp) + LANE_IN]
+
+
+## M4.11 (S3): Heimweg des Schleppers nach dem Auftrag – nicht per Luftlinie durch die eben abgestellte Maschine.
+## Hinaus (Schlepper vor der Nase am Abstellplatz): ein Stück geradeaus, schräg auf die Schleppspur, die Spur zurück bis
+## vor die Halle, dann zum Stellplatz. Hinein (Schlepper vor der Nase in der Halle): geradeaus aus dem Tor (Flucht des
+## Stellplatzes), dann zum Stellplatz.
+func _home_route(j: Job) -> Array:
+	if tug == null:
+		return []
+	var tp := Vector3(tug.global_position.x, 0, tug.global_position.z)
+	var out := []
+	if j.into:
+		if j.hall >= 0 and j.berth >= 0:
+			out.append(_exit_point(j.hall, j.berth))
+		return out
+	var ln := _lane(j)
+	if ln.is_empty():
+		return out
+	var sp: Vector3 = ln[0]
+	var h: Vector3 = ln[1]
+	var lane0: Vector3 = ln[3]
+	var t1: float = ln[4]
+	var along := h.dot(tp - sp)
+	out.append(tp + h * 3.0)
+	out.append(lane0 + h * (along + 6.0))
+	out.append(lane0 + h * t1)
+	return out
 
 
 func _say(t: String, a: Node3D) -> void:
@@ -759,9 +854,11 @@ func attach_handle(a: Aircraft) -> TowHandle:
 	return th
 
 
-## Neue Lage für das Schieben prüfen: keine Wand, keine andere Maschine. true = erlaubt.
+## Neue Lage für das Schieben prüfen: keine Wand, keine andere Maschine, kein Wagen/Schlepper (M4.11 S4). true = erlaubt.
 func pose_free(a: Aircraft, pos: Vector3, nose: Vector3) -> bool:
 	if HangarGeometry.wall_hits(pos, nose, hall_xforms(), 0.35) > 0:
+		return false
+	if HangarGeometry.aircraft_vehicle_hit(pos, nose, HangarGeometry.vehicle_rects(), 0.2, 0.35):
 		return false
 	for o in _aircraft():
 		if o != a and HangarGeometry.aircraft_overlap(pos, nose, o.global_position, _nose(o)):
