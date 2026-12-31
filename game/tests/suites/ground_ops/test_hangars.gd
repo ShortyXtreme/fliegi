@@ -408,3 +408,59 @@ func test_tug_collision() -> Array:
 	await _free(s)
 	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, wartet vor Maschine %s" % [
 		hit_body, rope_on, stopped, resumed, waits]]
+
+
+## M4.11 (Prüfung 31.12. S1/S2, Tester „kann in Wand schauen“): Hallen-Kollision nach dem Bogen.
+##  * S1: nach open_doors bleiben beide Torpfeiler fest (vorher je 5,6-m-Loch: gleiche Breite wie ein Torflügel),
+##    die Toröffnung ist frei.
+##  * S2: außen keine unsichtbaren Wände über dem flachen Bogenfuß (Seite, Rückwand-Ecke); innen hält die Dachhaut
+##    nahe der Seite (Strahl nach oben trifft unter dem sichtbaren Bogen); die Schulterkamera einer Figur an der
+##    Seitenwand (steil nach unten geblickt, Kamera oben) bleibt unter der Dachhaut.
+func test_hall_collision_arch() -> Array:
+	var s := _ops()
+	await _step(3)
+	var hs: HangarService = s.hs
+	var h: Node3D = hs.halls[0]
+	var space := world.get_world_3d().direct_space_state
+	var hit := func(a: Vector3, b: Vector3) -> Dictionary:
+		var q := PhysicsRayQueryParameters3D.create(h.to_global(a), h.to_global(b), Layers.WORLD)
+		var r := space.intersect_ray(q)
+		if r.is_empty() or (r.collider as Node).get_parent() != h:
+			return {}
+		return {pos = h.to_local(r.position)}
+	var fz := AirfieldOps.HANGAR_FRONT_Z
+	var pier_l: bool = not hit.call(Vector3(-14.0, 2.0, fz - 6.0), Vector3(-14.0, 2.0, fz + 3.0)).is_empty()
+	var pier_r: bool = not hit.call(Vector3(14.0, 2.0, fz - 6.0), Vector3(14.0, 2.0, fz + 3.0)).is_empty()
+	var door_free: bool = hit.call(Vector3(0.0, 2.0, fz - 6.0), Vector3(0.0, 2.0, fz + 3.0)).is_empty() \
+		and hit.call(Vector3(9.0, 2.0, fz - 6.0), Vector3(9.0, 2.0, fz + 3.0)).is_empty() \
+		and hit.call(Vector3(-9.0, 2.0, fz - 6.0), Vector3(-9.0, 2.0, fz + 3.0)).is_empty()
+	var lintel: bool = not hit.call(Vector3(0.0, 8.0, fz - 6.0), Vector3(0.0, 8.0, fz + 3.0)).is_empty()
+	# außen: in 6 m Höhe von der Seite heran bis x = 15 (Bogen dort erst bei x ≈ 14,4) – frei
+	var out_side: bool = hit.call(Vector3(26.0, 6.0, 0.0), Vector3(15.0, 6.0, 0.0)).is_empty()
+	# außen hinter der Rückwand-Ecke in 8 m Höhe (Bogen bei x = 15 nur ≈ 4,9 m hoch) – frei
+	var out_back: bool = hit.call(Vector3(15.0, 8.0, 22.0), Vector3(15.0, 8.0, 5.0)).is_empty()
+	# Seite/Boden-Rand weiter fest (Figur läuft nicht hindurch)
+	var side_low: bool = not hit.call(Vector3(26.0, 0.8, 0.0), Vector3(10.0, 0.8, 0.0)).is_empty()
+	# innen bei x = 15,5 nach oben: Treffer unter der sichtbaren Dachhaut
+	var up: Dictionary = hit.call(Vector3(15.5, 1.0, 0.0), Vector3(15.5, 11.0, 0.0))
+	var skin := HangarDressing.arch_height(15.5)
+	var roof_ok: bool = not up.is_empty() and float(up.pos.y) <= skin + 0.3
+	# Schulterkamera an der Seitenwand
+	var ch := CrewTestUtil.make_crew(world, h.to_global(Vector3(15.0, 0, 3.0)))
+	var dx: Vector3 = h.global_basis.x
+	CrewTestUtil.ctl(ch).ci.look_yaw = atan2(dx.x, dx.z)        # Kamera hinter der Figur Richtung Seitenwand
+	CrewTestUtil.ctl(ch).ci.look_pitch = -1.1                  # steil nach unten → Kamera oben
+	var cam := CrewCamera.new()
+	world.add_child(cam)
+	await _step(3)
+	cam.follow(ch)
+	cam.update_now()
+	var cl := h.to_local(cam.camera.global_position)
+	var cam_ok := absf(cl.x) < AirfieldOps.HANGAR_HALF_W and cl.y < HangarDressing.arch_height(cl.x) - 0.05
+	ch.queue_free()
+	cam.queue_free()
+	var ok: bool = pier_l and pier_r and door_free and lintel and out_side and out_back and side_low and roof_ok and cam_ok
+	await _free(s)
+	return [ok, "Pfeiler links %s rechts %s, Tor frei %s, Sturz %s; außen Seite frei %s, Rückwand-Ecke frei %s, Seite unten fest %s; Dach innen bei y %.2f (Haut %.2f) %s; Kamera (%.2f, %.2f) Haut %.2f %s" % [
+		pier_l, pier_r, door_free, lintel, out_side, out_back, side_low, float(up.get("pos", Vector3(0, -1, 0)).y), skin, roof_ok,
+		cl.x, cl.y, HangarDressing.arch_height(cl.x), cam_ok]]

@@ -734,11 +734,12 @@ static func open_doors(h: Node3D) -> int:
 		leaf.position.x += dx
 		leaf.set_meta("opened", true)
 		moved += 1
+	# M4.11 (S1): nur die als Torflügel markierten Formen – die Torpfeiler sind genauso breit (5,6 m) und lagen vorher
+	# mit im Filter (je ein 5,6-m-Loch neben dem Tor).
 	var body := h.get_node_or_null("HangarCollision") as StaticBody3D
 	if body != null:
-		for cs: CollisionShape3D in body.get_children():
-			var bs := cs.shape as BoxShape3D
-			if bs != null and is_equal_approx(bs.size.x, AirfieldOps.HANGAR_LEAF_HALF * 2.0) and cs.position.z < AirfieldOps.HANGAR_FRONT_Z + 0.5:
+		for cs in body.get_children():
+			if cs.has_meta("door_leaf"):
 				body.remove_child(cs)
 				cs.queue_free()
 	return moved

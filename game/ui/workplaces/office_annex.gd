@@ -331,32 +331,11 @@ static func open_back_wall(hall: Node3D) -> bool:
 	mi.material_override = src.material_override if src.material_override != null else src.mesh.surface_get_material(0)
 	hall.add_child(mi)
 	src.visible = false
-	# Kollision: Rückwand-Box durch zwei Teile und den Sturz ersetzen
+	# M4.11: Rückwand-Streifen (bis Bogenhöhe) mit Türöffnung neu aufbauen
 	var body := hall.get_node_or_null("HangarCollision") as StaticBody3D
 	if body != null:
-		for cs: CollisionShape3D in body.get_children():
-			var bs := cs.shape as BoxShape3D
-			if bs != null and absf(cs.position.z - AirfieldOps.HANGAR_BACK_Z) < 0.01 and bs.size.x > AirfieldOps.HANGAR_HALF_W:
-				var full := bs.size
-				var c0 := cs.position
-				cs.queue_free()
-				body.remove_child(cs)
-				var hw := AirfieldOps.HANGAR_HALF_W
-				for s in [-1.0, 1.0]:
-					_box_shape(body, Vector3(hw - dh, full.y, full.z), Vector3(s * (dh + (hw - dh) * 0.5), c0.y, c0.z))
-				_box_shape(body, Vector3(dh * 2.0, full.y - dy, full.z), Vector3(0, dy + (full.y - dy) * 0.5, c0.z))
-				break
+		AirfieldOps.add_back_wall(body, dh, dy)
 	return true
-
-
-static func _box_shape(body: StaticBody3D, size: Vector3, pos: Vector3) -> void:
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = size
-	cs.shape = bs
-	cs.position = pos
-	cs.name = "Rueckwand_%d" % body.get_child_count()
-	body.add_child(cs)
 
 
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, flip: bool) -> void:
