@@ -49,6 +49,7 @@ Gegen die sichtbare Texturwiederholung am Boden. Nur Shader, keine neuen Dateien
 
 - **Offen:** Auf dem Tester-PC unter Forward+ ansehen (Bilder nur OpenGL/llvmpipe). Flimmern in Bewegung ist nicht geprüft, nur durch Aufbau begrenzt (`textureGrad`, Mips, Ausblenden mit der Entfernung).
 - Bilder `docs/screens_grafik/noise_*` (`tools/screenshot_noise.gd`, 1280 × 720, ohne Vegetation).
+- **Tests:** fast 792/792 (mit main 0b0bc02), `tools/shader_check.gd` ohne Shaderfehler.
 
 ## Piloten-Karriere (Branch ki-mitspieler, `docs/piloten_karriere_plan.md`, PO-Antworten 25.12.2026)
 
