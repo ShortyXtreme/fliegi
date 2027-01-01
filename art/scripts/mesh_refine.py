@@ -144,9 +144,11 @@ def _merge_weights(Ja, Wa, Jb, Wb):
     return Jo, Wo
 
 
-def subdivide(items, alpha=ALPHA, pos_tol=2e-5, nrm_tol=2e-3):
+def subdivide(items, alpha=ALPHA, pos_tol=2e-5, nrm_tol=2e-3, clamp=True):
     """items: Liste von dicts {d: Attribute, I: Dreiecke (m,3), M: Modellmatrix 4x4}.
-    Teilt alle gemeinsam (Kanten im Modellraum verschweißt). Ändert d und I in den items."""
+    Teilt alle gemeinsam (Kanten im Modellraum verschweißt). Ändert d und I in den items.
+    clamp: neue Punkte bleiben in der alten Box des Netzes (Maße für Wegsuche/Kollision/Stellplatz
+    bleiben bitgleich)."""
     if not items:
         return
     # Modellraum-Positionen/Normalen und globale Punkt-Ids
@@ -246,6 +248,13 @@ def subdivide(items, alpha=ALPHA, pos_tol=2e-5, nrm_tol=2e-3):
         e0 += 3 * m
         Minv = np.linalg.inv(it["M"])
         newP = mid[gk] @ Minv[:3, :3].T + Minv[:3, 3]
+        if clamp:
+            used = np.unique(I)
+            lo_, hi_ = d["POSITION"][used].min(0), d["POSITION"][used].max(0)
+            newP = np.clip(newP, lo_, hi_)
+        # größte Verschiebung gegenüber der geraden Kante (Nutzen der Stufe, Modellmaß)
+        lin_l = (d["POSITION"][ua] + d["POSITION"][ub]) * 0.5
+        it["disp"] = float(np.max(np.linalg.norm((newP - lin_l) @ it["M"][:3, :3].T, axis=1))) if len(ua) else 0.0
         nd = {}
         for name, arr in d.items():
             if name == "POSITION":
@@ -275,6 +284,42 @@ def subdivide(items, alpha=ALPHA, pos_tol=2e-5, nrm_tol=2e-3):
         it["d"] = nd
         it["I"] = np.concatenate([np.stack([a, ab, ca], 1), np.stack([ab, b, bc], 1),
                                   np.stack([ca, bc, c], 1), np.stack([ab, bc, ca], 1)])
+
+
+def smooth_normals(d, I, angle_deg=35.0, pos_tol=2e-5):
+    """Kantig gebaute Bögen (flache Felder) weich schattieren: Normale je Punkt = Mittel der
+    Flächennormalen am selben Ort, die weniger als angle_deg von der eigenen abweichen.
+    Harte Kanten (größere Winkel) bleiben hart. Danach rundet subdivide() den Umriss."""
+    P, N = d["POSITION"], d["NORMAL"]
+    fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    area = np.linalg.norm(fn, axis=1, keepdims=True)
+    fnn = fn / np.maximum(area, 1e-12)
+    _, pid = np.unique(np.round(P / pos_tol).astype(np.int64), axis=0, return_inverse=True)
+    pid = pid.reshape(-1)
+    cosl = math.cos(math.radians(angle_deg))
+    # je Ortspunkt: Liste der Flächen
+    corner_p = pid[I.reshape(-1)]
+    corner_f = np.repeat(np.arange(len(I)), 3)
+    order = np.argsort(corner_p, kind="stable")
+    cp, cf = corner_p[order], corner_f[order]
+    starts = np.searchsorted(cp, np.arange(pid.max() + 1))
+    ends = np.searchsorted(cp, np.arange(pid.max() + 1), side="right")
+    newN = N.copy()
+    for v in range(len(P)):
+        fs = cf[starts[pid[v]]:ends[pid[v]]]
+        if len(fs) == 0:
+            continue
+        ok = fnn[fs] @ N[v] > cosl
+        if ok.any():
+            acc_ = (fnn[fs][ok] * area[fs][ok]).sum(0)
+            ln = np.linalg.norm(acc_)
+            if ln > 1e-12:
+                newN[v] = acc_ / ln
+    d["NORMAL"] = newN
+    if "TANGENT" in d:
+        T = d["TANGENT"]
+        t3 = _norm(T[:, :3] - np.sum(T[:, :3] * newN, 1, keepdims=True) * newN)
+        d["TANGENT"] = np.concatenate([t3, T[:, 3:]], 1)
 
 
 def isolated(items, group, pos_tol=2e-5):

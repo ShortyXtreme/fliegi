@@ -278,9 +278,8 @@ static func _solid(root: Node3D, c: Vector3, size: Vector3, coll: bool) -> void:
 static func drum(root: Node3D, p: Vector3, rng: RandomNumberGenerator) -> void:
 	var cols := [Color(0.25, 0.30, 0.22), Color(0.45, 0.14, 0.10), Color(0.18, 0.22, 0.32), Color(0.5, 0.42, 0.2)]
 	var m := HallProps.mat("fass_%d" % rng.randi_range(0, 3), cols[rng.randi_range(0, 3)], 0.6, 0.4)
-	HallProps.cyl(root, 0.29, 0.29, 0.88, m, p + Vector3(0, 0.44 + FLOOR_Y, 0))
-	for y in [0.2, 0.68]:
-		HallProps.cyl(root, 0.3, 0.3, 0.03, HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6), p + Vector3(0, y + FLOOR_Y, 0))
+	# Grafik „High-Poly + LOD“: Fass mit Sicken und Falzrändern (vorher Zylinder mit zwei Ringen)
+	HallProps.shape(root, MeshShapes.barrel(0.29, 0.88), m, p + Vector3(0, 0.44 + FLOOR_Y, 0))
 
 
 static func drums(root: Node3D, c: Vector3, n: int, rng: RandomNumberGenerator, coll: bool) -> void:
@@ -376,8 +375,10 @@ static func engine_stand(root: Node3D, c: Vector3, yaw: float, coll: bool) -> vo
 static func tires(root: Node3D, c: Vector3, n: int, coll: bool) -> void:
 	var tm := HallProps.mat("reifen", Color(0.06, 0.06, 0.06), 0.9)
 	for i in n:
-		HallProps.cyl(root, 0.36, 0.36, 0.17, tm, c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
-		HallProps.cyl(root, 0.14, 0.14, 0.175, HallProps.mat("felge", Color(0.4, 0.4, 0.38), 0.5, 0.7), c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
+		# Grafik „High-Poly + LOD“: Reifen mit Flanken und Stollen, Felge mit Bolzen
+		HallProps.shape(root, MeshShapes.tyre(0.36, 0.17), tm, c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
+		HallProps.shape(root, MeshShapes.rim(0.2, 0.15), HallProps.mat("felge", Color(0.4, 0.4, 0.38), 0.5, 0.7),
+				c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
 	_solid(root, c + Vector3(0, n * 0.09, 0), Vector3(0.8, n * 0.18, 0.8), coll)
 
 
@@ -395,8 +396,11 @@ static func crates(root: Node3D, c: Vector3, nx: int, nz: int, ny: int, rng: Ran
 static func cable_drum(root: Node3D, c: Vector3) -> void:
 	var wm := HallProps.wood("trommel", Color(0.50, 0.36, 0.22), 2.0)
 	for sz in [-0.3, 0.3]:
-		HallProps.cyl(root, 0.55, 0.55, 0.05, wm, c + Vector3(0, FLOOR_Y + 0.55, sz), Vector3(PI * 0.5, 0, 0))
-	HallProps.cyl(root, 0.4, 0.4, 0.55, HallProps.mat("kabel", Color(0.05, 0.05, 0.05)), c + Vector3(0, FLOOR_Y + 0.55, 0), Vector3(PI * 0.5, 0, 0))
+		HallProps.shape(root, MeshShapes.disc(0.55, 0.05), wm, c + Vector3(0, FLOOR_Y + 0.55, sz), Vector3(PI * 0.5, 0, 0))
+	HallProps.shape(root, MeshShapes.coil(0.4, 0.55), HallProps.mat("kabel", Color(0.05, 0.05, 0.05)), c + Vector3(0, FLOOR_Y + 0.55, 0),
+			Vector3(PI * 0.5, 0, 0))
+	HallProps.cyl(root, 0.09, 0.09, 0.66, HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6), c + Vector3(0, FLOOR_Y + 0.55, 0),
+			Vector3(PI * 0.5, 0, 0))
 
 
 static func extinguisher(root: Node3D, c: Vector3, yaw: float) -> void:

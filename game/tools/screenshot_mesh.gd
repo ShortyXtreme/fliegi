@@ -5,7 +5,8 @@ extends "res://tools/screenshot_g9.gd"
 ##   --resolution 1280x720 --script res://tools/screenshot_mesh.gd -- <ausgabeordner> <präfix> [ansichten] [stufe 0..2]
 ## Umgebung DRAHT=1: Drahtgitter (Debug-Zeichnung) für die Dreiecksdichte.
 
-const VIEWS := ["flugzeug", "profil", "cockpit", "fahrwerk", "nah_motor", "nah_rad", "nah_heck", "schlepper", "crew", "halle", "halle_innen"]
+const VIEWS := ["flugzeug", "profil", "cockpit", "cockpit_offen", "fahrwerk", "nah_motor", "nah_rad", "nah_heck", "nah_trimm",
+	"schlepper", "tankwagen", "crew", "halle", "halle_innen"]
 
 
 func _run() -> void:
@@ -77,7 +78,14 @@ func _view_schlepper() -> void:
 	t.position = Vector3(-0.6, 0, -2.6)
 	t.rotation.y = 0.9
 	sun.rotation_degrees = Vector3(-45, -150, 0)
-	_look(Vector3(-4.4, 1.9, -6.2), Vector3(0.2, 0.8, -0.8), 50.0)
+	_look(Vector3(-3.2, 1.7, -4.9), Vector3(-0.2, 0.75, -2.0), 50.0)
+
+
+func _view_tankwagen() -> void:
+	_ground()
+	_vehicle("fuel_truck", Vector3(0, 0, 0), deg_to_rad(112.0))
+	sun.rotation_degrees = Vector3(-40, -150, 0)
+	_look(Vector3(-2.6, 1.3, -3.6), Vector3(-0.4, 0.7, -1.2), 50.0)
 
 
 func _view_crew() -> void:
@@ -87,13 +95,13 @@ func _view_crew() -> void:
 		var m: Node3D = (load("res://assets/ground/crew_mechanic.glb") as PackedScene).instantiate()
 		scene.add_child(m)
 		m.position = Vector3((i - 1) * 0.95, 0, 0)
-		m.rotation.y = PI + (i - 1) * 0.5
+		m.rotation.y = (i - 1) * 0.5
 		var ap: AnimationPlayer = m.find_child("AnimationPlayer", true, false)
 		if ap != null and ap.has_animation(names[i]):
 			ap.play(names[i])
 			ap.seek(ap.current_animation_length * 0.3, true)
 			ap.pause()
-	sun.rotation_degrees = Vector3(-40, -160, 0)
+	sun.rotation_degrees = Vector3(-40, 20, 0)
 	_look(Vector3(0.4, 1.35, -3.0), Vector3(0, 1.0, 0), 45.0)
 
 

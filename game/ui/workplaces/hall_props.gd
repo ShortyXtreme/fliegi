@@ -64,13 +64,27 @@ static func cyl(parent: Node3D, r_top: float, r_bottom: float, h: float, m: Mate
 	c.top_radius = r_top
 	c.bottom_radius = r_bottom
 	c.height = h
-	c.radial_segments = 16
+	c.radial_segments = 28   # Grafik „High-Poly + LOD“: vorher 16 (Fässer, Lampen, Rohre sichtbar eckig)
 	c.rings = 1
 	mi.mesh = c
 	mi.material_override = m
 	mi.position = pos
 	mi.rotation = rot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Grafik „High-Poly + LOD“: Netz aus MeshShapes (Fass, Reifen, Felge …) wie cyl() platzieren; wird von merge_static
+## wie ein PrimitiveMesh zusammengefasst.
+static func shape(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, shadow := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta(&"merge", true)
 	parent.add_child(mi)
 	return mi
 
@@ -605,7 +619,8 @@ static func merge_static(root: Node3D) -> int:
 	var groups := {}
 	var removed := 0
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if mi.has_meta("keep") or not (mi.mesh is PrimitiveMesh) or mi.material_override == null or not mi.visible:
+		if mi.has_meta("keep") or not (mi.mesh is PrimitiveMesh or mi.has_meta(&"merge")) or mi.material_override == null \
+				or not mi.visible:
 			continue
 		var skip := false
 		var xf := Transform3D()
@@ -624,7 +639,7 @@ static func merge_static(root: Node3D) -> int:
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			groups[key] = {st = st, mat = mi.material_override, shadow = mi.cast_shadow}
-		var arr := (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+		var arr := (mi.mesh as PrimitiveMesh).get_mesh_arrays() if mi.mesh is PrimitiveMesh else mi.mesh.surface_get_arrays(0)
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		(groups[key].st as SurfaceTool).append_from(am, 0, xf)

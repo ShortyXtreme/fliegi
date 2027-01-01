@@ -55,15 +55,17 @@ func _build_model() -> void:
 	var leather := HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7)
 	var glass := HallProps.mat("lampenglas", Color(0.85, 0.82, 0.7), 0.2, 0.0, Color(0.15, 0.14, 0.1))
 	HallProps.box(self, Vector3(0.8, 0.18, 2.75), iron, Vector3(0, 0.52, 0.08), Vector3.ZERO, true)       # Rahmen
-	HallProps.box(self, Vector3(0.86, 0.6, 1.45), paint, Vector3(0, 0.95, -0.62), Vector3.ZERO, true)    # Motorhaube
-	HallProps.box(self, Vector3(0.66, 0.1, 1.42), paint, Vector3(0, 1.3, -0.62), Vector3.ZERO, true)     # Haubenrücken
+	# Grafik „High-Poly + LOD“: Haube, Kühler, Sitz mit gerundeten Kanten, Räder mit Flanken/Stollen/Felge,
+	# gewölbte Kotflügel, Lenkrad als Ring, Scheinwerfer als Schale (Kollision unverändert: Box SIZE)
+	HallProps.shape(self, MeshShapes.rounded_box(Vector3(0.86, 0.6, 1.45), 0.07), paint, Vector3(0, 0.95, -0.62), Vector3.ZERO, true)
+	HallProps.shape(self, MeshShapes.rounded_box(Vector3(0.66, 0.12, 1.42), 0.05), paint, Vector3(0, 1.29, -0.62), Vector3.ZERO, true)
 	for sx in [-1.0, 1.0]:
 		for k in 4:
 			HallProps.box(self, Vector3(0.01, 0.3, 0.05), paint_d, Vector3(sx * 0.435, 1.0, -0.95 + k * 0.14))   # Lüftungsschlitze
-		HallProps.cyl(self, 0.09, 0.09, 0.08, iron, Vector3(sx * 0.5, 1.12, -1.28), Vector3(PI * 0.5, 0, 0))   # Scheinwerfer
-		HallProps.cyl(self, 0.075, 0.075, 0.02, glass, Vector3(sx * 0.5, 1.12, -1.33), Vector3(PI * 0.5, 0, 0))
+		HallProps.shape(self, MeshShapes.lamp(0.094, 0.09), iron, Vector3(sx * 0.5, 1.12, -1.28), Vector3(-PI * 0.5, 0, 0))   # Scheinwerfer
+		HallProps.shape(self, MeshShapes.disc(0.08, 0.02), glass, Vector3(sx * 0.5, 1.12, -1.322), Vector3(PI * 0.5, 0, 0))
 		HallProps.box(self, Vector3(0.05, 0.05, 0.2), iron, Vector3(sx * 0.47, 1.12, -1.18))
-	HallProps.box(self, Vector3(0.9, 0.72, 0.07), iron, Vector3(0, 0.95, -1.37), Vector3.ZERO, true)     # Kühler
+	HallProps.shape(self, MeshShapes.rounded_box(Vector3(0.9, 0.72, 0.07), 0.03, 2), iron, Vector3(0, 0.95, -1.37), Vector3.ZERO, true)   # Kühler
 	for k in 7:
 		HallProps.box(self, Vector3(0.025, 0.6, 0.02), steel, Vector3(-0.33 + k * 0.11, 0.95, -1.41))     # Grillstäbe
 	HallProps.cyl(self, 0.05, 0.05, 0.06, steel, Vector3(0, 1.38, -1.2))                                  # Kühlerdeckel
@@ -71,25 +73,31 @@ func _build_model() -> void:
 	HallProps.cyl(self, 0.07, 0.05, 0.08, iron, Vector3(-0.28, 2.17, -1.0))
 	# Räder: vorn klein, hinten groß (mit Felge), Achsen
 	for sx in [-1.0, 1.0]:
-		HallProps.cyl(self, 0.34, 0.34, 0.16, _tyre_mat(tyre, 0.34), Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
-		HallProps.cyl(self, 0.17, 0.17, 0.17, rim, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
-		HallProps.cyl(self, 0.58, 0.58, 0.3, _tyre_mat(tyre, 0.58), Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
-		HallProps.cyl(self, 0.3, 0.3, 0.31, rim, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
-		# Kotflügel über dem Hinterrad (drei Bleche im Bogen)
-		HallProps.box(self, Vector3(0.36, 0.035, 0.62), paint, Vector3(sx * 0.72, 1.24, 0.72))
-		HallProps.box(self, Vector3(0.36, 0.035, 0.42), paint, Vector3(sx * 0.72, 1.06, 0.2), Vector3(-0.75, 0, 0))
-		HallProps.box(self, Vector3(0.36, 0.035, 0.42), paint, Vector3(sx * 0.72, 1.06, 1.24), Vector3(0.75, 0, 0))
+		HallProps.shape(self, MeshShapes.tyre(0.34, 0.16, 36), _tyre_mat(tyre, 0.34), Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
+		HallProps.shape(self, MeshShapes.rim(0.2, 0.15), rim, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
+		HallProps.shape(self, MeshShapes.tyre(0.58, 0.3, 48), _tyre_mat(tyre, 0.58), Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5), true)
+		HallProps.shape(self, MeshShapes.rim(0.33, 0.28, 8), rim, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
+		# Kotflügel über dem Hinterrad: gewölbtes Blech im Bogen
+		HallProps.shape(self, MeshShapes.fender(0.66, 0.36, 0.3, PI - 0.3, 0.02, 24), paint, Vector3(sx * 0.72, 0.58, 0.72), Vector3.ZERO, true)
 	HallProps.box(self, Vector3(1.0, 0.05, 0.08), iron, Vector3(0, 0.34, -0.95))                          # Vorderachse
 	HallProps.box(self, Vector3(1.15, 0.1, 0.12), iron, Vector3(0, 0.58, 0.72))                           # Hinterachse
 	HallProps.box(self, Vector3(1.0, 0.04, 0.62), HallProps.mat("riffelblech", Color(0.25, 0.25, 0.24), 0.5, 0.7),
 		Vector3(0, 0.62, 0.42))                                                                             # Trittblech
 	# Sitz auf Pfosten, Rückenlehne
 	HallProps.cyl(self, 0.04, 0.05, 0.42, iron, Vector3(0, 0.85, SEAT_Z))
-	HallProps.box(self, Vector3(0.48, 0.07, 0.42), leather, Vector3(0, SEAT_TOP - 0.035, SEAT_Z))
-	HallProps.box(self, Vector3(0.46, 0.3, 0.06), leather, Vector3(0, SEAT_TOP + 0.17, SEAT_Z + 0.24), Vector3(-0.2, 0, 0))
+	HallProps.shape(self, MeshShapes.rounded_box(Vector3(0.48, 0.07, 0.42), 0.03), leather, Vector3(0, SEAT_TOP - 0.035, SEAT_Z))
+	HallProps.shape(self, MeshShapes.rounded_box(Vector3(0.46, 0.3, 0.06), 0.025), leather, Vector3(0, SEAT_TOP + 0.17, SEAT_Z + 0.24),
+			Vector3(-0.2, 0, 0))
 	# Lenksäule schräg nach hinten oben, Lenkrad senkrecht zur Säule
 	HallProps.cyl(self, 0.03, 0.03, 0.62, iron, Vector3(0, 1.17, 0.22), Vector3(0.75, 0, 0))
-	HallProps.cyl(self, 0.19, 0.19, 0.03, iron, Vector3(0, 1.4, 0.43), Vector3(0.75, 0, 0))
+	var wheel := Node3D.new()
+	add_child(wheel)
+	wheel.position = Vector3(0, 1.4, 0.43)
+	wheel.rotation = Vector3(0.75, 0, 0)
+	HallProps.shape(wheel, MeshShapes.torus(0.175, 0.014), iron, Vector3.ZERO)
+	for k in 3:
+		var sp := HallProps.box(wheel, Vector3(0.17, 0.012, 0.02), iron, Vector3(cos(TAU * k / 3.0), 0, sin(TAU * k / 3.0)) * 0.085)
+		sp.rotation.y = -TAU * k / 3.0
 	HallProps.cyl(self, 0.03, 0.03, 0.035, steel, Vector3(0, 1.4, 0.43), Vector3(0.75, 0, 0))
 	# Zugmaul hinten
 	HallProps.box(self, Vector3(0.14, 0.14, 0.36), iron, Vector3(0, HITCH.y, HITCH.z - 0.2))
