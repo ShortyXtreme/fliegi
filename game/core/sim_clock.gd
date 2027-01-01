@@ -11,6 +11,9 @@ extends Node
 enum Phase { COMMANDS, PRODUCTION, CONVOY, BUILD, RESEARCH, INTEL, WAR_POWER, BRAINS, MATCH, REPORTS }
 
 const TICKS_PER_STEP := 60
+## M4.11: Namen der Phasen für die Ursachen-Marken der Bild-Spitzen (FrameProbe)
+const PHASE_NAMES := ["Befehle", "Produktion", "Kolonnen", "Bau", "Forschung", "Aufklärung", "Kriegskraft",
+	"KI-Führung", "Partie", "Meldungen"]
 
 ## Nach jedem Schritt (nach allen Teilnehmern). step_index beginnt bei 1.
 signal stepped(step_index: int)
@@ -104,8 +107,12 @@ func _step() -> void:
 	for s in _subs.duplicate():
 		var c: Callable = s.call
 		if c.is_valid():
+			var t0 := Time.get_ticks_usec()
 			c.call(step_index)
+			FrameProbe.add("Takt-" + PHASE_NAMES[s.phase], Time.get_ticks_usec() - t0)
+	var t1 := Time.get_ticks_usec()
 	stepped.emit(step_index)
+	FrameProbe.add("Takt-Folgen", Time.get_ticks_usec() - t1)
 
 
 func to_array() -> PackedInt64Array:

@@ -91,3 +91,16 @@ func test_l2_honor_board_reads_once() -> Array:
 	b.queue_free()
 	HonorRoll.path = old_path
 	return [t1.contains("Frühere Partien") and t1 == t2, "Text nach Löschen der Datei unverändert: %s" % (t1 == t2)]
+
+
+## Ruckler: lange Bilder bekommen benannte Anteile (Abschnitte ab SECTION_MS, Blöcke ab Schwelle).
+func test_frame_probe_sections() -> Array:
+	FrameProbe.clear()
+	FrameProbe.take()
+	FrameProbe.add("Wegsuche", 20000)
+	FrameProbe.add("Wegsuche", 11000)
+	FrameProbe.add("Takt-Bau", 500)
+	var marks := ", ".join(FrameProbe.take())
+	var empty := ", ".join(FrameProbe.take())
+	return [marks.contains("Wegsuche 31.0 ms") and not marks.contains("Takt-Bau") and not empty.contains("Wegsuche"),
+		"Marken: '%s', danach '%s'" % [marks, empty]]

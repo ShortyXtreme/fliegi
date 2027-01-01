@@ -189,7 +189,9 @@ func _exit_tree() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
 	think(dt)
+	FrameProbe.add("Bodenpersonal", Time.get_ticks_usec() - t0)
 
 
 func rules() -> GroundRules:

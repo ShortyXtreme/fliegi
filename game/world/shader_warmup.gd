@@ -3,7 +3,7 @@ extends Node3D
 ## M3.17 (Ruckler: in allen Testberichten Minimum ≈ 40 fps bei 140 fps im Mittel): Shader und
 ## Render-Pipelines von Effekten, die erst mitten im Spiel zum ersten Mal sichtbar werden
 ## (Rauch, Flammen, Dampf, Explosion mit Krater-Decal und Licht, Wasserfontäne, Treffer-Funken,
-## Staub, Fallschirm mit Pilot, Abstellplatz-Marke), vorab einmal zeichnen. Ohne Vorwärmen kompiliert
+## Staub, Fallschirm mit Pilot, Abstellplatz-Marke; M4.11: Blechfetzen und verbranntes Wrack), vorab einmal zeichnen. Ohne Vorwärmen kompiliert
 ## der Treiber sie im ersten Bild, in dem sie zu sehen sind – eine Einzelbild-Spitze.
 ##
 ## Ablauf: beim Spielstart ein Knoten FRAMES Bilder lang 6 m vor der Kamera, winzig skaliert
@@ -22,7 +22,8 @@ var compiled := 0
 var _wfx: Node
 
 
-static func run(parent: Node, camera: Camera3D, weapon_fx: Node = null) -> ShaderWarmup:
+## wreck_source: ein Flugzeug (AircraftVisual.model_root), dessen Kopie als Wrack vorgewärmt wird.
+static func run(parent: Node, camera: Camera3D, weapon_fx: Node = null, wreck_source: Aircraft = null) -> ShaderWarmup:
 	if DisplayServer.get_name() == "headless" or parent == null or camera == null:
 		return null
 	var w := ShaderWarmup.new()
@@ -31,7 +32,20 @@ static func run(parent: Node, camera: Camera3D, weapon_fx: Node = null) -> Shade
 	w.top_level = true
 	parent.add_child(w)
 	w._build(weapon_fx)
+	w._build_wreck(wreck_source)
 	return w
+
+
+## M4.11: Aufschlag mit Trümmern – Blechfetzen und die verbrannte Haut sind eigene Pipelines
+## (gemessen: +7 und +2 beim ersten Absturz).
+func _build_wreck(source: Aircraft) -> void:
+	WreckLook.scatter(self, global_position, true, 5, 6)
+	if source == null or source.visual == null or source.visual.model_root == null:
+		return
+	var model := source.visual.model_root.duplicate() as Node3D
+	add_child(model)
+	model.position = Vector3(0.0, 0.3, 0.0)
+	WreckLook.apply(model, true, 5)
 
 
 func _build(weapon_fx: Node) -> void:
