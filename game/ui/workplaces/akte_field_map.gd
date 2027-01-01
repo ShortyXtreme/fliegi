@@ -652,7 +652,7 @@ static func draw_sheet(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 	yy = mr.end.y + 8.0
 	# Legende
 	var lx := x
-	var items := [["Halle", &"hangar"], ["Lager", &"fuel_store"], ["Flak", &"flak_position"], ["Bauplatz", &"slot"], ["Schaden", &"damage"], ["im Bau", &"build"], ["Feuer frei", &"sector"], ["Posten", &"post"]]
+	var items := [["Lager", &"fuel_store"], ["Flak", &"flak_position"], ["Bauplatz", &"slot"], ["Schaden", &"damage"], ["im Bau", &"build"], ["Feuer frei", &"sector"], ["Posten", &"post"]]
 	for e in items:
 		var sr := Rect2(Vector2(lx, yy + 1), Vector2(14, 10))
 		match e[1]:

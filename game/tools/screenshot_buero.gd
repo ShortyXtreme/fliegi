@@ -241,7 +241,7 @@ func _desk(nm: String, place: StringName, role: int) -> void:
 			p.akte.carry = {}
 			p.map_input("zoom", 1)
 			p.map_input("zoom", 1)
-			p.map_input("pan", Vector2(-150, 40))
+			p.map_input("pan", Vector2(420, -90))
 			await _wait(0.4)
 			await _shot("%s_%d_zoom" % [nm, i + 1])
 			for k in ["industrie", "holz", "werk"]:

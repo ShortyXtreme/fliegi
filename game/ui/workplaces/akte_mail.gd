@@ -53,6 +53,7 @@ static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: floa
 			f.draw_rect(br, OperationsFile.INK_SOFT, false, 1.0)
 			f.txt(f.font_head, br.position + Vector2(0, 15), String(ch.label), HORIZONTAL_ALIGNMENT_CENTER, tw, 11, OperationsFile.INK)
 			f.spot("korb:%d:%d" % [int(e.id), k], br, {cmd = ch.cmd, label = "%s: %s" % [ch.label, e.label],
+				detail = {kind = &"lines", title = "Eingangskorb", sub = String(e.label), lines = ["Frist %d s – danach entscheidet die KI" % int(left), "Enter / A: %s" % ch.label]},
 				hint = "%s – %s" % [e.label, ch.label]})
 			bx += tw + 6.0
 		yy += h + 8.0
@@ -78,6 +79,8 @@ static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: floa
 		for k in mini(parts.size(), 2):
 			f.txt(f.font_type, lr.position + Vector2(10, 19 + k * 15), parts[k], HORIZONTAL_ALIGNMENT_LEFT, cw - 20, 11, OperationsFile.INK)
 		f.draw_set_transform(Vector2.ZERO)
-		f.spot("zettel:%d" % i, r, {cmd = s.cmd, label = String(s.label),
+		f.spot("zettel:%d" % i, r, {cmd = s.cmd, label = String(s.label), detail = {kind = &"lines", title = "Laufzettel", sub = txt,
+			lines = ["Enter / A: Zettel abschicken (Feldtelefon klingelt dort)", "Hält niemand die Rolle, erledigt die KI ihn nach kurzer Zeit",
+				"Das Ergebnis kommt als Funkmeldung zurück"]},
 			hint = "%s – Enter / A schickt den Zettel; die KI erledigt ihn, wenn niemand die Rolle hält" % s.label})
 	return yy + ceili(slips.size() / 2.0) * 58.0
