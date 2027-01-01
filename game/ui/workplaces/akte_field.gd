@@ -21,7 +21,7 @@ static func fill(out: Dictionary, view: NationView, now_s: float, opts: Dictiona
 	var holder := bool(opts.get("holder", false))
 	out.pages = PAGES.duplicate()
 	out.sections.append(AkteFieldMap.build(view, holder, opts.get("ui", {})))       # M4.13 v2: Lageplan
-	var bl := build_list(view)
+	var bl := build_list(view, holder)
 	bl.page = 2
 	out.sections.append(bl)
 	out.sections.append(flak(view, holder))
@@ -38,8 +38,8 @@ static func _queued_targets(n: int) -> Dictionary:
 
 
 ## Bauliste mit Fortschritt (Arbeit / Dauer) und Sperrgrund.
-static func build_list(view: NationView) -> Dictionary:
-	var sec := {kind = &"buildlist", page = 0, title = "Bauliste", orders = []}
+static func build_list(view: NationView, holder := false) -> Dictionary:
+	var sec := {kind = &"buildlist", page = 0, title = "Bauliste – Reihenfolge der Bautrupps", orders = []}
 	var bs := BuildService.current
 	var ne := view.own()
 	if bs == null or ne == null:
@@ -50,12 +50,24 @@ static func build_list(view: NationView) -> Dictionary:
 			what = ne.structure(o.target_id).def.display_name
 		elif o.def_id != &"":
 			var d := Economy.load_def(o.def_id)
-			what = "%s (Bauplatz %s)" % [d.display_name if d != null else String(o.def_id), o.site_id]
+			what = "%s (Bauplatz %s)" % [d.display_name if d != null else String(o.def_id), slot_name(String(o.site_id)).trim_prefix("Nr. ")]
 		var cost := bs.cost_of(view.nation_id, o)
 		var dur: float = float(cost[0]) if not cost.is_empty() else 0.0
 		sec.orders.append({id = o.id, text = "%s: %s" % [KIND_NAMES[clampi(o.kind, 0, 4)], what],
 			state = STATE_NAMES[clampi(o.state, 0, 5)], blocked = String(BLOCK_NAMES.get(o.blocked_reason, "")),
 			frac = clampf(o.work_done_s / dur, 0.0, 1.0) if dur > 0.0 else 0.0, minutes = ceili(maxf(dur - o.work_done_s, 0.0) / 60.0)})
+	# M4.13 v2: „nach oben“ und „streichen“ je Zeile (statt Knopfliste in der Mappe)
+	if holder:
+		var q: Array = bs.queue_of(view.nation_id)
+		var ids := q.map(func(o): return o.id)
+		for i in sec.orders.size():
+			var row: Dictionary = sec.orders[i]
+			row.cancel = RoleCommand.make(RoleCommand.CANCEL_BUILD, {order_id = row.id})
+			if i > 0:
+				var up := ids.duplicate()
+				up[i] = ids[i - 1]
+				up[i - 1] = ids[i]
+				row.up = RoleCommand.make(RoleCommand.REORDER_BUILD, {ids = up})
 	return sec
 
 
@@ -127,21 +139,37 @@ static func _draw_buildlist(f: OperationsFile, sec: Dictionary, x: float, y: flo
 	if orders.is_empty():
 		f.txt(f.font_type, Vector2(x, y + 18), "Keine Aufträge.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return y + 24.0
-	var yy := y + 4.0
+	var yy := y + 8.0
 	for i in orders.size():
 		var o: Dictionary = orders[i]
-		if yy + 18.0 > y_max:
+		if yy + 52.0 > y_max:
 			break
-		yy += 18.0
-		f.txt(f.font_type, Vector2(x, yy), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK)
-		f.txt(f.font_type, Vector2(x + 22, yy), String(o.text), HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 12, OperationsFile.INK)
-		var bar := Rect2(Vector2(x + w * 0.56, yy - 10), Vector2(w * 0.2, 10))
-		f._hatch(Rect2(bar.position, Vector2(bar.size.x * float(o.frac), bar.size.y)), OperationsFile.GREEN_OK, 4.0)
-		f.draw_rect(bar, OperationsFile.INK, false, 1.0)
-		var st := String(o.blocked) if String(o.blocked) != "" else ("%s, noch %d min" % [o.state, int(o.minutes)])
-		f.txt(f.font_type, Vector2(bar.end.x + 6, yy), st, HORIZONTAL_ALIGNMENT_LEFT, x + w - bar.end.x - 6, 11,
+		var card := Rect2(Vector2(x, yy), Vector2(w, 46))
+		f.draw_rect(Rect2(card.position + Vector2(2, 2), card.size), Color(0, 0, 0, 0.08))
+		f.draw_rect(card, Color(0.99, 0.98, 0.94))
+		f.draw_rect(card, OperationsFile.INK_SOFT if String(o.blocked) == "" else OperationsFile.RED, false, 1.0)
+		f.txt(f.font_head, card.position + Vector2(10, 19), "%d.  %s" % [i + 1, o.text], HORIZONTAL_ALIGNMENT_LEFT, w * 0.62, 14, OperationsFile.INK)
+		var bar := Rect2(card.position + Vector2(10, 28), Vector2(w * 0.40, 8))
+		f.draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(o.frac), bar.size.y)), Color(OperationsFile.BLUE_PENCIL, 0.55))
+		f.draw_rect(bar, OperationsFile.INK_SOFT, false, 1.0)
+		var st := String(o.blocked) if String(o.blocked) != "" else ("%s · noch %d min" % [o.state, int(o.minutes)])
+		f.txt(f.font_type, Vector2(bar.end.x + 8, bar.end.y + 1), st, HORIZONTAL_ALIGNMENT_LEFT, w * 0.32, 11,
 			OperationsFile.RED if String(o.blocked) != "" else OperationsFile.INK_SOFT)
-	return yy + 6.0
+		var bx := card.end.x - 10.0
+		for pair in [["cancel", "STREICHEN", "bau_weg"], ["up", "NACH OBEN", "bau_hoch"]]:
+			if not o.has(pair[0]):
+				continue
+			var tw := f.font_head.get_string_size(String(pair[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0
+			bx -= tw
+			var br := Rect2(Vector2(bx, card.position.y + 8), Vector2(tw, 20))
+			f.draw_rect(br, OperationsFile.PAPER)
+			f.draw_rect(br, OperationsFile.INK_SOFT, false, 1.0)
+			f.txt(f.font_head, br.position + Vector2(0, 15), String(pair[1]), HORIZONTAL_ALIGNMENT_CENTER, tw, 11, OperationsFile.INK)
+			f.spot("%s:%d" % [pair[2], int(o.id)], br, {cmd = o[pair[0]], label = "%s: %s" % [String(pair[1]).capitalize(), o.text],
+				hint = "%s – %s" % [o.text, "Auftrag streichen (Bauholz bleibt im Lager)" if pair[0] == "cancel" else "eine Stelle früher bauen"]})
+			bx -= 6.0
+		yy = card.end.y + 8.0
+	return yy
 
 
 static func _draw_flak(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float) -> float:

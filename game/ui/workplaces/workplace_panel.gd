@@ -214,17 +214,18 @@ func refresh(force := false) -> void:
 		_board_box.add_child(x)
 	# M4.13: Titel, Status und „Was Sie hier tun“ stehen in Kopfleiste, Detailkarte und Tastenleiste – die Mappe
 	# enthält nur noch die Vordrucke (Wichtigstes zuerst: Eingangskorb, dann Tagesarbeit).
+	# M4.13 v2: Eingangskorb und Laufzettel stehen auf dem Blatt „Laufzettel“ der Akte
 	if not (c.inbox as Array).is_empty():
-		_group("Eingangskorb")
-		for e in c.inbox:
-			var l := Label.new()
-			l.theme_type_variation = &"Info"
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(maxf(_folder_box.custom_minimum_size.x - 10.0, 200.0), 0)
-			l.text = "%s (Frist %d s)" % [e.label, int(e.left_s)]
-			_folder_box.add_child(l)
-			for ch in e.choices:
-				_button(String(ch.label), ch.cmd, &"SlipButton", "Eingangskorb", String(e.label))
+		var jump := Button.new()
+		jump.text = "Eingangskorb: %d Zettel – Blatt „Laufzettel“" % (c.inbox as Array).size()
+		jump.theme_type_variation = &"SlipButton"
+		jump.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		jump.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		jump.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		jump.set_meta("group", "Eingangskorb")
+		jump.set_meta("hint", "Zettel anderer Rollen warten – Enter / A schlägt das Blatt auf")
+		jump.pressed.connect(func(): select_page((akte.sheet.get("pages", []) as Array).size() - 1))
+		_folder_box.add_child(jump)
 	var group := ""
 	for a in c.actions:
 		if String(a.group) != group:
@@ -232,10 +233,6 @@ func refresh(force := false) -> void:
 			_group(group)
 		_button(String(a.label), a.cmd, &"NoteButton" if group == "Vorschlag" else (&"SlipButton" if group == "Rückgängig" else &""), group,
 			String(a.get("hint", "")))
-	if not (c.slips as Array).is_empty():
-		_group("Laufzettel schreiben")
-		for s in c.slips:
-			_button(String(s.label), s.cmd, &"SlipButton", "Laufzettel schreiben", "Der Zettel geht in den Eingangskorb der anderen Rolle; die KI erledigt ihn, wenn niemand die Rolle hält.")
 	var close := Button.new()
 	close.text = "Schließen"
 	close.theme_type_variation = &"StampButton"

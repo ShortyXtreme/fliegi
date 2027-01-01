@@ -351,8 +351,9 @@ static func draw_map(ci: CanvasItem, sec: Dictionary, r: Rect2, carry: Dictionar
 	var crowd := _crowded_set(tf, sec)
 	for it in sec.get("items", []):
 		_draw_item(ci, tf, it, font, crowd.has(int(it.id)))
+	var used: Array = []
 	for p in sec.get("posts", []):
-		_draw_post(ci, r, tf, p, font)
+		_draw_post(ci, r, tf, p, font, used)
 	_north_and_scale(ci, r, tf, font)
 	ci.draw_rect(r, INK, false, 1.5)
 
@@ -378,8 +379,9 @@ static func _draw_airfield(ci: CanvasItem, tf: Dictionary, lay: Dictionary, font
 	var ap: Rect2 = lay.apron
 	if ap.size != Vector2.ZERO:
 		_poly_fill(ci, tf, [ap.position, Vector2(ap.end.x, ap.position.y), ap.end, Vector2(ap.position.x, ap.end.y)], SAND, Color(INK, 0.35), 1.0)
-		var ac := to_screen(tf, ap.get_center())
-		ci.draw_string(font, ac + Vector2(-40, 4), "VORFELD", HORIZONTAL_ALIGNMENT_CENTER, 80, 10, INK_SOFT)
+		if float(tf.s) > 0.7:
+			var ac := to_screen(tf, ap.get_center())
+			ci.draw_string(font, ac + Vector2(-40, 4), "VORFELD", HORIZONTAL_ALIGNMENT_CENTER, 80, 10, INK_SOFT)
 	for e in lay.taxi:
 		ci.draw_line(to_screen(tf, e[0]), to_screen(tf, e[1]), SAND.darkened(0.08), tw, true)
 	for p in lay.park:
@@ -520,7 +522,7 @@ static func symbol(ci: CanvasItem, r: Rect2, def: String, fill: Color, ink: Colo
 			ci.draw_line(r.position, r.end, Color(ink, 0.3), 0.8)
 
 
-static func _draw_post(ci: CanvasItem, r: Rect2, tf: Dictionary, p: Dictionary, font: Font) -> void:
+static func _draw_post(ci: CanvasItem, r: Rect2, tf: Dictionary, p: Dictionary, font: Font, used: Array) -> void:
 	var d := dir_screen(tf, p.dir as Vector2).normalized()
 	var c := r.get_center()
 	# Schnitt des Strahls mit dem Kartenrand
@@ -529,9 +531,14 @@ static func _draw_post(ci: CanvasItem, r: Rect2, tf: Dictionary, p: Dictionary, 
 	var q := c + d * minf(tx, ty)
 	var o := d.orthogonal()
 	ci.draw_colored_polygon(PackedVector2Array([q + d * 7.0, q - d * 4.0 + o * 5.0, q - d * 4.0 - o * 5.0]), GREEN)
-	var t := "%s · %d km" % [p.name, int(p.km)]
-	var tp := q - d * 14.0 + Vector2(-45, 4)
-	ci.draw_string(font, Vector2(clampf(tp.x, r.position.x + 2, r.end.x - 92), clampf(tp.y, r.position.y + 12, r.end.y - 4)), t, HORIZONTAL_ALIGNMENT_CENTER, 90, 10, GREEN)
+	var t := "%s · %d km" % [String(p.name).replace("Posten ", "P"), int(p.km)]
+	var tp := q - d * 16.0 + Vector2(-35, 4)
+	var lp := Vector2(clampf(tp.x, r.position.x + 2, r.end.x - 72), clampf(tp.y, r.position.y + 12, r.end.y - 4))
+	for u in used:
+		if (u as Vector2).distance_to(lp) < 60.0:
+			return                                  # Pfeil genügt, Beschriftung stünde auf einer anderen
+	used.append(lp)
+	ci.draw_string(font, lp, t, HORIZONTAL_ALIGNMENT_CENTER, 70, 10, GREEN)
 
 
 static func _north_and_scale(ci: CanvasItem, r: Rect2, tf: Dictionary, font: Font) -> void:
@@ -606,8 +613,18 @@ static func draw_sheet(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		f.draw_rect(r, OperationsFile.PAPER if bool(m.sel) else OperationsFile.MANILA)
 		f.draw_rect(r, OperationsFile.INK if bool(m.sel) else OperationsFile.MANILA_DARK, false, 1.5 if bool(m.sel) else 1.0)
 		f.txt(f.font_head, r.position + Vector2(11, 16), String(m.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK)
+		var det := {kind = &"lines", title = "Lageplan %s" % m.name, sub = "Enter / A: diese Karte zeigen", lines = []}
+		if bool(m.sel):
+			var hurt := (sec.items as Array).filter(func(it): return int(it.state) != Structure.State.INTACT).size()
+			var fr := (sec.slots as Array).filter(func(sl): return bool(sl.free)).size()
+			det.sub = "aufgeschlagen"
+			det.lines = ["%d Anlagen, davon %d beschädigt oder zerstört" % [(sec.items as Array).size(), hurt],
+				"%d freie Bauplätze (gestrichelt)" % fr, "Bauliste: %d Aufträge" % int(sec.orders),
+				"Zoom: + / − bzw. LT / RT, Mausrad · Verschieben: ⇧+Pfeile, rechter Stick, Ziehen"]
+			if hurt > 0:
+				det.lines[0] = "!" + String(det.lines[0])
 		f.spot("karte:%s" % m.key, r, {ui = {map = String(m.key), zoom = 1.0, pan_x = 0.0, pan_y = 0.0}, label = "Karte %s" % m.name,
-			hint = "Lageplan %s zeigen" % m.name})
+			hint = "Lageplan %s zeigen" % m.name, detail = det})
 		mx += tw + 6.0
 	# Zoom-Knöpfe rechts
 	var z := float(sec.get("zoom", 1.0))
@@ -634,7 +651,7 @@ static func draw_sheet(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 	yy = mr.end.y + 8.0
 	# Legende
 	var lx := x
-	var items := [["Halle/Werk", &"hangar"], ["Lager", &"fuel_store"], ["Flak", &"flak_position"], ["Bauplatz frei", &"slot"], ["Schaden", &"damage"], ["im Bau", &"build"], ["Sektor frei", &"sector"]]
+	var items := [["Halle", &"hangar"], ["Lager", &"fuel_store"], ["Flak", &"flak_position"], ["Bauplatz", &"slot"], ["Schaden", &"damage"], ["im Bau", &"build"], ["Feuer frei", &"sector"], ["Posten", &"post"]]
 	for e in items:
 		var sr := Rect2(Vector2(lx, yy + 1), Vector2(14, 10))
 		match e[1]:
@@ -650,11 +667,13 @@ static func draw_sheet(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 				_progress(f, Rect2(sr.position + Vector2(0, 3), Vector2(14, 4)), 0.6)
 			&"sector":
 				f.draw_arc(sr.get_center() + Vector2(0, 6), 8.0, -PI * 0.75, -PI * 0.25, 6, Color(RED, 0.75), 2.0, true)
+			&"post":
+				f.draw_colored_polygon(PackedVector2Array([sr.position + Vector2(14, 5), sr.position + Vector2(3, 0), sr.position + Vector2(3, 10)]), GREEN)
 			_:
 				symbol(f, sr, String(e[1]), ROOF, INK)
 		f.txt(f.font_type, Vector2(lx + 18, yy + 10), String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.INK_SOFT)
-		lx += 18.0 + f.font_type.get_string_size(String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
-	yy += 20.0
+		lx += 18.0 + f.font_type.get_string_size(String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 8.0
+	yy += 30.0
 	# Baukarten
 	if not chips.is_empty():
 		var cw := (w - 8.0 * (chips.size() - 1)) / chips.size()

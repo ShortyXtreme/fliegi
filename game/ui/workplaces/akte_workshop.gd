@@ -303,9 +303,9 @@ static func _draw_cards(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 			f.draw_rect(foot, OperationsFile.BLUE_PENCIL, false, 1.0)
 			f.txt(f.font_type, foot.position + Vector2(4, 12), "in Arbeit · %d %%" % roundi(float(c.progress) * 100.0), HORIZONTAL_ALIGNMENT_LEFT, foot.size.x - 8, 10, OperationsFile.BLUE_PENCIL)
 		elif c.has("cmd"):
-			f.draw_rect(foot, Color(0.99, 0.93, 0.90))
-			f.draw_rect(foot, OperationsFile.RED, false, 1.0)
-			f.txt(f.font_type, foot.position + Vector2(4, 12), "Enter: Vorschlag an die Lagebesprechung", HORIZONTAL_ALIGNMENT_LEFT, foot.size.x - 8, 10, OperationsFile.RED)
+			f.draw_rect(foot, OperationsFile.PAPER)
+			f.draw_rect(foot, OperationsFile.INK_SOFT, false, 1.0)
+			f.txt(f.font_type, foot.position + Vector2(4, 12), "Enter: vorschlagen", HORIZONTAL_ALIGNMENT_LEFT, foot.size.x - 8, 10, OperationsFile.INK)
 		elif String(c.state) == "done":
 			f.draw_set_transform(foot.position + Vector2(foot.size.x - 96, 12), deg_to_rad(-6.0))
 			f.draw_rect(Rect2(Vector2(-4, -13), Vector2(92, 18)), OperationsFile.GREEN_OK, false, 1.5)

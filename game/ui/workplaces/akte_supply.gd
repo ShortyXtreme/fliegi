@@ -11,7 +11,7 @@ extends RefCounted
 ## Nur Daten des Nachschubs (Workplaces.CATEGORIES: Lager, Kolonnen, Betriebe) – keine Feindlage. Bedienbar nur für den
 ## Inhaber der Rolle (opts.holder); alle Befehle laufen über Workplace.request → RoleService.submit.
 
-const PAGES := ["Lager", "Fahrplan", "Kolonne anlegen"]
+const PAGES := ["Lager", "Fahrplan", "Kolonne anlegen", "Betriebe"]
 ## M4.13 (docs/recherche_buero_ui.md Regeln 11–13): Fahrplan als Zeilen (Start → Ziel, Ladung, Lkw, Ankunft, Risiko),
 ## Kolonne in drei Schritten (Vorlage → Ziel → Ladung per Regler → Abfahrt), Engpass-Warnungen aus dem gemessenen
 ## Verbrauch („Flugbenzin Tanklager in ≈ 12 min leer“). Vorlage/Ziel/Menge sind nur Oberfläche (opts.ui).
@@ -55,8 +55,7 @@ static func fill(out: Dictionary, view: NationView, now_s: float, opts: Dictiona
 	out.sections.append(convoys(view, holder))
 	out.sections.append(priority(view, holder))
 	out.sections.append(new_convoy(view, holder, ui, now_s))
-	out.sections.append({kind = &"lines", title = "Betriebe und Engpässe", page = 2,
-		lines = Workplaces.category_lines(Workplaces.FACTORIES, view, now_s)})
+	out.sections.append(factories(view, holder))
 
 
 ## Lagersäulen (wie OperationsFile._stock_columns) mit Lagernamen; holder: Mindestmarke als Regler.
@@ -300,6 +299,77 @@ static func _loaded(c: Convoy) -> Dictionary:
 	return out
 
 
+## M4.13 v2: Betriebe als Tabelle (statt sieben Sonderschicht-Knöpfen in der Mappe): Werk, Betrieb/Engpass, Ausstoß,
+## Sonderschicht als Stempel je Zeile; Munitionsfabrik mit Betriebsart-Wahl. Befehle EXTRA_SHIFT/SET_FACTORY_MODE.
+static func factories(view: NationView, holder: bool) -> Dictionary:
+	var sec := {kind = &"factories", title = "Betriebe – Ausstoß und Engpässe", page = 3, rows = [], modes = []}
+	var ne := view.own()
+	if ne == null:
+		return sec
+	for s in ne.structures:
+		if s.def == null or (s.def.outputs.is_empty() and s.def.modes.is_empty()):
+			continue
+		var b := ne.bottleneck(s.id)
+		var row := {id = s.id, name = s.def.display_name, state = s.state, reason = Bottleneck.text(b), ok = b == &"ok",
+			output = AkteFieldMap.output_text(ne, s) if s.state != Structure.State.DESTROYED else "–", shift = ne.shift_mul(s.id) > 1.0}
+		if holder and s.state != Structure.State.DESTROYED:
+			row.cmd = RoleCommand.make(RoleCommand.EXTRA_SHIFT, {structure_id = s.id})
+		sec.rows.append(row)
+	var f := ne.first_of(&"ammo_factory")
+	if f != null:
+		for m in f.def.modes:
+			var e := {id = String(m.id), name = Bottleneck.mode_text(StringName(m.id)), sel = StringName(m.id) == f.mode}
+			if holder and not bool(e.sel):
+				e.cmd = RoleCommand.make(RoleCommand.SET_FACTORY_MODE, {structure_id = f.id, mode = StringName(m.id)})
+			sec.modes.append(e)
+	return sec
+
+
+static func _draw_factories(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	var yy := y + 8.0
+	var cols := [[0.0, "Werk"], [0.27, "Betrieb"], [0.47, "Ausstoß je Minute"], [0.82, ""]]
+	for c in cols:
+		f.txt(f.font_type, Vector2(x + w * float(c[0]), yy + 8), String(c[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.INK_SOFT)
+	yy += 13.0
+	f.draw_line(Vector2(x, yy), Vector2(x + w, yy), OperationsFile.INK_SOFT, 1.0)
+	for r in sec.get("rows", []):
+		if yy + 30.0 > y_max:
+			break
+		var col := OperationsFile.INK if bool(r.ok) else OperationsFile.RED
+		f.txt(f.font_head, Vector2(x, yy + 19), String(r.name), HORIZONTAL_ALIGNMENT_LEFT, w * 0.26, 13, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(x + w * 0.27, yy + 19), String(r.reason), HORIZONTAL_ALIGNMENT_LEFT, w * 0.19, 11, col)
+		f.txt(f.font_type, Vector2(x + w * 0.47, yy + 19), String(r.output), HORIZONTAL_ALIGNMENT_LEFT, w * 0.34, 10, OperationsFile.INK)
+		var br := Rect2(Vector2(x + w * 0.82, yy + 5), Vector2(w * 0.18, 20))
+		if bool(r.shift):
+			f.txt(f.font_head, br.position + Vector2(0, 15), "SCHICHT LÄUFT", HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 11, OperationsFile.BLUE_PENCIL)
+		elif r.has("cmd"):
+			f.draw_rect(br, OperationsFile.PAPER)
+			f.draw_rect(br, OperationsFile.INK_SOFT, false, 1.0)
+			f.txt(f.font_head, br.position + Vector2(0, 15), "SONDERSCHICHT", HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 11, OperationsFile.INK)
+			f.spot("schicht:%d" % int(r.id), br, {cmd = r.cmd, label = "Sonderschicht: %s" % r.name,
+				hint = "Sonderschicht %s – Ausstoß kurz erhöht, danach eine Zeit lang gesenkt" % r.name,
+				detail = {kind = &"lines", title = String(r.name), sub = String(r.reason), lines = ["Ausstoß: %s" % r.output,
+					"Sonderschicht: erst mehr, danach eine Erholungszeit mit weniger Ausstoß", "Enter / A: Sonderschicht anordnen"]}})
+		yy += 30.0
+		f.draw_line(Vector2(x, yy), Vector2(x + w, yy), Color(OperationsFile.BLUE_PENCIL, 0.12), 1.0)
+	var modes: Array = sec.get("modes", [])
+	if modes.is_empty() or yy + 50.0 > y_max:
+		return yy
+	yy += 16.0
+	f.txt(f.font_head, Vector2(x, yy + 10), "MUNITIONSFABRIK – BETRIEBSART", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, OperationsFile.INK)
+	yy += 20.0
+	var mw := (w - 6.0 * (modes.size() - 1)) / modes.size()
+	for i in modes.size():
+		var m: Dictionary = modes[i]
+		var r := Rect2(Vector2(x + i * (mw + 6.0), yy), Vector2(mw, 26))
+		f.draw_rect(r, OperationsFile.PAPER if bool(m.sel) else OperationsFile.MANILA)
+		f.draw_rect(r, OperationsFile.INK if bool(m.sel) else OperationsFile.MANILA_DARK, false, 1.5 if bool(m.sel) else 1.0)
+		f.txt(f.font_head, r.position + Vector2(0, 18), String(m.name), HORIZONTAL_ALIGNMENT_CENTER, mw, 11, OperationsFile.INK)
+		if m.has("cmd"):
+			f.spot("betriebsart:%s" % m.id, r, {cmd = m.cmd, label = "Munitionsfabrik: %s" % m.name, hint = "Munitionsfabrik umstellen auf „%s“" % m.name})
+	return yy + 34.0
+
+
 ## Passende Vorlage für eine Ware (Engpass → Kolonne anlegen).
 static func tpl_for(g: StringName) -> String:
 	for t in TEMPLATES:
@@ -444,6 +514,8 @@ static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: floa
 			return _draw_timetable(f, sec, x, y, w, y_max)
 		&"newconvoy":
 			return _draw_new(f, sec, x, y, w, y_max)
+		&"factories":
+			return _draw_factories(f, sec, x, y, w, y_max)
 	return y
 
 
