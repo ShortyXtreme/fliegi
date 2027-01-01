@@ -624,6 +624,7 @@ func _anim(f: Fig, st: StringName) -> void:
 func _bubble(f: Fig, p: Persona, cam_local: Vector3) -> void:
 	var ro := CrewRoster.current
 	var t := ro.bubble_of(p.id, nation_id) if ro != null else ""
+	t = CrewVoice.shown(nation_id, p.id, t)   # KI-Sprache: Umformulierung, falls vorhanden (nur Anzeige)
 	var near := cam_local == Vector3.INF or cam_local.distance_to(f.root.position) < BUBBLE_RANGE
 	var show := t != "" and near
 	f.bubble.visible = show
@@ -639,12 +640,16 @@ func _bubble(f: Fig, p: Persona, cam_local: Vector3) -> void:
 
 
 ## Gemurmel zum Sprechzettel (nur in Hörweite der Kamera).
-func _on_said(nation: int, pid: int, _text: String, _concept: StringName) -> void:
+func _on_said(nation: int, pid: int, text: String, concept: StringName) -> void:
 	if nation != nation_id or not is_inside_tree():
 		return
 	var f: Fig = figs.get(pid, null)
 	if f == null or not f.root.visible:
 		return
+	var voice := CrewVoice.current if CrewVoice.enabled else null
+	var ro := CrewRoster.current
+	if voice != null and ro != null and ro.get_person(nation, pid) != null:   # Sprechzettel umformulieren lassen
+		voice.rephrase(nation, pid, concept, text, MatchSetup._voice_ctx(ro.get_person(nation, pid)), func(_t): pass)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam.global_position.distance_to(f.root.global_position) > MUMBLE_RANGE:
 		return

@@ -10,3 +10,10 @@ game/tests/diag/out*/
 .claude/
 # Python-Cache
 game/tools/__pycache__/
+# KI-Sprache: Plugin-Bibliotheken (> 100 MB) und Sprachmodelle nie ins Repo
+game/addons/nobodywho/*.dll
+game/addons/nobodywho/*.so
+game/addons/nobodywho/*.pdb
+game/addons/nobodywho/*.dylib
+*.gguf
+ki_sprache/

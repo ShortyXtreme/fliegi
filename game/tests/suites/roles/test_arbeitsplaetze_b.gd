@@ -163,9 +163,11 @@ func test_supply_office_m4_8() -> Array:
 	rs.request_take(1, B, S)
 	var d := OperationsFile.data(Workplaces.SUPPLY, view, 60.0, {holder = true, history = hist})
 	var text := var_to_str(d)
-	var data_ok: bool = d.form == "N 1" and d.pages == AkteSupply.PAGES and _kinds(d) == [&"stocks", &"stocks", &"history",
-		&"convoys", &"priority", &"lines"] and not text.contains("Raffinerie") and not text.contains("Feindziel") \
-		and guest_inter == 0 and _interactive(d) > 5 and (_sections(d, 0)[2].series as Array).size() >= 2
+	# M4.13: dazu Engpässe (Blatt 1), Fahrplan (Blatt 2) und „Kolonne anlegen“ (Blatt 3)
+	var hist_sec: Dictionary = (d.sections as Array).filter(func(x): return x.kind == &"history")[0]
+	var data_ok: bool = d.form == "N 1" and d.pages == AkteSupply.PAGES and _kinds(d) == [&"alerts", &"stocks", &"stocks", &"history",
+		&"timetable", &"convoys", &"priority", &"newconvoy", &"lines"] and not text.contains("Raffinerie") and not text.contains("Feindziel") \
+		and guest_inter == 0 and _interactive(d) > 5 and (hist_sec.series as Array).size() >= 2
 	var w := await _open(Workplaces.SUPPLY)
 	var p: WorkplacePanel = w.panel
 	await _step(2)
@@ -217,7 +219,7 @@ func test_supply_office_m4_8() -> Array:
 	var ok: bool = data_ok and first_is_spot and min_ok and on_page1 and picked and carrying and dropped and bool(disp.get("ok", false)) \
 		and int(disp.get("peer", 0)) == 1 and moving and flag_shown and prio_ok and bonus_ok and esc_drop and chalk_mine and chalk_other
 	return [ok, "Daten %s [%s %s %s %s] (Gast %d Stellen), erste Stelle markiert %s, Mindest %d → %d %s, Blatt 2 %s, Kasten %s/%s → Strecke %s %s fährt %s Fähnchen %s, Rang %s %s (%s), Esc %s, Kreide %s/%s" % [
-		data_ok, d.form, _kinds(d), _interactive(d), (_sections(d, 0)[2].series as Array).size(), guest_inter, first_is_spot, min0, min1, min_ok, on_page1, picked, carrying, dropped, disp, moving, flag_shown,
+		data_ok, d.form, _kinds(d), _interactive(d), (hist_sec.series as Array).size(), guest_inter, first_is_spot, min0, min1, min_ok, on_page1, picked, carrying, dropped, disp, moving, flag_shown,
 		prio_ok, ne.store_priority, bonus_ok, esc_drop, chalk_mine, chalk_other]]
 
 
