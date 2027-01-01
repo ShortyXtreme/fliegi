@@ -41,7 +41,7 @@ static func apply(root: Node3D, enemy: bool) -> void:
 				mi.set_surface_override_material(si, glass())
 				continue
 			if src != null and src.resource_name == "M_Insignia":
-				ClearcoatDetail.apply(src, 0.5, 0.55, 0.42)
+				ClearcoatDetail.apply(src, 0.28, 0.75, 0.52)
 				continue
 			if src == null or not KINDS.has(StringName(src.resource_name)):
 				continue
