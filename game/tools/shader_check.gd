@@ -20,6 +20,8 @@ const SHADERS := [
 	"res://world/materials/prop_weather.gdshader",
 	"res://world/materials/tyre.gdshader",
 	"res://world/materials/apron.gdshader",
+	# Grafik „Clear Coat“
+	"res://world/materials/glass.gdshader",
 	"res://world/materials/contact_shadow.gdshader",
 	"res://vehicles/aircraft/materials/aircraft_skin.gdshader",
 	"res://vehicles/aircraft/damage/hole_skin.gdshader",

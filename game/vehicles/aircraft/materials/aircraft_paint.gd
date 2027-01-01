@@ -16,7 +16,10 @@ const FABRIC := {"aileron_L": 0.0, "aileron_R": 0.0, "elevator_L": 0.0, "elevato
 const PARAMS := [&"albedo_tex", &"normal_tex", &"orm_tex", &"albedo_color", &"band_color",
 	&"skin_kind", &"detail", &"noise_tex", &"burn", &"crumple"]
 
+const GLASS := preload("res://world/materials/glass.gdshader")
+
 static var _cache := {}
+static var _glass: ShaderMaterial
 
 
 static func enabled() -> bool:
@@ -33,6 +36,13 @@ static func apply(root: Node3D, enemy: bool) -> void:
 		var used := false
 		for si in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(si) as StandardMaterial3D
+			# Grafik „Clear Coat“: Glas mit Glanzschicht, Kennzeichen etwas glänzender als der Tarnlack
+			if src != null and src.resource_name == "M_Glass":
+				mi.set_surface_override_material(si, glass())
+				continue
+			if src != null and src.resource_name == "M_Insignia":
+				ClearcoatDetail.apply(src, 0.5, 0.55, 0.42)
+				continue
 			if src == null or not KINDS.has(StringName(src.resource_name)):
 				continue
 			mi.set_surface_override_material(si, material(src, enemy))
@@ -81,6 +91,21 @@ static func build(src: StandardMaterial3D, enemy := false) -> ShaderMaterial:
 	m.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
 	GroundTextures.bind(m, "paint")
 	return m
+
+
+## Grafik „Clear Coat“: gemeinsames Glas der Haube/Frontscheibe (glass.gdshader).
+static func glass() -> ShaderMaterial:
+	if _glass == null:
+		_glass = ShaderMaterial.new()
+		_glass.shader = GLASS
+		_glass.resource_name = "M_Glass"
+		_glass.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
+		GroundTextures.bind(_glass, "ao")   # nur „relief“ schalten
+	return _glass
+
+
+static func is_glass(m: Material) -> bool:
+	return m is ShaderMaterial and (m as ShaderMaterial).shader == GLASS
 
 
 static func is_paint(m: Material) -> bool:

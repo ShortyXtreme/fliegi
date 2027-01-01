@@ -17,6 +17,8 @@ uniform float mud = 1.0;
 uniform float mud_h = 0.9;
 // Grafik „AO“: Verdeckung der Unterseiten (Radkästen, Fahrgestell), 0 bei Gebäuden und Holz
 uniform float under_ao = 0.0;
+// Grafik „Clear Coat“: Klarlack auf Lackblech (0 bei Holz und Gebäuden)
+uniform float coat_amount = 0.0;
 instance uniform float scorch = 0.0;
 // Grafik „Normal Mapping“, je Netz: 0 = nur Bake, 1 = Blech (Stöße, Nieten), 2 = Holzbretter, 3 = Rad, 4 = Tank,
 // 5 = Hallengerippe mit Bodenplatte (nur die Platte bekommt Relief), 6 = Hallendach (verzinktes Wellblech)
@@ -48,6 +50,9 @@ void fragment() {
 	rough = mix(rough, 0.75, lens);   // ohne „Relief“ matt: die Sonnenspiegelung überstrahlte zu Weiß
 	float height = 0.0;
 	float crev = 0.0;   // Grafik „AO“: Fugen, Rillen, Unterseiten, Bodennähe
+	float coat = 0.0;
+	float coat_rough = 0.7;
+	vec3 geo_n = NORMAL;
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
 	if (detail > 0) {
@@ -82,6 +87,7 @@ void fragment() {
 		rough = mix(rough, 0.92, r);
 		metal = mix(metal, 0.15, r);
 		height += spot * rust * 0.0015 * (1.0 - smoothstep(0.01, 0.04, px_m));
+		float oil_film = 0.0;   // Grafik „Clear Coat“: Öllachen auf der Hallenplatte
 		// Kratzer und Abplatzer bis aufs Blech
 		float chip = smoothstep(0.81, 0.83 + px_m, fine.b * 0.6 + fine.a * 0.4) * (1.0 - dark_part) * step(0.05, rust);
 		alb = mix(alb, vec3(0.2, 0.19, 0.17), chip * 0.8);
@@ -203,7 +209,47 @@ void fragment() {
 				alb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.3), oil);
 				metal = mix(metal, 0.0, max(worn, oil));
 				height *= 1.0 - 0.7 * oil;   // der Ölfilm füllt die Poren
+				oil_film = oil;
 			}
+		}
+		if (relief > 0.5) {
+			// Grafik „Clear Coat + Oberflächen“
+			float paint = (1.0 - dark_part) * (1.0 - step(0.6, metal)) * (1.0 - r) * (1.0 - chip) * (1.0 - splash);
+			float hull = (part_kind == 2 || part_kind == 5 || part_kind == 6) ? 0.0 : 1.0;
+			float along = abs(n.x) > abs(n.z) ? p.z : p.x;
+			float near_s = 1.0 - smoothstep(0.004, 0.016, px_m);
+			if (coat_amount > 0.0 && hull > 0.0) {
+				// Blechfelder leicht verschieden (nachlackiert, getauschte Teile)
+				float ph = rl_hash(vec2(floor(along / 0.62), floor((abs(n.y) > 0.7 ? p.x : p.y) / 0.74)));
+				alb *= 1.0 + (ph - 0.5) * 0.12 * paint;
+				rough += (ph - 0.5) * 0.12 * paint;
+				// Wischspuren waagerecht, nur im Glanzlicht sichtbar
+				float scr = texture(noise_tex, vec2(along * 0.8, (p.y + p.x * 0.3) * 27.0)).g;
+				rough += (scr - 0.5) * 0.26 * near_s * paint;
+				// Klarlack unter Staub: dort, wo der Staubfilm dünn ist
+				float clean = 1.0 - smoothstep(0.38, 0.72, mid.r * 0.6 + big.b * 0.4);
+				coat = coat_amount * (0.35 + 0.65 * clean) * paint * (1.0 - top) * (0.75 + 0.5 * scr);
+				// Öl- und Fettläufer unter Motor und Fahrgestell
+				float drip = smoothstep(0.68, 0.82, texture(noise_tex, vec2(along * 4.3, p.y * 0.2 + 0.7)).g)
+						* (1.0 - smoothstep(0.55, 1.0, p.y)) * smoothstep(0.15, 0.35, p.y)
+						* (1.0 - smoothstep(0.3, 0.7, abs(n.y))) * smoothstep(0.45, 0.6, big.g) * (1.0 - dark_part);
+				alb *= 1.0 - 0.55 * drip;
+				rough = mix(rough, 0.2, drip);
+				coat = mix(coat, 0.8, drip);
+				coat_rough = mix(coat_rough, 0.25, drip);
+				// Scheinwerferglas klar
+				coat = mix(coat, 1.0, lens);
+				coat_rough = mix(coat_rough, 0.15, lens);
+			}
+			if (part_kind == 4) {
+				// der übergelaufene Kraftstoff liegt als Film obenauf
+				float wet = smoothstep(0.6, 0.76, texture(noise_tex, vec2(p.z * 0.9, p.y * 0.12 + 0.4)).g)
+						* smoothstep(1.0, 1.7, p.y) * (1.0 - smoothstep(0.5, 0.75, abs(p.z - 0.1)));
+				coat = mix(coat, 0.9, wet);
+				coat_rough = mix(coat_rough, 0.15, wet);
+			}
+			coat = mix(coat, oil_film * 0.75, step(0.001, oil_film));
+			coat_rough = mix(coat_rough, 0.25, oil_film);
 		}
 		// Unterseiten (Radkästen, Fahrgestell), Fuß am Boden, Dachraum der Halle
 		crev = max(crev, under_ao * 0.55 * smoothstep(0.1, 0.8, -n.y) * (1.0 - smoothstep(0.8, 1.8, p.y)));
@@ -217,9 +263,11 @@ void fragment() {
 		float s = clamp(scorch * (0.6 + 1.4 * big.r), 0.0, 0.95);
 		alb = mix(alb, vec3(0.012), s);
 		rough = mix(rough, 1.0, s);
+		coat *= 1.0 - s;
 		NORMAL = bump(NORMAL, VERTEX, height);
 		if (relief > 0.5) {
 			rough = rl_spec_aa(rough, NORMAL, px_m);
+			coat = rl_coat(coat, geo_n, px_m);
 		}
 	}
 	// Grafik „Roughness“: Glas glatt (schwaches SPECULAR hält die Spiegelung unter dem Überstrahlen)
@@ -228,6 +276,8 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.15, lens);
 	ROUGHNESS = rough;
+	CLEARCOAT = coat * relief;
+	CLEARCOAT_ROUGHNESS = coat_rough;
 	AO = ao * (1.0 - crev * cavity);
 	AO_LIGHT_AFFECT = min(crev * 0.6, 0.35) * cavity;
 }

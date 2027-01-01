@@ -41,6 +41,10 @@ static func apply(model: Node3D, burning: bool, seed_v: int) -> void:
 		for si in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(si)
 			var sm: ShaderMaterial = null
+			if AircraftPaint.is_glass(src):
+				if burning:
+					mi.set_surface_override_material(si, _sooty_glass())
+				continue
 			if src is ShaderMaterial and (AircraftPaint.is_paint(src) or (src as ShaderMaterial).shader == HoleSkin.SHADER):
 				sm = (src as ShaderMaterial).duplicate() as ShaderMaterial
 			elif src is StandardMaterial3D:
