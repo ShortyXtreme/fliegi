@@ -3,6 +3,7 @@
 Godot-4.7.2-Luftkampfspiel (GDScript, Jolt), späte 1930er, fiktive Nationen Blau/Rot. PO: Daniel (Deutsch). Alle Texte, Kommentare, Commits und Berichte auf **Deutsch**.
 
 ## Erst lesen – aber nur, was die Aufgabe braucht
+- **Projektkarte: `docs/PROJEKTKARTE.md`** (aktueller Stand, wo was liegt, Bauen/Ausliefern, Doku- und Code-Karte)
 - Architektur: `docs/architektur.md` · Vertrag/eingefrorene Dateien: `docs/m4_vertrag.md` (§14 Änderungen)
 - PO-Entscheidungen: `docs/entscheidungen.md` (neue Zeilen **vor** `\n## GDD v2` einfügen)
 - Änderungsprotokoll: `docs/changelog.md` (eigener Abschnitt je Paket)
