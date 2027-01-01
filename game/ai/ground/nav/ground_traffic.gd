@@ -40,7 +40,7 @@ static func publish(n: Node, cls: int, corridor: Array, offs: PackedFloat32Array
 
 
 ## Liegt p (Welt-XZ) näher als d am restlichen Weg von n?
-static func on_route(n: Node, p: Vector2, d: float) -> bool:
+static func on_route(n, p: Vector2, d: float) -> bool:
 	var e := info(n)
 	if e.is_empty():
 		return false
@@ -54,20 +54,24 @@ static func on_route(n: Node, p: Vector2, d: float) -> bool:
 	return false
 
 
-static func withdraw(n: Node) -> void:
+static func withdraw(n) -> void:
 	_agents.erase(n)
 	_static_cache.erase(n)
 
 
-static func info(n: Node) -> Dictionary:
+static func info(n) -> Dictionary:
+	if not is_instance_valid(n):
+		_agents.erase(n)
+		_static_cache.erase(n)
+		return {}
 	var e = _agents.get(n)
-	if e == null or Engine.get_physics_frames() - int(e.f) > 2 or not is_instance_valid(n):
+	if e == null or Engine.get_physics_frames() - int(e.f) > 2:
 		return {}
 	return e
 
 
 ## Wartet a auf b und b auf a?
-static func mutual(a: Node, b: Node) -> bool:
+static func mutual(a, b) -> bool:
 	var ea := info(a)
 	var eb := info(b)
 	return not ea.is_empty() and not eb.is_empty() and ea.waiting_for == b and eb.waiting_for == a

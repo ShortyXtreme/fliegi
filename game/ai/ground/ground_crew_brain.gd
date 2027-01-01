@@ -1633,7 +1633,8 @@ func _go_to(p: Vector3, _dt: float) -> bool:
 	# M4.13: natürlich gehen – Richtung nicht springen lassen (höchstens WALK_TURN rad/s), in scharfen Kurven und kurz
 	# vor dem Ziel langsamer
 	var turn := 0.0
-	if _walk_dir != Vector3.ZERO:
+	var obs_here := GroundNav.obstacles([], true)
+	if _walk_dir != Vector3.ZERO and GroundNav.min_dist(obs_here, here.x, here.z) > 1.2:
 		turn = _walk_dir.signed_angle_to(dir, Vector3.UP)
 		var lim := WALK_TURN * get_physics_process_delta_time()
 		if absf(turn) > lim:
@@ -1661,7 +1662,7 @@ func _go_to(p: Vector3, _dt: float) -> bool:
 			dir = (dir * 0.3 + dir.cross(Vector3.UP) * _side_sign).normalized()
 	# M3.1: nie in ein Hindernis hinein (Ausweichen, Gedränge, Seitschritt): Richtung drehen
 	# oder stehen bleiben
-	var safe := _safe_dir(here, dir)
+	var safe := _safe_dir(here, dir, obs_here)
 	if safe == Vector3.ZERO:
 		_intent.move = Vector2.ZERO
 		return false
@@ -1692,8 +1693,8 @@ func hurry() -> bool:
 
 ## Richtung (oder gedreht bis ±180°), die den Abstand zu Hindernissen nicht unter SAFE_R
 ## drückt; Vector3.ZERO = keine.
-func _safe_dir(here: Vector3, dir: Vector3) -> Vector3:
-	var obs := GroundNav.obstacles([], true)
+func _safe_dir(here: Vector3, dir: Vector3, obs_in: Array = []) -> Vector3:
+	var obs := obs_in if not obs_in.is_empty() else GroundNav.obstacles([], true)
 	var lim := minf(GroundNav.min_dist(obs, here.x, here.z), SAFE_R)
 	for ang in [0.0, 0.5, -0.5, 1.0, -1.0, 1.57, -1.57, 2.2, -2.2, 3.14]:
 		var dd := dir.rotated(Vector3.UP, ang * _side_sign)

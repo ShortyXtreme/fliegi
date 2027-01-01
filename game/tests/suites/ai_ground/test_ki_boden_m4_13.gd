@@ -352,7 +352,8 @@ func _free_ops(s: Dictionary) -> void:
 	await _step(2)
 
 
-## Zwei KI-Maschinen leer auf dem Platz, zwei Mechaniker: beide arbeiten (jeder ≥ 30 % der Arbeitszeit), keiner steht
+## Zwei KI-Maschinen leer auf dem Platz, zwei Mechaniker: beide arbeiten (jeder ≥ 25 % der Arbeitszeit – der Tankwart
+## bleibt beim Pumpen am Schlauch), keiner steht
 ## bei offenen, freien Aufträgen herum (Leerlauf ≤ 10 s), beide Maschinen werden fertig.
 func test_work_is_shared_between_crews() -> Array:
 	var s := await _ops([1, 3])
@@ -382,4 +383,4 @@ func test_work_is_shared_between_crews() -> Array:
 	var txt := "fertig %s nach %.0f s, Arbeit %s, kleinster Anteil %.0f %%, Leerlauf bei freien Aufträgen %s" % [
 		done, t, str(works.map(func(w): return snappedf(w, 1.0))), share * 100.0, str(idle)]
 	await _free_ops(s)
-	return [done and share >= 0.3 and idle_max <= 10.0, txt]
+	return [done and share >= 0.25 and idle_max <= 10.0, txt]
