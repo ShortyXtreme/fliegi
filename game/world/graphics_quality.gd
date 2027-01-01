@@ -201,6 +201,7 @@ static func is_rd_renderer() -> bool:
 static func apply_viewport(vp: Viewport) -> void:
 	if vp == null or DisplayServer.get_name() == "headless":
 		return
+	MeshDetail.apply_viewport(vp)   # Grafik „High-Poly + LOD“: Mesh-LOD-Schwelle je Texturstufe
 	var s := viewport_settings(aa, is_rd_renderer() and not legacy)
 	vp.msaa_3d = s.msaa
 	vp.screen_space_aa = s.ssaa

@@ -143,3 +143,10 @@ SOFTWARE.
 
 MIT verlangt, dass Copyright-Hinweis und Lizenztext jeder Kopie beiliegen: im Export über die Datei im
 Addon-Ordner; zusätzlich in `docs/credits.md` (eingetragen). Im Export liegt die LICENSE-Datei im optionalen Paket `Flugkern_wolken.pck`.
+
+## Grafik: High-Poly + LOD (01.01.2027)
+
+Keine fremden Assets. Verfeinerung der vorhandenen Modelle und neue Teile (Cockpit, Kleinteile, Profilstollen)
+entstehen mit eigenen Skripten (`art/scripts/mesh_refine.py`, `refine_aircraft.py`, `refine_props.py`) und zur
+Laufzeit (`game/world/mesh_shapes.gd`) – eigenes Werk, Projektlizenz.
+

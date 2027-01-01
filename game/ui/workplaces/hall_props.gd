@@ -64,13 +64,27 @@ static func cyl(parent: Node3D, r_top: float, r_bottom: float, h: float, m: Mate
 	c.top_radius = r_top
 	c.bottom_radius = r_bottom
 	c.height = h
-	c.radial_segments = 16
+	c.radial_segments = 28   # Grafik „High-Poly + LOD“: vorher 16 (Fässer, Lampen, Rohre sichtbar eckig)
 	c.rings = 1
 	mi.mesh = c
 	mi.material_override = m
 	mi.position = pos
 	mi.rotation = rot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Grafik „High-Poly + LOD“: Netz aus MeshShapes (Fass, Reifen, Felge …) wie cyl() platzieren; wird von merge_static
+## wie ein PrimitiveMesh zusammengefasst.
+static func shape(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, shadow := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta(&"merge", true)
 	parent.add_child(mi)
 	return mi
 
@@ -202,6 +216,8 @@ static func lamp(parent: Node3D, pos: Vector3, energy := 1.4, rng := 6.5, anchor
 	var sm := SphereMesh.new()
 	sm.radius = 0.05
 	sm.height = 0.1
+	sm.radial_segments = 16   # Grafik „High-Poly + LOD“: vorher 64 × 32 (4.096 Dreiecke je Birne)
+	sm.rings = 8
 	bulb.mesh = sm
 	bulb.material_override = mat("birne", Color(1, 0.95, 0.8), 0.3, 0.0, Color(1.0, 0.85, 0.55))
 	bulb.position = pos + Vector3(0, -0.08, 0)
@@ -238,6 +254,8 @@ static func desk_lamp(parent: Node3D, pos: Vector3, yaw := 0.0, energy := 2.2) -
 	var sm := SphereMesh.new()
 	sm.radius = 0.025
 	sm.height = 0.05
+	sm.radial_segments = 16
+	sm.rings = 8
 	bulb.mesh = sm
 	bulb.material_override = mat("birne", Color(1, 0.95, 0.8), 0.3, 0.0, Color(1.0, 0.85, 0.55))
 	bulb.position = Vector3(0, 0.33, 0.21)
@@ -605,7 +623,8 @@ static func merge_static(root: Node3D) -> int:
 	var groups := {}
 	var removed := 0
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if mi.has_meta("keep") or not (mi.mesh is PrimitiveMesh) or mi.material_override == null or not mi.visible:
+		if mi.has_meta("keep") or not (mi.mesh is PrimitiveMesh or mi.has_meta(&"merge")) or mi.material_override == null \
+				or not mi.visible:
 			continue
 		var skip := false
 		var xf := Transform3D()
@@ -624,7 +643,7 @@ static func merge_static(root: Node3D) -> int:
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			groups[key] = {st = st, mat = mi.material_override, shadow = mi.cast_shadow}
-		var arr := (mi.mesh as PrimitiveMesh).get_mesh_arrays()
+		var arr := (mi.mesh as PrimitiveMesh).get_mesh_arrays() if mi.mesh is PrimitiveMesh else mi.mesh.surface_get_arrays(0)
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		(groups[key].st as SurfaceTool).append_from(am, 0, xf)
@@ -637,7 +656,7 @@ static func merge_static(root: Node3D) -> int:
 		var g: Dictionary = groups[k]
 		var out := MeshInstance3D.new()
 		out.name = "Zusammengefasst"
-		out.mesh = (g.st as SurfaceTool).commit()
+		out.mesh = MeshShapes.with_lods((g.st as SurfaceTool).commit_to_arrays())   # Grafik „High-Poly + LOD“: LODs
 		out.material_override = g.mat
 		out.cast_shadow = g.shadow
 		out.visibility_range_end = VIS_RANGE

@@ -726,10 +726,10 @@
     },
     "break_caps": 1818
   },
-  "lod": "Nur LOD0 geliefert; Godot erzeugt LODs beim Import (mesh/generate_lods = an).",
+  "lod": "LOD0 aus refine_aircraft.py; Godot erzeugt LOD1..n beim Import (meshes/generate_lods = an), Schwelle je Texturstufe (MeshDetail.LOD_THRESHOLD); ckp_*/hp_* mit Sichtweite.",
   "file_sizes_mb": {
-    "fighter_t1_game.glb": 12.47,
-    "fighter_t1_game_enemy.glb": 12.77
+    "fighter_t1_game.glb": 16.51,
+    "fighter_t1_game_enemy.glb": 16.81
   },
   "damage_parts": {
     "wing_outer_L": {
@@ -856,5 +856,43 @@
       "material": "glass"
     }
   },
-  "damage_parts_note": "Schadensmodell P4 (art/scripts/cut_damage_parts.py): Knoten je abtrennbarem Bauteil (DamageLayout-Id), Elternknoten, Bruchkappen cap_*_stump/_break (im Spiel versteckt, beim Abtrennen sichtbar), Material metal/fabric/glass."
+  "damage_parts_note": "Schadensmodell P4 (art/scripts/cut_damage_parts.py): Knoten je abtrennbarem Bauteil (DamageLayout-Id), Elternknoten, Bruchkappen cap_*_stump/_break (im Spiel versteckt, beim Abtrennen sichtbar), Material metal/fabric/glass.",
+  "hp": {
+    "note": "Grafik High-Poly + LOD (art/scripts/refine_aircraft.py, ohne Blender): Unterteilung Stufe 1 (Phong/Hermite), Stufe 2 für dünne runde Teile, Cockpit-Öffnung und -Einbauten (ckp_*), Kleinteile (hp_*). Sichtweiten im Spiel: MeshDetail.RANGES.",
+    "triangles_before": 25180,
+    "triangles_after": 99246,
+    "refined": [
+      16315,
+      71260
+    ],
+    "level2": [
+      "fuel_filler/M_SvcRed",
+      "gear_main_L/M_Details",
+      "gear_main_R/M_Details",
+      "tailwheel/M_Details",
+      "wing_L/M_Details",
+      "wing_R/M_Details",
+      "wing_outer_L/M_Details"
+    ],
+    "parts": {
+      "ckp_interior": 11620,
+      "ckp_stick": 888,
+      "hp_exhaust": 1728,
+      "hp_radiator": 528,
+      "hp_antenna": 192,
+      "hp_muzzle_L": 380,
+      "hp_muzzle_R": 380,
+      "hp_pitot": 492,
+      "hp_trim_elev_L": 108,
+      "hp_trim_elev_R": 108,
+      "hp_trim_ail_L": 108,
+      "hp_trim_rudder": 108,
+      "hp_hinges_L": 384,
+      "hp_hinges_R": 384,
+      "hp_gear_L": 480,
+      "hp_hub_L": 384,
+      "hp_gear_R": 480,
+      "hp_hub_R": 384
+    }
+  }
 }

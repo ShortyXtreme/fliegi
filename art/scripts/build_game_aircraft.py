@@ -13,6 +13,7 @@ Aufruf (headless, Cycles CPU):
   Schadensmodell P4: nach --build schneidet cut_damage_parts.py (numpy, ohne Blender) die Bauteile
   (Fluegel 3-teilig, Leitwerk L/R, Flosse, Bruchkappen) - automatisch; einzeln:
   python3 art/scripts/cut_damage_parts.py
+  Grafik High-Poly + LOD: danach refine_aircraft.py (Unterteilung, Cockpit, Kleinteile) - automatisch.
 
 Ergebnisse:
   models/fighter_t1_game.glb, models/fighter_t1_game_enemy.glb, models/fighter_t1_rig.json
@@ -2410,3 +2411,6 @@ if OPT["build"]:
     import subprocess
     subprocess.run([sys.executable if "python" in os.path.basename(sys.executable) else "python3",
                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "cut_damage_parts.py")], check=False)
+    # Grafik High-Poly + LOD: Unterteilung, Cockpit, Kleinteile (numpy, nach dem Schnitt)
+    subprocess.run([sys.executable if "python" in os.path.basename(sys.executable) else "python3",
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "refine_aircraft.py")], check=False)

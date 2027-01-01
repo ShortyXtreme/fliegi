@@ -404,5 +404,44 @@
     }
    }
   }
+ },
+ "hp": {
+  "note": "Grafik High-Poly + LOD: art/scripts/refine_props.py (Dreiecke vorher/nachher)",
+  "fuel_truck": {
+   "before": 4904,
+   "after": 18896
+  },
+  "ammo_cart": {
+   "before": 3724,
+   "after": 13468
+  },
+  "fuel_drum": {
+   "before": 768,
+   "after": 3072
+  },
+  "extinguisher": {
+   "before": 312,
+   "after": 1248
+  },
+  "toolbox": {
+   "before": 196,
+   "after": 196
+  },
+  "hangar": {
+   "before": 3200,
+   "after": 12644
+  },
+  "fuel_depot": {
+   "before": 9488,
+   "after": 22328
+  },
+  "ammo_bunker": {
+   "before": 1644,
+   "after": 5172
+  },
+  "crew_mechanic": {
+   "before": 2300,
+   "after": 9200
+  }
  }
 }
