@@ -376,8 +376,8 @@ static func tires(root: Node3D, c: Vector3, n: int, coll: bool) -> void:
 	var tm := HallProps.mat("reifen", Color(0.06, 0.06, 0.06), 0.9)
 	for i in n:
 		# Grafik „High-Poly + LOD“: Reifen mit Flanken und Stollen, Felge mit Bolzen
-		HallProps.shape(root, MeshShapes.tyre(0.36, 0.17), tm, c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
-		HallProps.shape(root, MeshShapes.rim(0.2, 0.15), HallProps.mat("felge", Color(0.4, 0.4, 0.38), 0.5, 0.7),
+		HallProps.shape(root, MeshShapes.tyre(0.36, 0.17, 24, false), tm, c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
+		HallProps.cyl(root, 0.2, 0.2, 0.15, HallProps.mat("felge", Color(0.4, 0.4, 0.38), 0.5, 0.7),
 				c + Vector3(0.02 * (i % 2), FLOOR_Y + 0.09 + i * 0.18, 0))
 	_solid(root, c + Vector3(0, n * 0.09, 0), Vector3(0.8, n * 0.18, 0.8), coll)
 

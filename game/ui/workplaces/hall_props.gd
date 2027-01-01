@@ -216,6 +216,8 @@ static func lamp(parent: Node3D, pos: Vector3, energy := 1.4, rng := 6.5, anchor
 	var sm := SphereMesh.new()
 	sm.radius = 0.05
 	sm.height = 0.1
+	sm.radial_segments = 16   # Grafik „High-Poly + LOD“: vorher 64 × 32 (4.096 Dreiecke je Birne)
+	sm.rings = 8
 	bulb.mesh = sm
 	bulb.material_override = mat("birne", Color(1, 0.95, 0.8), 0.3, 0.0, Color(1.0, 0.85, 0.55))
 	bulb.position = pos + Vector3(0, -0.08, 0)
@@ -252,6 +254,8 @@ static func desk_lamp(parent: Node3D, pos: Vector3, yaw := 0.0, energy := 2.2) -
 	var sm := SphereMesh.new()
 	sm.radius = 0.025
 	sm.height = 0.05
+	sm.radial_segments = 16
+	sm.rings = 8
 	bulb.mesh = sm
 	bulb.material_override = mat("birne", Color(1, 0.95, 0.8), 0.3, 0.0, Color(1.0, 0.85, 0.55))
 	bulb.position = Vector3(0, 0.33, 0.21)

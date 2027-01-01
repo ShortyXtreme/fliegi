@@ -71,7 +71,7 @@ static func lathe(prof: PackedVector2Array, seg := 32, cap0 := false, cap1 := fa
 			st.set_normal(Vector3(c * nr[i], nh[i], s * nr[i]).normalized())
 			st.set_uv(Vector2(float(k) / float(seg), vlen[i]))
 			st.add_vertex(Vector3(c * prof[i].y, prof[i].x, s * prof[i].y))
-	var base := 0
+	var base := int(st.get_meta(&"nv", 0))
 	for i in n - 1:
 		for k in seg:
 			var a := base + i * (seg + 1) + k
@@ -82,7 +82,7 @@ static func lathe(prof: PackedVector2Array, seg := 32, cap0 := false, cap1 := fa
 			st.add_index(a + 1)
 			st.add_index(b + 1)
 			st.add_index(b)
-	var off := n * (seg + 1)
+	var off := int(st.get_meta(&"nv", 0)) + n * (seg + 1)
 	for cap in [[cap0, 0, -1.0], [cap1, n - 1, 1.0]]:
 		if not cap[0]:
 			continue
@@ -107,6 +107,7 @@ static func lathe(prof: PackedVector2Array, seg := 32, cap0 := false, cap1 := fa
 				st.add_index(i0)
 				st.add_index(i1)
 		off += seg + 1
+	st.set_meta(&"nv", off)
 	return st
 
 
@@ -124,11 +125,14 @@ static func _box_into(st: SurfaceTool, c: Vector3, half: Vector3, b: Basis) -> v
 			var du := u * half[(ax + 1) % 3]
 			var dv := v * half[(ax + 2) % 3]
 			var q := [f - du - dv, f + du - dv, f + du + dv, f - du + dv]
-			var order := [0, 1, 2, 0, 2, 3] if s > 0.0 else [0, 2, 1, 0, 3, 2]
-			for k in order:
+			var nv := int(st.get_meta(&"nv", 0))
+			for k in 4:
 				st.set_normal(b * n)
 				st.set_uv(Vector2(0.5, 0.5))
 				st.add_vertex(c + b * (q[k] as Vector3))
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.add_index(nv + k)
+			st.set_meta(&"nv", nv + 4)
 
 
 ## Reifen (Achse Y): gewölbte Flanken, flache Lauffläche, Stollen in zwei versetzten Reihen.
@@ -211,7 +215,7 @@ static func disc(r: float, t: float, seg := 40) -> ArrayMesh:
 
 
 ## Kabelwicklung (Achse Y): gerippter Zylinder.
-static func coil(r: float, h: float, turns := 10, seg := 32) -> ArrayMesh:
+static func coil(r: float, h: float, turns := 8, seg := 24) -> ArrayMesh:
 	var key := "coil_%.3f_%.3f_%d" % [r, h, turns]
 	if _cache.has(key):
 		return _cache[key]
