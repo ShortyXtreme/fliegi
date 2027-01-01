@@ -338,6 +338,7 @@ void fragment() {
 			// blank geschlagener Nase – Spuren quer zur Achse, sichtbar nur im Glanzlicht
 			float axr = length(p.xy - vec2(0.0, 0.03));
 			float ang = atan(p.y - 0.03, p.x);
+			float px_m = length(fwidth(p));
 			float near_s = 1.0 - smoothstep(0.004, 0.014, px_m);
 			if (p.z > 2.6 && axr < 0.335) {
 				float ring = texture(noise_tex, vec2(ang * 0.16, (p.z + axr * 0.5) * 34.0)).g;
