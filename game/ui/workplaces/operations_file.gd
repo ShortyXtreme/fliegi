@@ -44,6 +44,11 @@ var frame := false
 ## Kleinste Schriftgröße der Schreibmaschine (Lesbarkeit, docs/recherche_buero_ui.md Regel 15); kleinere Angaben
 ## werden angehoben, Nummern in Fähnchen (≤ 8) bleiben.
 const MIN_FONT := 12
+## M4.13 v2: Lageplan der Flugleitung (Kartenfläche mit Beschnitt über dem Blatt, unter den Stellen).
+var map_rect := Rect2()
+var map_sec := {}
+var _map_view: AkteMapView = null
+signal spot_map(spot: AkteSpot, kind: String, value: Variant)
 signal spot_activated(spot: AkteSpot)
 signal spot_dropped(spot: AkteSpot, key: String)
 signal spot_adjusted(spot: AkteSpot, value: float)
@@ -241,6 +246,7 @@ func _sync_spots() -> void:
 			n.activated.connect(func(x): spot_activated.emit(x))
 			n.dropped.connect(func(x, k): spot_dropped.emit(x, k))
 			n.adjusted.connect(func(x, v): spot_adjusted.emit(x, v))
+			n.map_event.connect(func(x, k, v): spot_map.emit(x, k, v))
 			add_child(n)
 			_spot_nodes[id] = n
 		n.set_item(id, s.item)
@@ -249,7 +255,7 @@ func _sync_spots() -> void:
 			else Control.FOCUS_ALL
 		n.position = (s.rect as Rect2).position
 		n.size = (s.rect as Rect2).size
-		move_child(n, i)
+		move_child(n, i + (1 if _map_view != null else 0))
 		i += 1
 	for id in _spot_nodes.keys():
 		if not seen.has(id):
@@ -264,6 +270,7 @@ func _sync_spots() -> void:
 
 func _draw() -> void:
 	spots.clear()
+	map_sec = {}
 	var r := Rect2(Vector2.ZERO, size)
 	# Mappe (Manila) mit Karteireiter und Schatten
 	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))

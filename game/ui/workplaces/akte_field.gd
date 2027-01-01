@@ -10,7 +10,7 @@ extends RefCounted
 ##    als Meldezettel (Feindverbände aus dem Wissen der Nation).
 ## Nur Daten der Platzleitung (eigene Anlagen, Bauliste, Luftlage) – keine Lager, keine Feindziele am Boden.
 
-const PAGES := ["Bauplan", "Flak und Posten"]
+const PAGES := ["Lageplan", "Flak und Posten", "Bauliste"]
 const AREA_M := 1800.0
 const KIND_NAMES := ["Instandsetzung", "Wiederaufbau", "Behelf", "Neubau", "Behelfsbrücke"]
 const STATE_NAMES := ["wartet", "Trupp fährt", "in Arbeit", "fertig", "gesperrt", "gestrichen"]
@@ -20,8 +20,10 @@ const BLOCK_NAMES := {&"no_timber": "kein Bauholz", &"no_crew": "kein Bautrupp",
 static func fill(out: Dictionary, view: NationView, now_s: float, opts: Dictionary) -> void:
 	var holder := bool(opts.get("holder", false))
 	out.pages = PAGES.duplicate()
-	out.sections.append(plan(view, holder))
-	out.sections.append(build_list(view))
+	out.sections.append(AkteFieldMap.build(view, holder, opts.get("ui", {})))       # M4.13 v2: Lageplan
+	var bl := build_list(view)
+	bl.page = 2
+	out.sections.append(bl)
 	out.sections.append(flak(view, holder))
 	out.sections.append(posts(view, now_s, holder))
 
@@ -33,53 +35,6 @@ static func _queued_targets(n: int) -> Dictionary:
 			q[o.target_id] = true
 			q[o.site_id] = true
 	return q
-
-
-## Grundriss: Anlagen nahe dem Platz und Bauplätze der Nation, Lage relativ zum Platz (Hallen-Mitte).
-static func plan(view: NationView, holder: bool) -> Dictionary:
-	var sec := {kind = &"plan", page = 0, title = "Bauplan – Baukarte auf einen freien Bauplatz ziehen, Schaden anklicken" if holder \
-		else "Bauplan des Platzes", items = [], slots = [], chips = [], radius = 800.0}
-	var ne := view.own()
-	if ne == null:
-		return sec
-	var n := view.nation_id
-	var home := Briefing._home(view)
-	var q := _queued_targets(n)
-	var rmax := 600.0
-	for s in ne.structures:
-		if s.def == null:
-			continue
-		var rel := s.position - home
-		if Vector2(rel.x, rel.z).length() > AREA_M:
-			continue
-		rmax = maxf(rmax, Vector2(rel.x, rel.z).length())
-		var it := {id = s.id, name = s.def.display_name, def = String(s.def.id), x = rel.x, z = rel.z, state = s.state,
-			queued = q.has(s.id), label = "%s (%s)" % [s.def.display_name, ["intakt", "beschädigt", "zerstört"][s.state]]}
-		if holder and s.state != Structure.State.INTACT and not q.has(s.id):
-			var k := BuildOrder.Kind.REBUILD if s.state == Structure.State.DESTROYED else BuildOrder.Kind.REPAIR
-			it.cmd = RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = k, target_id = s.id}})
-			it.label = "%s gründlich instandsetzen" % s.def.display_name
-		sec.items.append(it)
-	if Economy.current != null:
-		for site in Economy.current.sites_of(&"build_slot", n):
-			var rel: Vector3 = (site.pos as Vector3) - home
-			if Vector2(rel.x, rel.z).length() > AREA_M:
-				continue
-			rmax = maxf(rmax, Vector2(rel.x, rel.z).length())
-			var free := Economy.current.structure_at(StringName(site.id)) == null and not q.has(StringName(site.id))
-			var sl := {id = String(site.id), x = rel.x, z = rel.z, free = free, on_drop = {}}
-			if holder and free:
-				for def_id in RoleTabs.NEW_BUILDS:
-					sl.on_drop["bau:%s" % def_id] = RoleCommand.make(RoleCommand.QUEUE_BUILD,
-						{order = {kind = BuildOrder.Kind.NEW_BUILD, site_id = site.id, def_id = def_id}})
-			sec.slots.append(sl)
-	sec.radius = rmax * 1.1
-	if holder:
-		for def_id in RoleTabs.NEW_BUILDS:
-			var d := Economy.load_def(def_id)
-			sec.chips.append({def_id = String(def_id), name = d.display_name if d != null else String(def_id),
-				carry = "bau:%s" % def_id, minutes = d.build_min if d != null else 0.0, timber = d.build_timber_t if d != null else 0.0})
-	return sec
 
 
 ## Bauliste mit Fortschritt (Arbeit / Dauer) und Sperrgrund.
@@ -151,7 +106,7 @@ const CHALK := Color(0.92, 0.94, 0.98)
 static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	match StringName(sec.get("kind", &"")):
 		&"plan":
-			return _draw_plan(f, sec, x, y, w, y_max)
+			return AkteFieldMap.draw_sheet(f, sec, x, y, w, y_max)
 		&"buildlist":
 			return _draw_buildlist(f, sec, x, y, w, y_max)
 		&"flak":
@@ -161,93 +116,10 @@ static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: floa
 	return y
 
 
-static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
-	var chips: Array = sec.get("chips", [])
-	var pw := w - (128.0 if not chips.is_empty() else 0.0)
-	var ph := clampf(y_max - y - 170.0, 160.0, pw * 0.75)
-	var r := Rect2(Vector2(x, y + 6), Vector2(pw, ph))
-	f.draw_rect(r, BLUEPRINT)
-	for k in range(1, 12):                                                 # Raster
-		f.draw_line(Vector2(r.position.x + k * r.size.x / 12.0, r.position.y), Vector2(r.position.x + k * r.size.x / 12.0, r.end.y), Color(CHALK, 0.12), 1.0)
-	for k in range(1, 9):
-		f.draw_line(Vector2(r.position.x, r.position.y + k * r.size.y / 9.0), Vector2(r.end.x, r.position.y + k * r.size.y / 9.0), Color(CHALK, 0.12), 1.0)
-	f.draw_rect(r, CHALK, false, 1.5)
-	var rad := float(sec.get("radius", 800.0))
-	var sc := minf(r.size.x, r.size.y) * 0.5 / rad
-	var c := r.get_center()
-	# Nordpfeil und Maßstab
-	f.draw_line(Vector2(r.end.x - 18, r.position.y + 30), Vector2(r.end.x - 18, r.position.y + 10), CHALK, 2.0)
-	f.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 22, r.position.y + 16), Vector2(r.end.x - 18, r.position.y + 8), Vector2(r.end.x - 14, r.position.y + 16)]), CHALK)
-	f.txt(f.font_type, Vector2(r.end.x - 23, r.position.y + 42), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CHALK)
-	var bar := 500.0 * sc
-	f.draw_line(Vector2(r.position.x + 10, r.end.y - 12), Vector2(r.position.x + 10 + bar, r.end.y - 12), CHALK, 2.0)
-	f.txt(f.font_type, Vector2(r.position.x + 10, r.end.y - 16), "500 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, CHALK)
-	# Platz (Halle) als Kreuz in der Mitte
-	f.draw_line(c - Vector2(8, 0), c + Vector2(8, 0), Color(CHALK, 0.6), 1.0)
-	f.draw_line(c - Vector2(0, 8), c + Vector2(0, 8), Color(CHALK, 0.6), 1.0)
-	for sl in sec.get("slots", []):
-		var p := c + Vector2(float(sl.x), float(sl.z)) * sc
-		var sr := Rect2(p - Vector2(12, 12), Vector2(24, 24))
-		if bool(sl.free):
-			for e in [[sr.position, Vector2(sr.end.x, sr.position.y)], [Vector2(sr.end.x, sr.position.y), sr.end], [sr.end, Vector2(sr.position.x, sr.end.y)], [Vector2(sr.position.x, sr.end.y), sr.position]]:
-				f.draw_dashed_line(e[0], e[1], CHALK, 1.2, 3.0)
-			f.txt(f.font_type, Vector2(p.x - 30, p.y + 24), "Bauplatz", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(CHALK, 0.8))
-		if not (sl.on_drop as Dictionary).is_empty():
-			f.spot("platz:%s" % sl.id, sr, {on_drop = sl.on_drop, label = "Freier Bauplatz %s" % slot_name(String(sl.id)),
-				hint = "Freier Bauplatz %s – erst eine Baukarte (rechts) in die Hand nehmen, dann hier ablegen" % slot_name(String(sl.id))})
-	for it in sec.get("items", []):
-		var p := c + Vector2(float(it.x), float(it.z)) * sc
-		var ir := Rect2(p - Vector2(9, 7), Vector2(18, 14))
-		var st := int(it.state)
-		if st == Structure.State.INTACT:
-			f.draw_rect(ir, Color(CHALK, 0.25))
-			f.draw_rect(ir, CHALK, false, 1.2)
-		else:
-			f.draw_rect(ir, Color(0.85, 0.20, 0.15, 0.55))
-			f.draw_rect(ir, Color(1.0, 0.55, 0.45), false, 1.5)
-			if st == Structure.State.DESTROYED:
-				f.draw_line(ir.position, ir.end, Color(1, 0.7, 0.6), 1.5)
-				f.draw_line(Vector2(ir.end.x, ir.position.y), Vector2(ir.position.x, ir.end.y), Color(1, 0.7, 0.6), 1.5)
-		if bool(it.queued):
-			f.txt(f.font_type, Vector2(p.x + 11, p.y - 4), "Bau", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.85, 0.4))
-		if st != Structure.State.INTACT or not _crowded(sec, it):        # dicht stehende Anlagen ohne Beschriftung (Tooltip/Lupe)
-			f.txt(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
-		if it.has("cmd"):
-			f.spot("anlage:%d" % int(it.id), ir.grow(4.0), {cmd = it.cmd, label = String(it.label),
-				hint = "%s – Enter / A setzt den Auftrag auf die Bauliste (Bautrupp fährt hin)" % it.label,
-				detail = {kind = &"lines", title = String(it.name), sub = ["intakt", "beschädigt", "zerstört"][clampi(int(it.state), 0, 2)],
-					lines = ["!Schaden am Platz", "Enter / A: gründlich instandsetzen (Bauholz, Bautrupp)", "Behelf: in der Mappe rechts (schneller, hält weniger)"]}})
-	# Baukarten (rechts)
-	var cy := r.position.y
-	for ch in chips:
-		var cr := Rect2(Vector2(r.end.x + 10, cy), Vector2(118, 48))
-		f.draw_rect(Rect2(cr.position + Vector2(2, 2), cr.size), Color(0, 0, 0, 0.12))
-		f.draw_rect(cr, Color(0.99, 0.98, 0.94))
-		f.draw_rect(cr, BLUEPRINT, false, 1.5)
-		f.txt(f.font_head, cr.position + Vector2(6, 17), String(ch.name), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 13, OperationsFile.INK)
-		f.txt(f.font_type, cr.position + Vector2(6, 33), "%d min · %s t Holz" % [roundi(float(ch.minutes)), ResearchCatalog.num(float(ch.timber), 1)],
-			HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 10, OperationsFile.INK_SOFT)
-		f.txt(f.font_type, cr.position + Vector2(6, 44), "Baukarte", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.BLUE_PENCIL)
-		f.spot("baukarte:%s" % ch.def_id, cr, {carry = ch.carry, label = "Baukarte %s" % ch.name,
-			detail = {kind = &"lines", title = "Baukarte %s" % ch.name, sub = "%d min Bauzeit · %s t Bauholz" % [roundi(float(ch.minutes)), ResearchCatalog.num(float(ch.timber), 1)],
-				lines = ["Enter / A: Karte in die Hand nehmen", "dann einen gestrichelten freien Bauplatz wählen (gelb markiert)", "Esc / B legt die Karte zurück"]}})
-		cy += 56.0
-	return r.end.y + 4.0
-
-
 ## M4.13: Bauplatz lesbar benennen („blue_build_air_1“ → „Nr. 1“).
 static func slot_name(id: String) -> String:
 	var tail := id.get_slice("_", id.get_slice_count("_") - 1)
 	return "Nr. %s" % tail if tail.is_valid_int() else id
-
-
-## Steht eine andere Anlage näher als 6 % des Planradius (Beschriftungen würden sich überdecken)?
-static func _crowded(sec: Dictionary, it: Dictionary) -> bool:
-	var lim := float(sec.get("radius", 800.0)) * 0.12
-	for o in sec.get("items", []):
-		if o != it and Vector2(float(o.x) - float(it.x), float(o.z) - float(it.z)).length() < lim:
-			return true
-	return false
 
 
 static func _draw_buildlist(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
