@@ -47,6 +47,7 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 31.12.2026 | Bodentexturen: prozedurales Rauschen (PO) | Sichtbare Texturwiederholung am Boden wird mit prozeduralem Rauschen gebrochen (zufällige Versätze/Hex-Tiling, großflächige Farb- und Helligkeitsvariation). Gilt für alle Bodentexturen; Stufe Niedrig bekommt die günstige Variante. |
 | 01.01.2027 | Treffer-Bildeffekt (Tester M4.10 „rote Flecken“) | Blutkleckse im Bild ersetzt durch dunkelroten, ausgefransten Randschatten, der in ~6 s abklingt; Bildmitte bleibt frei; weiter über „Drastische Darstellung“ abschaltbar. PO-Bestätigung offen. |
 
+| 01.01.2027 | NobodyWho prüfen (PO) | PO gibt Freigabe: NobodyWho-Plugin (github.com/nobodywho-ooo/nobodywho) und ein kleines lokales Sprachmodell (GGUF) für einen Prototyp herunterladen und prüfen. Nur als Sprechschicht der KI-Kameraden (Funk/Sprechzettel/Befehle in natürlicher Sprache), Entscheidungen bleiben bei der bestehenden KI; optional, abschaltbar; Lizenz EUPL-1.2 prüfen. |
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
 |---|---|---|
