@@ -161,7 +161,10 @@ static func _stock(ne: NationEconomy, hist: StockHistory, store_def: StringName,
 	if f < 0.1 or reach < 15.0:
 		warn = 2
 	var txt := ("%s %s" % [OperationsFile._num(v), String(Goods.UNITS.get(good, ""))]) if count else "%d %%" % roundi(f * 100.0)
-	if reach < 90.0:
+	if v <= 0.0:
+		txt = "leer"
+		warn = 2
+	elif reach < 90.0:
 		txt += " · ≈ %d min" % maxi(1, roundi(reach))
 	var hint := "%s im %s: %s von %s %s%s%s." % [Goods.display_name(good), s.def.display_name, OperationsFile._num(v),
 		OperationsFile._num(cap), String(Goods.UNITS.get(good, "")), (" · Mindestmarke %s" % OperationsFile._num(mn)) if mn > 0.0 else "",

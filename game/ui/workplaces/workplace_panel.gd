@@ -421,6 +421,8 @@ func _on_spot(sp: AkteSpot) -> void:
 	if it.has("ui") and not it.has("cmd"):      # M4.13: nur Oberfläche (Ordner öffnen, Vorlage/Ziel wählen …)
 		ui.merge(it.ui, true)
 		refresh(true)
+		if it.has("goto_page"):
+			select_page(int(it.goto_page))
 		return
 	var od: Dictionary = it.get("on_drop", {})
 	if not akte.carry.is_empty() and od.has(String(akte.carry.key)):
@@ -451,6 +453,10 @@ func _on_spot_drop(sp: AkteSpot, key: String) -> void:
 
 
 func _on_spot_adjust(sp: AkteSpot, value: float) -> void:
+	if sp.item.has("ui_key"):                  # M4.13: Regler nur für die Oberfläche (Ladung der neuen Kolonne)
+		ui[String(sp.item.ui_key)] = value
+		refresh(true)
+		return
 	press(sp, sp.slider_cmd(value))
 
 

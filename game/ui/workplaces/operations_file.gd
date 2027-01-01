@@ -359,7 +359,7 @@ func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> fl
 			return _draw_cards(sec, x, y, w, y_max)
 		&"stocks":
 			return _draw_stocks(sec, x, y, w, y_max)
-		&"history", &"convoys", &"priority":
+		&"history", &"convoys", &"priority", &"alerts", &"timetable", &"newconvoy":
 			return AkteSupply.draw(self, sec, x, y, w, y_max)
 		&"photos", &"intercepts", &"targetcards":
 			return AkteRecon.draw(self, sec, x, y, w, y_max)
@@ -544,6 +544,11 @@ func _draw_stocks(sec: Dictionary, x: float, y: float, w: float, y_max: float) -
 		if float(c.min) > 0.0:
 			var my := base - h * clampf(float(c.min) / float(c.cap), 0.0, 1.0)
 			draw_dashed_line(Vector2(frame.position.x - 5, my), Vector2(frame.end.x + 5, my), RED, 1.5, 3.0)
+		var reach := float(c.get("reach", INF))
+		if reach < 30.0:                  # M4.13: Warnung am Balken – Reichweite beim gemessenen Verbrauch
+			col = RED if reach < 15.0 else Color(0.70, 0.45, 0.05)
+			draw_rect(frame.grow(2.0), col, false, 2.0)
+			txt(font_type, Vector2(cx - step * 0.5, base - h * f - 18), "leer" if float(c.value) <= 0.0 else "≈%d min" % maxi(1, roundi(reach)), HORIZONTAL_ALIGNMENT_CENTER, step, 10, col)
 		txt(font_type, Vector2(cx - step * 0.5, base - h * f - 4), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_CENTER, step, 11, col)
 		var words := String(c.label).split(" ", false, 1)
 		var fs := 11 if step >= 95.0 else 10

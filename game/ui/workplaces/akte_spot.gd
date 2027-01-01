@@ -93,7 +93,8 @@ func _gui_input(ev: InputEvent) -> void:
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_LEFT and size.y > 1.0:
 			grab_focus()
-			adjusted.emit(self, slider_value(0, 1.0 - mb.position.y / size.y))
+			var frac := mb.position.x / size.x if bool(item.get("horizontal", false)) else 1.0 - mb.position.y / size.y
+			adjusted.emit(self, slider_value(0, frac))
 			accept_event()
 
 
