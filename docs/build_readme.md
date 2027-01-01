@@ -1,4 +1,4 @@
-# Flugkern M4.10 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.11 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.10“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.11“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,6 +17,17 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.11 (Fehlerbehebung nach Gesamtprüfung + dein Test vom 28.12.)
+
+- **Hallen:** Kollision folgt dem Bogen, keine Löcher neben dem Tor, Kamera schaut nicht mehr in Wände (auch Absturz-/Fallschirmkamera).
+- **Schlepper:** fährt über die Schleppspur heim, bleibt nicht mehr hängen, weicht Tank-/Munitionswagen aus; neues Modell, Fahrer sitzt richtig. Wagen parken weiter weg vom Schleppweg. Schieben von Hand mit Deichsel statt „gelbem Ding“. Stellplatz-Markierungen dezenter.
+- **Karriere/KI:** Gefangener → Nachfolger „II“; Tod am Fallschirm verbucht; Pilot nie in zwei Maschinen; Melder vertritt bis Ersatz da ist.
+- **Stabilität:** Spiel friert nicht mehr ein, wenn eine Brücke unter einer Kolonne zerstört wird. Zweite Partie in derselben Sitzung korrekt.
+- **Mehrspieler:** Funk-Antworten, Kanal 5–8, Übergabezettel, Übernehmen, Schleppen, Waffenstillstand laufen sicher über den Server.
+- **Grafik:** Boden ohne sichtbare Kachelwiederholung (prozedurales Rauschen), Wolken ziehen mit dem Wind statt zu rasen, Treffer-Effekt als dunkler Rand statt roter Kleckse (abschaltbar mit „Drastische Darstellung: Aus“).
+- **Leistung:** Wegsuche schneller, Wrack-Shader vorgewärmt, kleinere Leistungsfresser weg. **F8-Bericht benennt jetzt die Ursache von Rucklern** – bitte bei Rucklern F8 drücken.
+- **Bitte prüfen:** Ruckler (F8), Boden unter Forward+, Schleppen mehrfach hintereinander, Kamera in Halle/Anbau.
 
 ## Neu in M4.10
 
