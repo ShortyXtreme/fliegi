@@ -106,7 +106,7 @@ static func apply(mat: ShaderMaterial, art: String) -> void:
 			for c: Color in META.MEAN:
 				means.append(Vector3(c.r, c.g, c.b))
 			mat.set_shader_parameter("ter_mean", means)
-			# Grafik-Schritt 2 (G7): Hex-Tiling Mittel = Maßstab B, Hoch = A und B; Makro-Variation ab Mittel
+			# Grafik-Schritt 2 (G7): Hex-Tiling Mittel = A sparsam (2 Abfragen) + B, Hoch = A und B voll; Makro-Variation ab Mittel
 			mat.set_shader_parameter("tex_hex", {Level.MITTEL: 1.0, Level.HOCH: 2.0}.get(lv, 0.0) if on else 0.0)
 			mat.set_shader_parameter("tex_macro", 1.0 if on else 0.0)
 		"bark", "bretter", "farbe":
