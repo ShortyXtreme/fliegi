@@ -42,6 +42,10 @@ const RIG := {
 	"wheel_tail": [Vector3.RIGHT, 0.115],
 }
 const CANOPY_OPEN_Z := -0.55
+## Grafik „High-Poly + LOD“: Ausschlag des Knüppels im Cockpit (Grad)
+const STICK_PITCH_DEG := 16.0
+const STICK_ROLL_DEG := 14.0
+
 ## M3.5: Service-Teile (rig.json parts ammo_hatch_L/R, fuel_cap_lid): Dienstname ->
 ## [Knoten, lokale Drehachse (Modellsystem), Öffnungswinkel in Grad]. Schnittstelle für die
 ## Bodenjobs: set_service_part_open(name, open). Namen = Marker ohne „svc_“.
@@ -211,13 +215,16 @@ static func _load_rig_model(rel: String) -> Node3D:
 					root.free()
 		_rig_cache[rel] = scene
 	var sc: PackedScene = _rig_cache[rel]
-	return sc.instantiate() as Node3D if sc != null else null
+	var inst := sc.instantiate() as Node3D if sc != null else null
+	if inst != null:
+		MeshDetail.apply_ranges(inst)   # Grafik „High-Poly + LOD“: Cockpit/Kleinteile nur nah
+	return inst
 
 
 func _setup_rig() -> void:
 	for part in ["aileron_L", "aileron_R", "flap_L", "flap_R", "elevator", "rudder", "tailwheel",
 			"gear_main_L", "gear_main_R", "wheel_main_L", "wheel_main_R", "wheel_tail",
-			"propeller", "prop_disc", "prop_blades", "canopy", "pilot"]:
+			"propeller", "prop_disc", "prop_blades", "canopy", "pilot", "ckp_stick", "ammo_box_L", "ammo_box_R"]:
 		var n := model_root.find_child(part, true, false) as Node3D
 		if n != null:
 			rig_parts[part] = {"node": n, "rest": n.transform}
@@ -279,6 +286,10 @@ func _apply_service_part(part_name: String) -> void:
 	var u := float(_svc_amount.get(part_name, 0.0))
 	var a := float(spec[2]) * u * u * (3.0 - 2.0 * u)
 	(e.node as Node3D).transform.basis = (e.rest as Transform3D).basis * Basis((spec[1] as Vector3).normalized(), deg_to_rad(a))
+	# Grafik „High-Poly + LOD“: Munitionskasten (≈ 2.400 Dreiecke) nur bei offener Klappe zeichnen
+	var box := "ammo_box_" + String(spec[0]).right(1) if String(spec[0]).begins_with("ammo_hatch_") else ""
+	if box != "" and rig_parts.has(box):
+		(rig_parts[box].node as Node3D).visible = u > 0.001
 
 
 ## Teil um seine lokale Rig-Achse drehen (Grad, auf Rig-Grenzen begrenzt).
@@ -333,6 +344,13 @@ func _update_rig(t: FlightTelemetry, dt: float) -> void:
 		var ru := _surface_cmd(AeroSurfaceDef.ControlAxis.YAW, 0, c.rudder)
 		_rig_rotate("rudder", _deflect(ru, RIG.rudder))
 		_rig_rotate("tailwheel", -ru * 35.0)
+		# Knüppel im Cockpit (Modellraum: +Z Nase, +X Pilot links): ziehen -> Griff nach hinten,
+		# rechts rollen -> Griff nach rechts
+		if rig_parts.has("ckp_stick"):
+			var st: Dictionary = rig_parts.ckp_stick
+			(st.node as Node3D).transform.basis = (st.rest as Transform3D).basis \
+					* Basis(Vector3.BACK, deg_to_rad(STICK_ROLL_DEG) * clampf(c.aileron, -1.0, 1.0)) \
+					* Basis(Vector3.RIGHT, -deg_to_rad(STICK_PITCH_DEG) * clampf(c.elevator, -1.0, 1.0))
 	# Fahrwerk (eingefahren = 80,88°), Räder drehen am Boden
 	var u := 1.0 - t.gear_extension
 	_rig_rotate("gear_main_L", 80.88 * u * u * (3.0 - 2.0 * u))
