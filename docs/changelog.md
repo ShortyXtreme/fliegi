@@ -1,5 +1,12 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: Clear Coat + Oberflächen (Branch grafik-clearcoat, PO-Wunsch 01.01., `docs/grafik_clearcoat.md`)
+
+- **Klarlack:** Flugzeuglack fleckig gewachst (stärker an Haubenumrandung, Rumpf vorn), Spinner/Blätter, Öl- und Nassfilme, Kennzeichen, Fahrzeuglack unter Staub, Scheinwerfer, Fenster, Lampenglas; neuer Glas-Shader für Haube/Frontscheibe; Wasserfilm auf nassem Ufer und Pfützen.
+- **Oberflächen:** Blechfeld-Farbvariation, Polierspuren/Mikro-Kratzer, Staub oben, Regen- und Öl-Läufer, Schlammfahne der Räder.
+- An „Oberflächen-Relief“ gekoppelt (Niedrig aus). Nur Darstellung; Partie-Hash unverändert 3795061986, fast-Lauf 829/829, Shader unter OpenGL übersetzt. Bilder `docs/screens_grafik/coat_*`, Werkzeug `tools/screenshot_coat.gd`, Test `world/test_clearcoat.gd`.
+- **Offen:** Fenster im Büro-Anbau (`ui/workplaces`), Forward+/Vulkan und Bewegung nicht geprüft.
+
 ## M4.13 Büro übersichtlicher (Branch ui-buero, PO-Wunsch 01.01., `docs/recherche_buero_ui.md`)
 
 - **Recherche:** HOI IV, Stellaris, Civ VI, Factorio, War Thunder, IL-2, Highfleet, Foxhole, OpenTTD/Transport Fever, Anno 1800, CoH 3, CK3-Konsole, Stimmen aus Foren → 15 Gestaltungsregeln (Papier/Mappen, aber lesbar; Maus, Tastatur, Controller).
