@@ -22,6 +22,8 @@ const KEYS := {
 }
 
 static var _tex := {}
+## Art -> ImageTexture (Grafik „AO“: Hohlräume)
+static var _ao := {}
 ## Art -> [ImageTexture, Mittelwert]
 static var _rough := {}
 ## [WeakRef Material]
@@ -49,6 +51,9 @@ static func apply(m: StandardMaterial3D, kind: String) -> void:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.set_meta("nd_kind", kind)
 	m.set_meta("nd_rough", m.roughness)
+	m.ao_texture = ao_texture(kind)
+	m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.ao_light_affect = 0.35
 	_switch(m)
 	_mats.append(weakref(m))
 
@@ -63,6 +68,7 @@ static func refresh() -> void:
 static func _switch(m: StandardMaterial3D) -> void:
 	var on := GroundTextures.relief_on()
 	m.normal_enabled = on
+	m.ao_enabled = on and GroundTextures.cavity
 	var base: float = m.get_meta("nd_rough")
 	if on:
 		var r: Array = roughness(m.get_meta("nd_kind"))
@@ -125,6 +131,30 @@ static func rough_values(kind: String) -> PackedFloat32Array:
 					z = 0.92 + fine[(y * SIZE + x / 8) % (SIZE * SIZE)] * 0.12
 			out[y * SIZE + x] = clampf(z, 0.0, 1.0)
 	return out
+
+
+## Grafik „Ambient Occlusion“: Hohlräume (Fugen, Poren, Nietfüße) aus derselben Höhe – dunkel, wo der Texel
+## tiefer liegt als seine Umgebung. 1 = offen.
+static func ao_texture(kind: String) -> ImageTexture:
+	if not _ao.has(kind):
+		var img := ao_image(height(kind), SIZE)
+		img.generate_mipmaps()
+		_ao[kind] = ImageTexture.create_from_image(img)
+	return _ao[kind]
+
+
+static func ao_image(h: PackedFloat32Array, size: int) -> Image:
+	var data := PackedByteArray()
+	data.resize(size * size)
+	for y in size:
+		for x in size:
+			var sum := 0.0
+			for r: int in [3, 7]:
+				sum += h[y * size + (x + r) % size] + h[y * size + (x - r + size) % size] \
+						+ h[((y + r) % size) * size + x] + h[((y - r + size) % size) * size + x]
+			var deep := sum / 8.0 - h[y * size + x]
+			data[y * size + x] = roundi((1.0 - clampf(deep * 0.45, 0.0, 0.55)) * 255.0)
+	return Image.create_from_data(size, size, false, Image.FORMAT_L8, data)
 
 
 static func texture(kind: String) -> ImageTexture:

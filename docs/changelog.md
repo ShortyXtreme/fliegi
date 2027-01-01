@@ -1,5 +1,13 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: Ambient Occlusion (Branch grafik-ao, PO-Wunsch 01.01., `docs/grafik_ao.md`)
+
+- **Einstellung:** „Umgebungsverdeckung“ Aus/Mittel/Hoch (Niedrig-Voreinstellung: Aus).
+- **Bildschirm-AO (Vulkan):** eigene Werte je Stufe; in Halle und Anbau wirkt sie auch aufs Lampenlicht, auf Hoch dazu SSIL.
+- **Material-AO:** Fugen, Wellen, Profil, Radkästen, Flügelwurzel, Radmulden, Traufe, Wandfuß, Stammfuß, Graswurzel, Waldboden.
+- **Kontaktschatten:** unter Flugzeug, Wagen, Schlepper, Personal, Fässern/Kisten/Möbeln, nahen Bäumen; an Sockeln von Halle und Gebäuden; Raumkanten in Anbau und Halle.
+- Tests `world/test_ambient_occlusion.gd` (4). Bilder `docs/screens_grafik/ao_*` (OpenGL, ohne SSAO; Vulkan noch nicht geprüft).
+
 ## Grafik: Roughness (Branch grafik-rough, PO-Wunsch 01.01., `docs/grafik_roughness.md`)
 
 - **Flugzeug:** Lack matt bis seidenmatt, abgegriffene Kanten und blanke Stellen, Nietköpfe glänzend, Abgas am Stutzen ölig und hinten matt, Stoff matt, Gummi matt.

@@ -73,6 +73,20 @@ static func relief_on() -> bool:
 	return relief and effective_level() != Level.NIEDRIG
 
 
+## Grafik „Ambient Occlusion“: Material-AO (an, wenn „Umgebungsverdeckung“ nicht „Aus“).
+static var cavity := true
+
+
+static func set_cavity(on: bool) -> void:
+	if on == cavity:
+		return
+	cavity = on
+	for b in _bound:
+		var m = (b[0] as WeakRef).get_ref()
+		if m != null:
+			(m as ShaderMaterial).set_shader_parameter("cavity", 1.0 if on else 0.0)
+
+
 static func set_level_name(s: String) -> void:
 	set_level(maxi(LEVELS.find(s), 0))
 
@@ -96,6 +110,9 @@ static func bind(mat: ShaderMaterial, art: String) -> ShaderMaterial:
 static func apply(mat: ShaderMaterial, art: String) -> void:
 	var lv := effective_level()
 	mat.set_shader_parameter("relief", 1.0 if relief_on() else 0.0)
+	mat.set_shader_parameter("cavity", 1.0 if cavity else 0.0)
+	if art == "ao":   # nur Material-AO (Gras)
+		return
 	if art == "paint":
 		# Grafik G9: Verwitterungsstufe der Lack-/Objektmaterialien
 		mat.set_shader_parameter("detail", int(lv))

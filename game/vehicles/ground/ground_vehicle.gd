@@ -134,6 +134,21 @@ func apply_model(model: Node3D) -> void:
 				if is_inside_tree() else m.position
 	_update_entries()
 	_markers_changed()
+	_contact_shadow(model)
+
+
+## Grafik „Ambient Occlusion“: weicher Fleck unter dem Wagen und unter jedem Rad (folgt der Neigung).
+func _contact_shadow(model: Node3D) -> void:
+	ContactShadow.blob(visual, Vector2(track + 1.0, body_length + 0.8), Vector3(0, ContactShadow.FLOOR_CLEARANCE, 0), 0.45)
+	for n in model.find_children("wheel_*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var xf := Transform3D()
+		var c: Node = mi
+		while c != visual and c != null:
+			xf = (c as Node3D).transform * xf
+			c = c.get_parent()
+		var p := xf * mi.get_aabb().get_center()
+		ContactShadow.blob(visual, Vector2(0.65, 0.9), Vector3(p.x, ContactShadow.FLOOR_CLEARANCE + 0.004, p.z), 0.6, ContactShadow.Shape.ELLIPSE)
 
 
 func _markers_changed() -> void:

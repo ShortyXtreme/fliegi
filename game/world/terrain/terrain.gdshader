@@ -33,6 +33,8 @@ uniform float creek_on = 0.0;
 #include "res://world/terrain/ground_detail.gdshaderinc"
 // Grafik „Normal Mapping“: Ackerfurchen als Relief (Normale), 0 = aus
 uniform float relief = 0.0;
+// Grafik „AO“: Waldboden unter den Kronen dunkler (0 = aus)
+uniform float cavity = 0.0;
 uniform float spacing = 19.53125;
 uniform float half_size = 20000.0;
 uniform int samples = 2049;
@@ -400,6 +402,10 @@ void fragment() {
 	floor_c *= 0.8 + 0.4 * d2;
 	float fl = tree_radius > 0.0 ? 1.0 - smoothstep(tree_radius * 0.75, tree_radius, dist) : 0.0;
 	col = mix(col, mix(forest, floor_c, fl), fedge);
+	// Grafik „AO“: unter den Baum-Modellen fehlt Himmelslicht (nur wo Bäume stehen, sonst ist es die Kronenfarbe)
+	float under_crowns = fedge * fl * cavity;
+	col *= 1.0 - 0.18 * under_crowns;
+	AO = min(AO, 1.0 - 0.4 * under_crowns);
 	// Waldboden: Nadelstreu/Moos und Laub nach Rauschen gemischt
 	float leafk = smoothstep(0.35, 0.65, nz(tpos / 47.0 + 0.83));
 	wa = mix(wa, vec4(0.0, 1.0 - leafk, leafk, 0.0), fedge);

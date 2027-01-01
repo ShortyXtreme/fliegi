@@ -29,6 +29,8 @@ uniform vec3 af_center = vec3(0.0, -100000.0, 0.0);
 uniform vec2 af_half = vec2(200.0, 820.0);
 uniform float wind = 1.0;
 uniform float albedo_gain = 2.1;
+// Grafik „AO“: an der Wurzel dunkler (0 = aus)
+uniform float cavity = 0.0;
 
 varying float vh;
 varying float vwear;
@@ -138,6 +140,10 @@ void fragment() {
 	// platt gefahren: gelblich, matter
 	col = mix(col, mix(vec3(0.07, 0.065, 0.025), vec3(0.14, 0.125, 0.05), vh), vwear * 0.8);
 	ALBEDO = col * albedo_gain;
+	float root = (1.0 - smoothstep(0.0, 0.75, vh)) * (1.0 - vmown) * cavity;
+	ALBEDO *= 1.0 - 0.18 * root;
+	AO = 1.0 - 0.55 * root;
+	AO_LIGHT_AFFECT = 0.4 * root;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 	BACKLIGHT = ALBEDO * 0.4;

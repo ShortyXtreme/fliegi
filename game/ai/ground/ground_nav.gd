@@ -74,6 +74,8 @@ static func model_aabb(model: Node3D) -> AABB:
 	var bb := AABB()
 	var first := true
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if ContactShadow.is_shadow(mi):   # reine Optik: Wegsuche/Kollision wie ohne Bildschirm
+			continue
 		var t := Transform3D()
 		var n: Node = mi
 		while n != model and n is Node3D:

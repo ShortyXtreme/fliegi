@@ -105,6 +105,10 @@ func _build_now() -> void:
 		for n in model_root.find_children("cap_*", "", true, false):
 			(n as Node3D).visible = false
 		_setup_fx()
+		if ContactShadow.enabled() and _aircraft != null:
+			var cs := AircraftContact.new()   # Grafik „Ambient Occlusion“
+			add_child(cs)
+			cs.setup(_aircraft, model_root)
 		return
 	model_root = _load_model(d.model_path)
 	if model_root != null:

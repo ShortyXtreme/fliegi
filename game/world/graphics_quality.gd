@@ -24,7 +24,8 @@ const PRESET_LABELS := ["Niedrig", "Mittel", "Hoch", "Benutzerdefiniert"]
 const AA := ["smaa", "fsr2_77", "fsr2", "taa", "msaa2"]
 const AA_LABELS := ["SMAA, Skalierung 77 %", "FSR2 Qualität (77 %)", "FSR2 nativ (100 %)", "TAA", "MSAA 2× (alt)"]
 const AO := ["aus", "niedrig", "hoch"]
-const AO_LABELS := ["Aus", "Niedrig", "Hoch"]
+## Anzeige Aus/Mittel/Hoch (PO 01.01.); der gespeicherte Wert „niedrig“ bleibt (alte Einstellungsdateien).
+const AO_LABELS := ["Aus", "Mittel", "Hoch"]
 const ONOFF := ["aus", "an"]
 const ONOFF_LABELS := ["Aus", "An"]
 const SHADOWS := ["niedrig", "mittel", "hoch"]
@@ -64,11 +65,18 @@ const LEGACY_AMBIENT := 0.55
 ## Glow (dezent): nur Bildteile über der HDR-Schwelle (Sonne, Feuer, Mündungsfeuer, Leuchtspur)
 const GLOW_INTENSITY := 0.3
 const GLOW_THRESHOLD := 1.1
-## SSAO (dezent): kleiner Radius (Räder, Kisten, Hallenecken), wirkt nur aufs Umgebungslicht,
+## SSAO (dezent): kleiner Radius (Räder, Kisten, Hallenecken), draußen nur aufs Umgebungslicht,
 ## blendet zwischen 60 und 350 m aus (aus der Luft keine Wirkung, keine Höfe um Flugzeuge).
-const SSAO_RADIUS := 1.1
-const SSAO_INTENSITY := 1.4
-const SSAO_POWER := 1.5
+## Grafik „Ambient Occlusion“ (docs/grafik_ao.md): je Stufe eigene Werte. Mittel in halber Auflösung.
+const SSAO := {
+	"niedrig": {"radius": 0.9, "intensity": 1.6, "power": 1.5, "detail": 0.5},
+	"hoch": {"radius": 1.3, "intensity": 1.8, "power": 1.5, "detail": 0.7},
+}
+## In Halle und Anbau (AoInterior) wirkt SSAO zum Teil auch auf das direkte Licht der Lampen.
+const SSAO_LIGHT_INSIDE := 0.25
+## SSIL nur auf „Hoch“ und nur innen (Rücklicht von Boden und Wänden).
+const SSIL_RADIUS := 2.5
+const SSIL_INTENSITY := 0.8
 
 ## Renderskalierung der Stufen
 const SCALE_77 := 0.77
@@ -99,6 +107,8 @@ static var shadows := "mittel"
 static var override_level := ""
 ## Vergleichsbilder: Licht und Farbe wie bis M3.18 (Filmic, schwache Sonne, kein Glow/SSAO, MSAA 2×)
 static var legacy := false
+## 0 = Kamera draußen, 1 = in Halle/Anbau (AoInterior blendet weich).
+static var interior := 0.0
 static var _envs: Array = []
 static var _suns: Array = []
 ## Signal-Ersatz: Rückrufe bei Änderung der Wolken-Einstellung (TerrainWorld schaltet den Himmel)
@@ -119,6 +129,9 @@ static func configure(p_aa: String, p_ao: String, p_glow: String, p_clouds: Stri
 		ao = p.ssao
 		glow = p.glow
 		shadows = p.schatten
+	GroundTextures.set_cavity(ao != "aus")
+	NormalDetail.refresh()
+	ContactShadow.set_state(ao != "aus", ao != "aus" and is_rd_renderer())
 	apply_all()
 	if clouds != old_clouds:
 		for cb in _cloud_listeners.duplicate():
@@ -246,6 +259,7 @@ static func apply_environment(env: Environment, oc: float = -1.0) -> void:
 		env.adjustment_enabled = false
 		env.glow_enabled = false
 		env.ssao_enabled = false
+		env.ssil_enabled = false
 		return
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = EXPOSURE
@@ -263,20 +277,47 @@ static func apply_environment(env: Environment, oc: float = -1.0) -> void:
 	env.glow_hdr_scale = 2.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_enabled = ao != "aus"
-	env.ssao_radius = SSAO_RADIUS
-	env.ssao_intensity = SSAO_INTENSITY
-	env.ssao_power = SSAO_POWER
-	env.ssao_detail = 0.5
+	var v: Dictionary = SSAO.get(ao, SSAO.niedrig)
+	env.ssao_radius = v.radius
+	env.ssao_intensity = v.intensity
+	env.ssao_power = v.power
+	env.ssao_detail = v.detail
 	env.ssao_horizon = 0.06
 	env.ssao_sharpness = 0.98
-	env.ssao_light_affect = 0.0
-	env.ssao_ao_channel_affect = 0.0
+	apply_interior(env)
 	if ao != "aus" and is_rd_renderer():
 		# Niedrig: halbe Auflösung, Qualität niedrig · Hoch: volle Auflösung, Qualität mittel
 		var hi := ao == "hoch"
 		RenderingServer.environment_set_ssao_quality(
 			RenderingServer.ENV_SSAO_QUALITY_MEDIUM if hi else RenderingServer.ENV_SSAO_QUALITY_LOW,
 			not hi, 0.5, 2, 60.0, 350.0)
+
+
+## Innen/außen: Godot rechnet ao = min(Material-AO, SSAO) (keine doppelte Abdunklung). light_affect wirkt
+## nur über ssao_ao_channel_affect – draußen beides 0, damit die Sonne unberührt bleibt.
+static func apply_interior(env: Environment) -> void:
+	var w := interior if ao != "aus" else 0.0
+	env.ssao_light_affect = SSAO_LIGHT_INSIDE * w
+	env.ssao_ao_channel_affect = 1.0 if w > 0.0 else 0.0
+	var ssil := ao == "hoch" and w > 0.0
+	env.ssil_enabled = ssil
+	if ssil:
+		env.ssil_radius = SSIL_RADIUS
+		env.ssil_intensity = SSIL_INTENSITY * w
+		if is_rd_renderer():
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
+
+
+static func set_interior(w: float) -> void:
+	if is_equal_approx(w, interior):
+		return
+	interior = w
+	if legacy:
+		return
+	for r in _envs:
+		var e: Environment = r.get_ref()
+		if e != null:
+			apply_interior(e)
 
 
 ## --- Schatten (Grafik-Schritt 2, G3) ---

@@ -156,6 +156,7 @@ func _ready() -> void:
 	driver = DeskFigure.new()
 	driver.name = "Fahrer"
 	add_child(driver)
+	ContactShadow.blob(self, Vector2(SIZE.x + 0.6, SIZE.z + 0.5), Vector3(0, ContactShadow.FLOOR_CLEARANCE, 0.05), 0.55)   # Grafik „AO“
 	driver.position = Vector3(0, SEAT_TOP + 0.03 - DeskFigure.SEAT_Y, SEAT_Z + 0.04)
 	if is_inside_tree():
 		GroundNav.register_static(self, Vector3(0, 0, 0.05), Vector2(SIZE.x * 0.5, SIZE.z * 0.5))
