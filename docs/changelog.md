@@ -9,7 +9,8 @@
 - **Ruckler, Wegsuche:** Lange Bilder im Partie-Lauf (headless, 2-Kern-Rechner) kamen vor allem aus `GroundNav.find_path` des Bodenpersonals (bis 47 ms für Wege um 100 m, auch nur zum Schätzen der Gehzeit). A* ohne Funktionsaufrufe je Zelle und ohne Randprüfungen, Ergebnisse bitgleich (`test_fast_path_identical`). Schlimmster aufgezeichneter Weg 33 → 25 ms; im Lauf höchstes Bild 58–78 → 35 ms. Die restlichen ~23 ms sind weiter die Wegsuche.
 - **Ruckler, Vorwärmen:** Erster Absturz kompilierte 9 Pipelines mitten im Spiel (Blechfetzen 7, verbranntes Wrack 2; gemessen mit Forward+/llvmpipe) – `ShaderWarmup` zeichnet beides vorab, danach 0.
 - **Ursachen-Marken im F8-Bericht:** `FrameProbe.add(Abschnitt, µs)` für Wirtschaftstakt je Phase, Bodenpersonal, Wegsuche, Baumkollision; dazu Physik/Skripte/Zeichnen/GPU-Zeit und neue Knoten, jeweils erst ab Schwellen. `tests/diag/stutter_diag.gd` misst einen Partie-Lauf.
-- **Determinismus:** Partie-Hash durch dieses Paket unverändert erwartet (Wind wirkt nicht auf die Wirtschaft, Selbsttest ohne Wind); echte Flüge in einer Partie hängen jetzt wiederholbar vom Partie-Seed ab.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986; echte Flüge in einer Partie hängen jetzt wiederholbar vom Partie-Seed ab.
+- **Tests:** neu `tests/suites/ui/test_m4_11_welt.gd` (5); fast 797/797 grün nach Merge von main.
 
 ## M4.11 Fehlerbehebung Hallen/Schlepper/Kamera (Branch fix-hallen, Prüfung 31.12. S1–S4, M1, M7, Tester M4.10)
 
