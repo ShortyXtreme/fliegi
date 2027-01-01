@@ -50,14 +50,25 @@ static func lines(nation: int) -> PackedStringArray:
 		out.append("(keine Forschung)")
 		return out
 	var r: Research = ne.research
-	for id in Research.NODE_IDS:
-		var nd := r.node(id)
-		var nm: String = nd.display_name if nd != null and nd.display_name != "" else String(id)
-		if r.is_done(id):
-			out.append("✓  %s" % nm)
-		elif r.current == id:
-			var c := r.current_cost(id)
-			out.append("▶  %s – %d %%" % [nm, roundi(100.0 * clampf(r.progress / c, 0.0, 1.0)) if c > 0.0 else 0])
-		else:
-			out.append("·  %s" % nm)
+	# M4.13: nach Ordnern der Werkstatt sortiert (ResearchCatalog), mit Ordner in Klammern und Restdauer
+	var rate := ResearchCatalog.rate_per_min(ne)
+	for f in ResearchCatalog.FOLDERS:
+		for id in Research.NODE_IDS:
+			if ResearchCatalog.folder_of(id) != f[0]:
+				continue
+			var nd := r.node(id)
+			if nd == null:
+				continue
+			var nm: String = nd.display_name if nd.display_name != "" else String(id)
+			if r.is_done(id):
+				out.append("✓  %s  (%s)" % [nm, f[1]])
+			elif r.current == id:
+				var c := r.current_cost(id)
+				var left := ceili((c - r.progress) / rate) if rate > 0.0 else -1
+				out.append("▶  %s – %d %%%s" % [nm, roundi(100.0 * clampf(r.progress / c, 0.0, 1.0)) if c > 0.0 else 0,
+					(" · noch ≈ %d min" % left) if left >= 0 else ""])
+			elif r.can_choose(id):
+				out.append("·  %s  (%s)" % [nm, f[1]])
+			else:
+				out.append("–  %s  (gesperrt)" % nm)
 	return out

@@ -397,6 +397,7 @@ func _fill_forms() -> void:
 		n += 1
 		var b := Button.new()
 		b.text = a.label
+		b.tooltip_text = String(a.get("hint", ""))     # M4.13: Forschung – alle Werte besser/schlechter
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

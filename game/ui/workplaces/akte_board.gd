@@ -104,11 +104,11 @@ static func _draw_board(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 	var cols := [0.0, 0.17, 0.52, 0.70, 0.84]
 	var heads := ["Auftrag", "Ziel", "Sammeln", "Masch.", "Stand"]
 	for i in heads.size():
-		f.draw_string(f.font_head, Vector2(r.position.x + 10 + cols[i] * (w - 20), r.position.y + 22), heads[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, CHALK)
+		f.txt(f.font_head, Vector2(r.position.x + 10 + cols[i] * (w - 20), r.position.y + 22), heads[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, CHALK)
 	f.draw_line(Vector2(r.position.x + 8, r.position.y + 28), Vector2(r.end.x - 8, r.position.y + 28), Color(CHALK, 0.7), 1.5)
 	var yy := r.position.y + 48.0
 	if orders.is_empty():
-		f.draw_string(f.font_head, Vector2(r.position.x + 10, yy), "keine Aufträge – Bereitschaft", HORIZONTAL_ALIGNMENT_LEFT, w - 20, 15, Color(CHALK, 0.7))
+		f.txt(f.font_head, Vector2(r.position.x + 10, yy), "keine Aufträge – Bereitschaft", HORIZONTAL_ALIGNMENT_LEFT, w - 20, 15, Color(CHALK, 0.7))
 		yy += 22.0
 	for o in orders:
 		if yy > r.end.y - 4:
@@ -117,19 +117,23 @@ static func _draw_board(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 			str(int(o.want)), String(o.state)]
 		for i in vals.size():
 			var cw: float = ((cols[i + 1] if i + 1 < cols.size() else 1.0) - cols[i]) * (w - 20) - 6.0
-			f.draw_string(f.font_head, Vector2(r.position.x + 10 + cols[i] * (w - 20), yy), vals[i], HORIZONTAL_ALIGNMENT_LEFT, cw, 14, CHALK)
+			f.txt(f.font_head, Vector2(r.position.x + 10 + cols[i] * (w - 20), yy), vals[i], HORIZONTAL_ALIGNMENT_LEFT, cw, 14, CHALK)
 		if int(o.bounty) > 0:
-			f.draw_string(f.font_head, Vector2(r.end.x - 60, yy), "+%d %%" % int(o.bounty), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.4))
+			f.txt(f.font_head, Vector2(r.end.x - 60, yy), "+%d %%" % int(o.bounty), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.4))
+		f.spot("auftrag:%d" % int(o.id), Rect2(Vector2(r.position.x + 4, yy - 16), Vector2(w - 8, 21)), {label = "%s: %s" % [o.kind, o.target],
+			hint = "Auftrag %s auf %s – Sammeln %s, %d Maschinen" % [o.kind, o.target, o.rally, int(o.want)],
+			detail = {kind = &"lines", title = "%s" % o.kind, sub = String(o.target), lines = ["Sammeln: %s%s" % [o.rally, (" (in %d min)" % int(o.rally_in_min)) if int(o.rally_in_min) > 0 else ""],
+				"Maschinen: %d" % int(o.want), "Stand: %s" % o.state] + (["Kopfgeld +%d %% Dienst" % int(o.bounty)] if int(o.bounty) > 0 else [])}})
 		yy += 22.0
 	if not bounties.is_empty() or not escorts.is_empty():
 		yy += 8.0
-		f.draw_string(f.font_head, Vector2(r.position.x + 10, yy), "Kopfgelder und Begleitschutz", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.85, 0.5))
+		f.txt(f.font_head, Vector2(r.position.x + 10, yy), "Kopfgelder und Begleitschutz", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.85, 0.5))
 		yy += 22.0
 		for b in bounties:
-			f.draw_string(f.font_head, Vector2(r.position.x + 16, yy), "Kopfgeld %s: +%d %% Dienst" % [b.name, int(b.pct)], HORIZONTAL_ALIGNMENT_LEFT, w - 30, 14, CHALK)
+			f.txt(f.font_head, Vector2(r.position.x + 16, yy), "Kopfgeld %s: +%d %% Dienst" % [b.name, int(b.pct)], HORIZONTAL_ALIGNMENT_LEFT, w - 30, 14, CHALK)
 			yy += 22.0
 		for e in escorts:
-			f.draw_string(f.font_head, Vector2(r.position.x + 16, yy), String(e.text), HORIZONTAL_ALIGNMENT_LEFT, w - 30, 14, CHALK)
+			f.txt(f.font_head, Vector2(r.position.x + 16, yy), String(e.text), HORIZONTAL_ALIGNMENT_LEFT, w - 30, 14, CHALK)
 			yy += 22.0
 	return r.end.y + 10.0
 
@@ -137,7 +141,7 @@ static func _draw_board(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 static func _draw_requests(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var reqs: Array = sec.get("requests", [])
 	if reqs.is_empty():
-		f.draw_string(f.font_type, Vector2(x, y + 18), "Keine Anfragen offen.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, y + 18), "Keine Anfragen offen.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return y + 24.0
 	var yy := y + 6.0
 	for q in reqs:
@@ -146,7 +150,7 @@ static func _draw_requests(f: OperationsFile, sec: Dictionary, x: float, y: floa
 			break
 		f.draw_rect(r, Color(0.98, 0.96, 0.86))
 		f.draw_rect(r, OperationsFile.INK_SOFT, false, 1.0)
-		f.draw_string(f.font_type, r.position + Vector2(8, 21), "%s (Frist %d s)" % [q.label, int(q.left_s)], HORIZONTAL_ALIGNMENT_LEFT, w - 200, 12, OperationsFile.INK)
+		f.txt(f.font_type, r.position + Vector2(8, 21), "%s (Frist %d s)" % [q.label, int(q.left_s)], HORIZONTAL_ALIGNMENT_LEFT, w - 200, 12, OperationsFile.INK)
 		var a := Rect2(Vector2(r.end.x - 186, r.position.y + 7), Vector2(86, 20))
 		var d := Rect2(Vector2(r.end.x - 94, r.position.y + 7), Vector2(86, 20))
 		AkteRecon._stamp_btn(f, a, "ANNEHMEN", OperationsFile.GREEN_OK)
@@ -168,11 +172,11 @@ static func _draw_report(f: OperationsFile, sec: Dictionary, x: float, y: float,
 		fields = [["Flug von", "%d:%02d" % [int(a / 3600.0), int(fmod(a / 60.0, 60.0))]], ["gelandet", "%d:%02d" % [int(b / 3600.0), int(fmod(b / 60.0, 60.0))]],
 			["Flugdauer", "%d min" % roundi((b - a) / 60.0)]]
 	for fl in fields:
-		f.draw_string(f.font_type, Vector2(x, yy), "%s:" % fl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, yy), "%s:" % fl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK_SOFT)
 		f.draw_line(Vector2(x + 90, yy + 3), Vector2(x + 250, yy + 3), OperationsFile.INK_SOFT, 0.8)
-		f.draw_string(f.font_head, Vector2(x + 96, yy), String(fl[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, OperationsFile.BLUE_PENCIL)
+		f.txt(f.font_head, Vector2(x + 96, yy), String(fl[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, OperationsFile.BLUE_PENCIL)
 		yy += 22.0
-	f.draw_string(f.font_type, Vector2(x, yy + 6), "Während des Fluges (Übergabe an die KI):", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK)
+	f.txt(f.font_type, Vector2(x, yy + 6), "Während des Fluges (Übergabe an die KI):", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK)
 	yy += 10.0
 	var lines: Array = Array(rep.get("lines", []))
 	if rep.is_empty():
@@ -184,5 +188,5 @@ static func _draw_report(f: OperationsFile, sec: Dictionary, x: float, y: float,
 			yy += 17.0
 			if yy > y_max - 60.0:
 				return yy
-			f.draw_string(f.font_type, Vector2(x + 12, yy), part, HORIZONTAL_ALIGNMENT_LEFT, w - 16, 12, OperationsFile.BLUE_PENCIL)
+			f.txt(f.font_type, Vector2(x + 12, yy), part, HORIZONTAL_ALIGNMENT_LEFT, w - 16, 12, OperationsFile.BLUE_PENCIL)
 	return yy + 10.0

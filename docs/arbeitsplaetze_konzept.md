@@ -14,6 +14,14 @@
 > steckt, Laufzettel) gelten unverändert. Die Tabelle „Aufteilung“ gilt nur noch für **Rolle ↔ Tätigkeit**; die Spalte
 > „Ort“ ist durch den Hallenplan unten ersetzt.
 
+> **M4.13 (PO 01.01.2027 „Büro übersichtlicher“, `docs/recherche_buero_ui.md`):** Jedes Pult hat dasselbe Schema –
+> oben Kopfleiste (Platz, wer führt, 3–5 Kennzahlen mit Trendpfeil, `BueroKpis`), links Reiter (Blätter der Akte,
+> Bild↑↓/LB RB), Mitte die Akte, rechts Detail/Vergleich zum markierten Feld (`BueroDetail`), darunter die Mappe mit den
+> Vordrucken, unten Tastenleiste mit Erklärzeile (`BueroKeybar`). Forschung am Werkstattbüro als Ordner mit Karteikarten
+> (`ResearchCatalog`, Skizzen `ResearchSketch`: Zustand, Kosten, Dauer, besser ▲/schlechter ▼ mit Zahlen, Vergleich mit
+> V/X, Stammbaum); Schreibstube mit Engpässen (Reichweite aus Verbrauch), Fahrplan-Zeilen und „Kolonne anlegen“ in drei
+> Schritten. Nur Oberfläche – Befehle weiter über `Workplace.request` → `ServerRequests`/`RoleService`.
+
 ## Grundsatz
 - **Lagetisch** (3D-Planungstisch im Gefechtsstand) = gemeinsames Lagebild: jeder sieht dort alles, was die eigene Nation weiß. Dort finden nur **große Entscheidungen** statt.
 - Tägliche Rollenarbeit an eigenen **Arbeitsplätzen** im Zeitstil – getrennt voneinander, aber **kurze Wege** (alles innerhalb ~150 m, kein ewiges Laufen).

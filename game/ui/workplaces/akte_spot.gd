@@ -54,7 +54,7 @@ func _poke() -> void:
 func set_item(p_id: String, p_item: Dictionary) -> void:
 	id = p_id
 	item = p_item
-	tooltip_text = String(item.get("label", ""))
+	tooltip_text = String(item.get("hint", item.get("label", "")))      # M4.13: Erklärsatz als Tooltip
 
 
 func is_slider() -> bool:
@@ -93,7 +93,8 @@ func _gui_input(ev: InputEvent) -> void:
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_LEFT and size.y > 1.0:
 			grab_focus()
-			adjusted.emit(self, slider_value(0, 1.0 - mb.position.y / size.y))
+			var frac := mb.position.x / size.x if bool(item.get("horizontal", false)) else 1.0 - mb.position.y / size.y
+			adjusted.emit(self, slider_value(0, frac))
 			accept_event()
 
 

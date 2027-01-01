@@ -165,7 +165,9 @@ static func lagetisch_actions(map, n: int, ne: NationEconomy) -> Array:
 					{to_store = s.id}, "Befehlstafel"))
 		if free:
 			for a in _research(ne):
-				out.append(_vote_propose(String(a.label) + " (Abstimmung)", Council.Topic.RESEARCH, a.cmd, "Forschungsrichtung"))
+				var v := _vote_propose(String(a.label) + " (Abstimmung)", Council.Topic.RESEARCH, a.cmd, "Forschungsrichtung")
+				v.hint = String(a.get("hint", ""))
+				out.append(v)
 	if free:
 		out.append(_vote_propose("Waffenstillstand anbieten (Abstimmung)", Council.Topic.CEASEFIRE, {}, "Lage"))
 		out.append(_vote_propose("Kapitulation (Abstimmung)", Council.Topic.CAPITULATION, {}, "Lage"))
@@ -209,8 +211,18 @@ static func _research(ne: NationEconomy) -> Array:
 	var out: Array = []
 	for id in ne.research.choosable():
 		var nd := ne.research.node(id)
-		out.append(_a("Forschung: %s (%d FP)" % [nd.display_name if nd != null and nd.display_name != "" else String(id),
-			roundi(ne.research.current_cost(id))], RoleCommand.CHOOSE_RESEARCH, {node_id = id}, "Forschung"))
+		# M4.13: am Lagetisch gleich sehen, was besser und schlechter wird (Karteikarte der Werkstatt, ResearchCatalog)
+		var c := ResearchCatalog.card(ne, id)
+		var gist := PackedStringArray()
+		if not (c.better_short as Array).is_empty():
+			gist.append("besser: %s" % c.better_short[0])
+		if not (c.worse_short as Array).is_empty():
+			gist.append("schlechter: %s" % c.worse_short[0])
+		var a := _a("Forschung: %s (%d FP%s)%s" % [nd.display_name if nd != null and nd.display_name != "" else String(id),
+			roundi(ne.research.current_cost(id)), (", ≈ %d min" % int(c.minutes)) if int(c.minutes) >= 0 else "",
+			(" – " + "; ".join(gist)) if not gist.is_empty() else ""], RoleCommand.CHOOSE_RESEARCH, {node_id = id}, "Forschung")
+		a.hint = "; ".join(PackedStringArray(c.better + c.worse))
+		out.append(a)
 	return out
 
 

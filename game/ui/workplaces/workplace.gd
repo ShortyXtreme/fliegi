@@ -65,6 +65,8 @@ var _last_inbox := 0
 var _bell_t := -1.0
 var _bell_voice: AudioStreamPlayer3D = null
 const BELL_S := 4.0
+## M4.13: Verlauf der Kennzahlen der Kopfleiste (Trendpfeile; nur Anzeige, bleibt beim Schließen erhalten).
+var kpi_trend := BueroKpis.Trend.new()
 
 
 func role() -> int:
@@ -341,6 +343,9 @@ func content(peer: int) -> Dictionary:
 		out.actions = _pilot_actions()
 	elif holder:
 		out.actions = RoleTabs.actions(context(peer))
+		if place_id == Workplaces.SUPPLY:
+			# M4.13: Wald-Halt/Weiterfahren stehen im Fahrplan (Zeile je Kolonne) und am Fahrtenbrett – nicht doppelt
+			out.actions = out.actions.filter(func(a): return not StringName(a.cmd.get("kind", &"")) in [RoleCommand.CONVOY_HALT, RoleCommand.CONVOY_RESUME])
 	out.actions.append_array(_role_actions(peer))
 	if Laufzettel.current != null and place_id != Workplaces.PILOTS:
 		for r in Laufzettel.current.inbox(nation_id, role()):
