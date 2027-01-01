@@ -1,4 +1,4 @@
-# Flugkern M4.12 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.12.1 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.12“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.12.1“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,6 +17,12 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.12.1 – KI-Sprache (Test, optional)
+
+- Neue Einstellung **„KI-Sprache“** (Standard Aus). Bei „An“ formulieren Kameraden Funkzeilen/Sprechzettel mit einem lokalen Sprachmodell; im Ansprechen-Menü gibt es ein Textfeld für Befehle in normaler Sprache.
+- Braucht den Ordner **`ki_sprache\`** neben der exe mit `nobodywho.gdextension`, der DLL, der Lizenz und einer **`.gguf`-Modelldatei** (z. B. qwen2.5-1.5b-instruct-q4_k_m.gguf). Ohne Ordner bleibt alles wie bisher.
+- Bitte prüfen: Wie gut klingt das Deutsch? Wie lange bis zur Antwort? Bildrate mit „An“ (F8)?
 
 ## Neu in M4.12 (Grafik-Paket)
 
