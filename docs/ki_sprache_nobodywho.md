@@ -187,6 +187,11 @@ Prototyp-Umsetzung und Messwerte: §7.
 - **Antwortzeit mit Modell: nicht gemessen** (Modell-Host gesperrt). Nachholen mit
   `godot --headless --path game --script res://tools/ki_sprache_probe.gd -- --ki_sprache_dir=<ordner> --ki_sprache_cpu`.
 
+**Tests:** fast-Lauf 822/822 grün (mit „Aus“), davon 10 neue in `crewmates/test_crew_voice.gd` (Attrappe: Aus ohne
+Knoten, Umformulierung + Kontext, Prüfregeln, Verwerfen, Zeitlimit mit Abbruch, Zusammenfassen/Warteschlange,
+Stichwörter, Modellauswahl geprüft, Menü-Texteingabe, Simulation und Sprechprotokoll mit/ohne KI-Sprache gleich).
+Partie-Hash (Selbsttest Seed 1, 75 min) unverändert **3795061986**.
+
 **Offen im Prototyp:** Funkbefehle (RadioPanel) noch nicht an `parse_command` angeschlossen (Funktion ist
 generisch); Einstellung steht im Menü, obwohl der Download fehlt (Vorschlag: erst zeigen, wenn `ki_sprache/`
 gefunden wird); GPU-Abschaltung nach freiem VRAM noch nicht automatisch (nur `--ki_sprache_cpu`); Vulkan-

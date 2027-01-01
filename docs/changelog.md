@@ -8,6 +8,7 @@
 - **CrewVoice** (An): formuliert wichtige Funkzeilen und Sprechzettel der Kameraden um (Rolle, Tätigkeit, Anlass als Kontext; Regex-Zwang ohne Ziffern ≤ 120 Zeichen; Prüfung Ziffern/Englisch/Länge); Zeitlimit 2,5 s, sonst Textbaustein. Nur Anzeige: kein SimRng, nicht im Zustand/Hash, `talk_log` unverändert.
 - **Freie Befehle:** Texteingabe im Ansprechen-Menü → Stichwörter, sonst Modell mit JSON-Schema-Auswahl → nur angebotene Befehle, gesendet über `ServerRequests.crew_talk`.
 - **Verteilung:** optionaler Ordner `ki_sprache/` neben der `.exe` bzw. `user://ki_sprache/` (Anleitung `game/addons/nobodywho/LIESMICH.md`, Lizenz `art/licenses/nobodywho.md`). Messwerkzeug `tools/ki_sprache_probe.gd`.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986; fast-Lauf 822/822 grün.
 - Tests `crewmates/test_crew_voice.gd` (10, Attrappen-Modell).
 
 ## Grafik: High-Poly + LOD (Branch grafik-mesh, PO-Wunsch 01.01., `docs/grafik_mesh.md`)
