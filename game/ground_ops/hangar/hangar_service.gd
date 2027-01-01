@@ -410,7 +410,7 @@ func _start(j: Job) -> void:
 	reserved[j.spot] = j.aircraft
 	j.phase = 0
 	if tug != null:
-		tug.go_to(_tug_hook(j), tug_hold_pose(j, 0.0)[1])
+		tug.go_to(_tug_hook(j), tug_hold_pose(j, 0.0)[1], j.aircraft)
 	tow_started.emit(j.aircraft, j.into)
 	_say("Bodenpersonal: %s wird %s." % [_name(j.aircraft), "in die Halle geschleppt" if j.into else "hinausgeschleppt"], j.aircraft)
 

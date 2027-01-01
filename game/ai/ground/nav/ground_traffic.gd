@@ -166,7 +166,7 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 		if g.y - WorldGround.height_at(g.x, g.z) > GroundNav.AIR_ALT:
 			continue
 		var towed := HangarService.is_towing(a)
-		var rolling := a.seat_speed() > 0.8
+		var rolling := is_rolling(a)
 		if not towed and not rolling:
 			continue             # steht: Hindernis der Planung; neu im Weg -> unten (statisch)
 		var boxes: Array = []
@@ -192,10 +192,16 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 	var st_s := INF
 	if sc == null or f - int(sc.f) >= STATIC_EVERY:
 		var dyn := VehicleNav.dyn_obstacles(exclude + [self_n])
+		var n0 := offs.size()
 		for ob: PackedFloat32Array in dyn:
 			if GroundNav.dist_to(ob, here.x, here.y) > reach + 12.0:
 				continue
-			st_s = minf(st_s, _first_box_hit(cs, ob, r + 0.15))
+			# nur, was näher kommt als jetzt schon (steht der Wagen dicht am Leitwerk, darf er davon wegfahren)
+			var now := INF
+			for k in mini(n0, cs.size()):
+				var p0: Vector2 = cs[k][0]
+				now = minf(now, GroundNav.dist_to(ob, p0.x, p0.y))
+			st_s = minf(st_s, _first_box_hit(cs, ob, minf(r + 0.15, now - 0.1)))
 		_static_cache[self_n] = {f = f, s = st_s, at = here}
 	else:
 		st_s = float(sc.s) - (sc.at as Vector2).distance_to(here) if float(sc.s) < INF else INF
@@ -255,3 +261,13 @@ static func tow_boxes_of(a: Node3D, ahead: float) -> Array:
 			out.append(GroundNav._box(xf, Vector3(0, 0, -HangarService.TUG_LEAD), Vector2(1.2, 2.0)))
 		s += TOW_STEP
 	return out
+
+
+## Rollt die Maschine aus eigener Kraft (waagerecht > 0,8 m/s, Motor an oder Pilot am Steuer)? Eine abgestellte, die
+## nach dem Aufsetzen noch federt oder fällt, ist kein Verkehr.
+static func is_rolling(a: Aircraft) -> bool:
+	var lv := a.linear_velocity
+	if Vector2(lv.x, lv.z).length() <= 0.8:
+		return false
+	var eng := a.flight != null and a.flight.engine != null and a.flight.engine.running
+	return eng or a.pilot_seat.controller != null

@@ -301,10 +301,16 @@ func test_cart_unstick_behind_tail() -> Array:
 	var br := _crew(s, 0, cart.driver_seat.entry_position() + back * 1.5)
 	await _run(1.0, func(): return false)
 	var n: int = s.disp.command(C.CART_HOME, null)
-	var t := await _run(120.0, func(): return _home_d(s, cart) < GroundCrewBrain.HOME_R)
-	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and br.unstick_count[0] >= 1
-	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %d×, umgesetzt %d×" % [
-		t, _home_d(s, cart), br.unstick_count[0], br.unstick_count[1]]]
+	# M4.13: mit der Fahrzeug-Wegsuche plant der Fahrer das Zurücksetzen selbst (Rückwärtsstück im Weg) – gezählt
+	# wird, dass der Wagen rückwärts fuhr (alte Fahrweise: Befreien-Zähler), nie umgesetzt
+	var min_v := [0.0]
+	var t := await _run(120.0, func():
+		min_v[0] = minf(min_v[0], cart.speed)
+		return _home_d(s, cart) < GroundCrewBrain.HOME_R)
+	var reversed: bool = br.unstick_count[0] >= 1 or min_v[0] < -0.3
+	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and reversed and br.unstick_count[1] == 0
+	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %s (Befreien %d×, rückwärts bis %.1f m/s), umgesetzt %d×" % [
+		t, _home_d(s, cart), reversed, br.unstick_count[0], min_v[0], br.unstick_count[1]]]
 
 
 ## M3.16 (Durchsicht S6): Rückfall „umsetzen“ nach 30 s. (a) Steht eine Figur im Fahrweg, zählt

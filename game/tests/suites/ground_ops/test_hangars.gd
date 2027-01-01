@@ -406,13 +406,32 @@ func test_tug_collision() -> Array:
 	await _step(2)
 	hs.request_tow(b, false)
 	var w0 := hs.tug.waited
-	for i in 40:
+	# M4.13: der Schlepper plant selbst um die Maschine herum (vorher wartete er vor ihr) – er berührt sie nie und kommt
+	# an (oder wartet, wo kein Weg ist)
+	var touch := 0
+	for i in 160:
 		hs.tug.tick(0.25)
-	var waits := hs.tug.waited > w0 and not hs.tug.arrived()
+		if hs.tug.arrived():
+			break
+		for tq in _tug_points(hs.tug):
+			if HangarGeometry.inside_aircraft(tq, blocker.global_position, HangarService._nose(blocker), 0.0):
+				touch += 1
+	var arrived := hs.tug.arrived()
+	var waits := touch == 0 and (arrived or hs.tug.waited > w0)
 	var ok: bool = hit_body and rope_on and stopped and resumed and came_home and waits
 	await _free(s)
-	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, allein heim %s (%d Schritte), wartet vor Maschine %s" % [
-		hit_body, rope_on, stopped, resumed, came_home, home_guard, waits]]
+	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, allein heim %s (%d Schritte), weicht Maschine aus %s (Berührungen %d, angekommen %s)" % [
+		hit_body, rope_on, stopped, resumed, came_home, home_guard, waits, touch, arrived]]
+
+
+## Grundriss-Punkte des Schleppers (Welt-XZ).
+static func _tug_points(t: TowTug) -> Array:
+	var out := []
+	for lx in [-TowTug.SIZE.x * 0.5, 0.0, TowTug.SIZE.x * 0.5]:
+		for lz in [-TowTug.SIZE.z * 0.5, 0.0, TowTug.SIZE.z * 0.5]:
+			var q := t.global_transform * Vector3(lx, 0, lz + 0.05)
+			out.append(Vector2(q.x, q.z))
+	return out
 
 
 ## M4.11 (Prüfung 31.12. S1/S2, Tester „kann in Wand schauen“): Hallen-Kollision nach dem Bogen.
@@ -537,6 +556,7 @@ func test_several_tows_in_a_row() -> Array:
 
 ## M4.11 (S3): Rückfall – der Heimweg ist dauerhaft versperrt (Maschine quer auf dem Wegpunkt): nach FALLBACK_WAITS
 ## Wartezyklen überspringt der Schlepper den Punkt bzw. stellt sich an seinen Stellplatz (kein ewiges Warten).
+## M4.13: Der Schlepper sucht den Weg selbst und fährt um die Maschine herum – kein Rückfall, kein Umsetzen.
 func test_tug_fallback_when_blocked() -> Array:
 	var s := _ops()
 	await _step(2)
@@ -550,11 +570,28 @@ func test_tug_fallback_when_blocked() -> Array:
 	await _step(2)
 	t.go_home([])
 	var n := 0
+	# M4.13 (PO 01.01.: kein Springen/Teleportieren): der Schlepper plant um die quer stehende Maschine herum und fährt
+	# heim – ohne Rückfall (vorher: nach FALLBACK_WAITS Wartezyklen an den Stellplatz gesetzt), ohne Berührung, ohne
+	# Sprung (je tick höchstens Tempo × Zeit) und ohne Drehsprung
+	var touch := 0
+	var jump := 0.0
+	var turn := 0.0
+	var last := t.global_position
+	var last_yaw := t.heading()
 	while t.state != TowTug.State.PARKED and n < TowTug.FALLBACK_WAITS * 3:
 		t.tick(0.25)
 		n += 1
-	var ok: bool = t.state == TowTug.State.PARKED and t.fallbacks >= 1 and n >= TowTug.FALLBACK_WAITS
-	var txt := "daheim %s nach %d Zyklen, Rückfälle %d (Soll ab %d Wartezyklen)" % [t.state == TowTug.State.PARKED, n, t.fallbacks, TowTug.FALLBACK_WAITS]
+		for q in _tug_points(t):
+			if HangarGeometry.inside_aircraft(q, blocker.global_position, HangarService._nose(blocker), 0.0):
+				touch += 1
+		jump = maxf(jump, Vector2(t.global_position.x - last.x, t.global_position.z - last.z).length() - HangarService.TUG_SPEED * 0.25)
+		turn = maxf(turn, absf(wrapf(t.heading() - last_yaw, -PI, PI)))
+		last = t.global_position
+		last_yaw = t.heading()
+	var home := t.state == TowTug.State.PARKED and Vector2(t.global_position.x - t.home.x, t.global_position.z - t.home.z).length() < 0.3
+	var ok: bool = home and t.fallbacks == 0 and t.nav_stats.fallbacks == 0 and touch == 0 and jump < 0.05 and turn < 0.6
+	var txt := "daheim %s nach %d Zyklen, Rückfälle %d/%d, Berührungen %d, größter Sprung %.2f m, größte Drehung je Schritt %.0f°" % [
+		home, n, t.fallbacks, t.nav_stats.fallbacks, touch, maxf(jump, 0.0), rad_to_deg(turn)]
 	await _free(s)
 	return [ok, txt]
 

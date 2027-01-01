@@ -75,19 +75,21 @@ static func solve_now(p: VehiclePlanner) -> VehiclePlanner:
 ## Bewegliche Hindernisse für die Wegsuche eines Fahrzeugs (Boxen im GroundNav-Format): Maschinen am Boden (ohne
 ## geschleppte und rollende – die regelt der Verkehr), stehende Wagen, der Schlepper, Schleppspuren (GroundTraffic).
 ## exclude: Knoten ohne Hindernis (das Fahrzeug selbst, sein Fahrer).
-static func dyn_obstacles(exclude: Array) -> Array:
+## tow_own: Maschinen, deren Schleppweg nicht zählt (der Schlepper auf dem Weg zu ihr) – ihr Grundriss bleibt Hindernis.
+static func dyn_obstacles(exclude: Array, tow_own: Array = []) -> Array:
 	var out := []
 	for m in GroundNav.movers:
 		if not is_instance_valid(m) or exclude.has(m) or not (m as Node).is_inside_tree() or not m.visible:
 			continue
 		if m is Aircraft:
 			var a := m as Aircraft
-			if a.damage.is_destroyed or HangarService.is_towing(a):
-				continue
+			if a.damage.is_destroyed or (HangarService.is_towing(a) and not tow_own.has(a)):
+				continue                # geschleppt: Schleppweg (tow_boxes) ab der jetzigen Lage
 			var g := a.global_position
-			if g.y - WorldGround.height_at(g.x, g.z) > GroundNav.AIR_ALT or a.seat_speed() > 1.5:
-				continue
+			if g.y - WorldGround.height_at(g.x, g.z) > GroundNav.AIR_ALT or GroundTraffic.is_rolling(a):
+				continue                # rollt: Verkehr
 			out.append_array(GroundNav.aircraft_boxes(a))
+			out.append_array(footprint_boxes(a.global_position, HangarService._nose(a)))
 		elif m is GroundVehicle:
 			var v := m as GroundVehicle
 			if absf(v.speed) > 0.5 and v.driver_seat.controller != null:
@@ -96,7 +98,7 @@ static func dyn_obstacles(exclude: Array) -> Array:
 	for t in TowTug.all_tugs:
 		if is_instance_valid(t) and not exclude.has(t) and (t as Node3D).is_inside_tree() and not (t as TowTug).moving():
 			out.append(GroundNav._box((t as Node3D).global_transform, Vector3(0, 0, 0.05), Vector2(TowTug.SIZE.x * 0.5, TowTug.SIZE.z * 0.5)))
-	out.append_array(GroundTraffic.tow_boxes(exclude))
+	out.append_array(GroundTraffic.tow_boxes(exclude + tow_own))
 	return out
 
 
@@ -130,3 +132,15 @@ static func hall_blocks() -> Array:
 ## Wendekreis-Radius (m) für die Planung: etwas weiter als der engste des Fahrzeugs (Lenkung braucht Zeit).
 static func turn_radius(v: GroundVehicle) -> float:
 	return v.wheelbase / tan(GroundVehicle.MAX_STEER * 0.82)
+
+
+## Grundriss einer Maschine wie HangarGeometry (Rechtecke im waagerechten Nasen-System) als Boxen – dieselben Maße wie
+## die harte Prüfung des Schleppers und des Schiebens (ohne Neigung des Spornradfahrwerks).
+static func footprint_boxes(pos: Vector3, nose: Vector3) -> Array:
+	var f := Vector3(nose.x, 0, nose.z).normalized() if Vector3(nose.x, 0, nose.z).length() > 1e-4 else Vector3.FORWARD
+	var xf := Transform3D(Basis.looking_at(f, Vector3.UP), Vector3(pos.x, 0, pos.z))
+	var out := []
+	for rc in HangarGeometry.RECTS:
+		var c := Vector3((rc[0] + rc[1]) * 0.5, 0, (rc[2] + rc[3]) * 0.5)
+		out.append(GroundNav._box(xf, c, Vector2((rc[1] - rc[0]) * 0.5, (rc[3] - rc[2]) * 0.5)))
+	return out

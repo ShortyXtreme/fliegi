@@ -207,7 +207,8 @@ func park() -> void:
 ## M4.13 (PO 01.01. „auch der Schlepper soll selbständig Wege suchen“): mit VehicleNav plant der Schlepper selbst von
 ## seiner Lage zum letzten Punkt in der Richtung facing (Haken-Lage, HangarService.tug_hold_pose) – die Zwischenpunkte
 ## braucht er dann nicht; ohne Weg (Planung gescheitert) fährt er wie vorher die Punkte ab.
-func go_to(points: Array, facing := Vector3.ZERO) -> void:
+func go_to(points: Array, facing := Vector3.ZERO, target: Node3D = null) -> void:
+	hook_target = target
 	var pre := []
 	if state == State.RETURNING and _way.size() > 1 and not VehicleNav.enabled:
 		pre = _way.slice(0, _way.size() - 1)
@@ -219,6 +220,7 @@ func go_to(points: Array, facing := Vector3.ZERO) -> void:
 
 ## Heimfahrt über die Wegpunkte via, zuletzt der Stellplatz.
 func go_home(via: Array = []) -> void:
+	hook_target = null
 	_way = via.duplicate()
 	_way.append(home)
 	state = State.RETURNING
@@ -254,16 +256,20 @@ func release_rope() -> void:
 
 ## Weg frei für den Schlepper bei Lage p (Boden) und Fahrtrichtung dir? Person vor dem Kühler, fremde Maschine im
 ## Grundriss des Schleppers, Hallenwand. halls = globale Hallen-Lagen.
-func path_clear(p: Vector3, dir: Vector3, halls: Array = []) -> bool:
+## M4.13: persons = false – Personen prüft beim Fahren mit Wegsuche der Verkehr (GroundTraffic, entlang des Wegs statt
+## eines geraden Kastens vor dem Kühler, der in Kurven Leute neben dem Weg erfasste).
+func path_clear(p: Vector3, dir: Vector3, halls: Array = [], persons := true) -> bool:
 	var f := Vector3(dir.x, 0, dir.z).normalized() if Vector3(dir.x, 0, dir.z).length() > 1e-4 else -global_transform.basis.z
 	var r := Vector3(-f.z, 0, f.x)
-	for w in GroundNav.walkers:
+	for w in (GroundNav.walkers if persons else []):
 		if not is_instance_valid(w) or not (w is Node3D) or w == driver:
 			continue
 		var d := (w as Node3D).global_position - p
 		d.y = 0.0
 		var ahead := d.dot(f)
 		if ahead > -SIZE.z * 0.5 and ahead < SIZE.z * 0.5 + CLEAR_AHEAD and absf(d.dot(r)) < SIZE.x * 0.5 + 0.4:
+			if OS.has_environment("VNAVDBG") and waited % 60 == 0:
+				print("  Schlepper versperrt: Person %s" % (w as Node).name)
 			return false
 	var pts := PackedVector2Array()
 	for lx in [-SIZE.x * 0.5, 0.0, SIZE.x * 0.5]:
@@ -275,16 +281,22 @@ func path_clear(p: Vector3, dir: Vector3, halls: Array = []) -> bool:
 			var nose := -(m as Aircraft).global_transform.basis.z
 			for q in pts:
 				if HangarGeometry.inside_aircraft(q, (m as Node3D).global_position, nose, 0.3):
+					if OS.has_environment("VNAVDBG") and waited % 60 == 0:
+						print("  Schlepper versperrt: Maschine %s bei %s" % [m.name, q])
 					return false
 	for xf: Transform3D in halls:
 		var inv := xf.affine_inverse()
 		for q in pts:
 			if HangarGeometry.in_wall(inv, q):
+				if OS.has_environment("VNAVDBG") and waited % 60 == 0:
+					print("  Schlepper versperrt: Wand bei %s" % q)
 				return false
 	# M4.11 (S4): Tank-/Munitionswagen
 	for vr in HangarGeometry.vehicle_rects([self]):
 		for q in pts:
 			if HangarGeometry.in_vehicle(q, vr, 0.3):
+				if OS.has_environment("VNAVDBG") and waited % 60 == 0:
+					print("  Schlepper versperrt: Wagen bei %s" % q)
 				return false
 	return true
 
@@ -393,6 +405,8 @@ const NAV_MAX_REPLANS := 4
 ## Zirkel der Kreiskette (für den Verkehr) und Messwerte.
 var nav_stats := {plans = 0, replans = 0, fallbacks = 0, reason = ""}
 var _nav_on := false
+## Maschine, zu der der Schlepper gerade fährt (ihr Schleppweg ist kein Hindernis für ihn).
+var hook_target: Node3D = null
 var _nav_goal := Vector3.ZERO
 var _nav_facing := Vector3.ZERO
 var _plan: VehiclePlanner = null
@@ -445,7 +459,13 @@ func _nav_plan() -> void:
 	var ex: Array = [self]
 	if towed != null:
 		ex.append(towed)
-	p.dyn = VehicleNav.dyn_obstacles(ex)
+	p.dyn = VehicleNav.dyn_obstacles(ex, [hook_target] if hook_target != null else [])
+	if _nav_replans > 0:
+		# nach einer Sperre: stehende Personen in der Nähe umfahren (sie gehen sonst gleich aus dem Weg)
+		for w in GroundNav.walkers:
+			if is_instance_valid(w) and w != driver and (w as Node3D).is_inside_tree() and (w as Node3D).visible \
+					and (w as Node3D).global_position.distance_to(global_position) < 30.0:
+				p.dyn.append(GroundNav._circle((w as Node3D).global_position, 0.6))
 	p.label = "Schlepper"
 	_plan = p
 	_pp = PackedVector3Array()
@@ -458,6 +478,8 @@ func _nav_tick(dt: float) -> void:
 		if not _plan.done():
 			speed = move_toward(speed, 0.0, NAV_DEC * dt)
 			return
+		if OS.has_environment("VNAVDBG"):
+			print("VNAV Schlepper: %s Länge %.1f, %d Knoten, %d Einheiten %s; %s -> %s" % ["ok" if _plan.ok() else "FEHLER", _plan.length, _plan.expanded, _plan.work, _plan.fail_reason, global_position.snapped(Vector3.ONE * 0.1), _nav_goal.snapped(Vector3.ONE * 0.1)])
 		if _plan.ok():
 			_pp = _plan.path_p
 			_py = _plan.path_yaw
@@ -496,6 +518,8 @@ func _nav_tick(dt: float) -> void:
 		k += 1
 	cap = minf(cap, sqrt(2.0 * NAV_DEC * maxf(d_end, 0.0)) + (0.25 if d_end > 0.05 else 0.0))
 	var stop := _traffic_stop(rev)
+	if OS.has_environment("VNAVDBG") and Engine.get_physics_frames() % 1 == 0 and waited % 40 == 0:
+		pass
 	if stop < INF:
 		cap = minf(cap, sqrt(2.0 * NAV_DEC * maxf(stop - 0.3, 0.0)) if stop > 0.4 else 0.0)
 	var v0 := absf(speed)
@@ -505,7 +529,7 @@ func _nav_tick(dt: float) -> void:
 	if step > 1e-4:
 		var nxt := _pose_at(_s + step + 0.5)
 		var dirv := Vector3(-sin(nxt[1]), 0, -cos(nxt[1])) * (-1.0 if rev else 1.0)
-		if not path_clear(nxt[0], dirv, halls_xf):
+		if not path_clear(nxt[0], dirv, halls_xf, false):
 			waited += 1
 			blocked_run += 1
 			speed = 0.0
@@ -615,6 +639,10 @@ func _traffic_stop(rev: bool) -> float:
 	var ex: Array = [driver]
 	if towed != null:
 		ex.append(towed)
+	if hook_target != null:
+		ex.append(hook_target)
 	var res := GroundTraffic.check(self, GroundTraffic.Cls.TUG, cor, offs, r, ex)
+	if OS.has_environment("VNAVDBG") and res.stop_at < 1.0:
+		print("  Schlepper Verkehr: Halt %.1f wegen %s %s" % [res.stop_at, res.kind, res.blocker.name if res.blocker != null else "-"])
 	GroundTraffic.publish(self, GroundTraffic.Cls.TUG, cor, offs, r, res.blocker if res.stop_at < 2.0 else null)
 	return res.stop_at

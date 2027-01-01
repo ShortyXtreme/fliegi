@@ -4,3 +4,4 @@
 
 # Sunshine Clouds 2: Import-Einstellungen gehören zum Addon (3D-Rauschtexturen, GLSL-Compute)
 !addons/**/*.import
+tests/diag/tmp/
