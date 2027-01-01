@@ -3,7 +3,8 @@ extends "res://tools/screenshot_g9.gd"
 ## Schlepper/Tankwagen, Figur, Halle, Fernstufen).
 ## MESA_SHADER_CACHE_DISABLE=true xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##   --resolution 1280x720 --script res://tools/screenshot_mesh.gd -- <ausgabeordner> <präfix> [ansichten] [stufe 0..2]
-## Umgebung DRAHT=1: Drahtgitter (Debug-Zeichnung) für die Dreiecksdichte.
+## Umgebung DRAHT=1: Drahtgitter (Debug-Zeichnung; nur Forward+/Mobile – unter OpenGL ohne Wirkung).
+## Drahtgitter-Bilder für docs/grafik_mesh.md: aus dem GLB gezeichnet (Seitenansicht), siehe dort §4.
 
 const VIEWS := ["flugzeug", "profil", "cockpit", "cockpit_offen", "fahrwerk", "nah_motor", "nah_rad", "nah_heck", "nah_trimm",
 	"schlepper", "tankwagen", "crew", "halle", "halle_innen"]

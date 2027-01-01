@@ -1,5 +1,15 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: High-Poly + LOD (Branch grafik-mesh, PO-Wunsch 01.01., `docs/grafik_mesh.md`)
+
+- **Ohne Blender:** Nachbearbeitung der fertigen GLBs mit numpy (`art/scripts/mesh_refine.py`, `refine_aircraft.py`, `refine_props.py`): Unterteilung mit Phong/Hermite (rissfrei über geschnittene Teile), UV/Bake/Tangenten/Gewichte bleiben gültig, Modellmaße bitgleich. `build_game_aircraft.py --build` ruft die Nachbearbeitung selbst auf.
+- **Jäger:** 25k → 99k Dreiecke (LOD1–3: 53k/30k/19k). Rumpf, Flügel, Leitwerk, Haube, Propeller, Spinner, Räder runder; Beine/MG/Stutzen doppelt fein. **Cockpit offen und eingerichtet** (Wanne, Brett mit 10 Instrumenten, Sitz, Knüppel folgt der Steuerung, Pedale, Gashebel, Funkgerät, Ledersüllrand). Neu als Geometrie: Auspufflippen, Kühlerklappe und Einlaufgitter, Antennen-Isolatoren, MG-Mündungen, Pitotrohr, Trimmklappen (Höhen-, Seiten-, Querruder), Scharnierverkleidungen, Scherenglieder, Bremsleitungen, Radbolzen. Schadensmodell (Teile, Kappen, Löcher, Lack) unverändert; Zusatzteile fliegen mit ihrem Bauteil ab. Munitionskästen nur bei offener Klappe gezeichnet.
+- **Fahrzeuge/Schlepper/Figur/Halle:** Tank- und Munitionswagen runder mit Profilstollen; Schlepper mit gerundeter Haube, Reifen mit Flanken und Stollen, Felgen, gewölbten Kotflügeln, Lenkrad; Mechaniker weicher (Skelett/Animationen unverändert); Hallenbogen rund; Fässer mit Sicken, Reifenstapel, Kabeltrommeln; Zylinder 28 statt 16 Segmente, Glühbirnen 16 × 8 statt 64 × 32.
+- **LOD:** `MeshDetail` – Mesh-LOD-Schwelle 3,0/1,5/1,0 px und Sichtweiten Cockpit 25/45/70 m, Kleinteile 120/250/450 m je Texturstufe; Laufzeit-Netze (Schlepper, Hallen-Ausstattung) bekommen LODs (`MeshShapes.with_lods`). Bäume und Gebäude unverändert.
+- **Leistung (geschätzt, nicht gemessen):** Bodenansicht mit 8 Maschinen ≈ 0,28 → 0,56 Mio. Dreiecke im Hauptdurchgang, GTX 1660 Mittel ≈ +0,3–0,8 ms. Modelle-Paket ≈ 21,0 → 25,2 MB.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986.
+- Tests `art/test_mesh_hp.gd` (5). Bilder `docs/screens_grafik/mesh_*` (OpenGL; Vulkan nicht geprüft).
+
 ## Grafik: Ambient Occlusion (Branch grafik-ao, PO-Wunsch 01.01., `docs/grafik_ao.md`)
 
 - **Einstellung:** „Umgebungsverdeckung“ Aus/Mittel/Hoch (Niedrig-Voreinstellung: Aus).
