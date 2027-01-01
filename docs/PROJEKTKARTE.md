@@ -6,7 +6,10 @@ Pflege: Bei jeder neuen Version, jedem Merge und jeder PO-Entscheidung „Aktuel
 ## Aktueller Stand (Stand 01.01.2027)
 - **Letzte Version:** M4.12.1 (auf dem PC des PO). Enthält: Hallen/Schlepper/Kamera-Fixes (M4.11), Gesamtprüfung-Fixes, Bodenrauschen, Normal Mapping, Roughness, Ambient Occlusion, High-Poly+LOD, KI-Sprache (NobodyWho, Standard Aus).
 - **In main, noch nicht gebaut:** Büro übersichtlicher (M4.13, Branch ui-buero gemergt).
-- **Laufende Branches/Agenten:** `ki-boden` (Boden-KI: Fahrzeuge, Schlepper, Personal – M4.13).
+- **Gestoppte WIP-Branches (auf PO-Wunsch 01.01. 16:39, fortsetzen per SendMessage):**
+  - `ki-boden` (Agent a6e9234bf5970a1cd): Boden-KI fast fertig; offen: roter Dauerlauf test_apron_soak_no_hanging_jobs (keine Abfertigungswelle in 600 s), Bilder, voller fast-Lauf.
+  - `ui-buero` v2 (Agent a2d0ae49f21b8d3f5): Lageplan Platzleitung gebaut, Kartenfläche wird noch nicht gezeichnet; offen: Aufräumen, Bilder, fast.
+  - `grafik-clearcoat` (Agent a55b46da5ab0274ce): Klarlack/Oberflächen geschrieben, ungetestet.
 - **Beim PO im Test:** KI-Sprache (Modell `ki_sprache\qwen2.5-1.5b-instruct-q4_k_m.gguf` liegt auf dem PC).
 - **Offene PO-Fragen:** (1) Kampf-KI fester Takt (Hash-Änderung) freigeben? (2) Jede Partie zufälliger Seed? (3) Reiter am Lagetisch bei zugeklappter Mappe ausblenden?
 - **Bekannte offene Punkte:** Start-Ruckler (Shader-Kompilierung), Cockpit-Kamera/brauner Fleck prüfen, „ABGESCHOSSEN“-Text läuft über Kasten, Sternbruch/Ölfilm in Außenkamera, Bäume/Anbau/Gebäude noch nicht High-Poly, Flügel-Rumpf-Übergang, Instrumente ohne Anzeige, Bergungsfahrzeug unsichtbar, Pilotname nur per Einstellungsdatei, Handschieben für Mitspieler, eigener NobodyWho-Build ohne GPL (vor Weitergabe), Sound-Überarbeitung (wartet auf PO-Downloads), M5 Koop/Speichern.
