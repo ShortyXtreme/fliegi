@@ -635,7 +635,7 @@ func test_server_requests_m4_8() -> Array:
 	sr.set_player_name(2, "Hans Flieger")
 	var plate := PegBoard.plate_text(2)
 	var src: String = (sr.get_script() as GDScript).source_code
-	var rpcs := src.count("@rpc(\"any_peer\"") == 10 and src.count("@rpc(\"authority\"") == 1     # M4.9: + Wunsch, Entscheidung, Schleppen; KI-Mitspieler: Ansprechen
+	var rpcs := src.count("@rpc(\"any_peer\"") == 14 and src.count("@rpc(\"authority\"") == 1     # M4.9: + Wunsch, Entscheidung, Schleppen; KI-Mitspieler: Ansprechen; M4.11: Anfrage, Funk 5–8, Übergabezettel, Übernehmen
 	w.queue_free()
 	var ok: bool = off == RoleService.Result.OK and mine and by2 and stranger == RoleService.Result.NOT_OCCUPANT \
 		and holder == RoleService.Result.OK and present and client_none and plate == "Hans Flieger" and rpcs
@@ -683,3 +683,107 @@ func test_ceasefire_acceptance_m4_8() -> Array:
 	var ok := refused and ai_yes and quiet and red_session and v == RoleService.Result.OK and human_yes and radio
 	return [ok, "stark: abgelehnt %s, geschwächt: KI ja %s, Angriffsruhe %s, Rot-Abstimmung %s („%s“), Mensch ja %s, Funk %s" % [
 		refused, ai_yes, quiet, red_session, title, human_yes, radio]]
+
+
+## M4.11 M2: Annahme ohne echtes Angebot nicht erzwingbar – ein Mensch darf „accept_from“ nicht selbst stellen, und eine
+## Annahme-Sitzung ohne offenes Angebot des Gegners bewirkt nichts.
+func test_ceasefire_accept_needs_offer_m4_11() -> Array:
+	_setup()
+	rs.request_take(5, R, C)
+	council.set_present(5, R, true)
+	var forged := council.propose(5, R, Council.Topic.CEASEFIRE, {accept_from = B})
+	clock.advance_steps(2)
+	var s := Council.Session.new()
+	s.nation = R
+	s.topic = Council.Topic.CEASEFIRE
+	s.cmd = {accept_from = B}
+	var direct := council._ceasefire(s)
+	var quiet := not Council.ceasefire_active(R)
+	var ok: bool = forged == RoleService.Result.INVALID and direct == RoleService.Result.INVALID and quiet
+	return [ok, "gefälschter Antrag %d, Annahme ohne Angebot %d, Ruhe %s" % [forged, direct, not quiet]]
+
+
+## M4.11 M3: Tagt die Gegennation gerade, wird das Angebot nach ihrem Beschluss vorgelegt (früher still verloren).
+func test_ceasefire_offer_waits_for_session_m4_11() -> Array:
+	_setup()
+	rs.request_take(1, B, C)
+	rs.request_take(5, R, C)
+	rs.request_take(6, R, S)
+	council.set_present(5, R, true)
+	council.set_present(6, R, true)
+	var neb := eco.nation(B)
+	neb.war_power_peak = maxf(neb.war_power_peak, 100.0)
+	neb.war_power = neb.war_power_peak * 0.3
+	var p := council.propose(5, R, Council.Topic.RESEARCH, {kind = &"choose_research", node = &"rapid_build"})
+	neb.war_power = neb.war_power_peak * 0.3
+	council.propose(1, B, Council.Topic.CEASEFIRE, {})
+	clock.advance_steps(1)
+	var offered := council.ceasefire_offered.has(B)
+	var red_busy := council.session(R) != null and council.session(R).topic == Council.Topic.RESEARCH
+	council.vote(6, R, S, Council.NO)
+	clock.advance_steps(1)
+	var now_s := council.session(R)
+	var later := now_s != null and now_s.topic == Council.Topic.CEASEFIRE and int(now_s.cmd.get("accept_from", -1)) == B
+	var ok: bool = p == RoleService.Result.OK and offered and red_busy and later
+	return [ok, "Rot tagt %s, Angebot Blau %s, danach vorgelegt %s" % [red_busy, offered, later]]
+
+
+## M4.11 M10–M13: Funk-Anfragen beantworten, Funk-Rollenbefehle Kanal 5–8, Übergabezettel und Übernehmen/Abgeben laufen
+## über ServerRequests; der Server prüft den echten Absender (simulierter Peer). Die Oberfläche ruft die Dienste nicht
+## mehr direkt auf.
+func test_server_requests_ui_paths_m4_11() -> Array:
+	_setup()
+	var sr := ServerRequests.current
+	rs.request_take(2, B, F)
+	eco.nation(B).aircraft.in_use[7] = 3          # Peer 3 fliegt Maschine 7 für Blau
+	# M10: Anfrage an die Feldwerkstatt (Peer 2) – Fremder 3 darf nicht antworten, Inhaber 2 schon
+	var id := bus.post(B, S, F, &"escort", {}, 60.0)
+	sr.simulate_rpc("_rpc_request_answer", 3, [id, "accept"])
+	var stranger := int(sr.last_result.get("request_answer", -1))
+	var still_open := bus.get_request(id) != null
+	sr.simulate_rpc("_rpc_request_answer", 2, [id, "accept"])
+	var holder := int(sr.last_result.get("request_answer", -1))
+	var swap := bus.post(B, RoleService.Role.PILOT, RoleService.Role.PILOT, &"career_swap", {peer = 2}, 60.0)
+	sr.simulate_rpc("_rpc_request_answer", 3, [swap, "accept"])
+	var swap_other := int(sr.last_result.get("request_answer", -1))
+	# M11: Funk Kanal 6 (Nachschub, KI) vom Piloten 3; Fremder 9 abgelehnt; Kanal 7 (Mensch 2 am Tisch) = Anfrage an ihn
+	var status := RoleCommand.RADIO_BASE + RoleCommand.KINDS.find(RoleCommand.STATUS)
+	sr.simulate_rpc("_rpc_radio_role", 3, [B, 6, status, 7])
+	var radio_ai := int(sr.last_result.get("radio_role", -1))
+	sr.simulate_rpc("_rpc_radio_role", 9, [B, 6, status, 0])
+	var radio_stranger := int(sr.last_result.get("radio_role", -1))
+	sr.simulate_rpc("_rpc_radio_role", 3, [B, 7, status, 7])
+	var reqs: Array = bus.open_of_kind(B, &"radio")
+	var asked: bool = reqs.size() == 1 and int((reqs[0] as RequestBus.Request).payload.get("from_peer", 0)) == 3
+	if asked:
+		sr.simulate_rpc("_rpc_request_answer", 2, [(reqs[0] as RequestBus.Request).id, "accept"])
+	var answered := bus.open_of_kind(B, &"radio").is_empty() and int(sr.last_result.get("request_answer", -1)) == RoleService.Result.OK
+	# M12: Übergabezettel nur für Rolleninhaber
+	sr.simulate_rpc("_rpc_handover", 3, [B, RoleService.Policy.size() - 1])
+	var ho_stranger := int(sr.last_result.get("handover", -1))
+	sr.simulate_rpc("_rpc_handover", 2, [B, 1])
+	var ho_holder := int(sr.last_result.get("handover", -1)) == RoleService.Result.OK and rs.policy(B, F) == 1
+	# M13: Übernehmen/Abgeben am Planungstisch
+	sr.simulate_rpc("_rpc_toggle_role", 3, [B, S])
+	var took := rs.occupant(B, S) == 3
+	sr.simulate_rpc("_rpc_toggle_role", 3, [B, S])
+	var gave := rs.occupant(B, S) == 0
+	sr.simulate_rpc("_rpc_toggle_role", 4, [B, F])
+	var kept := rs.occupant(B, F) == 2 and int(sr.last_result.get("toggle_role", -1)) == RoleService.Result.OCCUPIED
+	# Oberfläche: keine Direktaufrufe mehr an den Diensten vorbei
+	var direct := []
+	for f in ["res://ui/combat/request_prompt.gd", "res://ui/ground/radio_panel.gd", "res://world/match/match_hud.gd",
+			"res://ui/workplaces/peg_board_visual.gd", "res://ui/strategy/strategy_map.gd"]:
+		var src: String = (load(f) as GDScript).source_code
+		if src.contains("RequestBus.current.answer(") or src.contains("PegBoard.set_handover(") \
+				or src.contains("rs.request_take(") or src.contains("rs.release("):
+			direct.append(f.get_file())
+	var ad_src: String = (load("res://roles/radio_role_adapter.gd") as GDScript).source_code
+	var ad_ok := ad_src.count("ServerRequests._is_client()") >= 2
+	var ok: bool = stranger == RoleService.Result.NOT_ALLOWED and still_open and holder == RoleService.Result.OK \
+		and swap_other == RoleService.Result.NOT_ALLOWED and radio_ai == RoleService.Result.OK \
+		and radio_stranger == RoleService.Result.NOT_ALLOWED and asked and answered \
+		and ho_stranger == RoleService.Result.NOT_OCCUPANT and ho_holder and took and gave and kept and direct.is_empty() and ad_ok
+	return [ok, "Anfrage Fremder %d/offen %s/Inhaber %d/Tausch fremd %d; Funk KI %d, Fremder %d, Anfrage %s→%s; Zettel %d/%s; Rolle %s/%s/%s; direkt %s, Adapter %s" % [
+		stranger, still_open, holder, swap_other, radio_ai, radio_stranger, asked, answered, ho_stranger, ho_holder,
+		took, gave, kept, direct, ad_ok]]

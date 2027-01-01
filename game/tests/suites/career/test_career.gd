@@ -368,3 +368,51 @@ func test_match_career_wiring_and_swap() -> Array:
 	Game.scenario_kind = &""
 	return [ok, "Spieler „%s“ %s, KI-Akten %s, Ehrentafel %s, Neustart gesperrt %s, Angebot %s, Tausch → „%s“ %s, frei %s" % [
 		me.display_name, named, ai_ok, board, gate_closed, offered, now_rec.display_name if now_rec != null else "", swapped, gate_open]]
+
+
+## M4.11 S5: Gefangener Spieler bekommt beim Neustart einen Nachfolger („II“) mit neuer Akte (früher alte Akte weiter).
+func test_captured_player_successor() -> Array:
+	_setup()
+	var h := career.make_human(1, B, "Brannak")
+	career.player_peer = 1
+	var a := Aircraft.new()
+	a.nation_id = B
+	career.player_aircraft = a
+	career.report_down(h, Vector3(15000, 0, 0))
+	clock.advance_steps(int(CareerRules.RACE_MAX_S) + 5)
+	var captured := h.status == PilotRecord.Status.CAPTURED
+	career.on_respawned(a)
+	var now_rec: PilotRecord = a.pilot
+	var ok: bool = captured and now_rec != null and now_rec != h and now_rec.surname == "Brannak II" \
+		and now_rec.status == PilotRecord.Status.ACTIVE and career.human.get(1) == now_rec
+	var nm: String = now_rec.surname if now_rec != null else ""
+	career.player_aircraft = null
+	a.free()
+	return [ok, "gefangen %s, neue Akte „%s“ (alt %s)" % [captured, nm, now_rec == h]]
+
+
+## M4.11 S6: Tod bei harter Fallschirmlandung wird verbucht (gefallen, Fall weg, Ersatz, Ehrentafel).
+func test_hard_chute_landing_kia() -> Array:
+	_setup()
+	var p := _pilot(B, 10)
+	var rec := career.record_of(p)
+	var ch := Parachute.new()
+	ch.pilot = rec
+	world.add_child(ch)
+	ch.global_position = Vector3(4000, 3.0, 0)
+	career.report_down(rec, ch.global_position, &"chute", false, ch)
+	clock.advance_steps(1)
+	ch.velocity = Vector3(0, -40.0, 0)       # Schirm zerrissen: Aufprall weit über LAND_KILL_SPEED
+	for i in 10:
+		if ch.on_ground:
+			break
+		ch.step(0.05)
+	clock.advance_steps(2)
+	var dead := not ch.survives and rec.status == PilotRecord.Status.KIA and rec.fate_s >= 0.0
+	var no_case := career.cases.filter(func(c): return c.rec == rec).is_empty()
+	var np := _pilot(B, 10)
+	var replaced := np != null and np != p
+	var tafel := "\n".join(HonorBoard.lines(B))
+	var ok: bool = dead and no_case and replaced and tafel.contains("gefallen") and tafel.contains(rec.surname)
+	ch.queue_free()
+	return [ok, "gefallen %s, Fall offen %s, Ersatz %s, Tafel %s" % [dead, not no_case, replaced, tafel.contains(rec.surname)]]

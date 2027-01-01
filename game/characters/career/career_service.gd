@@ -192,7 +192,8 @@ func on_respawned(a: Aircraft) -> void:
 		return
 	if a == player_aircraft:
 		var r: PilotRecord = human.get(player_peer, null)
-		if r == null or r.status == PilotRecord.Status.KIA or not r.alive:
+		# M4.11 S5: auch nach Gefangenschaft fliegt ein Nachfolger („II“) mit neuer Akte, nicht die alte weiter.
+		if r == null or r.status == PilotRecord.Status.KIA or r.status == PilotRecord.Status.CAPTURED or not r.alive:
 			r = make_human(player_peer, a.nation_id, "" if r != null else load_pilot_name())
 		board(a, r)
 		return
@@ -429,6 +430,13 @@ func _resolve(now: float) -> void:
 				continue                  # Schirm noch in der Luft
 			if ch != null and is_instance_valid(ch):
 				c.pos = (ch as Node3D).global_position
+			# M4.11 S6: harte Landung (Parachute.survives = false, Akte schon on_killed) – Tod verbuchen
+			# (Ehrentafel, Ersatz), Fall schließen statt Bergung/Wettlauf für einen Toten.
+			if not _case_alive(c, ch):
+				_kia(c.rec, now, "harte Landung am Fallschirm")
+				c.outcome = &"kia"
+				c.until_s = now
+				continue
 			_plan(c, now)
 			continue
 	var rest: Array = []
@@ -438,6 +446,13 @@ func _resolve(now: float) -> void:
 		else:
 			rest.append(c)
 	cases = rest
+
+
+static func _case_alive(c: Dictionary, ch) -> bool:
+	var rec: PilotRecord = c.rec
+	if not rec.alive or rec.status == PilotRecord.Status.KIA:
+		return false
+	return not (ch != null and is_instance_valid(ch) and ch.get("survives") == false)
 
 
 func _plan(c: Dictionary, now: float) -> void:

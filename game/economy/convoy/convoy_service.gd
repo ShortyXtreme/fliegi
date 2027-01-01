@@ -660,13 +660,25 @@ func _drive(c: Convoy, dt: float) -> void:
 	var m := _speed_mul(c)
 	var left := dt
 	var last := c.route.edges.size() - 1
-	while left > 1e-9:
+	# M4.11 K1: Schleifenbegrenzung – je Kante höchstens ein Durchlauf plus wenige Umplanungen; was darüber
+	# hinausgeht, wäre ein Planungsfehler und darf den Server nicht einfrieren (Rest des Schritts verfällt).
+	var guard := c.route.edges.size() + 8
+	var replans := 0
+	while left > 1e-9 and guard > 0:
+		guard -= 1
 		var i := c.route.edge_index_at(net, c.progress_m)
 		var ei := c.route.edges[i]
-		if net.blocked.get(ei, false):
+		if ei != c.escape_edge:
+			c.escape_edge = -1
+		# Gesperrte Kante: umplanen – außer die Kolonne fährt gerade (Umkehr) von genau dieser Kante herunter.
+		if net.blocked.get(ei, false) and ei != c.escape_edge:
+			if replans >= 2:
+				break
+			replans += 1
 			_replan(c)
 			if not c.is_moving() or c.route == null or c.route.is_empty():
 				return
+			last = c.route.edges.size() - 1
 			continue
 		var end := c.route.start_of_edge(net, i + 1)
 		var v := net.edge_speed(ei, m)
@@ -741,6 +753,8 @@ func _replan(c: Convoy) -> void:
 	var r: Route = best.route
 	c.route = r
 	c.progress_m = best.progress
+	# M4.11 K1: von einer gesperrten Kante herunter (Umkehr) – diese Kante darf _drive noch zu Ende fahren.
+	c.escape_edge = r.edges[0] if net.blocked.get(r.edges[0], false) else -1
 	if r.edges != old_rest:
 		EconomyEvents.bus().convoy_event.emit(c.id, &"rerouted")
 
@@ -755,15 +769,18 @@ func _best_from_here(c: Convoy, ce: int, target: int) -> Dictionary:
 	var v := net.edge_speed(ei, m)
 	var best := {}
 	var best_t := INF
-	# weiter (nur wenn die laufende Kante offen ist)
-	if not net.blocked.get(ei, false):
+	# weiter (nur wenn die laufende Kante offen ist – oder die Kolonne schon von ihr herunterfährt, M4.11 K1:
+	# sonst kehrte jede weitere Umplanung die Richtung erneut um)
+	if not net.blocked.get(ei, false) or c.escape_edge == ei:
 		var tail := net.route(b, target, PackedInt32Array(), m) if b != target else _single(b)
 		if not tail.nodes.is_empty():
 			var t := (elen - off) / v + net.eta(tail, m)
 			if t < best_t:
 				best_t = t
 				best = {route = _join(a, b, ei, tail), progress = off}
-	# umdrehen (auch von einer gesperrten Kante herunter)
+	# umdrehen (auch von einer gesperrten Kante herunter; nicht noch einmal auf der Fluchtkante)
+	if c.escape_edge == ei and not best.is_empty():
+		return best
 	var tail2 := net.route(a, target, PackedInt32Array(), m) if a != target else _single(a)
 	if not tail2.nodes.is_empty():
 		var t2 := off / v + net.eta(tail2, m)

@@ -357,3 +357,28 @@ func test_match_aircraft_in_halls_m4_9() -> Array:
 	await _free(g)
 	return [ok, "alle in Hallen %s (Hallen benutzt %d, %d KI-Maschinen), Motor gesperrt %s, Spieler im Anbau %s, KI bestellt Schlepper %s, Funk %s %s" % [
 		all_in, halls.size(), fleet.size(), blocked, in_annex, asked, radio, _errors()]]
+
+
+## M4.11 S7: Zwei Partien nacheinander in derselben Sitzung (Rückkehr ins Menü = AppShutdown.reset_session):
+## gleiche Flugzeug- und Boden-Ids wie in der ersten (früher liefen beide Zähler weiter → Hash/Netz-Ids falsch).
+func _ids_of(g: Game) -> Array:
+	var air := []
+	for e in g.m4.dispatcher.entries(Nations.BLUE):
+		air.append((e.aircraft as Aircraft).entity_id)
+	var ground := []
+	for s: Structure in Economy.current.nation(Nations.BLUE).structures:
+		ground.append(s.id)
+	return [g.player_aircraft.entity_id if g.player_aircraft != null else -1, air, ground]
+
+
+func test_second_match_same_ids() -> Array:
+	var g1 := await _game(10)
+	var a := _ids_of(g1)
+	await _free(g1)
+	AppShutdown.reset_session()
+	Game.scenario_kind = Game.SCENARIO_MATCH
+	var g2 := await _game(10)
+	var b := _ids_of(g2)
+	await _free(g2)
+	var ok: bool = a == b and not (a[2] as Array).is_empty()
+	return [ok, "Partie 1 %s / Partie 2 %s" % [str(a).left(120), str(b).left(120)]]

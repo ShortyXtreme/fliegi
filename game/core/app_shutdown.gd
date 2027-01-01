@@ -83,6 +83,8 @@ static func reset_session() -> void:
 	FeedbackLog.instance = fl if fl != null and is_instance_valid(fl) else null
 	MatchSetup.zeitraffer = false
 	MatchSetup.config_override = {}
+	EntityIds.reset()                    # M4.11 S7 (Vertrag §15): Id-Räume für die nächste Partie
+	Aircraft._next_entity_id = 1
 	Game.menu_hook = Callable()
 
 

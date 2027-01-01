@@ -320,12 +320,38 @@ func refresh() -> void:
 	_role_hint.text = "Was Sie hier tun können: " + String((LAGETISCH_HINTS if lagetisch else ROLE_HINTS).get(tab, ""))
 	_take_btn.visible = MapAccess.can_plan(access) and not lagetisch
 	_take_btn.text = "Abgeben" if is_occupant() else "Übernehmen"
+	# M4.11 M14: Controller-Fokus (Vordruck) über den Neuaufbau retten – Abstimmung baut alle 5 s neu auf
+	var old := panel_buttons()
+	var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	var keep_i := old.find(fo) if fo != null and tab_panel.is_ancestor_of(fo) else -1
+	var keep_text: String = (fo as Button).text if keep_i >= 0 and fo is Button else ""
 	for c in tab_panel.get_children():
 		tab_panel.remove_child(c)
 		c.queue_free()
 	_fill_forms()
 	_auto_open()
 	_layout()
+	if keep_i >= 0:
+		_restore_focus(keep_i, keep_text)
+
+
+## M4.11 M14 (wie WorkplacePanel._restore_focus): gleiche Beschriftung, sonst gleiche Stelle.
+func _restore_focus(keep_i: int, keep_text: String) -> void:
+	var list := panel_buttons()
+	if list.is_empty() or not is_inside_tree():
+		return
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo != null and list.has(fo):
+		return
+	var pick := clampi(keep_i, 0, list.size() - 1)
+	for i in list.size():
+		if list[i] is Button and (list[i] as Button).text == keep_text:
+			pick = i
+			break
+	list[pick].grab_focus()
+	var sc := tab_panel.get_parent()
+	if sc is ScrollContainer:
+		(sc as ScrollContainer).ensure_control_visible(list[pick])
 
 
 func _fill_forms() -> void:

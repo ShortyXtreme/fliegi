@@ -373,3 +373,54 @@ func test_fuel_truck_fire() -> Array:
 	var road := cs.goods_on_road(Nations.BLUE, Goods.AVGAS)
 	var ok: bool = burning and t.lost and absf(road.burned - 1200.0) < 0.01 and road.wrecks == 0.0
 	return [ok, "Brand nach %d Treffern %s, nach 20 s Wrack %s, verbrannt %.0f l" % [hits, burning, t.lost, road.burned]]
+
+
+## M4.11 K1: Brücke wird unter der fahrenden Kolonne gesperrt. Früher drehte _drive/_replan auf der
+## gesperrten laufenden Kante endlos um (Spiel fror ein). Jetzt fährt die Kolonne von der Kante herunter
+## (Umkehr), ohne bei weiteren Umplanungen hin- und herzupendeln, und kommt über die Furt an.
+func _onto_bridge(c: Convoy) -> bool:
+	var t := 0
+	while c.progress_m < 2004.0 and t < 2000:
+		_run(1)
+		t += 1
+	return c.progress_m >= 2004.0 and c.progress_m < 2030.0 and c.route.edges[c.route.edge_index_at(cs.net, c.progress_m)] == 2
+
+
+func test_bridge_blocked_under_convoy() -> Array:
+	_setup()
+	EconomyEvents.bus().log_enabled = true
+	var fuel: FuelDepot = _store(&"t_fuel")
+	var f0 := fuel.available(Goods.AVGAS)
+	var id := cs.dispatch(Nations.BLUE, _site(&"t_depot"), _site(&"t_fuel"), {Goods.AVGAS: 1200.0})
+	var c := cs.get_convoy(id)
+	var on_bridge := _onto_bridge(c)
+	cs.on_bridge_state(BRIDGE_SITE, false)
+	var dir0 := c.route.nodes.slice(0, 2)
+	cs.on_bridge_state(&"anderes", true)     # weitere Umplanung darf die Fahrtrichtung nicht umkehren
+	var dir1 := c.route.nodes.slice(0, 2)
+	_run(3)
+	var off_bridge := c.route.edges[c.route.edge_index_at(cs.net, c.progress_m)] != 2
+	_run_until(c, Convoy.State.RETURNING, 3000)
+	var got := fuel.available(Goods.AVGAS) - f0
+	var ok: bool = on_bridge and dir0 == PackedInt32Array([3, 2]) and dir1 == dir0 and off_bridge \
+		and c.route.edges.has(7) and absf(got - 1200.0) < 0.01
+	return [ok, "auf Brücke %s, Umkehr %s/%s, herunter %s, geliefert %.0f l" % [on_bridge, dir0, dir1, off_bridge, got]]
+
+
+func test_resume_on_blocked_edge() -> Array:
+	_setup()
+	EconomyEvents.bus().log_enabled = true
+	var fuel: FuelDepot = _store(&"t_fuel")
+	var f0 := fuel.available(Goods.AVGAS)
+	var id := cs.dispatch(Nations.BLUE, _site(&"t_depot"), _site(&"t_fuel"), {Goods.AVGAS: 1200.0})
+	var c := cs.get_convoy(id)
+	var on_bridge := _onto_bridge(c)
+	var halted := cs.halt(id, false)
+	cs.on_bridge_state(BRIDGE_SITE, false)
+	var res := cs.resume(id)
+	_run(5)
+	var off_bridge := c.route.edges[c.route.edge_index_at(cs.net, c.progress_m)] != 2
+	_run_until(c, Convoy.State.RETURNING, 3000)
+	var got := fuel.available(Goods.AVGAS) - f0
+	var ok: bool = on_bridge and halted and res and off_bridge and absf(got - 1200.0) < 0.01
+	return [ok, "auf Brücke %s, Halt %s, weiter %s, herunter %s, geliefert %.0f l" % [on_bridge, halted, res, off_bridge, got]]

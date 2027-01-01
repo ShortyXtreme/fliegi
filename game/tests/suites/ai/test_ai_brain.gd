@@ -231,3 +231,35 @@ func test_tracking_turning_target() -> Array:
 	return [t_kill >= 0.0, "Abschuss nach %.1f s, Ablage Ø %.1f m (%d Ticks, %.0f %% < 4 m), beim Feuern Ø %.1f m (%d Ticks), Treffer/Schuss %d/%d" % [
 		t_kill, miss_sum / maxf(n, 1), n, 100.0 * good / maxf(n, 1), fire_miss / maxf(fire_n, 1), fire_n,
 		projectiles.hits_total, me.weapons.ammo_max() - me.weapons.ammo()]]
+
+
+## M4.11 M4: Einschätz-Takt deterministisch – hängt an der Entitäts-Id des Ziels, nicht an get_instance_id()
+## (früher je Lauf/Objekt anders → Kampf-KI und Partie-Hash nicht reproduzierbar).
+func test_perception_assess_phase_deterministic() -> Array:
+	MatchRules.spot_mode = 1
+	var me := U.spawn(world, Vector3(0, 1500, 0), Vector3.FORWARD, Nations.BLUE, 1)
+	var foe := U.spawn(world, Vector3(0, 1500, -1500), Vector3.FORWARD, Nations.RED, 2)
+	for a in [me, foe]:
+		a.freeze = true
+	var dt := 1.0 / 60.0
+	var phases := []
+	var junk := []
+	for run in 6:
+		for k in run * 7 + 1:
+			junk.append(RefCounted.new())        # andere Objekt-Ids je Lauf
+		var p := AIPerception.new(me, 0.5)
+		p.candidates = [foe]
+		p.update(dt)
+		var c: AIPerception.Contact = p.contacts.get(foe)
+		if c == null:
+			return [false, "kein Kontakt"]
+		c.seen_flags = -1
+		var at := -1
+		for i in AIPerception.ASSESS_TICKS:
+			p.update(dt)
+			if c.seen_flags != -1:
+				at = p._ticks % AIPerception.ASSESS_TICKS
+				break
+		phases.append(at)
+	var ok: bool = phases.count(phases[0]) == phases.size() and phases[0] >= 0
+	return [ok, "Einschätz-Takt je Lauf %s (Ziel-Id %d)" % [phases, foe.entity_id]]
