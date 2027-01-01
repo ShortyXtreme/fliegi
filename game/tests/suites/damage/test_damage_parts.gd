@@ -281,13 +281,17 @@ func test_smoke_colors_and_wound_overlay() -> Array:
 	d.apply_hit(Z.COCKPIT, 45.0, null)
 	d._hole(d.layout.idx(&"canopy"), 0.001)
 	ov.update_from(d, 0.016)
-	var vis := ov.visible and ov.splats.size() == 1 and ov.cracks.size() == 1 and d.pilot_wounded()
+	var vis := ov.visible and ov.hit_level() > 0.5 and ov.cracks.size() == 1 and d.pilot_wounded()
 	WoundOverlay.drastic = false
 	ov.update_from(d, 0.016)
 	var mat := ov.material as ShaderMaterial
-	var off: bool = int(mat.get_shader_parameter("splat_count")) == 0
+	var off: bool = float(mat.get_shader_parameter("hit")) == 0.0
 	WoundOverlay.drastic = true
+	# M4.11: der Treffer-Rand klingt ab
+	for i in 120:
+		ov.update_from(d, 0.1)
+	off = off and ov.hit_level() == 0.0
 	ov.free()
 	var ok := gly and colors and vis and off
-	return [ok, "Glykolfahne %s (weiß %s, Öl bräunlich), Overlay vorher sichtbar %s, Treffer: Blut %d, Sternbruch %d, drastisch aus -> kein Blut %s" % [
+	return [ok, "Glykolfahne %s (weiß %s, Öl bräunlich), Overlay vorher sichtbar %s, Treffer: Rand %d, Sternbruch %d, drastisch aus/abgeklungen -> kein Blut %s" % [
 		gly, colors, idle, 1 if vis else 0, 1 if vis else 0, off]]
