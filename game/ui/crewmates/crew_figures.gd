@@ -66,6 +66,8 @@ class Fig:
 	var c_act: StringName = &""
 	var c_status := -1
 	var bench_idx := -1
+	## M4.13: Sekunden, die die Figur vor einem Fahrweg gewartet hat.
+	var traffic_wait := 0.0
 
 
 func _ready() -> void:
@@ -125,6 +127,7 @@ func _frame_body(dt: float) -> void:
 			continue
 		_update(f, p, now, f.acc, cam_local, bench_used)
 		f.acc = 0.0
+		_sync_walker(f)
 	for k in bench_figs:
 		(bench_figs[k] as Node3D).visible = bench_used.has(k)
 	_peg_t += dt
@@ -141,7 +144,42 @@ static func spot_pos(spot: StringName) -> Vector3:
 
 
 func _exit_tree() -> void:
+	for f: Fig in figs.values():
+		if is_instance_valid(f.root):
+			GroundNav.remove_walker(f.root)
 	figs.clear()
+
+
+## M4.13 Boden-KI: Kameraden draußen zählen für Wagen und Schlepper als Personen (Vorfahrt-Rücksicht, Warten) – vorher
+## sah sie der Verkehr nicht (nur Darstellung), Wagen konnten durch sie hindurchfahren.
+func _sync_walker(f: Fig) -> void:
+	var out := f.root.visible and f.root.is_inside_tree() and not Workplaces.in_area(f.root.position)
+	if out:
+		GroundNav.add_walker(f.root)
+	else:
+		GroundNav.remove_walker(f.root)
+
+
+## M4.13: Fahrweg eines fahrenden Wagens/Schleppers oder Schleppweg einer Maschine am Punkt (Welt)? Dann wartet die
+## Figur kurz am Rand statt hineinzulaufen (höchstens TRAFFIC_WAIT_S je Begegnung, die Sim-Uhr holt sie wieder ein).
+const TRAFFIC_WAIT_S := 5.0
+func _traffic_at(w: Vector3) -> bool:
+	var h := Vector2(w.x, w.z)
+	for n in GroundTraffic._agents.keys():
+		var e := GroundTraffic.info(n)
+		if e.is_empty():
+			continue
+		var r: float = float(e.r) + 0.8
+		for c in e.corridor:
+			if Vector2(float(c[0]), float(c[1])).distance_to(h) < r:
+				return true
+	for hs in HangarService.all():
+		for a in hs.jobs.keys():
+			if is_instance_valid(a) and (a as Node3D).global_position.distance_to(w) < 20.0:
+				for ob: PackedFloat32Array in GroundTraffic.tow_boxes_of(a, 10.0):
+					if GroundNav.dist_to(ob, w.x, w.z) < 0.8:
+						return true
+	return false
 
 
 ## Wohin geht die Figur gerade? Draußen-Orte: Tür (dort verschwindet sie).
@@ -274,12 +312,12 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 		var rest := AnnexPaths.path_length(f.root.position, f.path) + _legs_length(f)
 		var left := maxf(p.arrive_s - now, 0.0)
 		var v := clampf(rest / maxf(left, 0.4), MIN_SPEED, MAX_SPEED) if left > 0.0 else CrewSpots.HURRY_MPS
-		_walk(f, v * dt, dt)
+		var moved := _walk(f, v * dt, dt)
 		f.root.visible = near
 		f.outside = false
 		if f.model != null:
 			f.model.visible = true
-		_anim(f, &"run" if v > RUN_FROM else &"walk")
+		_anim(f, (&"run" if v > RUN_FROM else &"walk") if moved else &"idle")
 		_bubble(f, p, cam_local)
 		return
 	if hide_at_end:
@@ -310,7 +348,15 @@ func _update(f: Fig, p: Persona, now: float, dt: float, cam_local: Vector3, benc
 
 
 ## Ein Stück des Weges gehen (lokal), Blick in Gehrichtung, draußen auf Geländehöhe.
-func _walk(f: Fig, step: float, dt: float) -> void:
+func _walk(f: Fig, step: float, dt: float) -> bool:
+	if step > 0.0 and not f.path.is_empty() and not Workplaces.in_area(f.root.position) and is_inside_tree():
+		var q0 := f.path[0]
+		var d0 := Vector3(q0.x - f.root.position.x, 0, q0.z - f.root.position.z)
+		var ahead := f.root.position + (d0.normalized() * minf(1.2, d0.length()) if d0.length() > 1e-3 else Vector3.ZERO)
+		if _traffic_at(to_global(ahead)) and not _traffic_at(to_global(f.root.position)) and f.traffic_wait < TRAFFIC_WAIT_S:
+			f.traffic_wait += dt
+			return false
+	f.traffic_wait = maxf(f.traffic_wait - dt * 0.5, 0.0)
 	while step > 0.0 and not f.path.is_empty():
 		var q := f.path[0]
 		var d := Vector3(q.x - f.root.position.x, 0, q.z - f.root.position.z)
@@ -325,6 +371,7 @@ func _walk(f: Fig, step: float, dt: float) -> void:
 			step = 0.0
 	f.root.rotation.y = f.yaw
 	_ground(f)
+	return true
 
 
 ## Höhe: im Anbau der Dielenboden (y = 0 lokal), draußen das Gelände.

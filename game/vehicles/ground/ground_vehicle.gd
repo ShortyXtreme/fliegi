@@ -218,7 +218,11 @@ func drive(i: PilotIntent, dt: float, has_driver := true) -> void:
 	var hb: bool = has_driver and driver_seat.controller != null and driver_seat.controller.get("handbrake") == true
 	_brake_hold = _brake_hold + dt if standing and brk > 0.1 and thr < 0.05 and not hb else 0.0
 	var a := 0.0
-	if speed > STANDSTILL or (standing and thr >= 0.05):
+	if not has_driver:
+		# M4.13: ohne Fahrer Feststellbremse in beide Richtungen (vorher beschleunigte die volle „Bremse“ einen
+		# rückwärts rollenden Wagen weiter – er rollte nach dem Aussteigen rückwärts davon)
+		a = -signf(speed) * BRAKE_DECEL
+	elif speed > STANDSTILL or (standing and thr >= 0.05):
 		a = thr * drive_accel(speed) - brk * BRAKE_DECEL
 	elif hb and speed < -STANDSTILL:
 		a = BRAKE_DECEL   # Handbremse beim Rückwärtsrollen: bremsen, nicht beschleunigen

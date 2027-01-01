@@ -162,9 +162,11 @@ func update(inp: PilotIntent, dt: float) -> void:
 				var dk := maxf(ps[kk] - s_proj, 0.0)
 				cap = minf(cap, sqrt(vk * vk + 2.0 * A_DEC * dk))
 		kk += 1
-	cap = minf(cap, _stop_speed(d_end))
+	# Haltepunkte mit Vorhalt (Stellzeit von Gas/Bremse): so früh bremsen, dass der Wagen am Punkt steht
+	var lag := absf(spd) * 0.3
+	cap = minf(cap, _stop_speed(d_end - lag))
 	if stop_at < INF:
-		cap = minf(cap, _stop_speed(stop_at - 0.2) if stop_at > 0.25 else 0.0)
+		cap = minf(cap, _stop_speed(stop_at - 0.2 - lag) if stop_at > 0.25 else 0.0)
 	cap = minf(cap, v_limit)
 	# nicht anfahren, solange die Front stark vom Weg wegzeigt (erst im Stand einlenken)
 	if absf(alpha) > 1.2 and absf(spd) < 0.5:
@@ -227,8 +229,13 @@ func _longitudinal(inp: PilotIntent, dt: float, rev: bool) -> void:
 				brk_t = clampf(maxf(a_des, 0.2) / GroundVehicle.REVERSE_ACCEL, 0.2, 1.0)
 			else:
 				thr_t = -a_des / GroundVehicle.BRAKE_DECEL
-	thr = move_toward(thr, clampf(thr_t, 0.0, 1.0), (2.0 if thr_t > thr else 5.0) * dt)
-	brk = move_toward(brk, clampf(brk_t, 0.0, 1.0), (8.0 if hard else 3.0) * dt if brk_t > brk else 6.0 * dt)
+	# Gas bzw. Bremse: was bremst (vorwärts die Bremse, rückwärts das Gas), wird schnell gestellt, was antreibt, sanft
+	var thr_brakes := rev and spd < -0.05
+	var brk_brakes := not rev or spd > 0.05
+	var thr_up := 7.0 if thr_brakes else 2.0
+	var brk_up := (9.0 if hard else 6.0) if brk_brakes else 3.0
+	thr = move_toward(thr, clampf(thr_t, 0.0, 1.0), (thr_up if thr_t > thr else 5.0) * dt)
+	brk = move_toward(brk, clampf(brk_t, 0.0, 1.0), (brk_up if brk_t > brk else 6.0) * dt)
 	if thr_t <= 0.0 and thr > 0.0 and brk_t > 0.0:
 		thr = 0.0
 	inp.throttle = thr
@@ -263,4 +270,20 @@ func corridor(dist: float) -> Array:
 			out.append([pp[k].x, pp[k].z, py[k], s])
 			last = s
 		k += 1
+	return out
+
+
+## Restlicher Weg (alle Stücke bis zum Ziel) als Punkte im Abstand step (höchstens max_len m) – für den Verkehr.
+func route(max_len := 90.0, step := 2.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if pp.size() < 2 or finished:
+		return out
+	var last := -INF
+	for k in range(i, pp.size()):
+		var s := ps[k] - s_proj
+		if s > max_len:
+			break
+		if s - last >= step:
+			out.append(Vector2(pp[k].x, pp[k].z))
+			last = s
 	return out

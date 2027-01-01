@@ -131,9 +131,16 @@ func _run() -> void:
 	var last_print := -100.0
 	var rows := PackedStringArray()
 	var dt := 1.0 / 60.0
+	var sec_max := {}
+	VehicleNav.stat_max_frame_us = 0
+	NavField.stat_tiles = 0
+	NavField.stat_tile_us = 0
 	for i in n:
 		var us0 := GroundNav.stat_path_us
+		FrameProbe._sections.clear()
 		await physics_frame
+		for k in FrameProbe._sections.keys():
+			sec_max[k] = maxi(int(sec_max.get(k, 0)), int(FrameProbe._sections[k]))
 		var t := i * dt
 		path_max_frame_us = maxi(path_max_frame_us, GroundNav.stat_path_us - us0)
 		var pm := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
@@ -292,6 +299,14 @@ func _run() -> void:
 	print("Wegsuche: %d Aufrufe, %.1f ms gesamt, längster %.2f ms, meiste Zeit in einem Bild %.2f ms" % [
 		GroundNav.stat_paths, GroundNav.stat_path_us / 1000.0, GroundNav.stat_path_max_us / 1000.0, path_max_frame_us / 1000.0])
 	print("Physik-Bild: Mittel %.2f ms, max %.2f ms" % [phys_sum / n, phys_max])
+	print("FrameProbe je Bild höchstens: %s" % str(sec_max.keys().map(func(k): return "%s %.2f ms" % [k, sec_max[k] / 1000.0])))
+	print("Fahrzeug-Wegsuche: %d Pläne, %d gescheitert, %d Einheiten, %.0f ms gesamt, höchstens %.2f ms je Bild; Abstandsfeld %d Kacheln in %.0f ms" % [
+		VehicleNav.stat_plans, VehicleNav.stat_failed, VehicleNav.stat_work, VehicleNav.stat_us / 1000.0, VehicleNav.stat_max_frame_us / 1000.0,
+		NavField.stat_tiles, NavField.stat_tile_us / 1000.0])
+	for br: GroundCrewBrain in ops.brains:
+		print("%s: Fahrten %s" % [br.crew_name(), str(br.vnav_stats)])
+	if hs.tug != null:
+		print("Schlepper Wegsuche: %s" % str(hs.tug.nav_stats))
 	if csv != "":
 		var f := FileAccess.open(csv, FileAccess.WRITE)
 		if f != null:

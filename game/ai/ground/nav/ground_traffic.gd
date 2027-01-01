@@ -32,8 +32,26 @@ static func clear() -> void:
 
 
 ## Fahrweg eines Fahrzeugs melden (jedes Bild).
-static func publish(n: Node, cls: int, corridor: Array, offs: PackedFloat32Array, r: float, waiting_for: Node) -> void:
-	_agents[n] = {cls = cls, corridor = corridor, offs = offs, r = r, waiting_for = waiting_for, f = Engine.get_physics_frames()}
+## route: restlicher Weg (Punkte alle ≈ 2 m) – wer Platz macht, prüft daran, ob er aus dem Weg ist.
+static func publish(n: Node, cls: int, corridor: Array, offs: PackedFloat32Array, r: float, waiting_for: Node,
+		route := PackedVector2Array()) -> void:
+	_agents[n] = {cls = cls, corridor = corridor, offs = offs, r = r, waiting_for = waiting_for, f = Engine.get_physics_frames(),
+		route = route}
+
+
+## Liegt p (Welt-XZ) näher als d am restlichen Weg von n?
+static func on_route(n: Node, p: Vector2, d: float) -> bool:
+	var e := info(n)
+	if e.is_empty():
+		return false
+	var rt: PackedVector2Array = e.get("route", PackedVector2Array())
+	for q in rt:
+		if q.distance_to(p) < d:
+			return true
+	for c in e.corridor:
+		if Vector2(float(c[0]), float(c[1])).distance_to(p) < d:
+			return true
+	return false
 
 
 static func withdraw(n: Node) -> void:
@@ -127,8 +145,9 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 			oh = TowTug.SIZE.z * 0.5
 			ow = TowTug.SIZE.x * 0.5
 		var ob := GroundNav._box(o.global_transform, Vector3.ZERO, Vector2(ow, oh))
-		var s := _first_box_hit(cs, ob, r + GAP)
 		var moving := absf(spd) > 0.3
+		# stehend: wie in der Planung (kleiner Saum), fahrend: voller Abstand
+		var s := _first_box_hit(cs, ob, r + (GAP if moving else 0.1))
 		# gemeldeter Fahrweg des anderen (nur fahrende): dort, wo er gleich ist
 		var oi := info(o)
 		var s2 := INF

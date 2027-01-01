@@ -8,8 +8,8 @@ extends RefCounted
 ## FrameProbe-Marke „Wegsuche“ (wie GroundNav), Messwerte stat_*.
 
 static var enabled := true
-## Arbeitseinheiten je Physik-Bild (≈ 2–3 ms auf dem 2-Kern-Prüfrechner).
-static var budget := 2600
+## Arbeitseinheiten je Physik-Bild (≈ 2–4 ms auf dem 2-Kern-Prüfrechner; eine Einheit ≈ 1,5–4 µs).
+static var budget := 1200
 static var _queue: Array = []
 static var _frame := -1
 static var stat_plans := 0

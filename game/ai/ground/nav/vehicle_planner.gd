@@ -99,6 +99,7 @@ var _hf := PackedFloat32Array()
 var _hk := PackedInt32Array()
 var _hs := 0
 var _analytic_tick := 0
+var _an_work := 0
 var _steers := PackedFloat32Array([-1.0, -0.5, 0.0, 0.5, 1.0])
 var _steers_rev := PackedFloat32Array([-1.0, 0.0, 1.0])
 var _bk := {}
@@ -255,8 +256,9 @@ func begin() -> bool:
 	_fail_below = minf(minf(_start_clear, _goal_clear), 0.0) - 0.05
 	# freier Bogen gleich vom Start? Dann ohne Suche fertig (häufig auf dem offenen Vorfeld)
 	_add_node(start_p.x, start_p.z, start_yaw, 0.0, -1, 0, 0.0, 0.0)
+	_an_work = 0
 	var direct := _analytic(0)
-	work += 20 + int(Vector2(start_p.x - goal_p.x, start_p.z - goal_p.z).length() / 2.0)
+	work += 4 + _an_work
 	if not direct.is_empty():
 		_finish(0, direct)
 		return true
@@ -293,7 +295,10 @@ func step(budget: int) -> int:
 	while used < budget and not done():
 		match state:
 			State.PENDING:
-				if not begin() or done():
+				var w0 := work
+				var ok0 := begin()
+				used += (work - w0) * 3
+				if not ok0 or done():
 					break
 			State.RASTER:
 				used += _raster(budget - used)
@@ -411,16 +416,12 @@ func _h(x: float, z: float, yaw := NAN) -> float:
 			h = maxf(e, v * 0.1 - HCELL)
 	# in Zielnähe mit Zielrichtung: Bogenlänge ohne Hindernisse (Dubins vorwärts bzw. ganz rückwärts, teurer) –
 	# sonst sucht die Suche lange, wie sie sich am Ziel ausrichtet
-	if not is_nan(goal_yaw) and not is_nan(yaw) and e < 40.0:
-		var df := dubins(x, z, yaw, goal_p.x, goal_p.z, goal_yaw, radius)
-		var hd := INF
-		if not df.is_empty():
-			hd = df[0]
+	if not is_nan(goal_yaw) and not is_nan(yaw) and e < 160.0:
+		var hd := dubins_len(x, z, yaw, goal_p.x, goal_p.z, goal_yaw, radius)
 		if reverse:
-			var dr := dubins(x, z, yaw + PI, goal_p.x, goal_p.z, goal_yaw + PI, radius)
-			if not dr.is_empty():
-				hd = minf(hd, dr[0] * REV_COST)
-			hd = minf(hd, e * 1.0 + SWITCH_COST)     # rangieren (vor und zurück) geht immer
+			hd = minf(hd, dubins_len(x, z, yaw + PI, goal_p.x, goal_p.z, goal_yaw + PI, radius) * REV_COST)
+			if e < 15.0:
+				hd = minf(hd, e + SWITCH_COST)     # in Zielnähe: rangieren (vor und zurück) geht immer
 		if hd < INF:
 			h = maxf(h, hd)
 	return h
@@ -527,8 +528,9 @@ func _search(budget: int) -> int:
 		var eg := Vector2(_nx[n] - goal_p.x, _nz[n] - goal_p.z).length()
 		var every := 2 if eg < 15.0 else (6 if eg < 35.0 else 30)
 		if _analytic_tick % every == 0 or n == 0:
+			_an_work = 0
 			var tail := _analytic(n)
-			used += 20 + int(eg / 2.0)
+			used += 4 + _an_work * 3
 			if not tail.is_empty():
 				_finish(n, tail)
 				return used
@@ -598,16 +600,24 @@ func _analytic(n: int) -> Array:
 		var sy := yaw + (PI if rev == 1 else 0.0)
 		var ey := gy + (PI if rev == 1 else 0.0)
 		var cands := dubins_all(x, z, sy, goal_p.x, goal_p.z, ey, radius)
+		var tried := 0
 		for d in cands:
 			if rev == 1 and d[0] > REV_ANALYTIC_MAX:
 				break                    # weit rückwärts fährt keiner
+			if tried >= (3 if rev == 0 else 2):
+				break
+			tried += 1
 			var l: float = d[0] * (REV_COST if rev == 1 else 1.0) + (SWITCH_COST if rev != _nrev[n] and n != 0 else 0.0)
 			if l >= best_l:
 				break
+			# erst grob prüfen (früher Abbruch, zählt als Arbeit), dann fein abtasten
+			if not _dubins_free(x, z, sy, d, rev == 1, 0.9):
+				continue
 			var pts := sample_dubins(x, z, sy, d, radius, SAMPLE)
 			var ok := true
 			for p in pts:
 				var vy: float = p[2] - (PI if rev == 1 else 0.0)
+				_an_work += 1
 				if _free_at(p[0], p[1], vy) < 0.0:
 					ok = false
 					break
@@ -618,6 +628,26 @@ func _analytic(n: int) -> Array:
 					best.append([p[0], p[1], wrapf(p[2] - (PI if rev == 1 else 0.0), -PI, PI), rev])
 				break
 	return best
+
+
+## Dubins-Weg d frei? Abtastung im Abstand ds, Abbruch am ersten Treffer; jede Prüfung zählt als Arbeit.
+func _dubins_free(x: float, z: float, yaw: float, d: Array, rev: bool, ds: float) -> bool:
+	var ty: Array = _DUB_TYPES[d[1]]
+	var st := PackedFloat32Array([x, z, yaw])
+	var flip := PI if rev else 0.0
+	for i in 3:
+		var seg: float = d[2 + i] * radius
+		if seg < 1e-4:
+			continue
+		var k := float(ty[i]) / radius
+		var m := maxi(1, int(ceil(seg / ds)))
+		for j in range(1, m + 1):
+			var e := advance(st[0], st[1], st[2], seg * j / m, k)
+			_an_work += 1
+			if _free_at(e[0], e[1], e[2] - flip) < 0.0:
+				return false
+		st = advance(st[0], st[1], st[2], seg, k)
+	return true
 
 
 func _finish(n: int, tail: Array) -> void:
@@ -696,7 +726,7 @@ func _smooth(pp: PackedVector3Array, py: PackedFloat32Array, pr: PackedByteArray
 		while e + 1 < n and pr[e + 1] == d:
 			e += 1
 		var jumped := false
-		if e - i >= 6 and tries < 40:
+		if e - i >= 6 and tries < 16:
 			for j in [e, i + 120, i + 60, i + 30, i + 14]:
 				if j > e or j < i + 6:
 					continue
@@ -709,6 +739,8 @@ func _smooth(pp: PackedVector3Array, py: PackedFloat32Array, pr: PackedByteArray
 				for k in range(i + 1, j + 1):
 					orig += Vector2(pp[k].x - pp[k - 1].x, pp[k].z - pp[k - 1].z).length()
 				if db[0] > orig - 0.3:
+					continue
+				if not _dubins_free(pp[i].x, pp[i].z, py[i] + flip, db, d == 1, 0.9):
 					continue
 				var pts := sample_dubins(pp[i].x, pp[i].z, py[i] + flip, db, radius, SAMPLE)
 				var ok := true
@@ -739,6 +771,51 @@ func _smooth(pp: PackedVector3Array, py: PackedFloat32Array, pr: PackedByteArray
 static func dubins(x0: float, z0: float, yaw0: float, x1: float, z1: float, yaw1: float, r: float) -> Array:
 	var all := dubins_all(x0, z0, yaw0, x1, z1, yaw1, r)
 	return all[0] if not all.is_empty() else []
+
+
+## Nur die kürzeste Dubins-Länge (m), ohne Probe und ohne Weg – für die Schätzung (schnell). INF = keiner.
+static func dubins_len(x0: float, z0: float, yaw0: float, x1: float, z1: float, yaw1: float, r: float) -> float:
+	var du := (x1 - x0) / r
+	var dw := -(z1 - z0) / r
+	var d := sqrt(du * du + dw * dw)
+	var th := atan2(dw, du)
+	var a := fposmod(yaw0 + PI * 0.5 - th, TAU)
+	var b := fposmod(yaw1 + PI * 0.5 - th, TAU)
+	var sa := sin(a)
+	var sb := sin(b)
+	var ca := cos(a)
+	var cb := cos(b)
+	var cab := cos(a - b)
+	var best := INF
+	var p2 := 2.0 + d * d - 2.0 * cab + 2.0 * d * (sa - sb)
+	if p2 >= 0.0:
+		var tmp := atan2(cb - ca, d + sa - sb)
+		best = minf(best, fposmod(-a + tmp, TAU) + sqrt(p2) + fposmod(b - tmp, TAU))
+	p2 = 2.0 + d * d - 2.0 * cab + 2.0 * d * (sb - sa)
+	if p2 >= 0.0:
+		var tmp := atan2(ca - cb, d - sa + sb)
+		best = minf(best, fposmod(a - tmp, TAU) + sqrt(p2) + fposmod(-b + tmp, TAU))
+	p2 = -2.0 + d * d + 2.0 * cab + 2.0 * d * (sa + sb)
+	if p2 >= 0.0:
+		var p := sqrt(p2)
+		var tmp := atan2(-ca - cb, d + sa + sb) - atan2(-2.0, p)
+		best = minf(best, fposmod(-a + tmp, TAU) + p + fposmod(-b + tmp, TAU))
+	p2 = -2.0 + d * d + 2.0 * cab - 2.0 * d * (sa + sb)
+	if p2 >= 0.0:
+		var p := sqrt(p2)
+		var tmp := atan2(ca + cb, d - sa - sb) - atan2(2.0, p)
+		best = minf(best, fposmod(a - tmp, TAU) + p + fposmod(b - tmp, TAU))
+	var c6 := (6.0 - d * d + 2.0 * cab + 2.0 * d * (sa - sb)) / 8.0
+	if absf(c6) <= 1.0:
+		var p := fposmod(TAU - acos(c6), TAU)
+		var t := fposmod(a - atan2(ca - cb, d - sa + sb) + p * 0.5, TAU)
+		best = minf(best, t + p + fposmod(a - b - t + p, TAU))
+	c6 = (6.0 - d * d + 2.0 * cab + 2.0 * d * (-sa + sb)) / 8.0
+	if absf(c6) <= 1.0:
+		var p := fposmod(TAU - acos(c6), TAU)
+		var t := fposmod(-a - atan2(ca - cb, d + sa - sb) + p * 0.5, TAU)
+		best = minf(best, t + p + fposmod(fposmod(b, TAU) - a - t + p, TAU))
+	return best * r
 
 
 ## Alle gültigen Dubins-Wege, kürzester zuerst: [[Länge, Typ, t, p, q], …].
