@@ -388,3 +388,93 @@ func test_kpis_trend_board_and_table() -> Array:
 		and String(acts[0].label).contains("schlechter:") and String(acts[0].get("hint", "")).contains("Kadenz")
 	var ok: bool = counts_ok and trend == -1 and board_ok and table_ok and rs.action_log.size() == log0
 	return [ok, "Kennzahlen je Pult %s, Trend Flugbenzin %d, Tafel %s (%s), Lagetisch %s" % [counts, trend, board_ok, rl[0] if not rl.is_empty() else "", acts.map(func(a): return a.label)]]
+
+
+# --- v2: Lageplan, Laufzettel-Blatt, Betriebe -------------------------------------------------------------------
+
+## Lageplan der Flugleitung: Baukarte in der Hand → freie Plätze sind Ziele (auch auf der Kartenfläche), Ablegen = Neubau
+## (QUEUE_BUILD als Peer 1); +/⇧→ zoomen/verschieben nur die Oberfläche; Umschalter auf das Industriegebiet zeigt das
+## Depot; Bauliste mit „streichen“ je Zeile; keine Bauliste-Knöpfe mehr in der Mappe.
+func test_field_map_build_zoom_switch() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	eco.add_structure(Economy.load_def(&"hangar"), B, &"t_hangar", Vector3(4000, 0, 300))
+	eco.sites.append({id = &"t_slot_7", type = &"build_slot", nation = B, pos = Vector3(3900, 0, -40), yaw = 0.0})
+	rs.request_take(1, B, RoleService.Role.FIELD)
+	var w := await _open(Workplaces.FIELD)
+	var p: WorkplacePanel = w.panel
+	await _step(3)
+	var map_ok: bool = p.has_map() and p.akte._map_view != null and p.akte._map_view.visible and p.akte._map_view.size.x > 300.0
+	var picked := p.activate_spot("baukarte:decoy")
+	await _step(2)
+	var glow: bool = not p.akte._map_view.carry.is_empty()
+	var put := p.activate_spot("platz:t_slot_7")
+	clock.advance_steps(1)
+	var q: Array = bs.queue_of(B)
+	var built: bool = picked and put and q.any(func(o): return o.site_id == &"t_slot_7" and o.def_id == &"decoy")
+	var log0 := rs.action_log.size()
+	await _key(KEY_PLUS)
+	await _key(KEY_RIGHT, true)
+	var zoomed: bool = float(p.ui.get("zoom", 1.0)) > 1.0 and float(p.ui.get("pan_x", 0.0)) != 0.0 and rs.action_log.size() == log0
+	var sw := p.activate_spot("karte:industrie")
+	await _step(3)
+	var plan: Dictionary = (p.akte.sheet.sections as Array).filter(func(s): return s.kind == &"plan")[0]
+	var ind_ok: bool = sw and String(plan.map) == "industrie" and (plan.items as Array).any(func(it): return String(it.def) == "depot") \
+		and float(p.ui.get("zoom", 0.0)) == 1.0
+	p.select_page(2)
+	await _step(3)
+	var bl: Dictionary = (p.akte.sheet.sections as Array).filter(func(s): return s.kind == &"buildlist")[0]
+	var oid := int(bl.orders[0].id) if not (bl.orders as Array).is_empty() else 0
+	var cancel := p.activate_spot("bau_weg:%d" % oid)
+	clock.advance_steps(1)
+	var gone: bool = cancel and not bs.queue_of(B).any(func(o): return o.id == oid)
+	var mappe_clean: bool = not p.buttons().any(func(b): return b.text.begins_with("Bauliste:"))
+	w.close()
+	w.queue_free()
+	get_tree().root.size = old
+	var ok: bool = map_ok and glow and built and zoomed and ind_ok and gone and mappe_clean
+	return [ok, "Karte %s, Baukarte %s/Leuchten %s → Neubau %s, Zoom/Verschieben %s (%s), Industrie %s, Streichen %s, Mappe ohne Bauliste %s" % [
+		map_ok, picked, glow, built, zoomed, p.ui, ind_ok, gone, mappe_clean]]
+
+
+## Laufzettel als eigenes Blatt (Reiter „Laufzettel“): Vordruck per Enter schickt den Zettel; die Mappe hat keine
+## Laufzettel-Vordrucke mehr. Schreibstube: Sonderschicht als Stempel je Werk auf dem Blatt „Betriebe“, nicht in der Mappe.
+func test_mail_page_and_factories() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	rs.request_take(1, B, W)
+	var w := await _open(Workplaces.WORKSHOP)
+	var p: WorkplacePanel = w.panel
+	var pages: Array = p.akte.sheet.pages
+	var tab_ok := String(pages[pages.size() - 1]).begins_with("Laufzettel")
+	p.select_page(pages.size() - 1)
+	await _step(3)
+	var req0 := bus.open_for(B, RoleService.Role.SUPPLY).size()
+	var sent := p.activate_spot("zettel:0")
+	clock.advance_steps(1)
+	var arrived: bool = sent and bus.open_for(B, RoleService.Role.SUPPLY).size() == req0 + 1
+	var no_slips: bool = not p.buttons().any(func(b): return b.text.begins_with("Laufzettel an"))
+	w.close()
+	w.queue_free()
+	rs.release(1, B, W)
+	rs.request_take(1, B, S)
+	var w2 := await _open(Workplaces.SUPPLY)
+	var p2: WorkplacePanel = w2.panel
+	p2.select_page(3)
+	await _step(3)
+	var fs: Dictionary = (p2.akte.sheet.sections as Array).filter(func(s): return s.kind == &"factories")[0]
+	var ref_row: Array = (fs.rows as Array).filter(func(r): return String(r.name) == "Raffinerie")
+	var shift := not ref_row.is_empty() and p2.activate_spot("schicht:%d" % int(ref_row[0].id))
+	clock.advance_steps(1)
+	var logged := false
+	for e in rs.action_log:
+		logged = logged or (e.kind == RoleCommand.EXTRA_SHIFT and int(e.peer) == 1 and bool(e.ok))
+	var no_shift_buttons: bool = not p2.buttons().any(func(b): return b.text.contains("Sonderschicht"))
+	w2.close()
+	w2.queue_free()
+	get_tree().root.size = old
+	var ok: bool = tab_ok and arrived and no_slips and shift and logged and no_shift_buttons
+	return [ok, "Reiter %s (%s), Zettel %s → angekommen %s, Mappe ohne Vordrucke %s, Sonderschicht %s geloggt %s, Mappe ohne Schicht %s" % [
+		tab_ok, pages, sent, arrived, no_slips, shift, logged, no_shift_buttons]]

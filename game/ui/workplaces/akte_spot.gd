@@ -14,6 +14,8 @@ extends Button
 signal activated(spot: AkteSpot)
 signal dropped(spot: AkteSpot, key: String)
 signal adjusted(spot: AkteSpot, value: float)
+## M4.13 v2: Kartenfläche (item.map_bg): Mausrad = "zoom" (±1), Ziehen mit links = "pan" (Vector2, Pixel).
+signal map_event(spot: AkteSpot, kind: String, value: Variant)
 
 var id := ""
 var item := {}
@@ -84,6 +86,16 @@ func slider_cmd(value: float) -> Dictionary:
 
 
 func _gui_input(ev: InputEvent) -> void:
+	if bool(item.get("map_bg", false)):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			var mb0 := ev as InputEventMouseButton
+			if mb0.button_index == MOUSE_BUTTON_WHEEL_UP or mb0.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				map_event.emit(self, "zoom", 1 if mb0.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				accept_event()
+		elif ev is InputEventMouseMotion and ((ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			map_event.emit(self, "pan", (ev as InputEventMouseMotion).relative)
+			accept_event()
+		return
 	if not is_slider():
 		return
 	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:

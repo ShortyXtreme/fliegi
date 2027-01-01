@@ -52,6 +52,10 @@ var ui := {}
 var _content := {}
 var _last_focus: Control = null
 var _kpis: Array = []
+## M4.13 v2: rechter Stick verschiebt den Lageplan (stetig), Schultertasten LT/RT zoomen (Flanke).
+var _pan_stick := Vector2.ZERO
+var _trig_armed := [true, true]
+const PAN_SPEED := 420.0
 
 
 func _ready() -> void:
@@ -77,6 +81,7 @@ func _ready() -> void:
 	akte.spot_activated.connect(_on_spot)
 	akte.spot_dropped.connect(_on_spot_drop)
 	akte.spot_adjusted.connect(_on_spot_adjust)
+	akte.spot_map.connect(func(_sp, k, v): map_input(k, v))
 	_board_box = VBoxContainer.new()          # Zeilen der Tafel (unsichtbar; Text für Tests/Bericht)
 	_board_box.visible = false
 	root_ui.add_child(_board_box)
@@ -209,17 +214,18 @@ func refresh(force := false) -> void:
 		_board_box.add_child(x)
 	# M4.13: Titel, Status und „Was Sie hier tun“ stehen in Kopfleiste, Detailkarte und Tastenleiste – die Mappe
 	# enthält nur noch die Vordrucke (Wichtigstes zuerst: Eingangskorb, dann Tagesarbeit).
+	# M4.13 v2: Eingangskorb und Laufzettel stehen auf dem Blatt „Laufzettel“ der Akte
 	if not (c.inbox as Array).is_empty():
-		_group("Eingangskorb")
-		for e in c.inbox:
-			var l := Label.new()
-			l.theme_type_variation = &"Info"
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(maxf(_folder_box.custom_minimum_size.x - 10.0, 200.0), 0)
-			l.text = "%s (Frist %d s)" % [e.label, int(e.left_s)]
-			_folder_box.add_child(l)
-			for ch in e.choices:
-				_button(String(ch.label), ch.cmd, &"SlipButton", "Eingangskorb", String(e.label))
+		var jump := Button.new()
+		jump.text = "Eingangskorb: %d Zettel – Blatt „Laufzettel“" % (c.inbox as Array).size()
+		jump.theme_type_variation = &"SlipButton"
+		jump.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		jump.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		jump.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		jump.set_meta("group", "Eingangskorb")
+		jump.set_meta("hint", "Zettel anderer Rollen warten – Enter / A schlägt das Blatt auf")
+		jump.pressed.connect(func(): select_page((akte.sheet.get("pages", []) as Array).size() - 1))
+		_folder_box.add_child(jump)
 	var group := ""
 	for a in c.actions:
 		if String(a.group) != group:
@@ -227,10 +233,6 @@ func refresh(force := false) -> void:
 			_group(group)
 		_button(String(a.label), a.cmd, &"NoteButton" if group == "Vorschlag" else (&"SlipButton" if group == "Rückgängig" else &""), group,
 			String(a.get("hint", "")))
-	if not (c.slips as Array).is_empty():
-		_group("Laufzettel schreiben")
-		for s in c.slips:
-			_button(String(s.label), s.cmd, &"SlipButton", "Laufzettel schreiben", "Der Zettel geht in den Eingangskorb der anderen Rolle; die KI erledigt ihn, wenn niemand die Rolle hält.")
 	var close := Button.new()
 	close.text = "Schließen"
 	close.theme_type_variation = &"StampButton"
@@ -265,6 +267,38 @@ func select_page(i: int) -> void:
 	akte.queue_redraw()
 	tabs.set_pages(akte.sheet.get("pages", []), akte.page)
 	_update_focus_info(true)
+
+
+## Lageplan auf dem aufgeschlagenen Blatt? (Flugleitung, Blatt „Lageplan“)
+func has_map() -> bool:
+	return akte != null and not akte.map_sec.is_empty()
+
+
+## Lageplan zoomen (kind "zoom", value ±1) bzw. verschieben ("pan", Vector2 in Pixeln). Nur Oberfläche: ui.zoom/pan;
+## das Blatt wird sofort neu gezeichnet, ohne die Daten neu aufzubauen.
+func map_input(kind: String, value: Variant) -> void:
+	if not has_map():
+		return
+	var z := float(ui.get("zoom", 1.0))
+	var pan := Vector2(float(ui.get("pan_x", 0.0)), float(ui.get("pan_y", 0.0)))
+	if kind == "zoom":
+		var i := AkteFieldMap.ZOOMS.find(z)
+		i = clampi((i if i >= 0 else 0) + int(value), 0, AkteFieldMap.ZOOMS.size() - 1)
+		var nz: float = AkteFieldMap.ZOOMS[i]
+		pan = pan * (nz / z) if i > 0 else Vector2.ZERO
+		z = nz
+	elif kind == "pan":
+		pan += value as Vector2
+	var lim := akte.map_rect.size * 0.5 * (z - 1.0) + akte.map_rect.size * 0.15
+	pan = pan.clamp(-lim, lim)
+	ui.zoom = z
+	ui.pan_x = pan.x
+	ui.pan_y = pan.y
+	for sec in akte.sheet.get("sections", []):
+		if sec.get("kind", &"") == &"plan":
+			sec.zoom = z
+			sec.pan = pan
+	akte.queue_redraw()
 
 
 ## Forschungskarte zum Vergleich anheften (gleiche Id nochmal: lösen). Nur Oberfläche.
@@ -305,7 +339,7 @@ func _update_focus_info(force := false) -> void:
 		d = {kind = &"lines", title = "Lagemeldung", sub = String(_content.get("hint", "")), lines = lines}
 		hint = "Was Sie hier tun: %s" % String(_content.get("hint", ""))
 	detail.set_detail(d)
-	keybar.set_hint(hint, can_compare)
+	keybar.set_hint(hint, can_compare, has_map())
 
 
 static func _action_hint(it: Dictionary) -> String:
@@ -514,6 +548,8 @@ func stamp_text() -> String:
 
 func _process(dt: float) -> void:
 	_update_focus_info()
+	if _pan_stick != Vector2.ZERO and has_map():
+		map_input("pan", -_pan_stick * PAN_SPEED * dt)
 	_t += dt
 	if _t >= 1.0:
 		_t = 0.0
@@ -536,6 +572,42 @@ func _input(ev: InputEvent) -> void:
 	var lr := 0
 	var pg := 0
 	var cmp := false
+	if has_map():
+		var used := false
+		if ev is InputEventKey and (ev as InputEventKey).pressed:
+			var ke := ev as InputEventKey
+			match ke.keycode:
+				KEY_PLUS, KEY_EQUAL, KEY_KP_ADD:
+					map_input("zoom", 1)
+					used = true
+				KEY_MINUS, KEY_KP_SUBTRACT:
+					map_input("zoom", -1)
+					used = true
+				KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+					if ke.shift_pressed:
+						var dv := {KEY_LEFT: Vector2(40, 0), KEY_RIGHT: Vector2(-40, 0), KEY_UP: Vector2(0, 40), KEY_DOWN: Vector2(0, -40)}
+						map_input("pan", dv[ke.keycode])
+						used = true
+		elif ev is InputEventJoypadMotion:
+			var jm := ev as InputEventJoypadMotion
+			if jm.axis == JOY_AXIS_RIGHT_X or jm.axis == JOY_AXIS_RIGHT_Y:
+				var v := jm.axis_value if absf(jm.axis_value) > 0.2 else 0.0
+				if jm.axis == JOY_AXIS_RIGHT_X:
+					_pan_stick.x = v
+				else:
+					_pan_stick.y = v
+				used = true
+			elif jm.axis == JOY_AXIS_TRIGGER_LEFT or jm.axis == JOY_AXIS_TRIGGER_RIGHT:
+				var ti := 0 if jm.axis == JOY_AXIS_TRIGGER_LEFT else 1
+				if _trig_armed[ti] and jm.axis_value > 0.6:
+					_trig_armed[ti] = false
+					map_input("zoom", -1 if ti == 0 else 1)
+				elif jm.axis_value < 0.3:
+					_trig_armed[ti] = true
+				used = true
+		if used:
+			get_viewport().set_input_as_handled()
+			return
 	if ev is InputEventKey and (ev as InputEventKey).pressed:
 		match (ev as InputEventKey).keycode:
 			KEY_V: cmp = not (ev as InputEventKey).echo

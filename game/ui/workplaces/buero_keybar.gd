@@ -5,9 +5,11 @@ extends Control
 
 const KEYS := [["↑↓←→ / Kreuz", "Feld"], ["Enter / A", "Ausführen"], ["Esc / B", "Zurück"], ["Bild↑↓ / LB RB", "Reiter"]]
 const COMPARE_KEY := ["V / X", "Vergleich"]
+const MAP_KEYS := [["+ − / LT RT", "Zoom"], ["⇧+Pfeile / R-Stick", "Karte"]]
 
 var hint := ""
 var compare := false
+var map := false
 var font_head: Font
 
 
@@ -17,11 +19,12 @@ func _init() -> void:
 	font_head = PeriodTheme.head_font()
 
 
-func set_hint(t: String, p_compare := false) -> void:
-	if t == hint and p_compare == compare:
+func set_hint(t: String, p_compare := false, p_map := false) -> void:
+	if t == hint and p_compare == compare and p_map == map:
 		return
 	hint = t
 	compare = p_compare
+	map = p_map
 	queue_redraw()
 
 
@@ -29,6 +32,9 @@ func keys() -> Array:
 	var k := KEYS.duplicate()
 	if compare:
 		k.insert(2, COMPARE_KEY)
+	if map:
+		k.insert(2, MAP_KEYS[1])
+		k.insert(2, MAP_KEYS[0])
 	return k
 
 

@@ -44,6 +44,11 @@ var frame := false
 ## Kleinste Schriftgröße der Schreibmaschine (Lesbarkeit, docs/recherche_buero_ui.md Regel 15); kleinere Angaben
 ## werden angehoben, Nummern in Fähnchen (≤ 8) bleiben.
 const MIN_FONT := 12
+## M4.13 v2: Lageplan der Flugleitung (Kartenfläche mit Beschnitt über dem Blatt, unter den Stellen).
+var map_rect := Rect2()
+var map_sec := {}
+var _map_view: AkteMapView = null
+signal spot_map(spot: AkteSpot, kind: String, value: Variant)
 signal spot_activated(spot: AkteSpot)
 signal spot_dropped(spot: AkteSpot, key: String)
 signal spot_adjusted(spot: AkteSpot, value: float)
@@ -85,6 +90,7 @@ static func data(p_place: StringName, view: NationView, now_s: float, opts := {}
 			AkteBoard.fill(out, view, now_s, opts)
 		_:
 			out.sections.append({kind = &"lines", title = "Lagemeldung", lines = Workplaces.lines(p_place, view, now_s)})
+	AkteMail.append(out, opts)              # M4.13 v2: Blatt „Laufzettel“
 	return out
 
 
@@ -204,7 +210,7 @@ func spot(id: String, r: Rect2, item: Dictionary) -> void:
 			var g := r.grow(2.0)
 			for e in [[g.position, Vector2(g.end.x, g.position.y)], [Vector2(g.end.x, g.position.y), g.end],
 					[g.end, Vector2(g.position.x, g.end.y)], [Vector2(g.position.x, g.end.y), g.position]]:
-				draw_dashed_line(e[0], e[1], Color(0.95, 0.62, 0.10), 2.0, 4.0)     # Ziel: Signalgelb (Papier und Blaupause)
+				draw_dashed_line(e[0], e[1], Color(0.78, 0.55, 0.15), 2.0, 4.0)     # Ziel: Bernstein (Papier und Blaupause)
 		if String(item.get("carry", "")) == String(carry.key):
 			draw_rect(r.grow(1.0), Color(BLUE_PENCIL, 0.18))
 			draw_string(font_type, Vector2(r.position.x, r.position.y - 3), "in der Hand", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, BLUE_PENCIL)
@@ -241,6 +247,7 @@ func _sync_spots() -> void:
 			n.activated.connect(func(x): spot_activated.emit(x))
 			n.dropped.connect(func(x, k): spot_dropped.emit(x, k))
 			n.adjusted.connect(func(x, v): spot_adjusted.emit(x, v))
+			n.map_event.connect(func(x, k, v): spot_map.emit(x, k, v))
 			add_child(n)
 			_spot_nodes[id] = n
 		n.set_item(id, s.item)
@@ -249,7 +256,7 @@ func _sync_spots() -> void:
 			else Control.FOCUS_ALL
 		n.position = (s.rect as Rect2).position
 		n.size = (s.rect as Rect2).size
-		move_child(n, i)
+		move_child(n, i + (1 if _map_view != null else 0))
 		i += 1
 	for id in _spot_nodes.keys():
 		if not seen.has(id):
@@ -264,6 +271,7 @@ func _sync_spots() -> void:
 
 func _draw() -> void:
 	spots.clear()
+	map_sec = {}
 	var r := Rect2(Vector2.ZERO, size)
 	# Mappe (Manila) mit Karteireiter und Schatten
 	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
@@ -323,7 +331,7 @@ func _draw() -> void:
 		if y > pg.end.y - 30.0:
 			break
 		y = _section(sec, x0, y, w, pg.end.y - 14.0)
-		y += 14.0
+		y += 20.0                           # M4.13 v2: mehr Luft zwischen den Abschnitten (8-px-Raster)
 	# Stempel „DIENSTSACHE“ unten rechts (Zeitstil); M4.8: ist das Blatt voll, sitzt er oben rechts neben dem Titel
 	var sp := Vector2(pg.end.x - 150, pg.end.y - 34) if y < pg.end.y - 70.0 else Vector2(pg.end.x - 160, pg.position.y + 64)
 	if not frame or y < pg.end.y - 70.0:                # M4.13: nie über den Inhalt stempeln
@@ -335,7 +343,28 @@ func _draw() -> void:
 	if not carry.is_empty():
 		draw_string(font_type, Vector2(x0, pg.end.y - 8), "In der Hand: %s – gelb markiertes Ziel wählen, Esc/B legt zurück" % String(carry.get("label", "")),
 			HORIZONTAL_ALIGNMENT_LEFT, w - 150.0, 11, BLUE_PENCIL)
+	_sync_map_view()
 	_sync_spots.call_deferred()
+
+
+## M4.13 v2: Kartenfläche des Lageplans nachführen (anlegen, Lage/Größe, Daten) bzw. verbergen, wenn das Blatt keine hat.
+func _sync_map_view() -> void:
+	if map_sec.is_empty():
+		if _map_view != null:
+			_map_view.visible = false
+		return
+	if _map_view == null:
+		_map_view = AkteMapView.new()
+		_map_view.font_type = font_type
+		_map_view.font_head = font_head
+		add_child(_map_view)
+	_map_view.visible = true
+	_map_view.position = map_rect.position
+	_map_view.size = map_rect.size
+	_map_view.sec = map_sec
+	_map_view.carry = carry
+	_map_view.queue_redraw()
+	move_child(_map_view, 0)
 
 
 ## M4.13: Schrift auf dem Blatt – hebt kleine Größen auf MIN_FONT an (Fähnchen-Nummern ≤ 8 bleiben) und kürzt auf die
@@ -349,8 +378,9 @@ func txt(font: Font, pos: Vector2, text: String, align: int, width: float, fsize
 
 
 func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
-	txt(font_type, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 14, INK)
-	draw_line(Vector2(x, y + 4), Vector2(x + w, y + 4), INK_SOFT, 1.0)
+	# M4.13 v2: klare Rangfolge – Blatt (Oswald 20) → Abschnitt (Oswald 14, feine Linie) → Inhalt (Schreibmaschine)
+	txt(font_head, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK)
+	draw_line(Vector2(x, y + 5), Vector2(x + w, y + 5), Color(INK, 0.25), 1.0)
 	y += 14.0
 	match StringName(sec.get("kind", &"")):
 		&"tally":
@@ -359,12 +389,14 @@ func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> fl
 			return _draw_cards(sec, x, y, w, y_max)
 		&"stocks":
 			return _draw_stocks(sec, x, y, w, y_max)
-		&"history", &"convoys", &"priority", &"alerts", &"timetable", &"newconvoy":
+		&"history", &"convoys", &"priority", &"alerts", &"timetable", &"newconvoy", &"factories":
 			return AkteSupply.draw(self, sec, x, y, w, y_max)
 		&"photos", &"intercepts", &"targetcards":
 			return AkteRecon.draw(self, sec, x, y, w, y_max)
 		&"plan", &"buildlist", &"flak", &"posts":
 			return AkteField.draw(self, sec, x, y, w, y_max)
+		&"mail":
+			return AkteMail.draw(self, sec, x, y, w, y_max)
 		&"drafting":
 			return AkteWorkshop.draw(self, sec, x, y, w, y_max)
 		&"wishes":
