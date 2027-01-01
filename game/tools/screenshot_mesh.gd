@@ -156,3 +156,12 @@ func _view_nah_trimm() -> void:
 	await _parked()
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	_look(Vector3(-2.2, 1.05, 6.05), Vector3(0.7, 0.93, 6.05), 22.0)
+
+
+func _view_cockpit_oben() -> void:
+	var a: Aircraft = await _parked()
+	a.visual.set_cockpit_view(true)
+	for p in a.visual.find_children("pilot", "", true, false):
+		(p as Node3D).visible = false
+	sun.rotation_degrees = Vector3(-70, -160, 0)
+	_look(Vector3(0.0, 3.6, 2.3), Vector3(0, 2.3, 1.6), 50.0)

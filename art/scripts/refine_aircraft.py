@@ -228,12 +228,12 @@ def refine(j, binb, stats):
 MB2M = np.array([[1, 0, 0, 0], [0, 0, 1, OFF_Y], [0, -1, 0, OFF_Z], [0, 0, 0, 1]], float)
 
 HP_MATS = {
-    "M_CkpPaint": ([0.27, 0.29, 0.25, 1], 0.15, 0.72),     # Innenanstrich graugrün
+    "M_CkpPaint": ([0.105, 0.115, 0.095, 1], 0.15, 0.72),  # Innenanstrich graugrün (linear)
     "M_CkpBlack": ([0.045, 0.045, 0.043, 1], 0.25, 0.55),  # Brett, Gehäuse
-    "M_CkpFloor": ([0.24, 0.17, 0.10, 1], 0.0, 0.85),      # Bodenbretter
+    "M_CkpFloor": ([0.10, 0.065, 0.035, 1], 0.0, 0.85),    # Bodenbretter
     "M_CkpDial": ([0.018, 0.018, 0.018, 1], 0.0, 0.28),    # Zifferblatt (glasig)
     "M_CkpWhite": ([0.86, 0.83, 0.70, 1], 0.0, 0.5),       # Zeiger, Teilstriche
-    "M_CkpLeather": ([0.20, 0.11, 0.055, 1], 0.0, 0.62),   # Süllrand, Polster, Manschette
+    "M_CkpLeather": ([0.13, 0.065, 0.03, 1], 0.0, 0.62),   # Süllrand, Polster, Manschette
     "M_HpSteel": ([0.40, 0.40, 0.39, 1], 1.0, 0.42),       # Rohre, Stangen, Pedale
     "M_HpSoot": ([0.06, 0.045, 0.035, 1], 0.3, 0.85),      # Auspuffinneres, Mündungen
     "M_HpExhaust": ([0.24, 0.13, 0.075, 1], 0.55, 0.72),   # Flammrohr-Lippen (Rost)

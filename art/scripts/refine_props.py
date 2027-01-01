@@ -76,7 +76,7 @@ def tread(j, binb, node_name, stats):
             rd = math.cos(a) * t1 + math.sin(a) * t2
             tg = np.cross(ax, rd)
             side = (-1 if row == 0 else 1) * tw * 0.24
-            ctr = c + ax * side + rd * (R + h * 0.35)
+            ctr = c + ax * side + rd * (R - h * 0.1)
             ang = 0.35 * (1 if row == 0 else -1)
             u = math.cos(ang) * ax + math.sin(ang) * tg
             v = np.cross(rd, u)
@@ -95,6 +95,15 @@ def tread(j, binb, node_name, stats):
         k = np.argmin(dd, 1)
         UV[a0:a0 + 256] = SU[k]; T[a0:a0 + 256] = ST[k]
     g.set_uv("TREAD", UV, T)
+    # Stollen nicht über den alten Reifenradius hinaus (Box des Rades bleibt bitgleich): Spitzen abflachen
+    dd = g.parts["TREAD"]
+    for i, Pp in enumerate(dd["P"]):
+        rel_ = Pp - c
+        al = rel_ @ ax
+        rad_ = rel_ - al[:, None] * ax
+        rn = np.linalg.norm(rad_, axis=1)
+        k = np.where(rn > R, R / np.maximum(rn, 1e-12), 1.0)
+        dd["P"][i] = c + al[:, None] * ax + rad_ * k[:, None]
     tmp = g.to_mesh(j, binb, "_tmp", {"TREAD": p0.get("material", 0)})
     mesh["primitives"].append(j["meshes"][tmp]["primitives"][0])
     j["meshes"].pop(tmp)
