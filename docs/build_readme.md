@@ -1,4 +1,4 @@
-# Flugkern M4.11 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
+# Flugkern M4.12 – Testversion „Partie gegen Rot“ (Wirtschaft, Bomben, Rollen, Planungstisch, neues Schadensmodell)
 
 ## Installation
 1. Die vorhandene **Flugkern.exe** (Godot 4.7.2) bleibt unverändert.
@@ -6,7 +6,7 @@
    `Flugkern.pck`, `Flugkern_modelle.pck`, `Flugkern_karte.pck`, `Flugkern_audio.pck`, `Flugkern_texturen.pck`, `Flugkern_wolken.pck` (neu).
    Fehlt Modelle oder Karte, zeigt das Spiel eine Meldung; fehlt Audio, läuft es ohne Ton; fehlt Texturen,
    zeigt es den einfachen Boden von früher (wie Texturqualität „Niedrig“).
-3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.11“ zeigen.
+3. Flugkern.exe starten. Der Fenstertitel muss „Flugkern M4.12“ zeigen.
 
 ## Feedback geben
 - **F8 = Feedback speichern; den Ordner feedback/… an Claude schicken (Dateien in den Chat ziehen).**
@@ -17,6 +17,15 @@
   Darin: Bildschirmfoto, Bericht, Log und Flugdaten der letzten Minute.
 - **Neu (M4.4):** F8 hält das Spiel an, bis du den Bericht mit Enter abschickst oder mit Esc abbrichst – in Ruhe schreiben, das Flugzeug stürzt nicht ab. Danach geht es genau da weiter.
 - Die Taste lässt sich unter Einstellungen › Tastenbelegung ändern. Das Tutorial überspringt Schritte jetzt mit **F6** (vorher F8).
+
+## Neu in M4.12 (Grafik-Paket)
+
+- **Detailliertere Modelle:** Flugzeug ~99k Dreiecke nah (runder, offenes Cockpit mit Instrumenten/Sitz/Knüppel, Auspufflippen, Kühlergitter, Trimmklappen …), Schlepper/Wagen/Mechaniker/Halle runder; saubere Detailstufen (LOD) je Grafikstufe.
+- **Normal Mapping:** Blechfelder, Nieten, Beulen an Einschüssen, Wellblech, Ziegel, Putz, Reifenprofil, Ackerfurchen.
+- **Roughness:** matter/seidenmatter Lack, blanke Kanten, glänzende Ölflecken und Fahrspuren, Pfützen am Ufer.
+- **Ambient Occlusion:** Kontaktschatten unter Flugzeugen/Wagen/Figuren/Requisiten, Fugen und Ecken dunkler; neue Einstellung „Umgebungsverdeckung“ (Aus/Mittel/Hoch).
+- Neue Einstellung „Oberflächen-Relief“ (Niedrig = aus).
+- **Bitte prüfen (F8):** Bildrate mit 8 Maschinen am Platz und in der Halle, Flimmern in Bewegung, helle Ränder (SSAO), kurzer Ruckler beim ersten Betreten der Halle, Cockpit-Ansicht (Kameraposition, brauner Fleck unten?).
 
 ## Neu in M4.11 (Fehlerbehebung nach Gesamtprüfung + dein Test vom 28.12.)
 
