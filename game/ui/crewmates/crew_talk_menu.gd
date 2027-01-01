@@ -3,6 +3,8 @@ extends CanvasLayer
 ## KI-Mitspieler (PO F11): Ansprechen-Menü einer Person – „Komm mit“, „Hilf hier“, „Vertritt mich“ (und „Vertretung
 ## beenden“, wenn diese Person mich vertritt). Kopfzeile: Name, Posten, was die Person gerade tut. Bedienung Maus,
 ## Tastatur (1–4, Esc) und Controller (Kreuz ↑↓, A, B). Auftrag über ServerRequests.crew_talk (Server prüft).
+## KI-Sprache an: zusätzlich Texteingabe „Befehl in eigenen Worten“ → CrewVoice.parse_command bildet auf eine der
+## angebotenen Optionen ab (Stichwörter, sonst Modell) und löst sie wie ein Tastendruck aus.
 
 signal closed
 
@@ -15,6 +17,8 @@ var options: Array = []      # [[kind, label]]
 var _box: VBoxContainer
 var _buttons: Array[Button] = []
 var last_result := -1
+var command_edit: LineEdit = null
+var command_note: Label = null
 
 
 func _enter_tree() -> void:
@@ -83,6 +87,14 @@ func _build(p: Persona) -> void:
 		b.pressed.connect(choose.bind(i))
 		_box.add_child(b)
 		_buttons.append(b)
+	if CrewVoice.enabled:
+		command_edit = LineEdit.new()
+		command_edit.placeholder_text = "Befehl in eigenen Worten … (Enter)"
+		command_edit.text_submitted.connect(submit_text)
+		_box.add_child(command_edit)
+		command_note = Label.new()
+		command_note.add_theme_color_override("font_color", Color(0.45, 0.18, 0.10))
+		_box.add_child(command_note)
 	var c := Button.new()
 	c.text = "Esc  Zurück"
 	c.pressed.connect(close)
@@ -96,6 +108,28 @@ func choose(i: int) -> void:
 		return
 	last_result = ServerRequests.crew_talk(peer, nation_id, persona_id, options[i][0])
 	close()
+
+
+## KI-Sprache: freien Befehl abbilden und wie eine gewählte Option senden (Server prüft wie immer).
+func submit_text(text: String) -> void:
+	var voice := CrewVoice.current if CrewVoice.enabled else null
+	if voice == null:
+		_on_command(CrewVoiceCommands.match_keywords(text, options))
+		return
+	if command_note != null:
+		command_note.text = "…"
+	voice.parse_command(text, options, _on_command)
+
+
+func _on_command(kind: StringName) -> void:
+	if not is_inside_tree():
+		return
+	for i in options.size():
+		if StringName(options[i][0]) == kind:
+			choose(i)
+			return
+	if command_note != null:
+		command_note.text = "Nicht verstanden – bitte eine Auswahl."
 
 
 func close() -> void:

@@ -9,6 +9,7 @@ extends RefCounted
 ## Grafik-Schritt 2: schatten = niedrig|mittel|hoch (fehlt der Schlüssel: mittel),
 ## glow = aus|an, wolken = einfach|volumetrisch. „grafik“ (Voreinstellung) wird nicht gespeichert, sondern
 ## aus kantenglaettung/ssao/glow/texturen/vegetation abgeleitet; Setzen schreibt diese Werte.
+## KI-Sprache: [ki] ki_sprache = "aus" | "an" (Standard aus).
 ## M3.3: [audio] vol_master/vol_motor/vol_waffen/vol_umgebung/vol_ui = 0,0 … 1,0, alarmton = "sirene" | "glocke".
 ## apply_runtime() setzt die sofort wirksamen Werte (Flugmodus, Radar, Maus) im laufenden Spiel.
 
@@ -73,6 +74,9 @@ const OPTIONS := [
 	["wind", "m3_8", "Wind", Weather.LEVELS, Weather.LABELS, "normal"],
 	# M3.11: Bildschirmeffekt der g-Toleranz (Grauschleier, Blackout, Redout)
 	["g_effekte", "m3_11", "g-Effekte (Grauschleier/Blackout)", ["an", "aus"], ["An", "Aus"], "an"],
+	# KI-Sprache (docs/ki_sprache_nobodywho.md): Kameraden-Zeilen vom lokalen Sprachmodell umformulieren lassen,
+	# nur mit optionalem Download „ki_sprache/“; sonst und bei Aus die Textbausteine. Standard Aus.
+	["ki_sprache", "ki", "KI-Sprache (Kameraden, Test)", ["aus", "an"], ["Aus", "An"], "aus"],
 ]
 const VOL := [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 const VOL_LABELS := ["0 %", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"]
@@ -198,6 +202,7 @@ static func apply_runtime(game: Node = null) -> void:
 	MatchRules.knee_map_position = get_value("kniekarte_pos") == "an"
 	WoundOverlay.drastic = get_value("drastisch") != "aus"
 	GEffectOverlay.enabled = get_value("g_effekte") != "aus"
+	CrewVoice.enabled = get_value("ki_sprache") == "an"
 	Vegetation.set_level(maxi(Vegetation.LEVELS.find(String(get_value("vegetation"))), 0))
 	var tex := String(get_value("texturen"))
 	if GraphicsQuality.PRESETS.has(GraphicsQuality.override_level):   # Screenshots: Stufe erzwungen
