@@ -20,8 +20,7 @@ uniform float tex_chroma = 0.65;
 uniform float tex_normal = 1.0;
 // Grafik-Schritt 2 (G7): Hex-Tiling gegen das Kachelmuster (Mikkelsen 2022, „Practical Real-Time Hex-Tiling“):
 // drei Abfragen je Maßstab, jede Hex-Zelle mit eigener Drehung und eigenem Versatz, Übergänge nach Gewicht
-// und Texturhöhe. 0 = aus (zwei Maßstäbe wie M3.13), 1 = Maßstab B (sichtbar aus 100 m–1,4 km; Mittel),
-// 2 = A und B (Hoch).
+// und Texturhöhe. 0 = aus (zwei Maßstäbe wie M3.13), 1 = B mit 3, A mit 2 Abfragen (Mittel), 2 = beide mit 3 (Hoch).
 uniform float tex_hex = 0.0;
 // G7: Makro-Variation der Strukturstärke (Flecken 60–250 m: mal deutlich, mal ruhig) gegen gleichförmige Wiesen
 uniform float tex_macro = 0.0;
@@ -72,17 +71,21 @@ void gd_hex_grid(vec2 st, out vec3 w, out vec2 v1, out vec2 v2, out vec2 v3) {
 	v3 = base + vec2(1.0 - sg, sg);
 }
 
+// ohne sin (Hoskins „hash without sine“): bei Zellnummern im Zehntausender-Bereich (20 km vom Kartenmittel)
+// wurde der sin-Hash auf manchen GPUs grob und Nachbarzellen bekamen ähnliche Versätze (Wiederholung)
 vec2 gd_hash2(vec2 p) {
-	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-	return fract(sin(p) * 43758.5453);
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.xx + q.yz) * q.zy);
 }
 
-// G7: eine Ebene, ein Maßstab, hex-gekachelt. p/o = Lage in der Kachel / Kachel-Ursprung (m), R = Grunddrehung,
+// G7: eine Ebene, ein Maßstab, hex-gekachelt. taps = 3 (voll) oder 2 (sparsam: die Ecke mit dem kleinsten
+// Gewicht entfällt; ihr Gewicht wird auch von den anderen abgezogen, damit der Übergang stetig bleibt). p/o = Lage in der Kachel / Kachel-Ursprung (m), R = Grunddrehung,
 // sc = Texturgröße (m), hz = Hex-Zellgröße (m), gx/gy = Ableitungen der Grund-UV. Jede Zelle dreht die Textur
 // um ihre eigene Ecke (in Kachel-Koordinaten gerechnet → nahtlos über Gelände-Kacheln). Liefert Farbe,
 // Normal-Textur (gemischt) und Neigung.
 void gd_hex_sample(int L, vec2 p, vec2 o, mat2 R, float sc, float hz, vec2 gx, vec2 gy,
-		out vec4 col, out vec4 nrm, out vec2 sl) {
+		int taps, out vec4 col, out vec4 nrm, out vec2 sl) {
 	vec3 w;
 	vec2 v[3];
 	gd_hex_grid((p + o) / hz, w, v[0], v[1], v[2]);
@@ -92,7 +95,22 @@ void gd_hex_sample(int L, vec2 p, vec2 o, mat2 R, float sc, float hz, vec2 gx, v
 	vec4 ns[3];
 	vec2 ss[3];
 	vec3 wh;
+	int drop = -1;
+	if (taps < 3) {
+		drop = w.x <= w.y ? (w.x <= w.z ? 0 : 2) : (w.y <= w.z ? 1 : 2);
+		// + 0,01: im Dreiecksmittelpunkt (alle drei gleich) darf die Summe nicht 0 werden (schwarze Punkte)
+		w = max(w - vec3(w[drop]), vec3(0.0)) + 0.01;
+		w[drop] = 0.0;
+		w /= w.x + w.y + w.z;
+	}
 	for (int i = 0; i < 3; i++) {
+		if (i == drop) {
+			cs[i] = vec4(0.0);
+			ns[i] = vec4(0.0);
+			ss[i] = vec2(0.0);
+			wh[i] = 0.0;
+			continue;
+		}
 		vec2 h = gd_hash2(v[i] + float(L) * 17.0);
 		mat2 Q = gd_rot(h.x * 6.2831853);
 		// Zellecke in Weltlage (Umkehrung des schiefen Gitters), dann in die UV der Kachel
@@ -105,7 +123,7 @@ void gd_hex_sample(int L, vec2 p, vec2 o, mat2 R, float sc, float hz, vec2 gx, v
 		wh[i] = w[i] * (0.3 + ns[i].a);   // Höhe schärft den Übergang (Steine/Büschel setzen sich durch)
 	}
 	wh = pow(wh, vec3(5.0));
-	wh /= max(wh.x + wh.y + wh.z, 1e-6);
+	wh /= max(wh.x + wh.y + wh.z, 1e-9);
 	col = cs[0] * wh.x + cs[1] * wh.y + cs[2] * wh.z;
 	nrm = ns[0] * wh.x + ns[1] * wh.y + ns[2] * wh.z;
 	sl = ss[0] * wh.x + ss[1] * wh.y + ss[2] * wh.z;
@@ -124,7 +142,7 @@ void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, f
 	vec4 nb;
 	vec2 sl;
 	if (tex_hex > 0.5) {
-		gd_hex_sample(L, p, o, RB, sb, sb * 1.6, RB * dpx / sb, RB * dpy / sb, colv, nb, sl);
+		gd_hex_sample(L, p, o, RB, sb, sb * 1.6, RB * dpx / sb, RB * dpy / sb, 3, colv, nb, sl);
 	} else {
 		colv = gd_col(L, cb.xy, RB * dpx / sb, RB * dpy / sb);
 		nb = textureGrad(ter_nrm, cb, RB * dpx / sb, RB * dpy / sb);
@@ -137,8 +155,9 @@ void gd_layer(int L, float w, vec2 p, vec2 o, vec2 dpx, vec2 dpy, float macro, f
 		vec4 cola;
 		vec4 na;
 		vec2 sla;
-		if (tex_hex > 1.5) {
-			gd_hex_sample(L, p, o, RA, s, s * 1.6, RA * dpx / s, RA * dpy / s, cola, na, sla);
+		// Grafik „Rauschen“: auch der nahe Maßstab A nie mehr als starre Kachel – Mittel 2, Hoch 3 Abfragen
+		if (tex_hex > 0.5) {
+			gd_hex_sample(L, p, o, RA, s, s * 1.6, RA * dpx / s, RA * dpy / s, tex_hex > 1.5 ? 3 : 2, cola, na, sla);
 		} else {
 			cola = gd_col(L, ca.xy, RA * dpx / s, RA * dpy / s);
 			na = textureGrad(ter_nrm, ca, RA * dpx / s, RA * dpy / s);

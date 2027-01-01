@@ -141,6 +141,46 @@ float creek_edge(vec2 suv, vec2 p) {
 	return best;
 }
 
+// --- Grafik „prozedurales Rauschen“ gegen Kachelwiederholung ----------------------------------------
+// Die kleinen Detail-Kacheln (1–8 m) standen starr nebeneinander (Rautenmuster). Jetzt wählt ein großräumiges
+// Rauschen zufällige Versätze; zwischen zwei Versätzen wird weich überblendet (nach I. Quilez, „texture
+// repetition“): 2 Abfragen statt 1, ein gemeinsames k je Bildpunkt. textureGrad: keine Sprünge in den Mips.
+vec4 tex_nr(sampler2D t, vec2 uv, vec2 gx, vec2 gy, float k) {
+	float i = floor(k);
+	vec2 oa = fract(sin(vec2(3.0, 7.0) * i) * 43.758);
+	vec2 ob = fract(sin(vec2(3.0, 7.0) * (i + 1.0)) * 43.758);
+	float f = smoothstep(0.25, 0.75, k - i);
+	return mix(textureGrad(t, uv + oa, gx, gy), textureGrad(t, uv + ob, gx, gy), f);
+}
+
+// wie detail(), aber ohne sichtbare Wiederholung; dx/dy = Ableitungen von p
+float detail_nr(sampler2D t, vec2 p, vec2 dx, vec2 dy, float scale, float macro, float k) {
+	float a = tex_nr(t, p / scale, dx / scale, dy / scale, k).r;
+	float sb = scale * 2.7;
+	float b = tex_nr(t, ROT_A * p / sb + 0.31, ROT_A * dx / sb, ROT_A * dy / sb, k + 0.5).r;
+	return mix(a, b, clamp(0.25 + 0.5 * macro, 0.0, 1.0));
+}
+
+// Rauschen mit kurzer Kachel (a m): zweite, gedrehte Lage mit unrundem Verhältnis hebt die Periode auf
+float nz2(vec2 p, float a, float ofs) {
+	return clamp(0.5 + (nz(p / a + ofs) + nz(ROT_A * p / (a * 1.37) + ofs * 1.7) - 1.0) * 0.7, 0.0, 1.0);
+}
+
+// Wert-Rauschen −0,5..0,5 mit Zellgröße a (m); px = Meter je Pixel: unter ~3 Pixeln je Zelle ausgeblendet
+float vnoise_aa(vec2 p, float a, float px) {
+	float k = 1.0 - smoothstep(0.15, 0.4, px / a);
+	if (k <= 0.0) {
+		return 0.0;
+	}
+	vec2 q = p / a;
+	vec2 i = floor(q);
+	vec2 f = q - i;
+	f = f * f * (3.0 - 2.0 * f);
+	float v = mix(mix(gd_hash2(i).x, gd_hash2(i + vec2(1.0, 0.0)).x, f.x),
+		mix(gd_hash2(i + vec2(0.0, 1.0)).x, gd_hash2(i + vec2(1.0, 1.0)).x, f.x), f.y);
+	return (v - 0.5) * k;
+}
+
 // 1 = Streifenmuster auflösbar, 0 = feiner als das Pixelraster (dphase = Phasenschritt je Pixel)
 float stripe_aa(float dphase) {
 	return 1.0 - smoothstep(0.7, 2.0, dphase);
@@ -187,14 +227,23 @@ void fragment() {
 
 	float n1 = nz(tpos / 2300.0);
 	float n2 = nz(tpos / 610.0 + 0.37);
-	float n3 = mix(0.5, nz(tpos / 97.0 + 0.71), mid);
-	float n4 = mix(0.5, nz(tpos / 13.0 + 0.19), near);
+	float n3 = mix(0.5, nz2(tpos, 97.0, 0.71), mid);
+	float n4 = mix(0.5, nz2(tpos, 13.0, 0.19), near);
 	// Detail aus der Nähe: fBm (Grasbüschel, Erdkrume) und Zellen (Schollen, Steine)
 	// M3.13: mit echten Texturen nur noch schwach (sonst doppelte Struktur)
 	float pclose = close * (1.0 - 0.75 * tex_on);
-	float d1 = mix(0.5, detail(detail_tex, tpos, 3.1, n2), pclose);
-	float d2 = mix(0.5, detail(cell_tex, tpos, 1.7, n3), pclose);
-	float d3 = mix(0.5, detail(detail_tex, ROT_B * tpos, 0.9, n4), pclose * pclose);
+	vec2 tdx = dFdx(tloc);
+	vec2 tdy = dFdy(tloc);
+	float d1 = 0.5;
+	float d2 = 0.5;
+	float d3 = 0.5;
+	float kv = 0.0;   // Versatz-Index (Flecken von wenigen Metern)
+	if (pclose > 0.0) {
+		kv = nz(ROT_B * tpos / 131.0 + 0.11) * 40.0;
+		d1 = mix(0.5, detail_nr(detail_tex, tpos, tdx, tdy, 3.1, n2, kv), pclose);
+		d2 = mix(0.5, detail_nr(cell_tex, tpos, tdx, tdy, 1.7, n3, kv + 0.33), pclose);
+		d3 = mix(0.5, detail_nr(detail_tex, ROT_B * tpos, ROT_B * tdx, ROT_B * tdy, 0.9, n4, kv + 0.67), pclose * pclose);
+	}
 
 	// Farben linear (Palette der Stil-B-Vorschau, art/scripts/preview_scene.py)
 	vec3 grass = mix(vec3(0.040, 0.085, 0.016), vec3(0.075, 0.110, 0.025), n1);
@@ -228,7 +277,9 @@ void fragment() {
 	// Bearbeitungsrichtung je Schlag
 	float sang = vc.w * 3.14159;
 	vec2 sdir = vec2(cos(sang), sin(sang));
-	float row = dot(fq, sdir);
+	// Grafik „Rauschen“: Reihen aus der Weltlage statt aus den verzogenen Feld-Koordinaten (deren 8-bit-Rauschen
+	// zerhackte die Furchen in Stufen → Karomuster auf Äckern); leichte, stufenlose Krümmung
+	float row = dot(tpos, sdir) + 0.7 * sin(dot(tpos, vec2(-sdir.y, sdir.x)) * 0.043 + vc.w * 40.0);
 	// M4.7 (Feedback M4.6 „graubraunes Band“): Reihenmuster nur so weit zeichnen, wie sie im Pixel auflösbar
 	// sind (Phase je Pixel = fwidth(row) · Frequenz) – sonst Moiré (wellige, graubraune Streifen quer im Feld)
 	float fw_row = fwidth(row);
@@ -277,9 +328,14 @@ void fragment() {
 	fcol *= vec3(1.0 + 0.10 * tint, 1.0 + 0.03 * tint, 1.0 - 0.12 * tint);
 	fcol *= 0.9 + 0.2 * n3;
 	// Bearbeitungsstreifen (mittlere Entfernung) und Furchen (nah)
-	float stripe = sin(row * 0.8);
-	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70) * stripe_aa(fw_row * 0.8);
-	fcol *= 1.0 - furrow * 0.25 * close * stripe_aa(fw_row * 6.0) * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 2.0));
+	// (7,8 m Abstand: hier die verzogene Feld-Lage wie bisher – gerade Bahnen standen aus 150 m als Raster da;
+	// die 8-bit-Stufen sind bei dieser Wellenlänge nicht zu sehen)
+	float row_w = dot(fq, sdir);
+	float stripe = sin(row_w * 0.8);
+	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70) * stripe_aa(fwidth(row_w) * 0.8);
+	// Furchen fleckenweise deutlich oder verschlämmt (gegen das gleichförmige Streifenbild)
+	float furrow_v = 0.3 + 1.4 * smoothstep(0.3, 0.7, nz(ROT_A * tpos / 71.0 + 0.9));
+	fcol *= 1.0 - furrow * 0.17 * furrow_v * close * stripe_aa(fw_row * 6.0) * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 4.0));
 	// Feldraine/Hecken an Schlag- und Flurgrenzen, lückig, mit der Entfernung dünner
 	float hw = mix(0.05, 0.02, mid);
 	float fw_h = fwidth(vc.y);
@@ -335,7 +391,7 @@ void fragment() {
 	vec2 fwarp = vec2(nz(tpos / 53.0 + 0.31), nz(tpos / 53.0 + 0.67)) - 0.5;
 	float fmask = texture(mask_tex, muv + fwarp * 56.0 / (2.0 * half_size)).r;
 	float fedge = smoothstep(0.34, 0.6, fmask + (nz(tpos / 140.0 + 0.4) - 0.5) * 0.4);
-	float crowns = mix(0.5, mix(nz(tpos / 31.0 + 0.6), nz(tpos / 8.0 + 0.2), near * 0.6), mid);
+	float crowns = mix(0.5, mix(nz(tpos / 31.0 + 0.6), nz2(tpos, 8.0, 0.2), near * 0.6), mid);
 	vec3 forest = mix(vec3(0.016, 0.036, 0.012), vec3(0.040, 0.068, 0.020), crowns * 0.6 + n3 * 0.4);
 	forest *= 0.8 + 0.4 * n2;
 	vec3 floor_c = mix(vec3(0.05, 0.04, 0.022), vec3(0.035, 0.055, 0.02), smoothstep(0.35, 0.65, d1 * 0.6 + n4 * 0.4));
@@ -374,6 +430,20 @@ void fragment() {
 	col = mix(col, rockc, rock);
 	wa = mix(wa, ZA, rock);
 	wb = mix(wb, vec4(1.0, 0.0, 0.0, 0.0), rock);
+
+	// Grafik „Rauschen“: großflächige Farb- und Helligkeitsvariation in drei Größen (Flecken ≈ 8 m, 40 m,
+	// 200 m), gedreht und unrund skaliert. Die Mip-Stufen mitteln in der Ferne von selbst (kein Flimmern).
+	// Echtes Wert-Rauschen (gerechnet, ohne Periode): eine Kachel-Textur stünde aus der Höhe als Gitter da.
+	// Lagen, die feiner als etwa drei Pixel würden, blenden aus (vnoise_aa).
+	float px = max(length(fwidth(tloc)), 0.001);   // Meter je Pixel
+	float v1 = vnoise_aa(ROT_A * tpos, 11.0, px);
+	float v2 = vnoise_aa(ROT_B * tpos, 47.0, px);
+	float v3 = vnoise_aa(tpos, 210.0, px);
+	float var_k = (1.0 - rock) * (1.0 - fedge);
+	col *= 1.0 + (v1 * 0.2 + v2 * 0.24 + v3 * 0.2) * var_k;
+	// Farbton: trockener (gelbbraun) ↔ saftiger (kühlgrün)
+	float hue = clamp((v2 - v3 + v1 * 0.5) * 1.6, -0.5, 0.5) * var_k;
+	col *= vec3(1.0 + 0.22 * hue, 1.0 + 0.04 * hue, 1.0 - 0.16 * hue);
 
 	// M3.8: Ufer und Flussbett aus dem Gewässernetz (Wasser selbst: water.gdshader)
 	float sr = texture(shore_tex, (suv + 0.5) / float(samples)).r * 255.0;
@@ -481,7 +551,10 @@ void fragment() {
 			col *= gd_ratio(acc.rgb / acc.w, fb * mix(1.0, 0.45 + 1.1 * mv, tex_macro));
 			col *= mix(1.0, 0.9 + 0.2 * mv, tex_macro * wa.x);
 			rough_t = mix(0.95, accn.z / acc.w, fb);
-			nw = gd_normal(wn, accg / acc.w, fb * (1.0 - water));
+			// sanfte Bodenwellen (≈ 2–8 m) nur im Licht, damit auch die Schattierung nicht gleichförmig bleibt
+			vec2 bn2 = textureGrad(detail_nrm, ROT_B * tpos / 43.0, ROT_B * tdx / 43.0, ROT_B * tdy / 43.0).rg * 2.0 - 1.0;
+			vec2 bump = transpose(ROT_B) * vec2(bn2.x, -bn2.y) * 0.22 * (1.0 - smoothstep(80.0, 300.0, dist)) * (1.0 - rock);
+			nw = gd_normal(wn, accg / acc.w + vec3(bump.x, 0.0, bump.y), fb * (1.0 - water));
 		}
 	}
 
@@ -494,7 +567,10 @@ void fragment() {
 	SPECULAR *= 1.0 - smoothstep(1500.0, 6000.0, dist) * (1.0 - water);
 	v_f0 = 0.16 * SPECULAR * SPECULAR;
 	// Normal-Detail nah (Fels stärker), auf Wasser keines; M3.13: mit Texturen aus der Detail-Ebene
-	NORMAL_MAP = texture(detail_nrm, tpos / 3.1).rgb;
+	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+	if (tex_on < 0.5 && close > 0.0) {
+		NORMAL_MAP = tex_nr(detail_nrm, tpos / 3.1, tdx / 3.1, tdy / 3.1, kv).rgb;
+	}
 	NORMAL_MAP_DEPTH = close * mix(0.6, 1.6, max(rock, bare)) * (1.0 - water) * (1.0 - tex_on);
 	if (tex_on > 0.5) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
