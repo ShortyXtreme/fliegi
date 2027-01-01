@@ -656,7 +656,7 @@ static func merge_static(root: Node3D) -> int:
 		var g: Dictionary = groups[k]
 		var out := MeshInstance3D.new()
 		out.name = "Zusammengefasst"
-		out.mesh = (g.st as SurfaceTool).commit()
+		out.mesh = MeshShapes.with_lods((g.st as SurfaceTool).commit_to_arrays())   # Grafik „High-Poly + LOD“: LODs
 		out.material_override = g.mat
 		out.cast_shadow = g.shadow
 		out.visibility_range_end = VIS_RANGE

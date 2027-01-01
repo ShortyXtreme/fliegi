@@ -28,9 +28,21 @@ static func _put(key: String, st: SurfaceTool) -> ArrayMesh:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	st2.create_from(am, 0)
 	st2.generate_tangents()
-	var m := st2.commit()
+	var m := with_lods(st2.commit_to_arrays())
 	_cache[key] = m
 	return m
+
+
+## Mesh-LODs wie beim Import (meshoptimizer) für im Code gebaute Netze; ohne Bildschirm nur LOD0.
+static func with_lods(arr: Array) -> ArrayMesh:
+	if DisplayServer.get_name() == "headless":
+		var plain := ArrayMesh.new()
+		plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		return plain
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
 
 
 ## Anzahl Dreiecke eines Netzes (alle Flächen).
