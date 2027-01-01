@@ -61,6 +61,8 @@ uniform float bake_ao = 0.85;
 // Sonnen-Sichtbarkeit (Hügelschatten × Wolkenschatten) und Spiegel-F0 für light()
 varying float v_sun;
 varying float v_f0;
+varying float v_film;
+varying vec3 v_flat;
 
 varying vec2 tpos;
 varying float th;
@@ -580,6 +582,8 @@ void fragment() {
 	// Grafik „Roughness“: Acker und Gras rau; im nassen Uferschlamm stehen nah kleine Pfützen (glatt, eben).
 	// Blenden mit der Entfernung aus (kein Glitzern).
 	float puddle = 0.0;
+	// Grafik „Clear Coat“: dünner Wasserfilm über dem rauen Grund (eigene Glanzlage in light())
+	v_film = 0.0;
 	if (relief > 0.5) {
 		rough_t = max(rough_t, mix(rough_t, 0.88, (1.0 - rock) * (1.0 - bare)));
 		float pk = max(mud_k, wet * 0.7) * flat_k * (1.0 - water) * (1.0 - under) * (1.0 - smoothstep(60.0, 220.0, dist));
@@ -588,6 +592,13 @@ void fragment() {
 			puddle = smoothstep(0.52, 0.6, pn) * smoothstep(0.0, 0.5, pk);
 			col *= 1.0 - 0.35 * puddle;
 			nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0), puddle));
+		}
+		float film = max(max(puddle, wet * 0.8), mud_k * 0.5) * flat_k * (1.0 - water) * (1.0 - under)
+				* (1.0 - smoothstep(60.0, 220.0, dist));
+		if (film > 0.01) {
+			v_film = film * mix(smoothstep(0.35, 0.65, nz(tpos / 2.3 + 0.71)), 1.0, puddle);
+			// der Film folgt dem Gelände (Pfützen: eben), nicht den Körnern darunter
+			v_flat = normalize((VIEW_MATRIX * vec4(mix(wn, vec3(0.0, 1.0, 0.0), puddle), 0.0)).xyz);
 		}
 	}
 
@@ -634,4 +645,11 @@ void light() {
 	float g = 0.25 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
 	float f = v_f0 + (1.0 - v_f0) * pow(1.0 - ldh, 5.0);
 	SPECULAR_LIGHT += lc * ndl * d * g * f;
+	// Grafik „Clear Coat“: Wasserfilm (GGX, Alpha 0,08, F0 = 0,02, Sichtbarkeit nach Kelemen)
+	if (v_film > 0.001) {
+		float nh = clamp(dot(v_flat, hv), 0.0, 1.0);
+		float df = nh * nh * (0.0064 - 1.0) + 1.0;
+		float coat = 0.0064 / (PI * df * df) * 0.25 / max(ldh * ldh, 0.05) * (0.02 + 0.98 * pow(1.0 - ldh, 5.0));
+		SPECULAR_LIGHT += lc * clamp(dot(v_flat, LIGHT), 0.0, 1.0) * coat * v_film;
+	}
 }

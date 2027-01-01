@@ -54,6 +54,8 @@ func _build_model() -> void:
 	var rim := HallProps.mat("felge_rot", Color(0.45, 0.12, 0.08), 0.6, 0.3)
 	var leather := HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7)
 	var glass := HallProps.mat("lampenglas", Color(0.85, 0.82, 0.7), 0.2, 0.0, Color(0.15, 0.14, 0.1))
+	if WeatherMaterials.enabled():
+		ClearcoatDetail.apply(glass, 1.0, 0.15)
 	HallProps.box(self, Vector3(0.8, 0.18, 2.75), iron, Vector3(0, 0.52, 0.08), Vector3.ZERO, true)       # Rahmen
 	# Grafik „High-Poly + LOD“: Haube, Kühler, Sitz mit gerundeten Kanten, Räder mit Flanken/Stollen/Felge,
 	# gewölbte Kotflügel, Lenkrad als Ring, Scheinwerfer als Schale (Kollision unverändert: Box SIZE)
