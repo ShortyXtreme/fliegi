@@ -351,6 +351,8 @@ Animationszeiten. Das ist deterministisch und reicht für Zeitraffer und Headles
 - *LLM/Sprachmodell zur Laufzeit*: nicht deterministisch, Kosten und Latenz, keine Gewähr für Regeltreue (Zahlen im
   Funk, Feindwissen). Höchstens später offline als Werkzeug, um Zeilen-Varianten zu schreiben, die dann fest in den
   Daten stehen.
+  *Nachtrag 01.01.2027 (PO):* als optionale, abschaltbare **Sprechschicht** geprüft (NobodyWho) – Entscheidungen
+  bleiben hier, das Modell formuliert nur die schon gewählte Zeile um; siehe `docs/ki_sprache_nobodywho.md`.
 
 ### 4.5 Determinismus: „Sim-Uhr führt, Körper folgt“
 

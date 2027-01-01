@@ -609,6 +609,9 @@ func _add_crew_figures(gs: Gefechtsstand, nation: int, interactive: bool) -> voi
 			var lp := gs.to_local((ch as Node3D).global_position)
 			return lp if Workplaces.in_area(lp) else Vector3.INF
 		crewmates.said.connect(_on_crew_said)
+		if OS.get_cmdline_user_args().has("--ki_sprache=an"):
+			CrewVoice.enabled = true
+		CrewVoice.ensure(self)   # KI-Sprache: nur bei „An“ (sonst nichts), Modell lädt im Hintergrund
 
 
 ## Sprechzeile einer Person: in der Nähe als Sprechzettel (CrewFigures); fliegt sie oder ist sie draußen, als
@@ -620,10 +623,25 @@ func _on_crew_said(nation: int, pid: int, text: String, concept: StringName) -> 
 	if p == null or CrewSpots.in_annex(p.spot):
 		return
 	if CrewTalk.IMPORTANT.has(concept):
-		_feed("Funk %s: %s" % [p.display_name(), text], &"crew_radio")
-		var sd := SoundDirector.instance
-		if sd != null and is_instance_valid(sd):
-			sd.play_2d("radio_static", "UI", -14.0)
+		var voice := CrewVoice.ensure(self)
+		if voice != null:   # KI-Sprache an: Zeile umformulieren lassen (≤ CrewVoice.TIMEOUT_S, sonst Textbaustein)
+			voice.rephrase(nation, pid, concept, text, _voice_ctx(p), _crew_radio.bind(p.display_name()))
+		else:
+			_crew_radio(text, p.display_name())
+
+
+func _crew_radio(text: String, who: String) -> void:
+	if not is_inside_tree():
+		return
+	_feed("Funk %s: %s" % [who, text], &"crew_radio")
+	var sd := SoundDirector.instance
+	if sd != null and is_instance_valid(sd):
+		sd.play_2d("radio_static", "UI", -14.0)
+
+
+## Anzeige-Kontext für die KI-Sprache (nur eigene Person, keine Feinddaten).
+static func _voice_ctx(p: Persona) -> Dictionary:
+	return {name = p.display_name(), posten = Persona.POST_NAMES[p.post], tut = CrewMind.describe(p.activity)}
 
 
 func _on_workplace_opened(_p: int, _character: Node, place: StringName = &"") -> void:
