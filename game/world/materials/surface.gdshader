@@ -18,8 +18,10 @@ instance uniform float scorch = 0.0;
 
 varying vec3 lpos;
 varying vec3 lnrm;
+varying vec2 eave;   // Grafik „AO“: x = 1 mit Traufe, y = Traufhöhe (nur Gebäudewände, sonst 0)
 
 void vertex() {
+	eave = UV2;
 	lpos = VERTEX;
 	lnrm = NORMAL;
 }
@@ -42,12 +44,14 @@ void fragment() {
 	float rough = 0.9;
 	float metal = 0.0;
 	float height = 0.0;
+	float crev = 0.0;   // Grafik „AO“: Fugen, Wellentäler, Traufe, Wandfuß
 	float near = 1.0 - smoothstep(0.02, 0.09, px);
 	if (mode == 0) {
 		float a = dot(p, ridge_axis);
 		float wave = sin(a * 6.28318 / 0.16);
 		float fade = 1.0 - smoothstep(0.025, 0.07, px);
 		height = wave * 0.012 * fade;
+		crev = 0.45 * max(-wave, 0.0) * fade;
 		// Bleche mit eigenem Ton und Rostgrad, Stöße
 		vec2 sheet = vec2(floor(a / 1.12), floor((abs(p.x) * ridge_axis.z + abs(p.z) * ridge_axis.x + p.y) / 2.1));
 		float h = hash(sheet);
@@ -84,6 +88,7 @@ void fragment() {
 		alb = mix(far, mix(brick, color_b.rgb, joint), near);
 		alb *= 0.85 + 0.3 * mid.r;
 		height = -joint * 0.006 * near + fine.b * 0.002 * near;
+		crev = 0.55 * joint * near;
 		if (relief > 0.5) {
 			// tiefere Fugen, jeder Stein etwas schief und rau
 			vec2 tilt = vec2(hash(floor(b) + 3.1), hash(floor(b) + 7.7)) - 0.5;
@@ -105,6 +110,7 @@ void fragment() {
 		float crack = (1.0 - smoothstep(0.0, 0.008 + px * 0.05, abs(mid.a - 0.5))) * smoothstep(0.55, 0.7, big.g)
 				* near * (1.0 - gone);
 		alb *= 1.0 - 0.3 * crack;
+		crev = max(0.5 * crack, 0.4 * gone * joint * near);
 		if (relief > 0.5) {
 			float trowel = texture(noise_tex, uv / 0.55 + 0.19).r;
 			float grain = texture(noise_tex, uv / 0.13).g;
@@ -130,6 +136,7 @@ void fragment() {
 		float gap = (1.0 - smoothstep(0.03, 0.07, 0.5 - abs(fu))) * rl_fade(0.02, px);
 		float edge = (1.0 - smoothstep(0.0, 0.16, fv)) * rl_fade(0.03, px);
 		alb *= 1.0 - 0.35 * gap - 0.4 * edge;
+		crev = max(0.6 * gap, 0.5 * edge);
 		float moss = smoothstep(0.62, 0.76, big.a * 0.6 + fine.g * 0.4);
 		alb = mix(alb, vec3(0.06, 0.07, 0.03), moss * 0.45);
 		rough = 0.82;
@@ -150,6 +157,7 @@ void fragment() {
 		// Risse
 		float crack = (1.0 - smoothstep(0.0, 0.012 + px * 0.05, abs(mid.a - 0.5))) * smoothstep(0.55, 0.7, big.g) * near;
 		alb *= 1.0 - 0.45 * crack;
+		crev = max(0.5 * joint, 0.4 * crack);
 		height = -joint * 0.006 - crack * 0.003 + fine.b * 0.0015 * near;
 		if (relief > 0.5) {
 			// abgeriebene Fugenkanten, Poren, Unebenheit; Wände: Schalbrett-Abdrücke
@@ -182,6 +190,11 @@ void fragment() {
 		float moss = smoothstep(0.6, 0.75, big.a * 0.7 + fine.g * 0.3);
 		alb = mix(alb, vec3(0.07, 0.085, 0.035), moss * 0.5);
 	}
+	if (!flat_face && mode != 3 && mode != 5) {
+		// Wandfuß und unter dem Dachüberstand
+		crev = max(crev, 0.4 * (1.0 - smoothstep(0.0, 0.7, p.y - ground_y)));
+		crev = max(crev, 0.45 * step(0.5, eave.x) * smoothstep(eave.y - 0.8, eave.y, p.y));
+	}
 	float s = clamp(scorch * (0.6 + 1.6 * big.r), 0.0, 0.95);
 	alb = mix(alb, vec3(0.012), s);
 	rough = mix(rough, 1.0, s);
@@ -202,4 +215,6 @@ void fragment() {
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
+	AO = 1.0 - crev * cavity;
+	AO_LIGHT_AFFECT = min(crev * 0.7, 0.35) * cavity;
 }

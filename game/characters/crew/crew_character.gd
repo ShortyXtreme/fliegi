@@ -150,6 +150,8 @@ func apply_model(model: Node3D) -> int:
 		c.queue_free()
 	model.name = "Model"
 	visual.add_child(model)
+	# Grafik „Ambient Occlusion“: Fleck unter den Füßen
+	ContactShadow.blob(visual, Vector2(0.75, 0.75), Vector3(0, 0.02, 0), 0.5, ContactShadow.Shape.ELLIPSE)
 	var at := model.find_child("AnimationTree", true, false) as AnimationTree
 	if at != null:
 		ensure_idle_poses(at)

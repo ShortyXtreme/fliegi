@@ -136,6 +136,7 @@ func _buildings() -> void:
 	var ab := _put(load_model("ammo_bunker"), "ammo_bunker", layout.to_scene(layout.ammo_bunker), FACE_EAST)
 	# M3.1: Gebäude als Hindernisse der Wegsuche (Personal und Wagen) und mit Kollision
 	for m in [fd, ab]:
+		ground_shadow(m)
 		if m != null and not decor_only:
 			GroundNav.register_model(m)
 			_solid(m)
@@ -335,6 +336,17 @@ static func dress_hangar(h: Node3D) -> void:
 	WeatherMaterials.apply(h, "gebaeude")
 
 
+## Grafik „Ambient Occlusion“: Sockelschatten rund um ein Platz-Gebäude (aus den Netzmaßen).
+static func ground_shadow(m: Node3D, width := 0.9) -> void:
+	if m == null or not ContactShadow.enabled():
+		return
+	var local: AABB = GroundNav.model_aabb(m)   # schon im Modellraum
+	var st := ContactShadow.begin()
+	ContactShadow.add_ring(st, Vector3(local.get_center().x, local.position.y + 0.03, local.get_center().z),
+			Vector2(local.size.x, local.size.z) * 0.5 - Vector2(0.1, 0.1), width)
+	ContactShadow.commit(m, st, 0.45)
+
+
 ## M4.9 (PO 25.12.: „Hallenboden im Schatten wirkt bläulich“): Im Schatten der Halle fiel nur Himmelslicht (blau) auf
 ## den Betonboden, dazu spiegelte er den Himmel. Eine ReflectionProbe „innen“ über die ganze Halle setzt warmes, gedämpftes
 ## Umgebungslicht (Staub, Holz) und dämpft die Himmelsspiegelung; Sonne durch das offene Tor bleibt unverändert.
@@ -355,6 +367,7 @@ static func hangar_ambient(h: Node3D) -> ReflectionProbe:
 	rp.update_mode = ReflectionProbe.UPDATE_ONCE
 	rp.box_projection = true
 	h.add_child(rp)
+	AoInterior.add(h, rp.position, rp.size)
 	return rp
 
 

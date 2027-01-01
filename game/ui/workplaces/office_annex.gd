@@ -92,6 +92,47 @@ static func build(post: Node3D, solid: Callable) -> void:
 		HallProps.lamp(post, Vector3(lx, 2.15, tz), 1.5, 6.5, Workplaces.BEAM_Y)
 		HallProps.dust_cone(post, Vector3(lx, 2.05, tz), 1.05, 0.75)
 	_ambient(post)
+	_corner_shadows(post)
+
+
+## Grafik „Ambient Occlusion“: weiche Schatten in den Raumkanten (Boden, Decke, senkrechte Ecken) und an den
+## Deckenbalken – vorab als Flächen gebaut (LightmapGI geht für zur Laufzeit erzeugte Räume nicht).
+static func _corner_shadows(post: Node3D) -> void:
+	var ax := Workplaces.AREA_X - 0.004
+	var z0 := Workplaces.AREA_Z.x + 0.025
+	var z1 := Workplaces.AREA_Z.y - 0.004
+	var cy := Workplaces.CEILING_Y - 0.004
+	var fy := 0.046
+	var dh := Workplaces.DOOR_HALF
+	var st := ContactShadow.begin()
+	# Wände: [Anfang, Ende, ins Zimmer]
+	var walls := [[Vector3(-ax, 0, z0), Vector3(-ax, 0, z1), Vector3(1, 0, 0)],
+		[Vector3(ax, 0, z0), Vector3(ax, 0, z1), Vector3(-1, 0, 0)],
+		[Vector3(-ax, 0, z1), Vector3(ax, 0, z1), Vector3(0, 0, -1)],
+		[Vector3(-ax, 0, z0), Vector3(-dh, 0, z0), Vector3(0, 0, 1)],
+		[Vector3(dh, 0, z0), Vector3(ax, 0, z0), Vector3(0, 0, 1)]]
+	for w in walls:
+		var a: Vector3 = w[0]
+		var b: Vector3 = w[1]
+		var n: Vector3 = w[2]
+		var up := Vector3(0, cy, 0)
+		# Boden und Decke: je ein Streifen auf der Fläche und an der Wand
+		ContactShadow.add_edge(st, a + Vector3(0, fy, 0), b + Vector3(0, fy, 0), n * 0.55)
+		ContactShadow.add_edge(st, a + Vector3(0, fy, 0), b + Vector3(0, fy, 0), Vector3(0, 0.3, 0))
+		ContactShadow.add_edge(st, a + up, b + up, n * 0.5)
+		ContactShadow.add_edge(st, a + up, b + up, Vector3(0, -0.45, 0))
+	# senkrechte Ecken: an beiden Wänden
+	for c in [[-ax, z0, 1.0, 1.0], [ax, z0, -1.0, 1.0], [-ax, z1, 1.0, -1.0], [ax, z1, -1.0, -1.0]]:
+		var p := Vector3(c[0], fy, c[1])
+		var q := Vector3(c[0], cy, c[1])
+		ContactShadow.add_edge(st, p, q, Vector3(c[2] * 0.4, 0, 0))
+		ContactShadow.add_edge(st, p, q, Vector3(0, 0, c[3] * 0.4))
+	# Decke beiderseits der Balken
+	for bz in Workplaces.BEAM_Z:
+		for s in [-1.0, 1.0]:
+			var z: float = bz + s * 0.08
+			ContactShadow.add_edge(st, Vector3(-ax, cy, z), Vector3(ax, cy, z), Vector3(0, 0, s * 0.35))
+	ContactShadow.commit(post, st, 0.5)
 
 
 ## Wand mit Fenstern. along_z: Wand läuft längs z (Seitenwand), sonst längs x (Rückwand). a..b = Bereich längs der Wand,
@@ -245,6 +286,7 @@ static func _ambient(post: Node3D) -> void:
 	rp.update_mode = ReflectionProbe.UPDATE_ONCE
 	rp.box_projection = true
 	post.add_child(rp)
+	AoInterior.add(post, rp.position, rp.size)
 
 
 # --- Hallen-Rückwand mit Durchgang --------------------------------------------------------------------------------

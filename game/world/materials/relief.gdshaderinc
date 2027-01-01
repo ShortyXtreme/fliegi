@@ -3,6 +3,9 @@
 // also auch ohne Nähte. px = Meter je Pixel: jede Lage blendet aus, bevor sie feiner als das Pixelraster wird.
 // relief = 0 (Einstellung „Oberflächen-Relief“ aus bzw. Texturqualität Niedrig): alles wie vorher.
 uniform float relief = 0.0;
+// Grafik „Ambient Occlusion“ (docs/grafik_ao.md): Material-AO aus Fugen, Rillen, Mulden (0 = aus). Sie geht
+// in AO – Godot kombiniert sie mit der Bildschirm-AO per min(), also keine doppelte Abdunklung.
+uniform float cavity = 0.0;
 
 // 1 = Struktur der Breite w (m) auflösbar, 0 = ausgeblendet (gegen Flimmern/Moiré)
 float rl_fade(float w, float px) {

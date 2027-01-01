@@ -10,10 +10,10 @@ const SURFACE := preload("res://world/materials/surface.gdshader")
 const APRON := preload("res://world/materials/apron.gdshader")
 enum Surface { WELLBLECH, BETON, ZIEGEL, BODEN, PUTZ, DACHZIEGEL }
 const KINDS := {
-	"fahrzeug": {"rust": 0.35, "streak": 0.45, "mud": 0.95, "mud_h": 0.85},
-	"kleinteil": {"rust": 0.6, "streak": 0.6, "mud": 0.7, "mud_h": 0.3},
-	"holz": {"rust": 0.0, "streak": 0.0, "mud": 0.6, "mud_h": 0.2},
-	"gebaeude": {"rust": 0.4, "streak": 0.7, "mud": 0.7, "mud_h": 0.7},
+	"fahrzeug": {"rust": 0.35, "streak": 0.45, "mud": 0.95, "mud_h": 0.85, "under_ao": 1.0},
+	"kleinteil": {"rust": 0.6, "streak": 0.6, "mud": 0.7, "mud_h": 0.3, "under_ao": 0.6},
+	"holz": {"rust": 0.0, "streak": 0.0, "mud": 0.6, "mud_h": 0.2, "under_ao": 0.0},
+	"gebaeude": {"rust": 0.4, "streak": 0.7, "mud": 0.7, "mud_h": 0.7, "under_ao": 0.0},
 }
 
 static var _cache := {}

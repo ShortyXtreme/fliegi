@@ -174,6 +174,7 @@ func _ready() -> void:
 		mmi.multimesh = _mm(meshes[s][0])
 		tw.terrain_root.add_child(mmi)
 		near_mmis.append(mmi)
+		_add_foot_shadow(s)
 	for i in tw.airfield_count():
 		af_masks.append(ImageTexture.create_from_image(airfield_mask(tw.airfield_layout(i))))
 	_apply_level()
@@ -225,6 +226,8 @@ func _apply_level() -> void:
 	near_center = Vector3(INF, 0, INF)
 	_near_gen += 1
 	for m in near_mmis:
+		m.multimesh.instance_count = 0
+	for m in foot_mmis:
 		m.multimesh.instance_count = 0
 	var p: Dictionary = GraphicsQuality.VEG[level]
 	lod_r = p.lod_r
@@ -627,7 +630,7 @@ func _update_near(p: Vector3, agl: float) -> void:
 			_near_gen += 1
 			for m in [mats[0], mats[1]]:
 				m.set_shader_parameter("near_r", 0.0)
-			for m in near_mmis:
+			for m in near_mmis + foot_mmis:
 				m.multimesh.instance_count = 0
 		return
 	if _near_task >= 0 or (not _near_dirty and Vector2(p.x - near_center.x, p.z - near_center.z).length() < NEAR_MOVE):
@@ -697,6 +700,11 @@ func _apply_near() -> void:
 		mm.instance_count = a.size() / VegetationGen.FLOATS
 		if mm.instance_count > 0:
 			mm.buffer = a
+		if s < foot_mmis.size():
+			var fm := foot_mmis[s].multimesh
+			fm.instance_count = mm.instance_count
+			if fm.instance_count > 0:
+				fm.buffer = a
 		if s == VegetationGen.BUSCH:
 			near_mmis[s].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# LOD0 und LOD1 bekommen Bezugspunkt und Radius im selben Bild wie die neue Auswahl (Überblendung)
@@ -704,6 +712,29 @@ func _apply_near() -> void:
 		m.set_shader_parameter("near_r", near_r)
 		m.set_shader_parameter("near_sel_r", near_r + NEAR_PAD)
 		m.set_shader_parameter("near_center", near_center + tw.origin())
+
+
+# --- Baumfuß-Schatten (Grafik „Ambient Occlusion“) ---------------------------------------------
+
+## Durchmesser (m) des Flecks am Stammfuß je Art (VegetationGen.SPECIES).
+const FOOT_D := [3.6, 2.4, 3.6, 2.6, 3.0]
+var foot_mmis: Array[MultiMeshInstance3D] = []
+
+
+## Je Art ein zweites MultiMesh mit einem flachen Fleck, gleiche Lagen wie die nahen Bäume.
+func _add_foot_shadow(s: int) -> void:
+	if not ContactShadow.enabled():
+		return
+	var q := PlaneMesh.new()
+	q.size = Vector2.ONE * FOOT_D[s]
+	q.center_offset = Vector3(0, 0.07, 0)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Fuss_" + VegetationGen.SPECIES[s]
+	mmi.material_override = ContactShadow.material(ContactShadow.Shape.ELLIPSE, 0.42)
+	mmi.multimesh = _mm(q)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tw.terrain_root.add_child(mmi)
+	foot_mmis.append(mmi)
 
 
 # --- Gras --------------------------------------------------------------------------------------
@@ -728,6 +759,7 @@ func _build_grass(radius: float, grid: float) -> void:
 	mm.buffer = buf
 	grass_mat = ShaderMaterial.new()
 	grass_mat.shader = load("res://world/vegetation/grass.gdshader")
+	GroundTextures.bind(grass_mat, "ao")   # Grafik „Ambient Occlusion“: Wurzel dunkler
 	var tex: Array = tw.terrain_textures()
 	grass_mat.set_shader_parameter("heightmap", tex[0])
 	grass_mat.set_shader_parameter("mask_tex", tex[1])

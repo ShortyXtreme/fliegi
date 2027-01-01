@@ -706,6 +706,9 @@ static func _shed(node: Node3D, p: Vector3) -> void:
 	g.position = p
 	node.add_child(g)
 	var wood := wood_mat("bretter", Color(0.33, 0.24, 0.16), -1.6)
+	var st := ContactShadow.begin()   # Grafik „Ambient Occlusion“: Sockel
+	ContactShadow.add_ring(st, Vector3(0, 0.03, 0), Vector2(5.0, 3.0), 0.8)
+	ContactShadow.commit(g, st, 0.5)
 	_mi(g, _box(Vector3(10, 3.2, 6)), wood, Vector3(0, 1.6, 0))
 	_mi(g, _box(Vector3(3.0, 2.6, 0.1)), mat("holz_dunkel", Color(0.22, 0.16, 0.11)), Vector3(0, 1.3, 3.02))
 	_roof(g, Vector3(0, 3.2, 0), 10.6, 6.6, 1.4, mat("teerpappe", Color(0.18, 0.18, 0.19)))
@@ -729,3 +732,5 @@ static func _barrels(node: Node3D, c: Vector3) -> void:
 	cm.height = 0.9
 	cm.radial_segments = 10
 	_multi(node, cm, mat("fass", Color(0.24, 0.3, 0.2), 0.7), xfs).name = "Faesser"
+	for xf: Transform3D in xfs:
+		ContactShadow.blob(node, Vector2(1.0, 1.0), Vector3(xf.origin.x, c.y + 0.025, xf.origin.z), 0.45, ContactShadow.Shape.ELLIPSE)

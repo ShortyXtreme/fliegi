@@ -15,6 +15,8 @@ uniform float rust = 0.5;
 uniform float streak = 0.5;
 uniform float mud = 1.0;
 uniform float mud_h = 0.9;
+// Grafik „AO“: Verdeckung der Unterseiten (Radkästen, Fahrgestell), 0 bei Gebäuden und Holz
+uniform float under_ao = 0.0;
 instance uniform float scorch = 0.0;
 // Grafik „Normal Mapping“, je Netz: 0 = nur Bake, 1 = Blech (Stöße, Nieten), 2 = Holzbretter, 3 = Rad, 4 = Tank,
 // 5 = Hallengerippe mit Bodenplatte (nur die Platte bekommt Relief), 6 = Hallendach (verzinktes Wellblech)
@@ -45,6 +47,7 @@ void fragment() {
 	alb = mix(alb, vec3(0.52, 0.44, 0.26), lens);
 	rough = mix(rough, 0.75, lens);   // ohne „Relief“ matt: die Sonnenspiegelung überstrahlte zu Weiß
 	float height = 0.0;
+	float crev = 0.0;   // Grafik „AO“: Fugen, Rillen, Unterseiten, Bodennähe
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
 	if (detail > 0) {
@@ -118,6 +121,7 @@ void fragment() {
 					float riv = rl_bead(length(vec2(d - 0.03, rl_grid(mix(p.z, dv < dh ? p.y : along, side), 0.08))), 0.011)
 							* rl_fade(0.012, px_m) * paint;
 					height += riv * 0.005 - groove * 0.005;
+					crev = max(crev, 0.5 * groove);
 					alb *= 1.0 - 0.3 * groove + 0.15 * riv;
 				}
 			} else if (part_kind == 2) {
@@ -128,6 +132,7 @@ void fragment() {
 				float gap = (1.0 - smoothstep(0.003, 0.01, rl_grid(across - 0.02, 0.14))) * rl_fade(0.014, px_m);
 				float grain = texture(noise_tex, vec2(along * 0.18, across * 2.6 + floor(across / 0.14) * 0.37)).g;
 				height += (grain - 0.5) * 0.002 * rl_fade(0.03, px_m) - gap * 0.006;
+				crev = max(crev, 0.65 * gap);
 				alb *= (1.0 - 0.35 * gap) * (1.0 + (grain - 0.5) * 0.18 * rl_fade(0.03, px_m));
 			} else if (part_kind == 5 && n.y > 0.8 && p.y < 0.2) {
 				// Beton: Plattenfugen alle 3 m, Poren, Unebenheit der Abziehlatte, Haarrisse
@@ -139,6 +144,7 @@ void fragment() {
 						* rl_fade(0.015, px_m);
 				height += (texture(noise_tex, p.xz / 1.1 + 0.3).r - 0.5) * 0.012 * rl_fade(0.1, px_m)
 						- joint * 0.012 - hole * 0.003 - crack * 0.004;
+				crev = max(crev, max(0.5 * joint, max(0.3 * hole, 0.35 * crack)));
 				alb *= (1.0 - 0.45 * joint) * (1.0 - 0.12 * hole) * (1.0 - 0.4 * crack);
 			} else if (part_kind == 3) {
 				float rad = length(lpos.yz);
@@ -158,6 +164,9 @@ void fragment() {
 						rubber);
 				height += h * rubber + bolt * 0.012 + rl_bead(abs(rad - wheel_r * 0.62), 0.025) * 0.012;
 				alb *= 1.0 - 0.3 * bolt;
+				// Profilrillen und die vertiefte Felgenschüssel
+				float dish = smoothstep(wheel_r * 0.28, wheel_r * 0.5, rad) * (1.0 - smoothstep(wheel_r * 0.6, wheel_r * 0.68, rad));
+				crev = max(crev, max(0.6 * groove, 0.45 * dish * (1.0 - bolt)));
 			}
 		}
 		if (relief > 0.5) {
@@ -196,6 +205,14 @@ void fragment() {
 				height *= 1.0 - 0.7 * oil;   // der Ölfilm füllt die Poren
 			}
 		}
+		// Unterseiten (Radkästen, Fahrgestell), Fuß am Boden, Dachraum der Halle
+		crev = max(crev, under_ao * 0.55 * smoothstep(0.1, 0.8, -n.y) * (1.0 - smoothstep(0.8, 1.8, p.y)));
+		crev = max(crev, 0.3 * (1.0 - smoothstep(0.0, 0.45, p.y)) * (1.0 - smoothstep(0.7, 0.95, n.y)));
+		if (part_kind == 5) {
+			crev = max(crev, 0.3 * smoothstep(3.0, 7.0, p.y));
+		} else if (part_kind == 6) {
+			crev = max(crev, 0.3 * smoothstep(3.0, 7.0, p.y) * smoothstep(0.0, 0.5, -n.y));
+		}
 		// Ruß nach Treffern
 		float s = clamp(scorch * (0.6 + 1.4 * big.r), 0.0, 0.95);
 		alb = mix(alb, vec3(0.012), s);
@@ -211,5 +228,6 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.15, lens);
 	ROUGHNESS = rough;
-	AO = ao;
+	AO = ao * (1.0 - crev * cavity);
+	AO_LIGHT_AFFECT = min(crev * 0.6, 0.35) * cavity;
 }

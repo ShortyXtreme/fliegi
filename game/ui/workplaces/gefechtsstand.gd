@@ -271,6 +271,9 @@ func _solid(center: Vector3, size: Vector3, wall := false) -> void:
 		wall_boxes.append([center, size])
 	else:
 		solid_boxes.append([center, size])
+	# Grafik „Ambient Occlusion“: Möbel im Anbau stehen auf einem weichen Fleck (nicht Wände)
+	if not wall and center.z > Workplaces.AREA_Z.x and size.y < 2.1 and maxf(size.x, size.z) < 3.5:
+		ContactShadow.blob(self, Vector2(size.x + 0.45, size.z + 0.45), Vector3(center.x, 0.056, center.z), 0.5)
 	var b := StaticBody3D.new()
 	b.collision_layer = Layers.WORLD
 	b.collision_mask = 0
@@ -295,7 +298,9 @@ func _area() -> void:
 	# Pulte (Kollision): je Arbeitsplatz eine Box (Workplace legt sie selbst an) – hier nur für die Tests vermerkt
 	for p in Workplaces.DESKS:
 		var c: Vector3 = Workplaces.DESK_POS[p]
-		solid_boxes.append([c + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.8) if p != Workplaces.PILOTS else Vector3(3.2, 1.0, 1.0)])
+		var size := Vector3(1.0, 1.0, 1.8) if p != Workplaces.PILOTS else Vector3(3.2, 1.0, 1.0)
+		solid_boxes.append([c + Vector3(0, 0.5, 0), size])
+		ContactShadow.blob(self, Vector2(size.x + 0.4, size.z + 0.4), Vector3(c.x, 0.056, c.z), 0.45)   # Grafik „AO“
 
 
 ## Wandtafeln an der Rückwand: Lage (Kulisse), Forschung und Bewaffnung (M4.9, ResearchBoard/ArmsBoard).

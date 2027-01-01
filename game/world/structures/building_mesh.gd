@@ -18,7 +18,7 @@ static var _plain := {}
 ## Teile eines Gebäudes: {walls, roof, glass, wood: SurfaceTool} mit Körpern [Mitte x, z, Breite x, Tiefe z,
 ## Firsthöhe, Art]. Liefert {walls: ArrayMesh, roof: ArrayMesh, trim: ArrayMesh (Fläche 0 Glas, 1 Holz)}.
 static func build(id: StringName, fp: Vector3, seed_: int) -> Dictionary:
-	var s := {walls = _st(), roof = _st(), glass = _st(), wood = _st()}
+	var s := {walls = _st(), roof = _st(), glass = _st(), wood = _st(), bases = []}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	match id:
@@ -45,7 +45,7 @@ static func build(id: StringName, fp: Vector3, seed_: int) -> Dictionary:
 				var size := Vector2(fp.x, width) if along_x else Vector2(width, fp.z)
 				# Fenster nur an den Außenwänden der äußeren Schiffe (Vorderseite +v, Rückseite -v)
 				_house(s, c, size, fp.y * (1.0 if n == 1 else 0.92), i == n - 1, i == 0)
-	var out := {}
+	var out := {bases = s.bases}   # Grafik „AO“: Grundflächen [Mitte, halbe Maße] für den Sockelschatten
 	for k in [&"walls", &"roof"]:
 		out[k] = (s[k] as SurfaceTool).commit()
 	var trim := (s.glass as SurfaceTool).commit()
@@ -111,6 +111,9 @@ static func _house(s: Dictionary, c: Vector2, size: Vector2, h: float, front := 
 	var hw := minf(size.x, size.y) * 0.5
 	var rise := minf(hw * 0.62, h * 0.4)
 	var eave := h - rise
+	# Grafik „AO“: Traufhöhe für den Schatten unter dem Dachüberstand (UV2, surface.gdshader)
+	(s.walls as SurfaceTool).set_uv2(Vector2(1.0, eave))
+	s.bases.append([o, Vector2(size.x, size.y) * 0.5])
 	# Wände und Giebeldreiecke
 	_quad(s.walls, p.call(-hl, 0.0, hw), p.call(hl, 0.0, hw), p.call(hl, eave, hw), p.call(-hl, eave, hw))
 	_quad(s.walls, p.call(hl, 0.0, -hw), p.call(-hl, 0.0, -hw), p.call(-hl, eave, -hw), p.call(hl, eave, -hw))

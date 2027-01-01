@@ -35,6 +35,8 @@ uniform sampler2D bark_nrm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 bark_mean = vec3(0.1, 0.07, 0.05);
 uniform float tex_on = 0.0;
 uniform float bark_size = 1.1;
+// Grafik „AO“: Stammfuß im Schatten (0 = aus)
+uniform float cavity = 0.0;
 
 varying vec3 tint;
 varying vec3 lpos;
@@ -106,6 +108,10 @@ void fragment() {
 		SPECULAR = 0.12;
 	} else {
 		ALBEDO = COLOR.rgb * bark_gain;
+		float foot = (1.0 - smoothstep(0.0, 1.8, lpos.y)) * cavity;
+		ALBEDO *= 1.0 - 0.25 * foot;
+		AO = 1.0 - 0.6 * foot;
+		AO_LIGHT_AFFECT = 0.35 * foot;
 		ROUGHNESS = 0.9;
 		SPECULAR = 0.2;
 		float fade = 1.0 - smoothstep(30.0, 120.0, length(VERTEX));

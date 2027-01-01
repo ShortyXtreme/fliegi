@@ -77,6 +77,7 @@ void fragment() {
 	float spec = 0.5;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	float height = 0.0;
+	float crev = 0.0;   // Grafik „AO“: Fugen, Radmulden, Flügelwurzel
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
 
@@ -142,6 +143,7 @@ void fragment() {
 			height -= line * mix(0.0014, 0.0026, relief);
 			ao *= 1.0 - 0.4 * line;
 			alb *= 1.0 - 0.22 * line;
+			crev = 0.3 * (1.0 - smoothstep(0.0, 0.03, d)) * near_l;
 			float wash = (1.0 - smoothstep(0.0, 0.06, d)) * smoothstep(0.42, 0.7, fine.r);
 			alb *= 1.0 - 0.3 * wash;
 			// Schmutz in den Stößen ist matt
@@ -254,6 +256,20 @@ void fragment() {
 			rough = mix(rough, 0.24 + 0.22 * fine.g, step(0.6, metal));
 		}
 		rough = mix(rough, 0.92, dust);
+	}
+
+	if (detail > 0 && skin_kind == 1) {
+		// Flügelwurzel, Radmulde (Unterseite, wohin das Rad einfährt) und Ansatz der Fahrwerksbeine
+		float root = 0.45 * (1.0 - smoothstep(0.55, 1.05, abs(p.x)));
+		float under = smoothstep(0.2, 0.7, -n.y);
+		float well = 1.0 - smoothstep(0.24, 0.42, length(vec2(abs(p.x) - 0.75, p.z - 0.35)));
+		float leg = 1.0 - smoothstep(0.06, 0.32, length(vec2(abs(p.x) - 1.8, p.z - 0.2)));
+		crev = max(crev, max(root, under * max(0.55 * well, 0.6 * leg)));
+	} else if (detail > 0 && skin_kind == 0) {
+		// Rumpfseite am Flügelanschluss
+		float junction = (1.0 - smoothstep(0.08, 0.36, abs(p.y + 0.3))) * smoothstep(-1.9, -1.4, p.z)
+				* (1.0 - smoothstep(0.8, 1.3, p.z)) * smoothstep(0.3, 0.5, abs(p.x));
+		crev = max(crev, 0.4 * junction);
 	}
 
 	if (burn > 0.0) {
@@ -380,5 +396,6 @@ void fragment() {
 	}
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = spec;
-	AO = ao;
+	AO = ao * (1.0 - crev * cavity);
+	AO_LIGHT_AFFECT = min(crev * 0.8, 0.4) * cavity;
 }

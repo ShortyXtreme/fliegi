@@ -60,6 +60,7 @@ static func dress(h: Node3D, index: int, seed_v: int, decor_only := false) -> No
 		_:
 			_deco_lager(root, rng, not decor_only)
 	_sides(root, rng, kind, not decor_only)
+	_corner_shadows(root)
 	HallProps.merge_static(root)
 	return root
 
@@ -217,11 +218,49 @@ static func _stain_cluster(root: Node3D, m: Material, c: Vector3, size: float, r
 		s.set_meta("keep", true)
 
 
+# --- Eckenschatten (Grafik „Ambient Occlusion“) -------------------------------------------------------------
+
+## Sockel innen und außen, Bogenkante an Rück- und Vorderwand.
+static func _corner_shadows(root: Node3D) -> void:
+	var hw := AirfieldOps.HANGAR_HALF_W
+	var zf := AirfieldOps.HANGAR_FRONT_Z
+	var zb := AirfieldOps.HANGAR_BACK_Z
+	var door := AirfieldOps.HANGAR_DOOR_HALF_W
+	var y := FLOOR_Y + 0.003
+	var inner := ContactShadow.begin()
+	var outer := ContactShadow.begin()
+	for s in [-1.0, 1.0]:
+		ContactShadow.add_edge(inner, Vector3(s * (hw - 0.4), y, zf), Vector3(s * (hw - 0.4), y, zb), Vector3(-s * 1.4, 0, 0))
+		ContactShadow.add_edge(outer, Vector3(s * hw, 0.02, zf), Vector3(s * hw, 0.02, zb), Vector3(s * 0.9, 0, 0))
+		# Torpfeiler: Streifen innen vor der Vorderwand
+		ContactShadow.add_edge(inner, Vector3(s * door, y, zf + 0.12), Vector3(s * (hw - 0.15), y, zf + 0.12), Vector3(0, 0, 0.8))
+		ContactShadow.add_edge(outer, Vector3(s * door, 0.02, zf - 0.12), Vector3(s * hw, 0.02, zf - 0.12), Vector3(0, 0, -0.7))
+	var dh := Workplaces.DOOR_HALF
+	for s in [-1.0, 1.0]:
+		ContactShadow.add_edge(inner, Vector3(s * dh, y, zb - 0.12), Vector3(s * (hw - 0.15), y, zb - 0.12), Vector3(0, 0, -0.9))
+	ContactShadow.add_edge(outer, Vector3(-hw, 0.02, zb + 0.12), Vector3(hw, 0.02, zb + 0.12), Vector3(0, 0, 0.8))
+	# Bogen: Dachhaut stößt an die Stirnwände
+	for end in [[zb - 0.14, false], [zf + 0.14, true]]:
+		var e := PackedVector3Array()
+		var i := PackedVector3Array()
+		var n := 24
+		for k in n + 1:
+			var x := lerpf(-hw + 0.2, hw - 0.2, float(k) / n)
+			var h := arch_height(x)
+			e.append(Vector3(x, h + 0.15, end[0]))
+			i.append(Vector3(x * 0.88, maxf(h - 1.5, 0.0), end[0]))
+		ContactShadow.add_strip(inner, e, i)
+	ContactShadow.commit(root, inner, 0.65)
+	ContactShadow.commit(root, outer, 0.4)
+
+
 # --- Deko -------------------------------------------------------------------------------------------------
 
 static func _solid(root: Node3D, c: Vector3, size: Vector3, coll: bool) -> void:
 	var list: Array = root.get_meta("solids")
 	list.append([c, size])
+	# Grafik „Ambient Occlusion“: Fässer, Kisten, Bänke und Reifen stehen auf einem weichen Fleck
+	ContactShadow.blob(root, Vector2(size.x + 0.9, size.z + 0.9), Vector3(c.x, FLOOR_Y + 0.004, c.z), 0.68)
 	if not coll:
 		return
 	var b := StaticBody3D.new()
