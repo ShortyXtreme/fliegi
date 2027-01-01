@@ -12,6 +12,7 @@
 - **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986.
 - **Tests:** neu `ai_ground/test_ki_boden_m4_13.gd` (8: Gebäude umfahren/nie darin, frontal in schmaler Gasse, Vorfahrt geschleppte Maschine, Person im Fahrweg, Stau zu dritt, Arbeit verteilt, Wegsuche verteilt+bitgleich) und `test_ki_boden_soak_m4_13.gd` (slow, 10 min Abfertigungs-Wellen ohne hängende Aufträge). Angepasst mit Begründung: `test_cart_unstick_behind_tail` (Rückwärts-Stück der Wegsuche zählt als Zurücksetzen), `test_tug_collision` (weicht der Maschine aus statt zu warten), `test_tug_fallback_when_blocked` (fährt herum, kein Rückfall/Sprung), `test_ground_nav` `CREW_MIN` 0,25 → 0,15 m (Ankoppeln am Stutzen unter der Flügelwurzel).
 - **Bilder:** `docs/screens_ki_boden/` (`tools/screenshot_ki_boden.gd`, `tools/ki_boden_wege.gd`).
+
 ## M4.13 Büro übersichtlicher (Branch ui-buero, PO-Wunsch 01.01., `docs/recherche_buero_ui.md`)
 
 - **Recherche:** HOI IV, Stellaris, Civ VI, Factorio, War Thunder, IL-2, Highfleet, Foxhole, OpenTTD/Transport Fever, Anno 1800, CoH 3, CK3-Konsole, Stimmen aus Foren → 15 Gestaltungsregeln (Papier/Mappen, aber lesbar; Maus, Tastatur, Controller).

@@ -204,8 +204,17 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 				var d := a.data
 				boxes.append(GroundNav._box(xf, d.wing_box_center, Vector2(d.wing_box_size.x, d.wing_box_size.z) * 0.5))
 				boxes.append(GroundNav._box(xf, d.fuselage_box_center, Vector2(d.fuselage_box_size.x, d.fuselage_box_size.z) * 0.5))
+		var n0 := offs.size()
 		for ob: PackedFloat32Array in boxes:
-			var s := _first_box_hit(cs, ob, r + GAP)
+			var dd := r + GAP
+			if towed:
+				# steht der Wagen schon im Schleppweg: nur, was noch näher kommt (er darf aus dem Weg fahren)
+				var now := INF
+				for k in mini(n0, cs.size()):
+					var p0: Vector2 = cs[k][0]
+					now = minf(now, GroundNav.dist_to(ob, p0.x, p0.y))
+				dd = minf(dd, now - 0.1)
+			var s := _first_box_hit(cs, ob, dd)
 			if s < res.stop_at:
 				res = {stop_at = s, blocker = a, kind = &"tow" if towed else &"aircraft", moving = true}
 	# Stehende Hindernisse, die nicht in der Planung waren (neu abgestellte Maschine, stehen gebliebener Wagen) –

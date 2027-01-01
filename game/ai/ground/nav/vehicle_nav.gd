@@ -78,7 +78,7 @@ static func solve_now(p: VehiclePlanner) -> VehiclePlanner:
 ## geschleppte und rollende – die regelt der Verkehr), stehende Wagen, der Schlepper, Schleppspuren (GroundTraffic).
 ## exclude: Knoten ohne Hindernis (das Fahrzeug selbst, sein Fahrer).
 ## tow_own: Maschinen, deren Schleppweg nicht zählt (der Schlepper auf dem Weg zu ihr) – ihr Grundriss bleibt Hindernis.
-static func dyn_obstacles(exclude: Array, tow_own: Array = []) -> Array:
+static func dyn_obstacles(exclude: Array, tow_own: Array = [], tow_free_at := Vector3.INF, tow_free_r := 0.0) -> Array:
 	var out := []
 	for m in GroundNav.movers:
 		if not is_instance_valid(m) or exclude.has(m) or not (m as Node).is_inside_tree() or not m.visible:
@@ -100,7 +100,12 @@ static func dyn_obstacles(exclude: Array, tow_own: Array = []) -> Array:
 	for t in TowTug.all_tugs:
 		if is_instance_valid(t) and not exclude.has(t) and (t as Node3D).is_inside_tree() and not (t as TowTug).moving():
 			out.append(GroundNav._box((t as Node3D).global_transform, Vector3(0, 0, 0.05), Vector2(TowTug.SIZE.x * 0.5, TowTug.SIZE.z * 0.5)))
-	out.append_array(GroundTraffic.tow_boxes(exclude + tow_own))
+	for ob: PackedFloat32Array in GroundTraffic.tow_boxes(exclude + tow_own):
+		# M4.13 (Dauerlauf): steht der Wagen schon im reservierten Schleppweg, gilt die Reservierung um ihn herum nicht –
+		# sonst findet er keinen Weg heraus (die fahrende Maschine selbst regelt der Verkehr)
+		if tow_free_at != Vector3.INF and GroundNav.dist_to(ob, tow_free_at.x, tow_free_at.z) < tow_free_r:
+			continue
+		out.append(ob)
 	return out
 
 
@@ -115,7 +120,7 @@ static func plan_for(v: GroundVehicle, goal: Vector3, goal_yaw: float, exclude: 
 	p.hl = v.body_length * 0.5
 	p.radius = turn_radius(v)
 	p.reverse = true
-	p.dyn = dyn_obstacles(exclude)
+	p.dyn = dyn_obstacles(exclude, [], v.global_position, v.body_length * 0.5 + 5.0)
 	p.dyn.append_array(hall_blocks())
 	p.label = label
 	return p

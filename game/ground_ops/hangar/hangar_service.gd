@@ -695,6 +695,8 @@ func _tick_job(j: Job, dt: float) -> void:
 				var td: Vector3 = nxt[1] if not j.into else -(nxt[1] as Vector3)
 				if not tug.path_clear(tp, td, []):
 					tug.waited += 1
+					tug.speed = 0.0
+					_publish_tow(j, tug.last_blocker)
 					return
 			# M4.11 (S4): Maschine selbst nicht in einen Wagen oder eine andere Maschine schieben
 			var nx := pose_at(j, minf(j.s + v, j.length))
@@ -702,10 +704,15 @@ func _tick_job(j: Job, dt: float) -> void:
 				j.blocked += 1
 				if tug != null:
 					tug.waited += 1
+					tug.speed = 0.0
+					_publish_tow(j, _nearest_vehicle(nx[0]))
 				if j.blocked == 1:
 					_say("Bodenpersonal: Weg für %s versperrt – wir warten, bis er frei ist." % _name(a), a)
 				return
 			j.s = minf(j.s + v, j.length)
+			if tug != null:
+				tug.speed = TOW_SPEED
+				_publish_tow(j, null)
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])
 			if tug != null:
@@ -713,6 +720,43 @@ func _tick_job(j: Job, dt: float) -> void:
 				tug.hold_at(hp[0], hp[1], a)
 			if j.s >= j.length - 1e-3:
 				_finish(j, true)
+
+
+## M4.13: Schlepper beim Schleppen im Verkehr melden – Fahrweg (die nächsten Meter vor dem Schlepper), Restweg (der
+## Schleppweg der Maschine) und wer ihn gerade aufhält; so erkennt ein Wagen, der ihm im Weg steht, die Verklemmung und
+## macht Platz (GroundCrewBrain).
+func _publish_tow(j: Job, blocker: Node) -> void:
+	if tug == null:
+		return
+	var cor := []
+	var hp0 := tug_hold_pose(j, j.s)
+	var k := 0.0
+	while k <= 10.0:
+		var hp := tug_hold_pose(j, j.s + k)
+		var f: Vector3 = hp[1]
+		cor.append([(hp[0] as Vector3).x, (hp[0] as Vector3).z, atan2(-f.x, -f.z), k])
+		k += 1.0
+	var route := PackedVector2Array()
+	var s := j.s
+	while s <= j.length:
+		var pd := pose_at(j, s)
+		route.append(Vector2((pd[0] as Vector3).x, (pd[0] as Vector3).z))
+		s += 2.0
+	route.append(Vector2((hp0[0] as Vector3).x, (hp0[0] as Vector3).z))
+	var offs := PackedFloat32Array([-TowTug.SIZE.z * 0.25, TowTug.SIZE.z * 0.25])
+	GroundTraffic.publish(tug, GroundTraffic.Cls.TUG, cor, offs, 1.2, blocker, route)
+
+
+func _nearest_vehicle(p: Vector3) -> Node:
+	var best: Node = null
+	var bd := 12.0
+	for m in GroundNav.movers:
+		if m is GroundVehicle and is_instance_valid(m):
+			var d := Vector2((m as Node3D).global_position.x - p.x, (m as Node3D).global_position.z - p.z).length()
+			if d < bd:
+				bd = d
+				best = m
+	return best
 
 
 ## Maschine kinematisch auf eine Lage setzen (Boden + Fahrwerkshöhe, Heck unten).

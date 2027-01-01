@@ -2537,6 +2537,10 @@ const VNAV_AIRCRAFT_S := 20.0
 const VNAV_MAX_REPLANS := 6
 const VNAV_RETRY_S := 1.5
 const VNAV_CRUMBS := 80
+const VNAV_STUCK_S := 25.0
+var _vstuck_t := 0.0
+## Diagnose: wer gerade blockiert („“ = frei).
+var vnav_block := ""
 var _vplan: VehiclePlanner = null
 var _vleg = null
 var _vdrv: VehicleDriver = null
@@ -2648,12 +2652,16 @@ func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
 			return
 		vnav_stats.last_reason = _vplan.fail_reason
 		_vplan = null
-		_vfail += 1
 		if _vextra.size() > 0:
-			# mit dem Blockierer als Hindernis kein Weg: auf der eigenen Spur zurücksetzen (Platz machen)
+			# mit dem Blockierer als Hindernis kein Weg: auf der eigenen Spur zurücksetzen (Platz machen); sonst später
+			# ohne ihn neu versuchen (zählt nicht als Fehlschlag – der Weg ist nur gerade besetzt)
 			_vextra = []
 			if _vnav_retreat(v):
 				return
+			_vretreat_from = null
+			_vretry_t = VNAV_RETRY_S
+			return
+		_vfail += 1
 		if _vfail >= 3:
 			_vnav_fallback(v, leg, "kein Weg (%s)" % vnav_stats.last_reason)
 			return
@@ -2682,6 +2690,15 @@ func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
 		return
 	if _vdrv.need_replan:
 		_vnav_replan(v, _vdrv.replan_reason)
+		return
+	# schon praktisch am Ziel (nah, ungefähr ausgerichtet, langsam): ankommen statt eine Schleife zu Ende zu fahren
+	if _vretreat_from == null and _vdrv.remaining() > 3.0 and v.seat_speed() < 0.6:
+		var gy2 := float(leg.get("goal_yaw", NAN))
+		if _flat_dist(v.global_position, leg.pos) <= DRIVE_ARRIVE and (is_nan(gy2) or absf(wrapf(v.heading - gy2, -PI, PI)) < 0.6):
+			if absf(v.speed) <= 0.08:
+				_vnav_arrive(v)
+			else:
+				_vdrv.stop_at = 0.0
 
 
 func _vnav_replan(v: GroundVehicle, why: String, count := true) -> void:
@@ -2795,6 +2812,7 @@ func _vnav_intent(v: GroundVehicle, i: PilotIntent, dt: float) -> void:
 	_vdrv.stop_at = res.stop_at
 	_vdrv.v_limit = INF
 	var blocked: bool = res.stop_at < 2.5 and absf(v.speed) < 0.4
+	vnav_block = "%s %s" % [res.kind, (res.blocker as Node).name if res.blocker != null and is_instance_valid(res.blocker) else "-"] if blocked else ""
 	var waiting_for: Node = res.blocker if blocked else null
 	GroundTraffic.publish(v, GroundTraffic.Cls.VEHICLE, cor, _vcirc_off, _vcirc_r, waiting_for, _vdrv.route())
 	_mover_block = blocked and res.kind in [&"person", &"aircraft", &"tow"]
@@ -2806,8 +2824,13 @@ func _vnav_intent(v: GroundVehicle, i: PilotIntent, dt: float) -> void:
 				limit = VNAV_STATIC_S
 			&"person":
 				limit = VNAV_PERSON_S
-			&"aircraft", &"tow":
+			&"aircraft":
 				limit = VNAV_AIRCRAFT_S
+			&"tow":
+				limit = VNAV_AIRCRAFT_S
+				var tg := _tug_of(res.blocker)
+				if tg != null and GroundTraffic.info(tg).get("waiting_for") == v:
+					limit = VNAV_DEADLOCK_S       # der Schlepper wartet auf mich: aus dem Schleppweg fahren
 			&"vehicle":
 				var o: Node = res.blocker
 				if o != null and GroundTraffic.mutual(v, o):
@@ -2817,22 +2840,56 @@ func _vnav_intent(v: GroundVehicle, i: PilotIntent, dt: float) -> void:
 		if _vwait_t > limit:
 			_vwait_t = 0.0
 			_vextra = []
-			if res.kind == &"vehicle" and res.blocker != null:
+			var tgb := _tug_of(res.blocker) if res.kind == &"tow" else null
+			if tgb != null:
+				_vretreat_from = tgb
+				_vextra = _blocker_boxes(tgb)
+			elif res.kind == &"vehicle" and res.blocker != null:
 				# mit dem anderen (seinem Grundriss und dem Stück Fahrweg davor) als Hindernis neu planen
 				_vretreat_from = res.blocker
 				_vextra = _blocker_boxes(res.blocker)
 			elif res.kind == &"person" and res.blocker != null:
 				_vextra = [GroundNav._circle((res.blocker as Node3D).global_position, 0.7)]
 			_vnav_replan(v, "wartet auf %s" % res.kind, false)
-			if res.kind != &"vehicle":
+			if res.kind != &"vehicle" and tgb == null:
 				_vretreat_from = null
 			if absf(v.speed) > 0.06:
 				i.brakes = 0.8 if v.speed > 0.0 else 0.0
 				i.throttle = 0.6 if v.speed < 0.0 else 0.0
 			return
+	elif blocked and _vretreat_from != null:
+		# M4.13 (Dauerlauf): beim Zurücksetzen selbst blockiert – nicht ewig warten, sondern neu planen
+		_vwait_t += dt
+		if _vwait_t > VNAV_VEHICLE_S:
+			_vwait_t = 0.0
+			_vretreat_from = null
+			_vextra = []
+			_vnav_replan(v, "Zurücksetzen blockiert (%s)" % res.kind, false)
+			return
 	elif not blocked:
 		_vwait_t = 0.0
+	# Wächter: egal warum – wer über VNAV_STUCK_S steht, plant neu (mit dem Blockierer als Hindernis)
+	if blocked:
+		_vstuck_t += dt
+		if _vstuck_t > VNAV_STUCK_S:
+			_vstuck_t = 0.0
+			_vretreat_from = null
+			_vextra = _blocker_boxes(res.blocker) if res.blocker != null and (res.blocker is GroundVehicle or res.blocker is TowTug) else []
+			_vnav_replan(v, "steht zu lange (%s)" % res.kind)
+			return
+	else:
+		_vstuck_t = 0.0
 	_vdrv.update(i, dt)
+
+
+## Schlepper, der die Maschine a schleppt (oder null).
+func _tug_of(a) -> TowTug:
+	if a == null or not is_instance_valid(a):
+		return null
+	for t in TowTug.all_tugs:
+		if is_instance_valid(t) and (t as TowTug).towed == a:
+			return t
+	return null
 
 
 ## Grundriss und gemeldeter Fahrweg (erste Meter) eines blockierenden Fahrzeugs als Boxen.
@@ -2843,6 +2900,9 @@ func _blocker_boxes(o: Node) -> Array:
 		out.append(GroundNav._box(o3.global_transform, Vector3.ZERO, Vector2(maxf((o as GroundVehicle).body_radius, 1.12) + 0.2, (o as GroundVehicle).body_length * 0.5 + 0.3)))
 	elif o is TowTug:
 		out.append(GroundNav._box(o3.global_transform, Vector3(0, 0, 0.05), Vector2(TowTug.SIZE.x * 0.5 + 0.2, TowTug.SIZE.z * 0.5 + 0.3)))
+	if o is TowTug and (o as TowTug).towed != null:
+		# schleppt: der ganze Schleppweg ist belegt
+		out.append_array(GroundTraffic.tow_boxes_of((o as TowTug).towed, 60.0))
 	var oi := GroundTraffic.info(o)
 	for c in oi.get("corridor", []):
 		if float(c[3]) > 10.0:

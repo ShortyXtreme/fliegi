@@ -259,6 +259,7 @@ func release_rope() -> void:
 ## M4.13: persons = false – Personen prüft beim Fahren mit Wegsuche der Verkehr (GroundTraffic, entlang des Wegs statt
 ## eines geraden Kastens vor dem Kühler, der in Kurven Leute neben dem Weg erfasste).
 func path_clear(p: Vector3, dir: Vector3, halls: Array = [], persons := true) -> bool:
+	last_blocker = null
 	var f := Vector3(dir.x, 0, dir.z).normalized() if Vector3(dir.x, 0, dir.z).length() > 1e-4 else -global_transform.basis.z
 	var r := Vector3(-f.z, 0, f.x)
 	for w in (GroundNav.walkers if persons else []):
@@ -292,9 +293,19 @@ func path_clear(p: Vector3, dir: Vector3, halls: Array = [], persons := true) ->
 					print("  Schlepper versperrt: Wand bei %s" % q)
 				return false
 	# M4.11 (S4): Tank-/Munitionswagen
-	for vr in HangarGeometry.vehicle_rects([self]):
+	var vnodes := []
+	for m in GroundNav.movers:
+		if m is GroundVehicle and is_instance_valid(m) and m.is_inside_tree():
+			vnodes.append(m)
+	for t in TowTug.all_tugs:
+		if is_instance_valid(t) and t != self and (t as Node3D).is_inside_tree():
+			vnodes.append(t)
+	var vrs := HangarGeometry.vehicle_rects([self])
+	for vi in vrs.size():
+		var vr = vrs[vi]
 		for q in pts:
 			if HangarGeometry.in_vehicle(q, vr, 0.3):
+				last_blocker = vnodes[vi] if vi < vnodes.size() else null
 				if OS.has_environment("VNAVDBG") and waited % 60 == 0:
 					print("  Schlepper versperrt: Wagen bei %s" % q)
 				return false
@@ -306,8 +317,7 @@ var halls_xf: Array = []
 
 func tick(dt: float) -> void:
 	if state == State.TOWING:
-		speed = HangarService.TOW_SPEED
-		_update_rope()
+		_update_rope()               # Tempo setzt HangarService (steht er, ist es 0)
 		return
 	if _way.is_empty():
 		speed = 0.0
@@ -407,6 +417,8 @@ var nav_stats := {plans = 0, replans = 0, fallbacks = 0, reason = ""}
 var _nav_on := false
 ## Maschine, zu der der Schlepper gerade fährt (ihr Schleppweg ist kein Hindernis für ihn).
 var hook_target: Node3D = null
+## Wer den Weg zuletzt versperrt hat (path_clear), für die Verklemmungs-Erkennung des Verkehrs.
+var last_blocker: Node = null
 var _nav_goal := Vector3.ZERO
 var _nav_facing := Vector3.ZERO
 var _plan: VehiclePlanner = null
