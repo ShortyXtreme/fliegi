@@ -149,7 +149,7 @@ func _buildings() -> void:
 			HangarDressing.dress(h, k, layout.airfield_index * 31 + k * 7 + 3, decor_only)   # M4.9b: Ausstattung je Halle
 		if h == null or decor_only:
 			continue
-		GroundNav.register_model(h)
+		GroundNav.register_model(h, 0.0, &"hall")      # M4.13: Fahrzeug-Wegsuche sieht die Wände (NavField)
 		_hangar_collision(h)
 	for i in layout.parking_count():
 		var m := load_model("parking_mark")

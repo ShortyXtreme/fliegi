@@ -167,7 +167,7 @@ func _ready() -> void:
 	ContactShadow.blob(self, Vector2(SIZE.x + 0.6, SIZE.z + 0.5), Vector3(0, ContactShadow.FLOOR_CLEARANCE, 0.05), 0.55)   # Grafik „AO“
 	driver.position = Vector3(0, SEAT_TOP + 0.03 - DeskFigure.SEAT_Y, SEAT_Z + 0.04)
 	if is_inside_tree():
-		GroundNav.register_static(self, Vector3(0, 0, 0.05), Vector2(SIZE.x * 0.5, SIZE.z * 0.5))
+		GroundNav.register_static(self, Vector3(0, 0, 0.05), Vector2(SIZE.x * 0.5, SIZE.z * 0.5), true)
 
 
 func _enter_tree() -> void:
@@ -177,6 +177,14 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	all_tugs.erase(self)
+
+
+## M4.13: Fahrt (m/s, längs; < 0 rückwärts) und ob er gerade fährt (Verkehr, Hindernisse der Wegsuche).
+var speed := 0.0
+
+
+func moving() -> bool:
+	return absf(speed) > 0.05 or state == State.TOWING
 
 
 func busy() -> bool:
@@ -189,18 +197,24 @@ func arrived() -> bool:
 
 func park() -> void:
 	state = State.PARKED
-	_place_at(home, Vector3(1, 0, 0))
+	speed = 0.0
+	_nav_on = false
+	_place_at(home, HOME_FACING)
 
 
 ## Zur Maschine fahren: Wegpunkte (letzter = Haken vor der Nase). Unterwegs nach Hause: erst die restlichen Punkte des
 ## Heimwegs (ohne den Stellplatz), dann die neuen.
-func go_to(points: Array) -> void:
+## M4.13 (PO 01.01. „auch der Schlepper soll selbständig Wege suchen“): mit VehicleNav plant der Schlepper selbst von
+## seiner Lage zum letzten Punkt in der Richtung facing (Haken-Lage, HangarService.tug_hold_pose) – die Zwischenpunkte
+## braucht er dann nicht; ohne Weg (Planung gescheitert) fährt er wie vorher die Punkte ab.
+func go_to(points: Array, facing := Vector3.ZERO) -> void:
 	var pre := []
-	if state == State.RETURNING and _way.size() > 1:
+	if state == State.RETURNING and _way.size() > 1 and not VehicleNav.enabled:
 		pre = _way.slice(0, _way.size() - 1)
 	_way = pre + points.duplicate()
 	state = State.TO_HOOK
 	blocked_run = 0
+	_nav_begin(points[-1] if not points.is_empty() else global_position, facing)
 
 
 ## Heimfahrt über die Wegpunkte via, zuletzt der Stellplatz.
@@ -209,6 +223,7 @@ func go_home(via: Array = []) -> void:
 	_way.append(home)
 	state = State.RETURNING
 	blocked_run = 0
+	_nav_begin(home, HOME_FACING)
 
 
 ## Restliche Wegpunkte (Tests).
@@ -219,6 +234,7 @@ func way() -> Array:
 ## Während des Schleppens: Lage vorgeben (Position, Fahrtrichtung) und Seil zur Maschine.
 func hold_at(p: Vector3, dir: Vector3, a: Node3D) -> void:
 	state = State.TOWING
+	_nav_on = false
 	towed = a
 	_way.clear()
 	_place_at(p, dir)
@@ -278,11 +294,16 @@ var halls_xf: Array = []
 
 func tick(dt: float) -> void:
 	if state == State.TOWING:
+		speed = HangarService.TOW_SPEED
 		_update_rope()
 		return
 	if _way.is_empty():
+		speed = 0.0
 		if state == State.RETURNING:
 			park()
+		return
+	if _nav_on:
+		_nav_tick(dt)
 		return
 	var to: Vector3 = _way[0]
 	var cur := Vector3(global_position.x, 0, global_position.z)
@@ -355,3 +376,245 @@ func _update_rope() -> void:
 	var side := up.cross(Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD).normalized()
 	var fwd := side.cross(up).normalized()
 	rope.global_transform = Transform3D(Basis(side, up * d.length(), fwd), (a + b) * 0.5)
+
+
+# --- M4.13 Boden-KI: Fahren mit Wegsuche -------------------------------------------------------------------------
+## Stellplatz-Richtung (wie bisher park()), Wendekreis (m), Tempo/Beschleunigung, Arbeitseinheiten der Wegsuche je
+## tick (der Schlepper rechnet seine Wege selbst – auch bei großen Schritten in den Tests), Neuplanungen bis Rückfall.
+const HOME_FACING := Vector3(1, 0, 0)
+const NAV_RADIUS := 3.6
+const NAV_V := HangarService.TUG_SPEED
+const NAV_V_REV := 1.4
+const NAV_ACC := 1.0
+const NAV_DEC := 1.6
+const NAV_LAT := 1.3
+const NAV_BUDGET := 1800
+const NAV_MAX_REPLANS := 4
+## Zirkel der Kreiskette (für den Verkehr) und Messwerte.
+var nav_stats := {plans = 0, replans = 0, fallbacks = 0, reason = ""}
+var _nav_on := false
+var _nav_goal := Vector3.ZERO
+var _nav_facing := Vector3.ZERO
+var _plan: VehiclePlanner = null
+var _pp := PackedVector3Array()
+var _py := PackedFloat32Array()
+var _pr := PackedByteArray()
+var _ps := PackedFloat32Array()
+var _s := 0.0
+var _seg := 0
+var _nav_replans := 0
+var _stop_t := 0.0
+
+
+func _nav_begin(goal: Vector3, facing: Vector3) -> void:
+	if not VehicleNav.enabled or not is_inside_tree():
+		_nav_on = false
+		return
+	_nav_on = true
+	_nav_goal = Vector3(goal.x, WorldGround.height_at(goal.x, goal.z), goal.z)
+	_nav_facing = Vector3(facing.x, 0, facing.z)
+	_nav_replans = 0
+	_nav_plan()
+
+
+func _yaw_of(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z)
+
+
+func heading() -> float:
+	var f := -global_transform.basis.z
+	return atan2(-f.x, -f.z)
+
+
+func _nav_plan() -> void:
+	if _plan != null:
+		VehicleNav.cancel(_plan)
+	var p := VehiclePlanner.new()
+	p.start_p = global_position
+	p.start_yaw = heading()
+	p.goal_p = _nav_goal
+	p.goal_yaw = _yaw_of(_nav_facing) if _nav_facing.length_squared() > 0.01 else NAN
+	p.hw = SIZE.x * 0.5
+	p.hl = SIZE.z * 0.5
+	p.radius = NAV_RADIUS
+	p.reverse = true
+	p.margin = 0.3
+	p.margin_dyn = 0.35
+	p.goal_tol = 0.5
+	p.yaw_tol = deg_to_rad(8.0)
+	var ex: Array = [self]
+	if towed != null:
+		ex.append(towed)
+	p.dyn = VehicleNav.dyn_obstacles(ex)
+	p.label = "Schlepper"
+	_plan = p
+	_pp = PackedVector3Array()
+	nav_stats.plans += 1
+
+
+func _nav_tick(dt: float) -> void:
+	if _plan != null:
+		_plan.step(NAV_BUDGET)
+		if not _plan.done():
+			speed = move_toward(speed, 0.0, NAV_DEC * dt)
+			return
+		if _plan.ok():
+			_pp = _plan.path_p
+			_py = _plan.path_yaw
+			_pr = _plan.path_rev
+			_ps.resize(_pp.size())
+			var acc := 0.0
+			for k in _pp.size():
+				if k > 0:
+					acc += Vector2(_pp[k].x - _pp[k - 1].x, _pp[k].z - _pp[k - 1].z).length()
+				_ps[k] = acc
+			_s = 0.0
+			_seg = _seg_end(0)
+			_plan = null
+		else:
+			nav_stats.reason = _plan.fail_reason
+			_plan = null
+			_nav_fallback()
+			return
+	if _pp.size() < 2:
+		_nav_arrive()
+		return
+	var n := _pp.size()
+	var rev := _pr[mini(_seg_index(_s) + 1, n - 1)] == 1
+	var s_end := _ps[_seg]
+	var d_end := s_end - _s
+	# Tempo: Kurve voraus, Haltepunkt, Verkehr
+	var cap := NAV_V_REV if rev else NAV_V
+	var i0 := _seg_index(_s)
+	var k := i0
+	while k < _seg and _ps[k] - _s < 10.0:
+		var ds := _ps[k + 1] - _ps[k]
+		if ds > 1e-3:
+			var kap := absf(wrapf(_py[k + 1] - _py[k], -PI, PI)) / ds
+			if kap > 1e-3:
+				cap = minf(cap, sqrt(NAV_LAT / kap + 2.0 * NAV_DEC * maxf(_ps[k] - _s, 0.0)))
+		k += 1
+	cap = minf(cap, sqrt(2.0 * NAV_DEC * maxf(d_end, 0.0)) + (0.25 if d_end > 0.05 else 0.0))
+	var stop := _traffic_stop(rev)
+	if stop < INF:
+		cap = minf(cap, sqrt(2.0 * NAV_DEC * maxf(stop - 0.3, 0.0)) if stop > 0.4 else 0.0)
+	var v0 := absf(speed)
+	var v1 := move_toward(v0, cap, (NAV_ACC if cap > v0 else NAV_DEC * 1.5) * dt)
+	# harte Prüfung der nächsten Lage (Wand, Maschine, Wagen, Person vor dem Kühler) – wie bisher: dann warten
+	var step := minf(v1 * dt, maxf(d_end, 0.0))
+	if step > 1e-4:
+		var nxt := _pose_at(_s + step + 0.5)
+		var dirv := Vector3(-sin(nxt[1]), 0, -cos(nxt[1])) * (-1.0 if rev else 1.0)
+		if not path_clear(nxt[0], dirv, halls_xf):
+			waited += 1
+			blocked_run += 1
+			speed = 0.0
+			if blocked_run >= FALLBACK_WAITS:
+				blocked_run = 0
+				_nav_replan("versperrt")
+			return
+	blocked_run = 0
+	_s += step
+	speed = v1 * (-1.0 if rev else 1.0)
+	var pose := _pose_at(_s)
+	_place_at(pose[0], Vector3(-sin(pose[1]), 0, -cos(pose[1])))
+	if stop < 0.5 and v1 < 0.05:
+		_stop_t += dt
+		if _stop_t > 20.0:
+			_stop_t = 0.0
+			_nav_replan("wartet lange")
+			return
+	else:
+		_stop_t = 0.0
+	if _s >= s_end - 0.02:
+		if _seg >= n - 1:
+			_nav_arrive()
+		elif v1 < 0.1:
+			_seg = _seg_end(_seg)        # Richtungswechsel im Stand
+
+
+func _nav_arrive() -> void:
+	speed = 0.0
+	_pp = PackedVector3Array()
+	_way.clear()
+	_nav_on = false
+	if state == State.RETURNING:
+		park()
+
+
+func _nav_replan(why: String) -> void:
+	_nav_replans += 1
+	nav_stats.replans += 1
+	nav_stats.reason = why
+	if _nav_replans > NAV_MAX_REPLANS:
+		_nav_fallback()
+		return
+	_nav_plan()
+
+
+## Rückfall auf die alte Fahrweise (Wegpunkte geradeaus, Warten, Rückfall-Regeln) – nur wenn keine Planung gelingt.
+func _nav_fallback() -> void:
+	nav_stats.fallbacks += 1
+	_nav_on = false
+	speed = 0.0
+	print("Schlepper: keine Wegsuche möglich (%s) – fährt die Wegpunkte ab" % nav_stats.reason)
+
+
+func _seg_end(from: int) -> int:
+	var n := _pp.size()
+	if from >= n - 1:
+		return n - 1
+	var d := _pr[from + 1]
+	var k := from + 1
+	while k + 1 < n and _pr[k + 1] == d:
+		k += 1
+	return k
+
+
+func _seg_index(s: float) -> int:
+	var lo := 0
+	var hi := _pp.size() - 1
+	while hi - lo > 1:
+		var m := (lo + hi) >> 1
+		if _ps[m] <= s:
+			lo = m
+		else:
+			hi = m
+	return lo
+
+
+## Lage auf dem Weg bei s: [Position, Gierwinkel].
+func _pose_at(s: float) -> Array:
+	var n := _pp.size()
+	s = clampf(s, 0.0, _ps[n - 1])
+	var i := _seg_index(s)
+	var j := mini(i + 1, n - 1)
+	var ds := _ps[j] - _ps[i]
+	var t := (s - _ps[i]) / ds if ds > 1e-5 else 0.0
+	var y := _py[i] + wrapf(_py[j] - _py[i], -PI, PI) * t
+	return [_pp[i].lerp(_pp[j], t), y]
+
+
+## Haltepunkt (m Weg) vor Personen, Wagen, rollenden/geschleppten Maschinen (GroundTraffic), INF = frei; meldet den
+## eigenen Fahrweg für die Wagen.
+func _traffic_stop(rev: bool) -> float:
+	var look := speed * speed / (2.0 * NAV_DEC) + SIZE.z + 4.0
+	var cor := []
+	var i := _seg_index(_s)
+	var last := -INF
+	while i <= _seg:
+		var s := _ps[i] - _s
+		if s > look:
+			break
+		if s >= 0.0 and s - last >= 0.9:
+			cor.append([_pp[i].x, _pp[i].z, _py[i], s])
+			last = s
+		i += 1
+	var offs := PackedFloat32Array([-SIZE.z * 0.25, SIZE.z * 0.25])
+	var r := sqrt(SIZE.x * SIZE.x * 0.25 + SIZE.z * SIZE.z / 16.0)
+	var ex: Array = [driver]
+	if towed != null:
+		ex.append(towed)
+	var res := GroundTraffic.check(self, GroundTraffic.Cls.TUG, cor, offs, r, ex)
+	GroundTraffic.publish(self, GroundTraffic.Cls.TUG, cor, offs, r, res.blocker if res.stop_at < 2.0 else null)
+	return res.stop_at

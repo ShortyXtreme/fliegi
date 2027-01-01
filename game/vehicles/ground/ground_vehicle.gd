@@ -222,7 +222,9 @@ func drive(i: PilotIntent, dt: float, has_driver := true) -> void:
 		a = thr * drive_accel(speed) - brk * BRAKE_DECEL
 	elif hb and speed < -STANDSTILL:
 		a = BRAKE_DECEL   # Handbremse beim Rückwärtsrollen: bremsen, nicht beschleunigen
-	elif speed < -STANDSTILL or (standing and _brake_hold >= REVERSE_DELAY and has_driver):
+	elif speed <= -STANDSTILL or (standing and _brake_hold >= REVERSE_DELAY and has_driver):
+		# M4.13: „<=“ – genau −STANDSTILL galt weder als Stand noch als Rückwärtsfahrt (Rückwärtsgang fiel heraus,
+		# der Wagen blieb mit halb getretener Bremse stehen)
 		a = -brk * REVERSE_ACCEL + thr * BRAKE_DECEL
 	# Hangabtrieb (nur in Fahrt; im Stand hält der Fahrer bzw. die Feststellbremse)
 	if not standing or thr >= 0.05:

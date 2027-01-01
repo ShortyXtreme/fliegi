@@ -410,7 +410,7 @@ func _start(j: Job) -> void:
 	reserved[j.spot] = j.aircraft
 	j.phase = 0
 	if tug != null:
-		tug.go_to(_tug_hook(j))
+		tug.go_to(_tug_hook(j), tug_hold_pose(j, 0.0)[1])
 	tow_started.emit(j.aircraft, j.into)
 	_say("Bodenpersonal: %s wird %s." % [_name(j.aircraft), "in die Halle geschleppt" if j.into else "hinausgeschleppt"], j.aircraft)
 
@@ -709,12 +709,8 @@ func _tick_job(j: Job, dt: float) -> void:
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])
 			if tug != null:
-				if not j.into:
-					var ahead := pose_at(j, j.s + TUG_LEAD)
-					var extra := maxf(j.s + TUG_LEAD - j.length, 0.0)
-					tug.hold_at((ahead[0] as Vector3) + (ahead[1] as Vector3) * extra, ahead[1], a)
-				else:
-					tug.hold_at((pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD, -(pd[1] as Vector3), a)
+				var hp := tug_hold_pose(j, j.s)
+				tug.hold_at(hp[0], hp[1], a)
 			if j.s >= j.length - 1e-3:
 				_finish(j, true)
 
@@ -776,9 +772,20 @@ func _tug_home() -> Vector3:
 ## Haken-Punkt des Schleppers: vor der Nase (hinaus) bzw. vor der Nase am Abstellplatz (hinein).
 ## M4.11 (S3): Hinein – über die Schleppspur bis vor den Abstellplatz, dann schräg vor die Nase (vorher Luftlinie quer
 ## über das Vorfeld, an abgestellten Maschinen und Wagen vorbei).
+## M4.13: Lage des Schleppers am Haken bei Weglänge s: [Position, Blickrichtung] – hinaus zieht er TUG_LEAD m voraus auf
+## dem Weg, hinein schiebt er von vorn (Blick zur Maschine). Dieselbe Lage gilt fürs Anfahren (kein Sprung beim Ankoppeln).
+func tug_hold_pose(j: Job, s: float) -> Array:
+	if not j.into:
+		var ahead := pose_at(j, s + TUG_LEAD)
+		var extra := maxf(s + TUG_LEAD - j.length, 0.0)
+		return [(ahead[0] as Vector3) + (ahead[1] as Vector3) * extra, ahead[1]]
+	var pd := pose_at(j, s)
+	return [(pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD, -(pd[1] as Vector3)]
+
+
 func _tug_hook(j: Job) -> Array:
 	var pd := pose_at(j, 0.0)
-	var front: Vector3 = (pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD
+	var front: Vector3 = tug_hold_pose(j, 0.0)[0]
 	front.y = 0.0
 	if j.hall >= 0 and not j.into:
 		var via := hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)

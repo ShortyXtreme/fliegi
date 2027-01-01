@@ -304,6 +304,8 @@ func tick(_dt: float) -> void:
 	for v in [fuel_truck, ammo_cart]:
 		if v != null and is_instance_valid(v) and v.is_inside_tree() and not _home.has(v):
 			_home[v] = v.global_position
+		if v != null and is_instance_valid(v) and not _home_yaw.has(v):
+			_home_yaw[v] = v.heading
 	if not Authority.is_server():
 		return
 	if board == null:
@@ -944,6 +946,14 @@ func home_of(v: Node3D) -> Vector3:
 
 func set_home(v: Node3D, p: Vector3) -> void:
 	_home[v] = p
+	if v is GroundVehicle:
+		_home_yaw[v] = (v as GroundVehicle).heading
+
+
+## M4.13: Richtung des Wagens am Stellplatz (wie aufgestellt), NAN = unbekannt.
+var _home_yaw := {}
+func home_yaw_of(v: Node3D) -> float:
+	return float(_home_yaw.get(v, NAN))
 
 
 ## Selbstbedienung (Automatik für a aus): Offene, unbearbeitete KI-Jobs werden für den Spieler
