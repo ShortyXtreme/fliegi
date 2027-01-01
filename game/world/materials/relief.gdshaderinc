@@ -34,3 +34,16 @@ float rl_tyre(float rad, float ang, float axial, float R, float px, out float gr
 	float ribs = rl_bead(abs(rad - R * 0.84), 0.014) * 0.006 + rl_bead(abs(rad - R * 0.66), 0.01) * 0.005;
 	return -0.012 * groove + ribs * k;
 }
+
+// Normale aus Höhe h (Meter) über Bildschirm-Ableitungen (wie bump() in weather.gdshaderinc)
+vec3 rl_bump(vec3 n, vec3 pos, float h) {
+	vec3 dx = dFdx(pos);
+	vec3 dy = dFdy(pos);
+	vec3 r1 = cross(dy, n);
+	vec3 r2 = cross(n, dx);
+	float det = dot(dx, r1);
+	if (abs(det) < 1e-10) {
+		return n;
+	}
+	return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
