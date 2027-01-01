@@ -2,10 +2,10 @@ extends SceneTree
 ## Grafik „prozedurales Rauschen“: Vorher/Nachher der Bodentexturen (Wiese, Acker, Vorfeld-Gras).
 ## MESA_SHADER_CACHE_DISABLE=true xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 \
 ##   --script res://tools/screenshot_noise.gd -- <out_dir> <präfix> [stufe] [ansichten]
-## Ansichten: wiese_nah (2 m), wiese_25, wiese_150, wiese_600, acker_25, acker_150, vorfeld.
+## Ansichten: wiese_nah (2 m), acker_nah (2 m), wiese_25, wiese_150, wiese_600, acker_25, acker_150, vorfeld.
 ## Ohne Vegetation (SHOT_VEG=0, Standard), damit der Boden selbst zu sehen ist.
 
-const ALL := ["wiese_nah", "wiese_25", "wiese_150", "wiese_600", "acker_25", "acker_150", "vorfeld"]
+const ALL := ["wiese_nah", "acker_nah", "wiese_25", "wiese_150", "wiese_600", "acker_25", "acker_150", "vorfeld"]
 
 
 func _initialize() -> void:
@@ -60,6 +60,10 @@ func _run() -> void:
 			"wiese_600":
 				agl = 600.0
 				pitch = 40.0
+			"acker_nah":
+				at_xz = acker
+				agl = 2.2
+				pitch = 22.0
 			"acker_25":
 				at_xz = acker
 				agl = 25.0
