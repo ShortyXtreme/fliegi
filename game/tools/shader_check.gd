@@ -19,6 +19,7 @@ const SHADERS := [
 	"res://world/materials/surface.gdshader",
 	"res://world/materials/prop_weather.gdshader",
 	"res://world/materials/tyre.gdshader",
+	"res://world/materials/apron.gdshader",
 	"res://vehicles/aircraft/materials/aircraft_skin.gdshader",
 	"res://vehicles/aircraft/damage/hole_skin.gdshader",
 ]

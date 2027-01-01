@@ -47,3 +47,15 @@ vec3 rl_bump(vec3 n, vec3 pos, float h) {
 	}
 	return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
 }
+
+// Grafik „Roughness“ (docs/grafik_roughness.md): gegen Glitzern (Specular-Aliasing). Ändert sich die
+// Normale innerhalb eines Bildpunkts (Krümmung, Nieten, Fugen, Beulen), wird die Rauheit angehoben
+// (geometrische Rauheit nach Kaplanyan/Tokuyoshi, Godot: alpha = rough²). px = Meter je Pixel: in der
+// Ferne bekommt auch Glattes eine Mindestrauheit, weil die Kleinteile darin nicht mehr auflösbar sind.
+float rl_spec_aa(float rough, vec3 n, float px) {
+	vec3 dx = dFdx(n);
+	vec3 dy = dFdy(n);
+	float var = min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.18);
+	float r = max(rough, 0.32 * smoothstep(0.008, 0.08, px));
+	return clamp(sqrt(sqrt(r * r * r * r + var)), 0.0, 1.0);
+}

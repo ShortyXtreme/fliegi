@@ -128,7 +128,11 @@ static func _apron(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var fz := AirfieldOps.HANGAR_FRONT_Z - 0.32
 	var depth := 14.0
 	var half := AirfieldOps.HANGAR_DOOR_HALF_W + 3.0
-	var conc := HallProps.mat("vorfeld_%d" % rng.randi_range(0, 2), Color(0.42, 0.41, 0.38).darkened(rng.randf_range(0.0, 0.12)), 0.95)
+	var key := "vorfeld_%d" % rng.randi_range(0, 2)
+	var tone := Color(0.42, 0.41, 0.38).darkened(rng.randf_range(0.0, 0.12))
+	var conc: Material = HallProps.mat(key, tone, 0.95)
+	if WeatherMaterials.enabled():
+		conc = WeatherMaterials.apron(tone)   # Grafik „Roughness“: Fahrspuren, Ölflecken
 	HallProps.box(root, Vector3(half * 2.0, 0.08, depth), conc, Vector3(0, 0.02, fz - depth * 0.5), Vector3.ZERO, false)
 	var joint := HallProps.mat("fuge", Color(0.1, 0.1, 0.1))
 	var px := -half

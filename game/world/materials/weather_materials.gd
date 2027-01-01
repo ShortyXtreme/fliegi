@@ -7,6 +7,7 @@ extends RefCounted
 
 const PROP := preload("res://world/materials/prop_weather.gdshader")
 const SURFACE := preload("res://world/materials/surface.gdshader")
+const APRON := preload("res://world/materials/apron.gdshader")
 enum Surface { WELLBLECH, BETON, ZIEGEL, BODEN, PUTZ, DACHZIEGEL }
 const KINDS := {
 	"fahrzeug": {"rust": 0.35, "streak": 0.45, "mud": 0.95, "mud_h": 0.85},
@@ -47,7 +48,7 @@ static func apply(root: Node3D, kind: String) -> void:
 
 ## Grafik „Normal Mapping“: Bauart des Netzes für das Relief (Namen aus den Blender-Skripten).
 const RELIEF_KIND := {"cab": 1, "fenders": 1, "chassis": 1, "hose_reel_drum": 1, "bed": 2, "tailgate": 2,
-	"wheel_": 3, "tank": 4, "drum": 1, "door_leaf": 2, "ammo_door": 1, "frame": 5}
+	"wheel_": 3, "tank": 4, "drum": 1, "door_leaf": 2, "ammo_door": 1, "frame": 5, "roof": 6}
 
 
 static func _set_relief_kind(mi: MeshInstance3D) -> void:
@@ -71,8 +72,24 @@ static func material(src: StandardMaterial3D, kind: String) -> ShaderMaterial:
 		m.set_shader_parameter(&"orm_tex", src.roughness_texture)
 		m.set_shader_parameter(&"albedo_color", src.albedo_color)
 		m.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
+		var b: Array = HangarService.BERTHS
+		m.set_shader_parameter(&"berths", Vector4(b[0].x, b[0].y, b[1].x, b[1].y))
 		for p in KINDS[kind]:
 			m.set_shader_parameter(p, KINDS[kind][p])
+		_cache[key] = GroundTextures.bind(m, "paint")
+	return _cache[key]
+
+
+## Grafik „Roughness“: Betonplatten des Hallenvorfelds (Fahrspuren, Öl). Ohne Instanz-Parameter (OpenGL).
+static func apron(color: Color) -> ShaderMaterial:
+	var key := "apron_%s" % color.to_html()
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = APRON
+		m.set_shader_parameter(&"color", color)
+		var b: Array = HangarService.BERTHS
+		m.set_shader_parameter(&"berth_x", Vector2(b[0].x, b[1].x))
+		m.set_shader_parameter(&"noise_tex", WeatherNoise.texture())
 		_cache[key] = GroundTextures.bind(m, "paint")
 	return _cache[key]
 

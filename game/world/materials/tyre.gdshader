@@ -16,14 +16,18 @@ void vertex() {
 
 void fragment() {
 	vec3 alb = color.rgb;
+	float rough = 0.88;
 	if (relief > 0.5) {
 		float px = length(fwidth(mpos));
 		float groove;
 		float h = rl_tyre(length(mpos.xz), atan(mpos.z, mpos.x), mpos.y, radius, px, groove);
 		alb *= 1.0 - 0.6 * groove;
 		NORMAL = rl_bump(NORMAL, VERTEX, h);
+		// Lauffläche blank gefahren, Rillen mit Staub stumpf
+		float crown = smoothstep(radius - 0.05, radius - 0.015, length(mpos.xz));
+		rough = rl_spec_aa(mix(0.9, mix(0.72, 0.98, groove), crown), NORMAL, px);
 	}
 	ALBEDO = alb;
-	ROUGHNESS = 0.88;
+	ROUGHNESS = rough;
 	SPECULAR = 0.3;
 }

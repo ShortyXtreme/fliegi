@@ -17,10 +17,12 @@ uniform float mud = 1.0;
 uniform float mud_h = 0.9;
 instance uniform float scorch = 0.0;
 // Grafik „Normal Mapping“, je Netz: 0 = nur Bake, 1 = Blech (Stöße, Nieten), 2 = Holzbretter, 3 = Rad, 4 = Tank,
-// 5 = Hallengerippe mit Bodenplatte (nur die Platte bekommt Relief)
+// 5 = Hallengerippe mit Bodenplatte (nur die Platte bekommt Relief), 6 = Hallendach (verzinktes Wellblech)
 instance uniform int part_kind = 0;
 // Reifenhalbmesser (m) bei part_kind 3 (Netz: Achse = x, Ursprung = Nabe)
 instance uniform float wheel_r = 0.46;
+// Grafik „Roughness“, part_kind 5: Stellplätze der Halle (x0, z0, x1, z1) – Fahrspuren und Ölflecken
+uniform vec4 berths = vec4(-5.6, -5.0, 5.6, 4.6);
 varying vec3 lpos;
 
 void vertex() {
@@ -41,7 +43,7 @@ void fragment() {
 	float lens = smoothstep(0.55, 0.65, alb.r) * (1.0 - smoothstep(0.04, 0.08, abs(alb.r - alb.g)))
 		* smoothstep(0.6, 0.66, alb.b / max(alb.r, 0.001)) * (1.0 - smoothstep(0.9, 0.93, alb.b / max(alb.r, 0.001)));
 	alb = mix(alb, vec3(0.52, 0.44, 0.26), lens);
-	rough = mix(rough, 0.75, lens);   // matt: die Sonnenspiegelung überstrahlte zu Weiß
+	rough = mix(rough, 0.75, lens);   // ohne „Relief“ matt: die Sonnenspiegelung überstrahlte zu Weiß
 	float height = 0.0;
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
@@ -53,6 +55,14 @@ void fragment() {
 		float dark_part = 1.0 - smoothstep(0.012, 0.035, lum(alb));   // Reifen, Gummi
 		alb *= 0.8 + 0.4 * big.r;
 		rough = clamp(rough * (0.85 + 0.35 * big.g), 0.2, 1.0);
+		if (relief > 0.5) {
+			// Grafik „Roughness“: Lackblech unter Staubfilm matt (stellenweise blank gewischt), blankes
+			// Metall glatt, Gummi matt; Rost, Schlamm und Staub weiter unten überschreiben das
+			float film = smoothstep(0.32, 0.68, mid.r * 0.6 + big.b * 0.4);
+			rough = mix(0.34, 0.86, film) + (fine.g - 0.5) * 0.14;
+			rough = mix(rough, 0.26 + 0.2 * fine.g, step(0.6, metal));
+			rough = mix(rough, 0.92, dark_part * (1.0 - step(0.6, metal)));
+		}
 		// Ausbleichen und Staub auf waagerechten Flächen
 		float top = smoothstep(0.5, 0.95, n.y) * smoothstep(0.3, 0.7, mid.r);
 		alb = mix(alb, vec3(lum(alb)) * 1.15 + vec3(0.035, 0.028, 0.015), 0.45 * top);
@@ -73,6 +83,7 @@ void fragment() {
 		float chip = smoothstep(0.81, 0.83 + px_m, fine.b * 0.6 + fine.a * 0.4) * (1.0 - dark_part) * step(0.05, rust);
 		alb = mix(alb, vec3(0.2, 0.19, 0.17), chip * 0.8);
 		metal = mix(metal, 0.7, chip);
+		rough = mix(rough, 0.3, chip * relief);
 		// Schlamm: Spritzer bis mud_h, unten geschlossen
 		float h = p.y / max(mud_h, 0.05);
 		float splash = (1.0 - smoothstep(0.35, 1.05, h + (fine.r - 0.5) * 0.55 + (mid.r - 0.5) * 0.35)) * mud;
@@ -142,8 +153,47 @@ void fragment() {
 				// Felge: Bördelrand und Radbolzen
 				float bolt = rl_bead(length(vec2(rad - wheel_r * 0.24, rl_grid(atan(lpos.z, lpos.y), 1.0472) * rad)),
 						0.022) * rl_fade(0.02, px_m);
+				// Lauffläche blank gefahren, Rillen und Flanken stumpf
+				rough = mix(rough, mix(0.97, 0.76, smoothstep(wheel_r - 0.05, wheel_r - 0.015, rad) * (1.0 - groove)),
+						rubber);
 				height += h * rubber + bolt * 0.012 + rl_bead(abs(rad - wheel_r * 0.62), 0.025) * 0.012;
 				alb *= 1.0 - 0.3 * bolt;
+			}
+		}
+		if (relief > 0.5) {
+			if (part_kind == 4) {
+				// übergelaufener Kraftstoff: nasse, glänzende Läufer vom Tankscheitel abwärts
+				float wetrun = smoothstep(0.6, 0.76, texture(noise_tex, vec2(p.z * 0.9, p.y * 0.12 + 0.4)).g)
+						* smoothstep(1.0, 1.7, p.y) * (1.0 - smoothstep(0.5, 0.75, abs(p.z - 0.1)));
+				alb *= 1.0 - 0.4 * wetrun;
+				rough = mix(rough, 0.16, wetrun);
+			} else if (part_kind == 6) {
+				// verzinktes Wellblech: leicht glänzend, Bleche ungleich, Rost und Anstrichreste matt
+				float zinc = (1.0 - r) * (1.0 - splash);
+				float sheet = texture(noise_tex, vec2(floor(p.z / 1.1) * 0.173, floor(p.y / 2.1) * 0.311)).r;
+				rough = mix(rough, 0.3 + 0.35 * sheet + (mid.r - 0.5) * 0.3, zinc);
+				metal = mix(metal, 0.35, zinc);
+			} else if (part_kind == 5 && n.y > 0.8 && p.y < 0.2) {
+				// Beton rau; abgelaufene Fahrspuren vom Tor zu den Stellplätzen glatter, Öl unter den Motoren nass
+				float lane = 0.0;
+				float drip = 0.0;
+				for (int i = 0; i < 2; i++) {
+					vec2 b = i == 0 ? berths.xy : berths.zw;
+					float dx = abs(p.x - b.x);
+					float d = min(abs(dx - 1.35), dx * 1.6);   // beide Haupträder und der Sporn
+					lane = max(lane, (1.0 - smoothstep(0.08, 0.5, d)) * (1.0 - smoothstep(b.y + 0.5, b.y + 2.5, p.z)));
+					drip = max(drip, 1.0 - smoothstep(0.2, 1.3, length(p.xz - vec2(b.x, b.y - 2.5))));
+				}
+				lane *= 0.35 + 0.9 * texture(noise_tex, vec2(p.x * 0.7, p.z * 0.08)).g;
+				float blot = texture(noise_tex, p.xz / 7.5 + 0.21).g * 0.65 + texture(noise_tex, p.xz / 2.3).r * 0.35;
+				float oil = smoothstep(0.0, 0.05, blot - mix(0.74, 0.44, drip));
+				float worn = clamp(lane, 0.0, 1.0);
+				rough = mix(mix(0.9, 0.97, fine.g), 0.64 + 0.16 * fine.g, worn);
+				alb *= 1.0 - 0.14 * worn;
+				rough = mix(rough, 0.22 + 0.12 * mid.r, oil);
+				alb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.3), oil);
+				metal = mix(metal, 0.0, max(worn, oil));
+				height *= 1.0 - 0.7 * oil;   // der Ölfilm füllt die Poren
 			}
 		}
 		// Ruß nach Treffern
@@ -151,7 +201,12 @@ void fragment() {
 		alb = mix(alb, vec3(0.012), s);
 		rough = mix(rough, 1.0, s);
 		NORMAL = bump(NORMAL, VERTEX, height);
+		if (relief > 0.5) {
+			rough = rl_spec_aa(rough, NORMAL, px_m);
+		}
 	}
+	// Grafik „Roughness“: Glas glatt (schwaches SPECULAR hält die Spiegelung unter dem Überstrahlen)
+	rough = mix(rough, 0.22, lens * relief);
 	ALBEDO = alb;
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.15, lens);
