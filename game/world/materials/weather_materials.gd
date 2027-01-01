@@ -7,7 +7,7 @@ extends RefCounted
 
 const PROP := preload("res://world/materials/prop_weather.gdshader")
 const SURFACE := preload("res://world/materials/surface.gdshader")
-enum Surface { WELLBLECH, BETON, ZIEGEL, BODEN }
+enum Surface { WELLBLECH, BETON, ZIEGEL, BODEN, PUTZ, DACHZIEGEL }
 const KINDS := {
 	"fahrzeug": {"rust": 0.35, "streak": 0.45, "mud": 0.95, "mud_h": 0.85},
 	"kleinteil": {"rust": 0.6, "streak": 0.6, "mud": 0.7, "mud_h": 0.3},
@@ -42,6 +42,22 @@ static func apply(root: Node3D, kind: String) -> void:
 			used = true
 		if used:
 			AircraftPaint.set_pose(mi, root)
+			_set_relief_kind(mi)
+
+
+## Grafik „Normal Mapping“: Bauart des Netzes für das Relief (Namen aus den Blender-Skripten).
+const RELIEF_KIND := {"cab": 1, "fenders": 1, "chassis": 1, "hose_reel_drum": 1, "bed": 2, "tailgate": 2,
+	"wheel_": 3, "tank": 4, "drum": 1, "door_leaf": 2, "ammo_door": 1, "frame": 5}
+
+
+static func _set_relief_kind(mi: MeshInstance3D) -> void:
+	var nm := String(mi.name)
+	for k: String in RELIEF_KIND:
+		if nm.begins_with(k):
+			mi.set_instance_shader_parameter(&"part_kind", int(RELIEF_KIND[k]))
+			if RELIEF_KIND[k] == 3:
+				mi.set_instance_shader_parameter(&"wheel_r", mi.mesh.get_aabb().size.y * 0.5)
+			return
 
 
 static func material(src: StandardMaterial3D, kind: String) -> ShaderMaterial:

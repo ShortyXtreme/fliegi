@@ -31,6 +31,8 @@ uniform float creek_on = 0.0;
 // M3.7: Felder (Schläge, Flurstücke) – gemeinsam mit dem Gras-Shader, auf der CPU nachgerechnet
 #include "res://world/terrain/fields.gdshaderinc"
 #include "res://world/terrain/ground_detail.gdshaderinc"
+// Grafik „Normal Mapping“: Ackerfurchen als Relief (Normale), 0 = aus
+uniform float relief = 0.0;
 uniform float spacing = 19.53125;
 uniform float half_size = 20000.0;
 uniform int samples = 2049;
@@ -556,6 +558,17 @@ void fragment() {
 			vec2 bump = transpose(ROT_B) * vec2(bn2.x, -bn2.y) * 0.22 * (1.0 - smoothstep(80.0, 300.0, dist)) * (1.0 - rock);
 			nw = gd_normal(wn, accg / acc.w + vec3(bump.x, 0.0, bump.y), fb * (1.0 - water));
 		}
+	}
+
+	// Grafik „Normal Mapping“: Furchen und Saatreihen nah als Relief – gleiche Phase wie die dunklen Linien
+	// oben (dort ist die Rinne). Blendet aus, bevor die Reihen feiner als das Pixelraster werden.
+	float fur_k = relief * furrow * fields * (1.0 - smoothstep(35.0, 140.0, dist)) * (1.0 - smoothstep(0.35, 1.1, fw_row * 6.0))
+		* (1.0 - water) * (1.0 - bare);
+	if (fur_k > 0.001) {
+		float ph = row * 6.0 + d1 * 4.0;
+		// Höhe = −cos(ph − π/2) · amp; Steigung entlang der Reihen-Normalen sdir, Krumen stören die Kämme
+		float slope_row = -cos(ph) * 0.42 * furrow_v * (0.6 + 0.8 * d2);
+		nw = normalize(nw - vec3(sdir.x, 0.0, sdir.y) * slope_row * fur_k);
 	}
 
 	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);

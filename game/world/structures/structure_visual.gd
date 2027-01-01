@@ -253,7 +253,11 @@ func _build_model() -> void:
 		hall.material_override = AirfieldDressing.wood_mat("bretter", col, 0.0, true, 2.4)
 	elif WeatherMaterials.enabled():
 		# Grafik G9: Werke aus Ziegeln, Lager und Übriges aus Beton bzw. Brettern
-		if production:
+		# Grafik „Normal Mapping“: Institut und jedes vierte Werk sind verputzt (sonst gäbe es keinen Putz)
+		if d != null and (d.id == &"institute" or (production and structure.id % 4 == 1)):
+			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.PUTZ,
+					Color(0.5, 0.45, 0.34), Color(0.6, 0.55, 0.43), 0.0)
+		elif production:
 			hall.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.ZIEGEL,
 					Color(0.36, 0.17, 0.11), Color(0.5, 0.47, 0.42), 0.0)
 		elif GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG and d != null \
@@ -266,9 +270,11 @@ func _build_model() -> void:
 		var tin := Color(0.24, 0.27, 0.26).lerp(col, 0.25)
 		# Dächer abwechselnd Wellblech und rotbraun (Ziegel-/Teerton) – Dörfer und Werke nicht einfarbig
 		if structure.id % 3 == 0:
-			tin = Color(0.33, 0.16, 0.11)
-		roof.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.WELLBLECH,
-				tin.darkened(0.2), tin, fp.y * 0.6, 0.55, Vector3(1, 0, 0))
+			roof.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.DACHZIEGEL,
+					Color(0.36, 0.14, 0.08), Color(0.36, 0.14, 0.08), fp.y * 0.6, 0.0)
+		else:
+			roof.material_override = WeatherMaterials.surface(WeatherMaterials.Surface.WELLBLECH,
+					tin.darkened(0.2), tin, fp.y * 0.6, 0.55, Vector3(1, 0, 0))
 	if production and d.id != &"oil_field":
 		var at := Vector3(fp.x * 0.3, fp.y * 0.8, fp.z * 0.25)
 		var chimney := _box(Vector3(1.6, fp.y * 1.6, 1.6), at, col.darkened(0.2), _model)

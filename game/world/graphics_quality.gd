@@ -11,7 +11,7 @@ extends RefCounted
 ## Radius und nur auf das Umgebungslicht (keine dunklen Höfe um Flugzeuge vor dem Himmel).
 ##
 ## Einstellungen (GameSettings, Abschnitt [grafik]): grafik (Voreinstellung, abgeleitet),
-## kantenglaettung, ssao, glow, wolken. Die Voreinstellung setzt außerdem Texturqualität und
+## kantenglaettung, ssao, glow, relief, wolken. Die Voreinstellung setzt außerdem Texturqualität und
 ## Vegetation (bestehende Schlüssel). Wolken „Volumetrisch (Test)“ ist nicht Teil der Voreinstellung.
 ##
 ## Wirkung je Renderer: Forward+ (Spiel, Vulkan) alles. Compatibility/OpenGL (Screenshot-Werkzeuge
@@ -35,15 +35,15 @@ const CLOUD_LABELS := ["Einfach", "Volumetrisch (Test)"]
 ## Voreinstellungen: Kantenglättung, SSAO, Glow und die bestehenden Schlüssel Texturen/Vegetation.
 ## Grafik-Schritt 2: dazu Schatten (Kaskaden, Atlas, Weichzeichner; G3).
 const PRESETS := {
-	"niedrig": {"kantenglaettung": "smaa", "ssao": "aus", "glow": "aus", "schatten": "niedrig", "texturen": "niedrig",
+	"niedrig": {"kantenglaettung": "smaa", "ssao": "aus", "glow": "aus", "relief": "aus", "schatten": "niedrig", "texturen": "niedrig",
 		"vegetation": "niedrig"},
-	"mittel": {"kantenglaettung": "fsr2_77", "ssao": "niedrig", "glow": "an", "schatten": "mittel", "texturen": "mittel",
+	"mittel": {"kantenglaettung": "fsr2_77", "ssao": "niedrig", "glow": "an", "relief": "an", "schatten": "mittel", "texturen": "mittel",
 		"vegetation": "mittel"},
-	"hoch": {"kantenglaettung": "fsr2", "ssao": "hoch", "glow": "an", "schatten": "hoch", "texturen": "hoch",
+	"hoch": {"kantenglaettung": "fsr2", "ssao": "hoch", "glow": "an", "relief": "an", "schatten": "hoch", "texturen": "hoch",
 		"vegetation": "hoch"},
 }
 ## Schlüssel, die zur Voreinstellung gehören (Änderung eines davon → „Benutzerdefiniert“).
-const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "schatten", "texturen", "vegetation"]
+const PRESET_KEYS := ["kantenglaettung", "ssao", "glow", "relief", "schatten", "texturen", "vegetation"]
 
 ## --- Licht und Farbe (G1, alle Stufen gleich) ---
 ## Sonne klar/bedeckt. M3.18: 0,75/0,24 mit Filmic (Weiß 6) und Umgebung 0,55 – flach und milchig.

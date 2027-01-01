@@ -65,6 +65,14 @@ static func set_level(l: int) -> void:
 		_tex.clear()
 
 
+## Grafik „Normal Mapping“: Einstellung „Oberflächen-Relief“ (auf Stufe Niedrig immer aus).
+static var relief := true
+
+
+static func relief_on() -> bool:
+	return relief and effective_level() != Level.NIEDRIG
+
+
 static func set_level_name(s: String) -> void:
 	set_level(maxi(LEVELS.find(s), 0))
 
@@ -87,6 +95,7 @@ static func bind(mat: ShaderMaterial, art: String) -> ShaderMaterial:
 
 static func apply(mat: ShaderMaterial, art: String) -> void:
 	var lv := effective_level()
+	mat.set_shader_parameter("relief", 1.0 if relief_on() else 0.0)
 	if art == "paint":
 		# Grafik G9: Verwitterungsstufe der Lack-/Objektmaterialien
 		mat.set_shader_parameter("detail", int(lv))

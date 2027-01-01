@@ -71,9 +71,9 @@ func _build_model() -> void:
 	HallProps.cyl(self, 0.07, 0.05, 0.08, iron, Vector3(-0.28, 2.17, -1.0))
 	# Räder: vorn klein, hinten groß (mit Felge), Achsen
 	for sx in [-1.0, 1.0]:
-		HallProps.cyl(self, 0.34, 0.34, 0.16, tyre, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
+		HallProps.cyl(self, 0.34, 0.34, 0.16, _tyre_mat(tyre, 0.34), Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
 		HallProps.cyl(self, 0.17, 0.17, 0.17, rim, Vector3(sx * 0.58, 0.34, -0.95), Vector3(0, 0, PI * 0.5))
-		HallProps.cyl(self, 0.58, 0.58, 0.3, tyre, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
+		HallProps.cyl(self, 0.58, 0.58, 0.3, _tyre_mat(tyre, 0.58), Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
 		HallProps.cyl(self, 0.3, 0.3, 0.31, rim, Vector3(sx * 0.72, 0.58, 0.72), Vector3(0, 0, PI * 0.5))
 		# Kotflügel über dem Hinterrad (drei Bleche im Bogen)
 		HallProps.box(self, Vector3(0.36, 0.035, 0.62), paint, Vector3(sx * 0.72, 1.24, 0.72))
@@ -94,6 +94,21 @@ func _build_model() -> void:
 	# Zugmaul hinten
 	HallProps.box(self, Vector3(0.14, 0.14, 0.36), iron, Vector3(0, HITCH.y, HITCH.z - 0.2))
 	HallProps.cyl(self, 0.07, 0.07, 0.04, iron, Vector3(0, HITCH.y, HITCH.z))
+
+
+static var _tyres := {}
+
+
+## Grafik „Normal Mapping“: Reifen mit Profil (tyre.gdshader); ohne Bildschirm das einfache Material.
+static func _tyre_mat(plain: Material, r: float) -> Material:
+	if not WeatherMaterials.enabled():
+		return plain
+	if not _tyres.has(r):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://world/materials/tyre.gdshader")
+		m.set_shader_parameter(&"radius", r)
+		_tyres[r] = GroundTextures.bind(m, "paint")
+	return _tyres[r]
 
 
 func _ready() -> void:

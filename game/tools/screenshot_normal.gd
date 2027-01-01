@@ -4,7 +4,7 @@ extends "res://tools/screenshot_g9.gd"
 ##   --resolution 1280x720 --script res://tools/screenshot_normal.gd -- <ausgabeordner> <präfix> [ansichten] [stufe 0..2]
 ## Boden nah: tools/screenshot_noise.gd (Ansicht acker_nah).
 
-const VIEWS := ["nah", "streif", "loecher", "hallein", "schlepper", "lkw", "tankwagen", "dorf"]
+const VIEWS := ["nah", "streif", "beulen", "hallein", "schlepper", "lkw", "tankwagen", "dorf"]
 
 
 func _run() -> void:
@@ -15,6 +15,8 @@ func _run() -> void:
 		prefix = a[1]
 	var views: Array = Array(a[2].split(",")) if a.size() > 2 and a[2] != "" else VIEWS
 	GroundTextures.set_level(int(a[3]) if a.size() > 3 else 2)
+	# Vergleich ohne Relief (Stand wie vorher, soweit die Materialien gleich sind)
+	GroundTextures.relief = not OS.has_environment("RELIEF_AUS")
 	seed(7)
 	_stage()
 	for v in views:
@@ -45,7 +47,9 @@ func _view_streif() -> void:
 func _view_hallein() -> void:
 	var h := _hangar()
 	HangarDressing.dress(h, 0, 5)
-	_look(Vector3(-5.0, 2.2, -5.0), Vector3(4.0, 1.0, 6.0), 68.0)
+	# tiefe Sonne durchs offene Tor, Blick auf Boden und Wellblech-Schale
+	sun.rotation_degrees = Vector3(-16, 152, 0)
+	_look(Vector3(-8.4, 1.5, -4.2), Vector3(-11.4, 0.4, -0.8), 52.0)
 
 
 func _view_schlepper() -> void:
@@ -74,8 +78,8 @@ func _view_tankwagen() -> void:
 func _view_dorf() -> void:
 	_ground()
 	var x := 0.0
-	# zwei Wohn-/Lagerhäuser: Id 100 (graues Blechdach), Id 102 (rotes Dach)
-	for e in [[100, "ammo_factory"], [102, "depot"]]:
+	# zwei Wohn-/Lagerhäuser: Id 101 (verputzt, Blechdach), Id 102 (rotes Dach)
+	for e in [[101, "ammo_factory"], [102, "depot"]]:
 		var s := Structure.new()
 		s.id = e[0]
 		s.def = Economy.load_def(StringName(e[1]))
@@ -85,4 +89,23 @@ func _view_dorf() -> void:
 	var fp: Vector3 = Economy.load_def(&"ammo_factory").footprint
 	sun.rotation_degrees = Vector3(-28, -148, 0)
 	var corner := Vector3(fp.x * 0.5, 0, -fp.z * 0.5)
-	_look(corner + Vector3(5.0, 4.0, -9.0), corner + Vector3(-3.0, 2.8, 1.0), 55.0)
+	_look(corner + Vector3(1.2, 2.4, -3.2), corner + Vector3(-1.6, 2.0, 0.6), 60.0)
+
+
+## Nahaufnahme der größten Treffer (Beulen zu den Löchern) im Streiflicht.
+func _view_beulen() -> void:
+	await _view_loecher()
+	sun.rotation_degrees = Vector3(-14, -100, 0)
+	var ac: Aircraft = scene.find_children("*", "Aircraft", true, false)[0]
+	var best := Vector3.ZERO
+	var best_r := 0.0
+	for mi: MeshInstance3D in ac.visual.holes._meshes:
+		var holes: PackedVector4Array = ac.visual.holes._meshes[mi].holes
+		for h in holes:
+			var w := mi.global_transform * Vector3(h.x, h.y, h.z)
+			# nur der linke Flügel, Oberseite
+			if w.x < -1.6 and w.y > 300.0 - 0.25 and h.w > best_r:
+				best_r = h.w
+				best = w
+	print("Treffer ", best, " r = ", best_r)
+	_look(best + Vector3(-0.35, 0.6, 0.5), best, 44.0)

@@ -1,0 +1,36 @@
+// Grafik „Normal Mapping“ (docs/grafik_normal_mapping.md): prozedurale Höhen (Meter) für die Oberflächen-
+// Normale. Die Normale entsteht mit bump() aus den Bildschirm-Ableitungen der Höhe – ohne Tangenten und UVs,
+// also auch ohne Nähte. px = Meter je Pixel: jede Lage blendet aus, bevor sie feiner als das Pixelraster wird.
+// relief = 0 (Einstellung „Oberflächen-Relief“ aus bzw. Texturqualität Niedrig): alles wie vorher.
+uniform float relief = 0.0;
+
+// 1 = Struktur der Breite w (m) auflösbar, 0 = ausgeblendet (gegen Flimmern/Moiré)
+float rl_fade(float w, float px) {
+	return 1.0 - smoothstep(0.35 * w, 1.1 * w, px);
+}
+
+// Abstand (m) zur nächsten Linie eines Rasters
+float rl_grid(float c, float spacing) {
+	return (0.5 - abs(fract(c / spacing) - 0.5)) * spacing;
+}
+
+// runder Wulst/Kopf: 1 in der Mitte, 0 ab Halbmesser r
+float rl_bead(float d, float r) {
+	float a = clamp(d / r, 0.0, 1.0);
+	return sqrt(1.0 - a * a);
+}
+
+// Reifen in Netzkoordinaten (Achse = axial): Höhe (m) der Lauffläche (Pfeilstollen) und Flankenrippen.
+// rad = Abstand von der Achse, ang = Winkel (rad), R = Reifenradius. groove = 1 in der Profilrille.
+float rl_tyre(float rad, float ang, float axial, float R, float px, out float groove) {
+	float pitch = 6.2831853 * R / 26.0;
+	float u = ang / 6.2831853 * 26.0 * pitch + abs(axial) * 0.9;
+	float d = rl_grid(u, pitch);
+	float tread = smoothstep(R - 0.05, R - 0.015, rad);
+	float k = rl_fade(0.035, px);
+	groove = (1.0 - smoothstep(0.012, 0.022, d)) * tread * k;
+	// Längsrille in der Mitte
+	groove = max(groove, (1.0 - smoothstep(0.006, 0.014, abs(axial))) * tread * k);
+	float ribs = rl_bead(abs(rad - R * 0.84), 0.014) * 0.006 + rl_bead(abs(rad - R * 0.66), 0.01) * 0.005;
+	return -0.012 * groove + ribs * k;
+}

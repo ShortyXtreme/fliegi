@@ -58,6 +58,8 @@ const OPTIONS := [
 	["kantenglaettung", "grafik", "Kantenglättung", GraphicsQuality.AA, GraphicsQuality.AA_LABELS, "fsr2_77"],
 	["ssao", "grafik", "Umgebungsverdeckung", GraphicsQuality.AO, GraphicsQuality.AO_LABELS, "niedrig"],
 	["glow", "grafik", "Leuchten (Glow)", GraphicsQuality.ONOFF, GraphicsQuality.ONOFF_LABELS, "an"],
+	# Grafik „Normal Mapping“: Nieten, Fugen, Wellen, Profil als Relief (Texturqualität Niedrig: immer aus)
+	["relief", "grafik", "Oberflächen-Relief", GraphicsQuality.ONOFF, GraphicsQuality.ONOFF_LABELS, "an"],
 	# Grafik-Schritt 2 (G3): Schattenkaskaden, Atlas, Weichzeichner (Hügelschatten sind in allen Stufen vorberechnet)
 	["schatten", "grafik", "Schatten", GraphicsQuality.SHADOWS, GraphicsQuality.SHADOW_LABELS, "mittel"],
 	# M3.13: Texturqualität (Boden, Rinde, Holz): Niedrig = prozedural, Mittel = 1K, Hoch = Gelände 2K
@@ -200,7 +202,12 @@ static func apply_runtime(game: Node = null) -> void:
 	var tex := String(get_value("texturen"))
 	if GraphicsQuality.PRESETS.has(GraphicsQuality.override_level):   # Screenshots: Stufe erzwungen
 		tex = String(GraphicsQuality.PRESETS[GraphicsQuality.override_level].texturen)
+	var relief := String(get_value("relief"))
+	if GraphicsQuality.PRESETS.has(GraphicsQuality.override_level):
+		relief = String(GraphicsQuality.PRESETS[GraphicsQuality.override_level].relief)
+	GroundTextures.relief = relief == "an"
 	GroundTextures.set_level_name(tex)
+	NormalDetail.refresh()
 	GraphicsQuality.configure(String(get_value("kantenglaettung")), String(get_value("ssao")),
 		String(get_value("glow")), String(get_value("wolken")), String(get_value("schatten")))
 	CombatHud.radar_mode = CombatHud.RadarMode.ALWAYS if get_value("radar") == "immer" \

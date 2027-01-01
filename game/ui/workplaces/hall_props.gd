@@ -21,6 +21,7 @@ static func mat(key: String, c: Color, rough := 0.85, metal := 0.0, emission := 
 	if emission != Color.BLACK:
 		m.emission_enabled = true
 		m.emission = emission
+	NormalDetail.apply(m, NormalDetail.kind_for(key))
 	_mats[key] = m
 	return m
 
