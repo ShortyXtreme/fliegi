@@ -201,6 +201,10 @@ func _desk(nm: String, place: StringName, role: int) -> void:
 	var pages: int = maxi((p.akte.sheet.get("pages", []) as Array).size(), 1)
 	for i in pages:
 		await _wait(0.5)
+		var sb: Array = p.akte.spot_buttons()
+		if not sb.is_empty():
+			(sb[0] as Control).grab_focus()
+			await _wait(0.2)
 		await _shot("%s_%d_%s" % [nm, i + 1, _slug(String((p.akte.sheet.get("pages", ["blatt"]) as Array)[i]) if pages > 1 else "blatt")])
 		if place == Workplaces.WORKSHOP and p.akte.page == 1 and p.has_method("compare_with"):
 			# Forschungsordner: jeder Ordner einmal, dazu Vergleich zweier Karten
@@ -208,11 +212,16 @@ func _desk(nm: String, place: StringName, role: int) -> void:
 			for f in (rc.FOLDERS if rc != null else []):
 				if p.activate_spot("ordner:%s" % f[0]):
 					await _wait(0.4)
+					for b in p.akte.spot_buttons():
+						if (b as AkteSpot).id.begins_with("entwurf:"):
+							b.grab_focus()
+							break
+					await _wait(0.3)
 					await _shot("%s_%d_ordner_%s" % [nm, i + 1, String(f[0])])
 			p.activate_spot("ordner:bewaffnung")
 			await _wait(0.3)
 			p.compare_with("weapon_20")
-			var sp := p.akte.spot_by_id("karte:weapon_127")
+			var sp := p.akte.spot_by_id("entwurf:weapon_127")
 			if sp != null:
 				sp.grab_focus()
 			await _wait(0.5)

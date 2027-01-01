@@ -38,6 +38,12 @@ var page := 0
 var spots: Array = []
 var _spot_nodes := {}
 var carry := {}
+## M4.13: Pult-Rahmen (WorkplacePanel) zeigt Titel, Reiter und Kennzahlen selbst – die Akte lässt dann Titelreiter,
+## Blattreiter und die große Überschrift weg und beginnt gleich mit dem Blatt (mehr Platz, keine Doppelung).
+var frame := false
+## Kleinste Schriftgröße der Schreibmaschine (Lesbarkeit, docs/recherche_buero_ui.md Regel 15); kleinere Angaben
+## werden angehoben, Nummern in Fähnchen (≤ 8) bleiben.
+const MIN_FONT := 12
 signal spot_activated(spot: AkteSpot)
 signal spot_dropped(spot: AkteSpot, key: String)
 signal spot_adjusted(spot: AkteSpot, value: float)
@@ -239,7 +245,8 @@ func _sync_spots() -> void:
 			_spot_nodes[id] = n
 		n.set_item(id, s.item)
 		# Reiter der Blätter nur mit der Maus (Tastatur/Controller blättern mit Bild↑/↓ bzw. LB/RB)
-		n.focus_mode = Control.FOCUS_NONE if (s.item as Dictionary).has("page") else Control.FOCUS_ALL
+		n.focus_mode = Control.FOCUS_NONE if (s.item as Dictionary).has("page") or bool((s.item as Dictionary).get("mouse_only", false)) \
+			else Control.FOCUS_ALL
 		n.position = (s.rect as Rect2).position
 		n.size = (s.rect as Rect2).size
 		move_child(n, i)
@@ -262,11 +269,12 @@ func _draw() -> void:
 	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
 	var tab_text := "BETRIEBSAKTE · %s" % String(sheet.get("title", "")).to_upper()
 	var tab := Rect2(Vector2(22, -26), Vector2(clampf(font_head.get_string_size(tab_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 28.0, 250.0, 340.0), 30))
-	draw_rect(tab, MANILA_DARK)
-	draw_string(font_head, tab.position + Vector2(12, 21), tab_text, HORIZONTAL_ALIGNMENT_LEFT, tab.size.x - 20, 15, INK)
+	if not frame:
+		draw_rect(tab, MANILA_DARK)
+		draw_string(font_head, tab.position + Vector2(12, 21), tab_text, HORIZONTAL_ALIGNMENT_LEFT, tab.size.x - 20, 15, INK)
 	# M4.8: weitere Blätter als Reiter rechts neben dem Titelreiter
 	var pages: Array = sheet.get("pages", [])
-	if pages.size() > 1:
+	if pages.size() > 1 and not frame:
 		var px := tab.end.x + 10.0
 		for i in pages.size():
 			var tw := font_type.get_string_size(String(pages[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0
@@ -292,14 +300,23 @@ func _draw() -> void:
 	var w := pg.size.x - 52.0
 	var y := pg.position.y + 30.0
 	# Kopf des Formblatts
-	draw_string(font_type, Vector2(x0 + 26, y), "Formblatt %s" % String(sheet.get("form", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK_SOFT)
-	draw_string(font_type, Vector2(x0, y), "Stand: %s" % String(sheet.get("stand", "")), HORIZONTAL_ALIGNMENT_RIGHT, w, 13, INK_SOFT)
-	y += 26.0
-	draw_string(font_head, Vector2(x0, y), String(sheet.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 24, INK)
-	y += 8.0
-	draw_line(Vector2(x0, y), Vector2(x0 + w, y), INK, 1.5)
-	draw_line(Vector2(x0, y + 3), Vector2(x0 + w, y + 3), INK, 0.8)
-	y += 18.0
+	if frame:
+		var pn: String = String(pages[page]) if page < pages.size() else String(sheet.get("title", ""))
+		txt(font_head, Vector2(x0 + 26, y + 2), "%s" % pn.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w * 0.55, 20, INK)
+		txt(font_type, Vector2(x0, y), "Formblatt %s · %s" % [String(sheet.get("form", "")), String(sheet.get("stand", ""))], HORIZONTAL_ALIGNMENT_RIGHT, w, 12, INK_SOFT)
+		y += 10.0
+		draw_line(Vector2(x0, y), Vector2(x0 + w, y), INK, 1.5)
+		draw_line(Vector2(x0, y + 3), Vector2(x0 + w, y + 3), INK, 0.8)
+		y += 20.0
+	else:
+		draw_string(font_type, Vector2(x0 + 26, y), "Formblatt %s" % String(sheet.get("form", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK_SOFT)
+		draw_string(font_type, Vector2(x0, y), "Stand: %s" % String(sheet.get("stand", "")), HORIZONTAL_ALIGNMENT_RIGHT, w, 13, INK_SOFT)
+		y += 26.0
+		draw_string(font_head, Vector2(x0, y), String(sheet.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 24, INK)
+		y += 8.0
+		draw_line(Vector2(x0, y), Vector2(x0 + w, y), INK, 1.5)
+		draw_line(Vector2(x0, y + 3), Vector2(x0 + w, y + 3), INK, 0.8)
+		y += 18.0
 	for sec in sheet.get("sections", []):
 		if int(sec.get("page", 0)) != page:
 			continue
@@ -309,10 +326,11 @@ func _draw() -> void:
 		y += 14.0
 	# Stempel „DIENSTSACHE“ unten rechts (Zeitstil); M4.8: ist das Blatt voll, sitzt er oben rechts neben dem Titel
 	var sp := Vector2(pg.end.x - 150, pg.end.y - 34) if y < pg.end.y - 70.0 else Vector2(pg.end.x - 160, pg.position.y + 64)
-	draw_set_transform(sp, deg_to_rad(-8.0))
-	draw_rect(Rect2(Vector2(-6, -20), Vector2(132, 28)), Color(RED, 0.55), false, 2.0)
-	draw_string(font_head, Vector2(0, 0), "DIENSTSACHE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(RED, 0.55))
-	draw_set_transform(Vector2.ZERO)
+	if not frame or y < pg.end.y - 70.0:                # M4.13: nie über den Inhalt stempeln
+		draw_set_transform(sp, deg_to_rad(-8.0))
+		draw_rect(Rect2(Vector2(-6, -20), Vector2(132, 28)), Color(RED, 0.55), false, 2.0)
+		draw_string(font_head, Vector2(0, 0), "DIENSTSACHE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(RED, 0.55))
+		draw_set_transform(Vector2.ZERO)
 	# M4.8: was in der Hand ist (Fußzeile)
 	if not carry.is_empty():
 		draw_string(font_type, Vector2(x0, pg.end.y - 8), "In der Hand: %s – gelb markiertes Ziel wählen, Esc/B legt zurück" % String(carry.get("label", "")),
@@ -320,8 +338,18 @@ func _draw() -> void:
 	_sync_spots.call_deferred()
 
 
+## M4.13: Schrift auf dem Blatt – hebt kleine Größen auf MIN_FONT an (Fähnchen-Nummern ≤ 8 bleiben) und kürzt auf die
+## angegebene Breite („…“), damit größere Schrift nirgends aus Karten und Feldern läuft.
+func txt(font: Font, pos: Vector2, text: String, align: int, width: float, fsize: int, col: Color, fit_w := -1.0) -> void:
+	var fs := fsize if fsize <= 8 else maxi(fsize + 1, MIN_FONT)
+	var t := text
+	if (width > 0.0 or fit_w > 0.0) and font != null:
+		t = BueroDraw.fit(font, text, fs, fit_w if fit_w > 0.0 else width)
+	draw_string(font, pos, t, align, width, fs, col)
+
+
 func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
-	draw_string(font_type, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 14, INK)
+	txt(font_type, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 14, INK)
 	draw_line(Vector2(x, y + 4), Vector2(x + w, y + 4), INK_SOFT, 1.0)
 	y += 14.0
 	match StringName(sec.get("kind", &"")):
@@ -368,7 +396,7 @@ func _draw_tally(sec: Dictionary, x: float, y: float, w: float) -> float:
 	for p in parts:
 		var t := "%s %d" % [p[2], int(p[0])]
 		draw_rect(Rect2(Vector2(lx, y + 38), Vector2(10, 10)), p[1])
-		draw_string(font_type, Vector2(lx + 14, y + 48), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+		txt(font_type, Vector2(lx + 14, y + 48), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 		lx += font_type.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 32.0
 	return y + 58.0
 
@@ -377,7 +405,7 @@ func _draw_tally(sec: Dictionary, x: float, y: float, w: float) -> float:
 func _draw_cards(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var cards: Array = sec.get("cards", [])
 	if cards.is_empty():
-		draw_string(font_type, Vector2(x, y + 18), "Keine Maschine am Platz gemeldet.", HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK_SOFT)
+		txt(font_type, Vector2(x, y + 18), "Keine Maschine am Platz gemeldet.", HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK_SOFT)
 		return y + 26.0
 	var cw := (w - 12.0) * 0.5
 	var shown := 0
@@ -386,14 +414,36 @@ func _draw_cards(sec: Dictionary, x: float, y: float, w: float, y_max: float) ->
 		var cy := y + 6.0 + row * (CARD_H + 10.0)
 		if cy + CARD_H > y_max - 120.0 or shown >= MAX_CARDS:
 			break
-		_card(cards[i], Rect2(Vector2(x + (i % 2) * (cw + 12.0), cy), Vector2(cw, CARD_H)))
+		var cr := Rect2(Vector2(x + (i % 2) * (cw + 12.0), cy), Vector2(cw, CARD_H))
+		_card(cards[i], cr)
+		var c: Dictionary = cards[i]
+		spot("maschine:%d" % int(c.id), cr, {label = "%s: %s" % [c.name, c.state], hint = "Wartungskarte %s – %s, %s" % [c.name, c.where, c.state],
+			detail = {kind = &"lines", title = "Wartungskarte %s" % c.name, sub = "%s · %s" % [c.where, c.loadout if String(c.loadout) != "" else "Jäger"],
+				lines = machine_lines(c)}})
 		shown += 1
 	var rows := ceili(shown / 2.0)
 	var yy := y + 6.0 + rows * (CARD_H + 10.0)
 	if shown < cards.size():
-		draw_string(font_type, Vector2(x, yy + 12), "… weitere %d Karten im Kasten" % (cards.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, w, 12, INK_SOFT)
+		txt(font_type, Vector2(x, yy + 12), "… weitere %d Karten im Kasten" % (cards.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, w, 12, INK_SOFT)
 		yy += 18.0
 	return yy
+
+
+## M4.13: Zeilen der Detailkarte einer Maschine (Wichtigstes zuerst: Zustand und Reparaturzeit).
+static func machine_lines(c: Dictionary) -> Array:
+	var out: Array = []
+	out.append(("!" if float(c.health) < 0.85 or bool(c.unrepairable) else "") + "Zustand: %s" % String(c.state))
+	out.append("Zelle %d %% · Sprit %d %% · Munition %d %%" % [roundi(float(c.health) * 100.0), roundi(float(c.fuel) * 100.0), roundi(float(c.ammo) * 100.0)])
+	var names := {DamageModel.Zone.ENGINE: "Motor", DamageModel.Zone.COCKPIT: "Kanzel", DamageModel.Zone.FUEL_L: "Tank links",
+		DamageModel.Zone.FUEL_R: "Tank rechts", DamageModel.Zone.WING_L: "Fläche links", DamageModel.Zone.WING_R: "Fläche rechts", DamageModel.Zone.TAIL: "Leitwerk"}
+	var z = c.get("zones", null)
+	if z is PackedFloat32Array:
+		for k in names:
+			if int(k) < (z as PackedFloat32Array).size() and (z as PackedFloat32Array)[int(k)] < 0.98:
+				out.append("!%s: %d %%" % [names[k], roundi((z as PackedFloat32Array)[int(k)] * 100.0)])
+	if String(c.wait) != "":
+		out.append("Stand: %s" % String(c.wait))
+	return out
 
 
 func _card(c: Dictionary, r: Rect2) -> void:
@@ -404,9 +454,9 @@ func _card(c: Dictionary, r: Rect2) -> void:
 		var ly := r.position.y + 44 + k * 18
 		draw_line(Vector2(r.position.x + 4, ly), Vector2(r.end.x - 4, ly), Color(BLUE_PENCIL, 0.15), 1.0)
 	draw_rect(r, INK_SOFT, false, 1.0)
-	draw_string(font_head, r.position + Vector2(8, 19), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 110, 16, INK)
+	txt(font_head, r.position + Vector2(8, 19), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 110, 16, INK)
 	var stc := RED if float(c.health) < 0.85 else (INK if float(c.health) < 0.999 else GREEN_OK)
-	draw_string(font_type, r.position + Vector2(8, 19), String(c.where), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16, 11, INK_SOFT)
+	txt(font_type, r.position + Vector2(8, 19), String(c.where), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16, 11, INK_SOFT)
 	# Draufsicht mit Schäden (links)
 	_plane(Rect2(r.position + Vector2(6, 30), Vector2(78, 80)), c.zones)
 	# Balken rechts
@@ -418,19 +468,20 @@ func _card(c: Dictionary, r: Rect2) -> void:
 	var lo := String(c.loadout) if String(c.loadout) != "" else "Jäger"
 	if String(c.wait) != "":
 		lo += " · " + String(c.wait)
-	draw_string(font_type, Vector2(bx, r.end.y - 6), lo, HORIZONTAL_ALIGNMENT_LEFT, bw * 0.45, 11, INK_SOFT)
-	draw_string(font_type, Vector2(bx, r.end.y - 6), String(c.state), HORIZONTAL_ALIGNMENT_RIGHT, bw, 11, stc)
+	var st_w := minf(font_type.get_string_size(String(c.state), HORIZONTAL_ALIGNMENT_LEFT, -1, MIN_FONT).x, bw * 0.62)
+	txt(font_type, Vector2(bx, r.end.y - 6), lo, HORIZONTAL_ALIGNMENT_LEFT, bw - st_w - 8.0, 11, INK_SOFT)
+	txt(font_type, Vector2(bx, r.end.y - 6), String(c.state), HORIZONTAL_ALIGNMENT_RIGHT, bw, 11, stc, st_w)
 
 
 ## Balken mit Beschriftung und Prozentzahl (getippt), Füllung schraffiert (Bleistift).
 func _meter(p: Vector2, w: float, label: String, f: float) -> void:
 	var lw := 44.0
-	draw_string(font_type, p + Vector2(0, 11), label, HORIZONTAL_ALIGNMENT_LEFT, lw, 12, INK)
+	txt(font_type, p + Vector2(0, 11), label, HORIZONTAL_ALIGNMENT_LEFT, lw, 12, INK)
 	var bar := Rect2(p + Vector2(lw, 1), Vector2(w - lw - 40.0, 12))
 	var col := RED if f < 0.25 else (INK if f < 0.6 else GREEN_OK)
 	_hatch(Rect2(bar.position, Vector2(bar.size.x * clampf(f, 0.0, 1.0), bar.size.y)), col, 4.0)
 	draw_rect(bar, INK, false, 1.0)
-	draw_string(font_type, Vector2(bar.end.x + 4, p.y + 11), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_LEFT, 40, 12, col)
+	txt(font_type, Vector2(bar.end.x + 4, p.y + 11), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_LEFT, 40, 12, col)
 
 
 ## Draufsicht (Nase oben) mit Zonen: Umriss Tinte, Schaden rot schraffiert (dichter = schlimmer).
@@ -474,7 +525,7 @@ func _plane(r: Rect2, zones) -> void:
 func _draw_stocks(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var cols: Array = sec.get("cols", [])
 	if cols.is_empty():
-		draw_string(font_type, Vector2(x, y + 18), "Kein Lager gemeldet.", HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK_SOFT)
+		txt(font_type, Vector2(x, y + 18), "Kein Lager gemeldet.", HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK_SOFT)
 		return y + 26.0
 	var h := clampf(y_max - y - 60.0, 50.0, 110.0)
 	var n := cols.size()
@@ -493,12 +544,12 @@ func _draw_stocks(sec: Dictionary, x: float, y: float, w: float, y_max: float) -
 		if float(c.min) > 0.0:
 			var my := base - h * clampf(float(c.min) / float(c.cap), 0.0, 1.0)
 			draw_dashed_line(Vector2(frame.position.x - 5, my), Vector2(frame.end.x + 5, my), RED, 1.5, 3.0)
-		draw_string(font_type, Vector2(cx - step * 0.5, base - h * f - 4), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_CENTER, step, 11, col)
+		txt(font_type, Vector2(cx - step * 0.5, base - h * f - 4), "%d %%" % roundi(f * 100.0), HORIZONTAL_ALIGNMENT_CENTER, step, 11, col)
 		var words := String(c.label).split(" ", false, 1)
 		var fs := 11 if step >= 95.0 else 10
 		for k in words.size():
-			draw_string(font_type, Vector2(cx - step * 0.5, base + 14 + k * 13), words[k], HORIZONTAL_ALIGNMENT_CENTER, step - 2, fs, INK)
-		draw_string(font_type, Vector2(cx - step * 0.5, base + 42), "%s %s" % [_num(float(c.value)), String(c.unit)],
+			txt(font_type, Vector2(cx - step * 0.5, base + 14 + k * 13), words[k], HORIZONTAL_ALIGNMENT_CENTER, step - 2, fs, INK)
+		txt(font_type, Vector2(cx - step * 0.5, base + 42), "%s %s" % [_num(float(c.value)), String(c.unit)],
 			HORIZONTAL_ALIGNMENT_CENTER, step - 2, 10, INK_SOFT)
 		if c.has("slider"):            # M4.8: Mindestmarke als Regler (Schreibstube)
 			spot("min:%s" % String(c.get("key", str(i))), Rect2(frame.position - Vector2(6, 0), frame.size + Vector2(12, 0)),
@@ -519,7 +570,7 @@ func _draw_stocks(sec: Dictionary, x: float, y: float, w: float, y_max: float) -
 				draw_line(Vector2(xa, gy - 6), Vector2(xa, gy - 2), INK_SOFT, 1.0)
 				draw_line(Vector2(xb, gy - 6), Vector2(xb, gy - 2), INK_SOFT, 1.0)
 				draw_line(Vector2(xa, gy - 2), Vector2(xb, gy - 2), INK_SOFT, 1.0)
-				draw_string(font_type, Vector2(xa, gy + 10), prev, HORIZONTAL_ALIGNMENT_CENTER, xb - xa, 11, INK)
+				txt(font_type, Vector2(xa, gy + 10), prev, HORIZONTAL_ALIGNMENT_CENTER, xb - xa, 11, INK)
 			g0 = i
 	return base + (68.0 if any_group else 50.0)
 
@@ -536,8 +587,8 @@ func _draw_lines(sec: Dictionary, x: float, y: float, w: float, y_max: float) ->
 				return y
 			y += 18.0
 			if k == 0:
-				draw_string(font_type, Vector2(x, y), "–", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
-			draw_string(font_type, Vector2(x + 16, y), parts[k], HORIZONTAL_ALIGNMENT_LEFT, w - 16, 13, INK)
+				txt(font_type, Vector2(x, y), "–", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+			txt(font_type, Vector2(x + 16, y), parts[k], HORIZONTAL_ALIGNMENT_LEFT, w - 16, 13, INK)
 		y += 3.0
 	return y + 6.0
 

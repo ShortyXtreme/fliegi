@@ -7,7 +7,7 @@ extends RefCounted
 ## seit M4.8 die Reparaturzeit je Maschine (OperationsFile.repair_estimate).
 ## Personal ausbilden: im Vertrag nicht vorbereitet (plan_m4 Frage 10: „später, zusammen mit dem Anwerben“) – kein Blatt.
 
-const PAGES := ["Maschinen", "Zeichenbrett", "Wünsche"]
+const PAGES := ["Maschinen", "Forschung", "Wünsche"]
 ## M4.9 (PO-Zusatzauftrag 25.12.): Blatt „Wünsche“ – Bewaffnungswünsche der Piloten (ArmsWishes) mit Bestätigen,
 ## anderem Satz (Vorschlag der Werkstatt) oder Ablehnen (Grund Lager/Forschung). Pseudo-Befehl am Pult:
 const ARMS_DECIDE := &"arms_decide"          ## {aircraft_id, choice, gun, loadout, reason}
@@ -17,10 +17,12 @@ const MAX_DRAFTS := 6
 
 static func fill(out: Dictionary, view: NationView, _now_s: float, opts: Dictionary) -> void:
 	var holder := bool(opts.get("holder", false))
+	var ui: Dictionary = opts.get("ui", {})
 	out.pages = PAGES.duplicate()
 	var ne := view.own()
-	var sec := {kind = &"drafting", page = 1, title = "Zeichenbrett – Entwicklung" + (" · Vorschlag geht an die Lagebesprechung" if holder else ""),
-		drafts = [], current = "", progress = 0.0, points = 0.0, vote = ""}
+	var sec := {kind = &"drafting", page = 1, title = "Ordner und Karteikarten" + (" · Enter = vorschlagen" if holder else ""),
+		drafts = [], current = "", progress = 0.0, points = 0.0, vote = "", cards = [], folders = [], folder = "", tree = {}, rate = 0.0,
+		compare = "", holder = holder}
 	if ne == null:
 		out.sections.append(sec)
 		return
@@ -31,6 +33,7 @@ static func fill(out: Dictionary, view: NationView, _now_s: float, opts: Diction
 		var c := r.current_cost(r.current)
 		sec.progress = clampf(r.progress / c, 0.0, 1.0) if c > 0.0 else 0.0
 	sec.points = r.points
+	sec.rate = ResearchCatalog.rate_per_min(ne)
 	var co := Council.current
 	var open: Council.Session = co.session(view.nation_id) if co != null else null
 	if open != null:
@@ -45,6 +48,28 @@ static func fill(out: Dictionary, view: NationView, _now_s: float, opts: Diction
 			dr.cmd = {kind = Council.PROPOSE, topic = Council.Topic.RESEARCH,
 				cmd = RoleCommand.make(RoleCommand.CHOOSE_RESEARCH, {node_id = id})}
 		sec.drafts.append(dr)
+	# M4.13: Ordner und Karteikarten (ResearchCatalog) – offener Ordner und Vergleich sind nur Oberfläche (opts.ui)
+	var all := ResearchCatalog.cards(ne)
+	var cmd_of := {}
+	for dr in sec.drafts:
+		if dr.has("cmd"):
+			cmd_of[dr.id] = dr.cmd
+	for c in all:
+		if cmd_of.has(c.id) and String(c.state) != "running":     # läuft schon: kein zweiter Vorschlag
+			c.cmd = cmd_of[c.id]
+	var folder := String(ui.get("folder", ""))
+	if folder == "":
+		folder = String(ResearchCatalog.folder_of(StringName(sec.drafts[0].id))) if not (sec.drafts as Array).is_empty() else String(ResearchCatalog.FOLDERS[0][0])
+	sec.folder = folder
+	for f in ResearchCatalog.FOLDERS:
+		var inside := all.filter(func(c): return String(c.folder) == String(f[0]))
+		sec.folders.append({id = String(f[0]), name = f[1], sketch = f[2], total = inside.size(),
+			done = inside.filter(func(c): return String(c.state) == "done").size(),
+			open = inside.filter(func(c): return String(c.state) == "open").size(),
+			running = inside.any(func(c): return String(c.state) == "running")})
+	sec.cards = all
+	sec.tree = ResearchCatalog.tree(ne)
+	sec.compare = String(ui.get("compare", ""))
 	out.sections.append(sec)
 	out.sections.append(wishes_section(view.nation_id, holder))
 
@@ -98,7 +123,7 @@ static func draw_wishes(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 	var yy := y + 8.0
 	var rows: Array = sec.get("rows", [])
 	if rows.is_empty():
-		f.draw_string(f.font_type, Vector2(x, yy + 12), "Keine Wünsche angeheftet – die Piloten heften sie an die Bewaffnungstafel im Anbau.",
+		f.txt(f.font_type, Vector2(x, yy + 12), "Keine Wünsche angeheftet – die Piloten heften sie an die Bewaffnungstafel im Anbau.",
 			HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return yy + 24.0
 	for i in rows.size():
@@ -110,21 +135,21 @@ static func draw_wishes(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 		f.draw_rect(Rect2(card.position + Vector2(2, 2), card.size), Color(0, 0, 0, 0.12))
 		f.draw_rect(card, Color(0.98, 0.95, 0.86))
 		f.draw_rect(card, OperationsFile.INK_SOFT, false, 1.0)
-		f.draw_string(f.font_head, card.position + Vector2(8, 16), "%s · %s" % [String(r.aircraft), String(r.pilot)], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, OperationsFile.INK)
+		f.txt(f.font_head, card.position + Vector2(8, 16), "%s · %s" % [String(r.aircraft), String(r.pilot)], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, OperationsFile.INK)
 		var col := OperationsFile.GREEN_OK if String(r.state) in ["bestätigt", "eingerüstet", "geändert"] else (OperationsFile.RED if String(r.state) == "abgelehnt" else OperationsFile.BLUE_PENCIL)
-		f.draw_string(f.font_head, card.position + Vector2(w * 0.62, 16), String(r.state).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w * 0.36, 13, col)
+		f.txt(f.font_head, card.position + Vector2(w * 0.62, 16), String(r.state).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w * 0.36, 13, col)
 		var sub := "Wunsch: %s" % String(r.wish)
 		if String(r.result) != "":
 			sub += "  →  %s" % String(r.result)
 		elif String(r.blocker) != "":
 			sub += "  (%s)" % String(r.blocker)
-		f.draw_string(f.font_type, card.position + Vector2(8, 32), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 16, 11, OperationsFile.INK)
+		f.txt(f.font_type, card.position + Vector2(8, 32), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 16, 11, OperationsFile.INK)
 		for k in (r.choices as Array).size():
 			var c: Dictionary = r.choices[k]
 			var br := Rect2(card.position + Vector2(8, 40 + k * 20), Vector2(w * 0.7, 16))
 			f.draw_rect(br, Color(0.99, 0.98, 0.94, 0.9))
 			f.draw_rect(br, OperationsFile.INK_SOFT, false, 1.0)
-			f.draw_string(f.font_type, br.position + Vector2(4, 12), String(c.label), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 8, 10,
+			f.txt(f.font_type, br.position + Vector2(4, 12), String(c.label), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 8, 10,
 				OperationsFile.RED if String(c.label).begins_with("Ablehnen") else OperationsFile.BLUE_PENCIL)
 			f.spot("wunsch:%d:%d" % [i, k], br, {cmd = c.cmd, label = String(c.label)})
 		yy += h
@@ -150,61 +175,222 @@ static func effects_text(nd: ResearchNodeDef) -> String:
 
 
 static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
-	var yy := y + 6.0
-	var bar := Rect2(Vector2(x, yy + 4), Vector2(w * 0.45, 12))
-	f.draw_string(f.font_type, Vector2(x, yy), "In Arbeit: %s" % (String(sec.current) if String(sec.current) != "" else "nichts gewählt"),
-		HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK)
-	f._hatch(Rect2(bar.position + Vector2(0, 6), Vector2(bar.size.x * float(sec.progress), bar.size.y)), OperationsFile.BLUE_PENCIL, 4.0)
-	f.draw_rect(Rect2(bar.position + Vector2(0, 6), bar.size), OperationsFile.INK, false, 1.0)
-	f.draw_string(f.font_type, Vector2(bar.end.x + 8, bar.position.y + 16), "%d %% · Vorrat %d FP" % [roundi(float(sec.progress) * 100.0), roundi(float(sec.points))],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK_SOFT)
-	yy += 32.0
+	var yy := y + 8.0
+	# In Arbeit (Balken), Vorrat und Institutstempo
+	f.txt(f.font_type, Vector2(x, yy + 6), "In Arbeit: %s" % (String(sec.current) if String(sec.current) != "" else "nichts gewählt"),
+		HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 13, OperationsFile.INK)
+	var bar := Rect2(Vector2(x + w * 0.5, yy - 4), Vector2(w * 0.22, 12))
+	f._hatch(Rect2(bar.position, Vector2(bar.size.x * float(sec.progress), bar.size.y)), OperationsFile.BLUE_PENCIL, 4.0)
+	f.draw_rect(bar, OperationsFile.INK, false, 1.0)
+	f.txt(f.font_type, Vector2(bar.end.x + 6, yy + 6), "%d %% · %s FP/min" % [roundi(float(sec.progress) * 100.0), ResearchCatalog.num(float(sec.rate), 1)],
+		HORIZONTAL_ALIGNMENT_LEFT, x + w - bar.end.x - 6, 12, OperationsFile.INK_SOFT)
+	yy += 20.0
 	if String(sec.vote) != "":
-		f.draw_string(f.font_head, Vector2(x, yy + 4), String(sec.vote), HORIZONTAL_ALIGNMENT_LEFT, w, 14, OperationsFile.RED)
-		yy += 18.0
-	var drafts: Array = sec.get("drafts", [])
-	if drafts.is_empty():
-		f.draw_string(f.font_type, Vector2(x, yy + 14), "Keine Entwicklung wählbar.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
-		return yy + 24.0
+		f.txt(f.font_head, Vector2(x, yy + 6), String(sec.vote), HORIZONTAL_ALIGNMENT_LEFT, w, 14, OperationsFile.RED)
+		yy += 20.0
+	yy = _draw_folders(f, sec, x, yy + 4, w)
+	yy = _draw_cards(f, sec, x, yy + 8, w, y_max - 110.0)
+	yy = _draw_tree(f, sec, x, yy + 8, w, y_max)
+	return yy
+
+
+const FOLDER_H := 58.0
+
+
+## Ordnerleiste: je Bereich ein Aktenordner mit Skizze, Name und Stand (erforscht/gesamt); der offene liegt höher.
+static func _draw_folders(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float) -> float:
+	var fl: Array = sec.get("folders", [])
+	if fl.is_empty():
+		return y
+	var gap := 6.0
+	var fw := (w - gap * (fl.size() - 1)) / fl.size()
+	for i in fl.size():
+		var e: Dictionary = fl[i]
+		var sel := String(e.id) == String(sec.folder)
+		var r := Rect2(Vector2(x + i * (fw + gap), y + (0.0 if sel else 6.0)), Vector2(fw, FOLDER_H - (0.0 if sel else 6.0)))
+		var tab := Rect2(r.position + Vector2(4, -7), Vector2(fw * 0.5, 9))
+		var body := OperationsFile.PAPER if sel else OperationsFile.MANILA
+		f.draw_rect(Rect2(r.position + Vector2(2, 3), r.size), Color(0, 0, 0, 0.18))
+		f.draw_rect(tab, OperationsFile.MANILA_DARK if not sel else OperationsFile.MANILA)
+		f.draw_rect(r, body)
+		f.draw_rect(r, OperationsFile.MANILA_DARK, false, 1.5 if sel else 1.0)
+		if sel:
+			f.draw_rect(Rect2(Vector2(r.position.x, r.end.y - 4), Vector2(r.size.x, 4)), OperationsFile.RED)
+		ResearchSketch.draw(f, Rect2(r.position + Vector2(4, 4), Vector2(34, 24)), StringName(e.sketch), OperationsFile.INK, 1.0)
+		var badge := "%d/%d" % [int(e.done), int(e.total)]
+		f.txt(f.font_type, Vector2(r.position.x + 40, r.position.y + 17), badge, HORIZONTAL_ALIGNMENT_LEFT, fw - 42, 11,
+			OperationsFile.GREEN_OK if int(e.done) == int(e.total) and int(e.total) > 0 else OperationsFile.INK_SOFT)
+		if bool(e.running) or int(e.open) > 0:
+			f.draw_circle(Vector2(r.end.x - 7, r.position.y + 8), 3.5, OperationsFile.BLUE_PENCIL if bool(e.running) else OperationsFile.RED)
+		var nl := BueroDraw.wrap(f.font_head, String(e.name), 12, fw - 8)
+		for k in mini(nl.size(), 2):
+			f.txt(f.font_head, Vector2(r.position.x + 4, r.position.y + 40 + k * 13), nl[k], HORIZONTAL_ALIGNMENT_LEFT, fw - 6, 11, OperationsFile.INK)
+		var what := "%d Forschung%s, %d verfügbar%s" % [int(e.total), "" if int(e.total) == 1 else "en", int(e.open), ", eine läuft" if bool(e.running) else ""]
+		f.spot("ordner:%s" % e.id, r, {ui = {folder = String(e.id)}, label = "Ordner %s: %s" % [e.name, what],
+			hint = "Ordner „%s“ öffnen – %s" % [e.name, what],
+			detail = {kind = &"lines", title = "Ordner %s" % e.name, sub = what, lines = _folder_lines(sec, String(e.id))}})
+	return y + FOLDER_H
+
+
+static func _folder_lines(sec: Dictionary, folder: String) -> Array:
+	var out: Array = []
+	for c in sec.get("cards", []):
+		if String(c.folder) == folder:
+			out.append("%s – %s%s" % [c.name, c.state_name, (" (%s)" % c.lock_reason) if String(c.lock_reason) != "" else ""])
+	return out
+
+
+const CARD_H := 170.0
+
+
+## Karteikarten des offenen Ordners (2 Spalten): Skizze, Name, Zustand, Kosten/Dauer, Voraussetzung, je eine Zeile
+## besser/schlechter, Fortschritt; Büroklammer (Maus) heftet zum Vergleich an.
+static func _draw_cards(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	var cards: Array = (sec.get("cards", []) as Array).filter(func(c): return String(c.folder) == String(sec.folder))
+	if cards.is_empty():
+		f.txt(f.font_type, Vector2(x, y + 14), "Dieser Ordner ist leer.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		return y + 24.0
+	var by_id := {}
+	for c in sec.cards:
+		by_id[String(c.id)] = c
+	var cmp := String(sec.get("compare", ""))
 	var cw := (w - 12.0) * 0.5
-	var ch := 118.0
-	for i in drafts.size():
-		var d: Dictionary = drafts[i]
-		var r := Rect2(Vector2(x + (i % 2) * (cw + 12.0), yy + (i / 2) * (ch + 10.0)), Vector2(cw, ch))
-		if r.end.y > y_max:
+	var rows := 0
+	for i in cards.size():
+		var c: Dictionary = cards[i]
+		var r := Rect2(Vector2(x + (i % 2) * (cw + 12.0), y + (i / 2) * (CARD_H + 10.0)), Vector2(cw, CARD_H))
+		if r.end.y > y_max and i > 0:
 			break
+		rows = i / 2 + 1
+		var st := BueroDraw.state_style(String(c.state))
+		var locked := String(c.state) == "locked"
 		f.draw_rect(Rect2(r.position + Vector2(3, 3), r.size), Color(0, 0, 0, 0.15))
-		f.draw_rect(r, AkteField.BLUEPRINT)
-		for k in range(1, 8):
-			f.draw_line(Vector2(r.position.x + k * r.size.x / 8.0, r.position.y), Vector2(r.position.x + k * r.size.x / 8.0, r.end.y), Color(AkteField.CHALK, 0.10), 1.0)
-		f.draw_rect(r.grow(-4), Color(AkteField.CHALK, 0.8), false, 1.0)
-		f.draw_string(f.font_head, r.position + Vector2(10, 20), String(d.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, cw - 20, 14, AkteField.CHALK)
-		_sketch(f, Rect2(r.position + Vector2(10, 28), Vector2(70, 50)), i, bool(d.tier))
-		var parts := TurnaroundDisplay.wrap_lines(String(d.effects), 10, cw - 100.0)
-		for k in mini(parts.size(), 4):
-			f.draw_string(f.font_type, r.position + Vector2(88, 40 + k * 12), parts[k], HORIZONTAL_ALIGNMENT_LEFT, cw - 96, 10, AkteField.CHALK)
-		f.draw_string(f.font_type, r.position + Vector2(10, 94), "%d Forschungspunkte" % int(d.cost), HORIZONTAL_ALIGNMENT_LEFT, cw - 20, 11, AkteField.CHALK)
-		if d.has("cmd"):
-			var br := Rect2(Vector2(r.position.x + 8, r.end.y - 22), Vector2(cw - 16, 16))
-			f.draw_rect(br, Color(0.99, 0.98, 0.94, 0.9))
-			f.draw_string(f.font_type, br.position + Vector2(4, 12), "Vorschlag an die Lagebesprechung", HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 8, 10, OperationsFile.RED)
-			f.spot("entwurf:%s" % d.id, r, {cmd = d.cmd, label = "Vorschlag an die Lagebesprechung: %s" % d.name})
-	return yy + ceili(drafts.size() / 2.0) * (ch + 10.0)
+		f.draw_rect(r, Color(0.99, 0.98, 0.94) if not locked else Color(0.93, 0.92, 0.89))
+		f.draw_line(Vector2(r.position.x, r.position.y + 24), Vector2(r.end.x, r.position.y + 24), Color(OperationsFile.RED, 0.5), 1.0)
+		f.draw_rect(r, st[0] if String(c.state) != "open" else OperationsFile.INK_SOFT, false, 2.0 if String(c.state) == "running" else 1.0)
+		f.txt(f.font_head, r.position + Vector2(8, 18), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 14, OperationsFile.INK)
+		# Skizze (Blaupause)
+		var sk := Rect2(r.position + Vector2(6, 30), Vector2(74, 56))
+		f.draw_rect(sk, AkteField.BLUEPRINT if not locked else Color(0.40, 0.42, 0.46))
+		f.draw_rect(sk.grow(-3), Color(AkteField.CHALK, 0.6), false, 1.0)
+		ResearchSketch.draw(f, sk.grow(-6), StringName(c.sketch), AkteField.CHALK, 1.2)
+		var tx := sk.end.x + 8.0
+		var tw := r.end.x - tx - 6.0
+		f.txt(f.font_head, Vector2(tx, r.position.y + 42), String(st[1]), HORIZONTAL_ALIGNMENT_LEFT, tw, 12, st[0])
+		var dur := ("≈ %d min" % int(c.minutes)) if int(c.minutes) >= 0 else ("fertig" if String(c.state) == "done" else "–")
+		f.txt(f.font_type, Vector2(tx, r.position.y + 58), "%d FP · %s" % [int(c.cost), dur], HORIZONTAL_ALIGNMENT_LEFT, tw, 11, OperationsFile.INK)
+		var ly := r.position.y + 74.0
+		if locked:
+			f.txt(f.font_type, Vector2(tx, ly), String(c.lock_reason), HORIZONTAL_ALIGNMENT_LEFT, tw, 11, OperationsFile.RED)
+		elif bool(c.flow):
+			f.txt(f.font_type, Vector2(tx, ly), "Gegner hat es: −30 %", HORIZONTAL_ALIGNMENT_LEFT, tw, 11, OperationsFile.BLUE_PENCIL)
+		# je zwei Zeilen besser/schlechter in Kurzform (alles mit Zahlen in der Detailkarte rechts)
+		ly = maxf(ly, r.position.y + 74.0)
+		var lx := r.position.x + 8.0
+		var lw := cw - 16.0
+		ly = maxf(ly, sk.end.y + 14.0)
+		for pair in [[c.better_short, 1, OperationsFile.GREEN_OK], [c.worse_short, -1, OperationsFile.RED]]:
+			for k in mini((pair[0] as Array).size(), 2):
+				if ly > r.end.y - 26:
+					break
+				BueroDraw.arrow(f, Vector2(lx + 4, ly - 4), int(pair[1]), pair[2], 4.0)
+				f.txt(f.font_type, Vector2(lx + 12, ly), String(pair[0][k]), HORIZONTAL_ALIGNMENT_LEFT, lw - 12, 10, pair[2])
+				ly += 14.0
+		# Fortschritt bzw. Handlung unten
+		var foot := Rect2(Vector2(r.position.x + 6, r.end.y - 22), Vector2(cw - 12, 16))
+		if String(c.state) == "running":
+			f.draw_rect(Rect2(foot.position, Vector2(foot.size.x * float(c.progress), foot.size.y)), Color(OperationsFile.BLUE_PENCIL, 0.35))
+			f.draw_rect(foot, OperationsFile.BLUE_PENCIL, false, 1.0)
+			f.txt(f.font_type, foot.position + Vector2(4, 12), "in Arbeit · %d %%" % roundi(float(c.progress) * 100.0), HORIZONTAL_ALIGNMENT_LEFT, foot.size.x - 8, 10, OperationsFile.BLUE_PENCIL)
+		elif c.has("cmd"):
+			f.draw_rect(foot, Color(0.99, 0.93, 0.90))
+			f.draw_rect(foot, OperationsFile.RED, false, 1.0)
+			f.txt(f.font_type, foot.position + Vector2(4, 12), "Enter: Vorschlag an die Lagebesprechung", HORIZONTAL_ALIGNMENT_LEFT, foot.size.x - 8, 10, OperationsFile.RED)
+		elif String(c.state) == "done":
+			f.draw_set_transform(foot.position + Vector2(foot.size.x - 96, 12), deg_to_rad(-6.0))
+			f.draw_rect(Rect2(Vector2(-4, -13), Vector2(92, 18)), OperationsFile.GREEN_OK, false, 1.5)
+			f.txt(f.font_head, Vector2(0, 0), "ERFORSCHT", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, OperationsFile.GREEN_OK)
+			f.draw_set_transform(Vector2.ZERO)
+		# Büroklammer: zum Vergleich angeheftet?
+		var clip := Rect2(Vector2(r.end.x - 24, r.position.y + 3), Vector2(18, 20))
+		var pinned := cmp == String(c.id)
+		f.draw_rect(Rect2(clip.position + Vector2(5, 1), Vector2(7, 17)), OperationsFile.BLUE_PENCIL if pinned else OperationsFile.INK_SOFT, false, 1.5)
+		f.draw_rect(Rect2(clip.position + Vector2(7, 4), Vector2(3, 11)), OperationsFile.BLUE_PENCIL if pinned else OperationsFile.INK_SOFT, false, 1.0)
+		f.spot("heften:%s" % c.id, clip, {compare_toggle = String(c.id), mouse_only = true,
+			label = ("Vergleich lösen" if pinned else "Zum Vergleich anheften: %s" % c.name)})
+		var tip := "Enter / A: Vorschlag an die Lagebesprechung – entschieden wird am Lagetisch" if c.has("cmd") else \
+			("Vorschlagen kann der Inhaber der Werkstatt-Rolle" if String(c.state) == "open" and not bool(sec.get("holder", false)) \
+			else ("Während einer Abstimmung kein neuer Vorschlag" if String(c.state) == "open" else ""))
+		var det := {kind = &"research", card = c, compare = by_id.get(cmp, {}) if cmp != "" and cmp != String(c.id) else {}, tip = tip}
+		var item := {label = "%s (%s)" % [c.name, c.state_name], compare_id = String(c.id), detail = det,
+			hint = "%s – %s · V / X: zum Vergleich anheften%s" % [c.name, c.state_name, (" · Enter / A: vorschlagen" if c.has("cmd") else "")]}
+		if c.has("cmd"):
+			item.cmd = c.cmd
+			item.label = "Vorschlag an die Lagebesprechung: %s" % c.name
+		f.spot("entwurf:%s" % c.id, r, item)
+		if pinned:
+			f.txt(f.font_type, Vector2(r.end.x - 90, r.end.y + 9), "angeheftet", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.BLUE_PENCIL)
+	return y + rows * (CARD_H + 10.0)
 
 
-## Entwurfsskizze (Zahnrad bzw. Treppe für den Stufen-Übergang), weiße Linien.
-static func _sketch(f: OperationsFile, r: Rect2, i: int, tier: bool) -> void:
-	var c := r.get_center()
-	if tier:
-		for k in 4:
-			f.draw_rect(Rect2(Vector2(r.position.x + k * 16, r.end.y - (k + 1) * 11), Vector2(16, (k + 1) * 11)), AkteField.CHALK, false, 1.0)
-		return
-	var rad := minf(r.size.x, r.size.y) * 0.38
-	var teeth := 8 + (i % 3) * 2
-	var pts := PackedVector2Array()
-	for k in teeth * 2 + 1:
-		var a := k * PI / teeth
-		pts.append(c + Vector2(cos(a), sin(a)) * (rad if k % 2 == 0 else rad * 0.78))
-	f.draw_polyline(pts, AkteField.CHALK, 1.0, true)
-	f.draw_arc(c, rad * 0.3, 0.0, TAU, 20, AkteField.CHALK, 1.0, true)
-	f.draw_line(c + Vector2(-rad * 1.2, rad + 4), c + Vector2(rad * 1.2, rad + 4), Color(AkteField.CHALK, 0.6), 1.0)
+## Stammbaum: Kästchen je Forschung in der Spalte ihres Ordners, Linien von der Voraussetzung zum Knoten; Legende.
+static func _draw_tree(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	var t: Dictionary = sec.get("tree", {})
+	var nodes: Array = t.get("nodes", [])
+	if nodes.is_empty() or y + 86.0 > y_max:
+		return y
+	f.txt(f.font_type, Vector2(x, y + 10), "STAMMBAUM", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK)
+	f.draw_line(Vector2(x, y + 14), Vector2(x + w, y + 14), OperationsFile.INK_SOFT, 1.0)
+	var fl: Array = ResearchCatalog.FOLDERS
+	var gap := 6.0
+	var fw := (w - gap * (fl.size() - 1)) / fl.size()
+	var pos := {}
+	var rows := {}
+	for n in nodes:
+		var col := 0
+		for i in fl.size():
+			if String(fl[i][0]) == String(n.folder):
+				col = i
+		var row := int(rows.get(col, 0))
+		rows[col] = row + 1
+		pos[String(n.id)] = Rect2(Vector2(x + col * (fw + gap), y + 22 + row * 28), Vector2(fw, 22))
+	var maxr := 0
+	for k in rows:
+		maxr = maxi(maxr, int(rows[k]))
+	var bus := y + 22 + maxr * 28 + 2.0
+	for e in t.get("edges", []):
+		if pos.has(String(e[0])) and pos.has(String(e[1])):
+			var a: Rect2 = pos[String(e[0])]
+			var b: Rect2 = pos[String(e[1])]
+			var lc := Color(OperationsFile.INK, 0.45)
+			if absf(a.position.x - b.position.x) < 1.0:          # gleicher Ordner: senkrecht
+				f.draw_line(Vector2(a.get_center().x, a.end.y), Vector2(b.get_center().x, b.position.y), lc, 1.5, true)
+			else:                                                # über die Sammelleitung unter dem Stammbaum
+				var pa := Vector2(a.get_center().x, a.end.y)
+				var pb := Vector2(b.get_center().x + 6.0, b.end.y)
+				f.draw_polyline(PackedVector2Array([pa, Vector2(pa.x, bus), Vector2(pb.x, bus), pb]), lc, 1.2, true)
+				BueroDraw.arrow(f, pb + Vector2(0, 4), 1, lc, 3.5)
+	for n in nodes:
+		var r: Rect2 = pos[String(n.id)]
+		var st := BueroDraw.state_style(String(n.state))
+		var fill: Color = {"done": Color(0.86, 0.93, 0.84), "running": Color(0.85, 0.89, 0.97), "open": Color(0.99, 0.98, 0.94)}.get(String(n.state), Color(0.88, 0.87, 0.85))
+		f.draw_rect(r, fill)
+		f.draw_rect(r, st[0], false, 2.0 if String(n.folder) == String(sec.folder) else 1.0)
+		f.txt(f.font_type, r.position + Vector2(3, 15), String(n.name), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 6, 9, st[0])
+	var maxrow := 0
+	for k in rows:
+		maxrow = maxi(maxrow, int(rows[k]))
+	var ly := y + 22 + maxrow * 28 + 20
+	var lx := x
+	for s in ["locked", "open", "running", "done"]:
+		var st := BueroDraw.state_style(s)
+		f.draw_rect(Rect2(Vector2(lx, ly - 9), Vector2(10, 10)), st[0])
+		var lt := String(ResearchCatalog.STATE_NAMES[StringName(s)])
+		f.txt(f.font_type, Vector2(lx + 14, ly), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
+		lx += f.font_type.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 30.0
+	BueroDraw.arrow(f, Vector2(lx + 4, ly - 4), 1, OperationsFile.GREEN_OK, 4.0)
+	f.txt(f.font_type, Vector2(lx + 12, ly), "besser", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
+	lx += 70.0
+	BueroDraw.arrow(f, Vector2(lx + 4, ly - 4), -1, OperationsFile.RED, 4.0)
+	f.txt(f.font_type, Vector2(lx + 12, ly), "schlechter", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
+	return ly + 8.0

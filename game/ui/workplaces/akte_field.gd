@@ -178,10 +178,10 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 	# Nordpfeil und Maßstab
 	f.draw_line(Vector2(r.end.x - 18, r.position.y + 30), Vector2(r.end.x - 18, r.position.y + 10), CHALK, 2.0)
 	f.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 22, r.position.y + 16), Vector2(r.end.x - 18, r.position.y + 8), Vector2(r.end.x - 14, r.position.y + 16)]), CHALK)
-	f.draw_string(f.font_type, Vector2(r.end.x - 23, r.position.y + 42), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CHALK)
+	f.txt(f.font_type, Vector2(r.end.x - 23, r.position.y + 42), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CHALK)
 	var bar := 500.0 * sc
 	f.draw_line(Vector2(r.position.x + 10, r.end.y - 12), Vector2(r.position.x + 10 + bar, r.end.y - 12), CHALK, 2.0)
-	f.draw_string(f.font_type, Vector2(r.position.x + 10, r.end.y - 16), "500 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, CHALK)
+	f.txt(f.font_type, Vector2(r.position.x + 10, r.end.y - 16), "500 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, CHALK)
 	# Platz (Halle) als Kreuz in der Mitte
 	f.draw_line(c - Vector2(8, 0), c + Vector2(8, 0), Color(CHALK, 0.6), 1.0)
 	f.draw_line(c - Vector2(0, 8), c + Vector2(0, 8), Color(CHALK, 0.6), 1.0)
@@ -191,7 +191,7 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		if bool(sl.free):
 			for e in [[sr.position, Vector2(sr.end.x, sr.position.y)], [Vector2(sr.end.x, sr.position.y), sr.end], [sr.end, Vector2(sr.position.x, sr.end.y)], [Vector2(sr.position.x, sr.end.y), sr.position]]:
 				f.draw_dashed_line(e[0], e[1], CHALK, 1.2, 3.0)
-			f.draw_string(f.font_type, Vector2(p.x - 30, p.y + 24), "Bauplatz", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(CHALK, 0.8))
+			f.txt(f.font_type, Vector2(p.x - 30, p.y + 24), "Bauplatz", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(CHALK, 0.8))
 		if not (sl.on_drop as Dictionary).is_empty():
 			f.spot("platz:%s" % sl.id, sr, {on_drop = sl.on_drop, label = "Bauplatz %s (frei)" % sl.id})
 	for it in sec.get("items", []):
@@ -208,9 +208,9 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 				f.draw_line(ir.position, ir.end, Color(1, 0.7, 0.6), 1.5)
 				f.draw_line(Vector2(ir.end.x, ir.position.y), Vector2(ir.position.x, ir.end.y), Color(1, 0.7, 0.6), 1.5)
 		if bool(it.queued):
-			f.draw_string(f.font_type, Vector2(p.x + 11, p.y - 4), "Bau", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.85, 0.4))
+			f.txt(f.font_type, Vector2(p.x + 11, p.y - 4), "Bau", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.85, 0.4))
 		if st != Structure.State.INTACT or not _crowded(sec, it):        # dicht stehende Anlagen ohne Beschriftung (Tooltip/Lupe)
-			f.draw_string(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
+			f.txt(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
 		if it.has("cmd"):
 			f.spot("anlage:%d" % int(it.id), ir.grow(4.0), {cmd = it.cmd, label = String(it.label)})
 	# Baukarten (rechts)
@@ -220,10 +220,10 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		f.draw_rect(Rect2(cr.position + Vector2(2, 2), cr.size), Color(0, 0, 0, 0.12))
 		f.draw_rect(cr, Color(0.99, 0.98, 0.94))
 		f.draw_rect(cr, BLUEPRINT, false, 1.5)
-		f.draw_string(f.font_head, cr.position + Vector2(6, 17), String(ch.name), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 13, OperationsFile.INK)
-		f.draw_string(f.font_type, cr.position + Vector2(6, 33), "%d min · %.1f t Holz" % [roundi(float(ch.minutes)), float(ch.timber)],
+		f.txt(f.font_head, cr.position + Vector2(6, 17), String(ch.name), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 13, OperationsFile.INK)
+		f.txt(f.font_type, cr.position + Vector2(6, 33), "%d min · %.1f t Holz" % [roundi(float(ch.minutes)), float(ch.timber)],
 			HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 10, OperationsFile.INK_SOFT)
-		f.draw_string(f.font_type, cr.position + Vector2(6, 44), "Baukarte", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.BLUE_PENCIL)
+		f.txt(f.font_type, cr.position + Vector2(6, 44), "Baukarte", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.BLUE_PENCIL)
 		f.spot("baukarte:%s" % ch.def_id, cr, {carry = ch.carry, label = "Baukarte %s" % ch.name})
 		cy += 56.0
 	return r.end.y + 4.0
@@ -241,7 +241,7 @@ static func _crowded(sec: Dictionary, it: Dictionary) -> bool:
 static func _draw_buildlist(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var orders: Array = sec.get("orders", [])
 	if orders.is_empty():
-		f.draw_string(f.font_type, Vector2(x, y + 18), "Keine Aufträge.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, y + 18), "Keine Aufträge.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return y + 24.0
 	var yy := y + 4.0
 	for i in orders.size():
@@ -249,13 +249,13 @@ static func _draw_buildlist(f: OperationsFile, sec: Dictionary, x: float, y: flo
 		if yy + 18.0 > y_max:
 			break
 		yy += 18.0
-		f.draw_string(f.font_type, Vector2(x, yy), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK)
-		f.draw_string(f.font_type, Vector2(x + 22, yy), String(o.text), HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 12, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(x, yy), "%d." % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(x + 22, yy), String(o.text), HORIZONTAL_ALIGNMENT_LEFT, w * 0.5, 12, OperationsFile.INK)
 		var bar := Rect2(Vector2(x + w * 0.56, yy - 10), Vector2(w * 0.2, 10))
 		f._hatch(Rect2(bar.position, Vector2(bar.size.x * float(o.frac), bar.size.y)), OperationsFile.GREEN_OK, 4.0)
 		f.draw_rect(bar, OperationsFile.INK, false, 1.0)
 		var st := String(o.blocked) if String(o.blocked) != "" else ("%s, noch %d min" % [o.state, int(o.minutes)])
-		f.draw_string(f.font_type, Vector2(bar.end.x + 6, yy), st, HORIZONTAL_ALIGNMENT_LEFT, x + w - bar.end.x - 6, 11,
+		f.txt(f.font_type, Vector2(bar.end.x + 6, yy), st, HORIZONTAL_ALIGNMENT_LEFT, x + w - bar.end.x - 6, 11,
 			OperationsFile.RED if String(o.blocked) != "" else OperationsFile.INK_SOFT)
 	return yy + 6.0
 
@@ -267,7 +267,7 @@ static func _draw_flak(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 	var box := Rect2(Vector2(x, y + 6), Vector2(w * 0.55, 150))
 	f.draw_rect(box, Color(0.30, 0.20, 0.12))
 	f.draw_rect(box.grow(-6), Color(0.38, 0.27, 0.16))
-	f.draw_string(f.font_type, box.position + Vector2(12, 22), "FLAK · %d Stellungen, %d bereit" % [int(sec.guns), int(sec.ready)],
+	f.txt(f.font_type, box.position + Vector2(12, 22), "FLAK · %d Stellungen, %d bereit" % [int(sec.guns), int(sec.ready)],
 		HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 20, 12, Color(0.95, 0.90, 0.75))
 	var modes: Array = sec.get("modes", [])
 	for m in 3:
@@ -276,7 +276,7 @@ static func _draw_flak(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		f.draw_rect(br, Color(0.92, 0.86, 0.70) if on else Color(0.60, 0.50, 0.36))
 		f.draw_rect(br, Color(0.15, 0.10, 0.05), false, 1.5)
 		f.draw_circle(br.position + Vector2(16, 15), 7.0, OperationsFile.RED if on else Color(0.25, 0.18, 0.10))
-		f.draw_string(f.font_head, br.position + Vector2(32, 21), RoleDesk.FLAK_MODES[m].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 40, 15, OperationsFile.INK)
+		f.txt(f.font_head, br.position + Vector2(32, 21), RoleDesk.FLAK_MODES[m].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 40, 15, OperationsFile.INK)
 		if m < modes.size():
 			f.spot("flak:%d" % m, br, {cmd = modes[m], label = "Flak: %s" % RoleDesk.FLAK_MODES[m]})
 	# Kompassrose mit vier Sektoren
@@ -294,11 +294,11 @@ static func _draw_flak(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		pts.append(c)
 		f.draw_polyline(pts, OperationsFile.INK, 1.0, true)
 		var lc := c + Vector2(cos(a0 + PI * 0.25), sin(a0 + PI * 0.25)) * rad * 0.62
-		f.draw_string(f.font_head, lc - Vector2(7, -6), ["N", "O", "S", "W"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, OperationsFile.INK)
+		f.txt(f.font_head, lc - Vector2(7, -6), ["N", "O", "S", "W"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, OperationsFile.INK)
 		if i < toggles.size():
 			f.spot("sektor:%d" % i, Rect2(lc - Vector2(18, 18), Vector2(36, 36)), {cmd = toggles[i],
 				label = "Sektor %s %s" % [RoleDesk.SECTOR_NAMES[i], "sperren" if on else "freigeben"]})
-	f.draw_string(f.font_type, Vector2(c.x - rad, c.y + rad + 16), "rot = Feuer frei im Sektor" if mode == 2 else ("alle Sektoren frei" if mode == 0 else "Flak schweigt"),
+	f.txt(f.font_type, Vector2(c.x - rad, c.y + rad + 16), "rot = Feuer frei im Sektor" if mode == 2 else ("alle Sektoren frei" if mode == 0 else "Flak schweigt"),
 		HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0, 10, OperationsFile.INK_SOFT)
 	return box.end.y + 8.0
 
@@ -313,12 +313,12 @@ static func _draw_posts(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 		var bc := br.position + Vector2(26, 20)
 		f.draw_colored_polygon(PackedVector2Array([bc + Vector2(-12, 10), bc + Vector2(-8, -8), bc + Vector2(0, -13), bc + Vector2(8, -8), bc + Vector2(12, 10)]), Color(0.75, 0.55, 0.20))
 		f.draw_circle(bc + Vector2(0, 12), 3.0, Color(0.3, 0.2, 0.1))
-		f.draw_string(f.font_head, br.position + Vector2(50, 27), "ALARMSTART – GLOCKE LÄUTEN (2 MASCHINEN)", HORIZONTAL_ALIGNMENT_LEFT, w - 60, 17, OperationsFile.RED)
+		f.txt(f.font_head, br.position + Vector2(50, 27), "ALARMSTART – GLOCKE LÄUTEN (2 MASCHINEN)", HORIZONTAL_ALIGNMENT_LEFT, w - 60, 17, OperationsFile.RED)
 		f.spot("alarm", br, {cmd = sec.alarm, label = "Alarmstart: Glocke läuten"})
 		yy = br.end.y + 10.0
 	var slips: Array = sec.get("slips", [])
 	if slips.is_empty():
-		f.draw_string(f.font_type, Vector2(x, yy + 14), "Keine Postenmeldungen – Luftraum ruhig.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, yy + 14), "Keine Postenmeldungen – Luftraum ruhig.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return yy + 24.0
 	var sw := (w - 12.0) * 0.5
 	for i in slips.size():
@@ -332,10 +332,10 @@ static func _draw_posts(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 		f.draw_rect(lr, Color(0.98, 0.96, 0.86))
 		f.draw_rect(lr, OperationsFile.INK_SOFT, false, 1.0)
 		var tt := float(s.t)
-		f.draw_string(f.font_head, lr.position + Vector2(6, 15), "MELDUNG %d:%02d" % [int(tt / 3600.0), int(fmod(tt / 60.0, 60.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, OperationsFile.RED)
-		f.draw_string(f.font_type, lr.position + Vector2(6, 15), String(s.source), HORIZONTAL_ALIGNMENT_RIGHT, sw - 12, 10, OperationsFile.INK_SOFT)
-		f.draw_string(f.font_type, lr.position + Vector2(6, 32), "Feindverband %s, Höhe %s, %s" % [s.count, s.alt, s.grid], HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 11, OperationsFile.INK)
-		f.draw_string(f.font_type, lr.position + Vector2(6, 48), String(s.where), HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 11, OperationsFile.INK)
-		f.draw_string(f.font_type, lr.position + Vector2(6, 63), "vor %d s%s" % [int(s.age_s), " · kreist" if bool(s.circling) else ""], HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 10, OperationsFile.INK_SOFT)
+		f.txt(f.font_head, lr.position + Vector2(6, 15), "MELDUNG %d:%02d" % [int(tt / 3600.0), int(fmod(tt / 60.0, 60.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, OperationsFile.RED)
+		f.txt(f.font_type, lr.position + Vector2(6, 15), String(s.source), HORIZONTAL_ALIGNMENT_RIGHT, sw - 12, 10, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, lr.position + Vector2(6, 32), "Feindverband %s, Höhe %s, %s" % [s.count, s.alt, s.grid], HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 11, OperationsFile.INK)
+		f.txt(f.font_type, lr.position + Vector2(6, 48), String(s.where), HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 11, OperationsFile.INK)
+		f.txt(f.font_type, lr.position + Vector2(6, 63), "vor %d s%s" % [int(s.age_s), " · kreist" if bool(s.circling) else ""], HORIZONTAL_ALIGNMENT_LEFT, sw - 12, 10, OperationsFile.INK_SOFT)
 		f.draw_set_transform(Vector2.ZERO)
 	return yy + ceili(slips.size() / 2.0) * 78.0

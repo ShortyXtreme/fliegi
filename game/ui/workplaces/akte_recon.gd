@@ -89,7 +89,7 @@ static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: floa
 static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var photos: Array = sec.get("photos", [])
 	if photos.is_empty():
-		f.draw_string(f.font_type, Vector2(x, y + 20), "Keine Meldungen auf dem Leuchttisch – Aufklärungsflug anfordern (Laufzettel).",
+		f.txt(f.font_type, Vector2(x, y + 20), "Keine Meldungen auf dem Leuchttisch – Aufklärungsflug anfordern (Laufzettel).",
 			HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return y + 30.0
 	# Leuchttisch: Milchglas, von unten beleuchtet
@@ -115,12 +115,12 @@ static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float,
 		if sp != null and (sp.has_focus() or sp.is_hovered()):
 			lupe = {p = p, r = r}
 		var cap := "%s · %s · vor %d min" % [String(p.name), String(p.grid), int(p.age_min)]
-		f.draw_string(f.font_type, Vector2(cx, cy + ph + 13), cap, HORIZONTAL_ALIGNMENT_LEFT, pw, 10, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(cx, cy + ph + 13), cap, HORIZONTAL_ALIGNMENT_LEFT, pw, 10, OperationsFile.INK)
 		var bx := cx
 		var by := cy + ph + 18
 		if bool(p.pinned):
 			f.draw_circle(Vector2(bx + 6, by + 8), 4.0, OperationsFile.RED)
-			f.draw_string(f.font_type, Vector2(bx + 14, by + 12), "gesteckt", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.GREEN_OK)
+			f.txt(f.font_type, Vector2(bx + 14, by + 12), "gesteckt", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.GREEN_OK)
 		if p.has("pin"):
 			var br := Rect2(Vector2(bx, by), Vector2(62, 18))
 			_stamp_btn(f, br, "STECKEN", OperationsFile.GREEN_OK)
@@ -132,10 +132,10 @@ static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float,
 			f.spot("verwerfen:%d" % int(p.id), br, {cmd = p.discard, label = "Verwerfen: %s (unsicher)" % p.name})
 			bx += 76.0
 		if bool(p.unsure):
-			f.draw_string(f.font_type, Vector2(bx, by + 12), "unsicher", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.RED)
+			f.txt(f.font_type, Vector2(bx, by + 12), "unsicher", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.RED)
 	var end := y + 12.0 + rows * cell_h
 	if int(sec.get("more", 0)) > 0:
-		f.draw_string(f.font_type, Vector2(x, end + 6), "… weitere %d Meldungen in der Zielkartei" % int(sec.more), HORIZONTAL_ALIGNMENT_LEFT, w, 11, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, end + 6), "… weitere %d Meldungen in der Zielkartei" % int(sec.more), HORIZONTAL_ALIGNMENT_LEFT, w, 11, OperationsFile.INK_SOFT)
 		end += 14.0
 	if not lupe.is_empty():
 		_lupe(f, lupe.r, lupe.p, Rect2(Vector2(x, y), Vector2(w, end - y)))
@@ -145,7 +145,7 @@ static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float,
 static func _stamp_btn(f: OperationsFile, r: Rect2, text: String, col: Color) -> void:
 	f.draw_rect(r, Color(col, 0.08))
 	f.draw_rect(r, col, false, 1.5)
-	f.draw_string(f.font_type, r.position + Vector2(0, 13), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, col)
+	f.txt(f.font_type, r.position + Vector2(0, 13), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, col)
 
 
 ## Pseudozufall je Bild (deterministisch, nur Darstellung).
@@ -175,7 +175,7 @@ static func _photo(f: OperationsFile, r: Rect2, p: Dictionary, zoom: bool) -> vo
 	else:
 		f.draw_rect(r, Color(0.99, 0.98, 0.94))
 		f.draw_rect(r, OperationsFile.INK_SOFT, false, 1.0)
-		f.draw_string(f.font_type, r.position + Vector2(4, 11), "Skizze nach %s" % String(p.source), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, 9, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, r.position + Vector2(4, 11), "Skizze nach %s" % String(p.source), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, 9, OperationsFile.INK_SOFT)
 	# Anlage in der Mitte (Umriss nach Art)
 	var c := r.get_center() + Vector2(0, 4)
 	var s := minf(r.size.x, r.size.y) * (0.2 if not zoom else 0.32)
@@ -207,7 +207,7 @@ static func _photo(f: OperationsFile, r: Rect2, p: Dictionary, zoom: bool) -> vo
 			f.draw_circle(c + Vector2((_h(seed, k + 700) - 0.5) * s * 2.4, (_h(seed, k + 800) - 0.5) * s * 1.6), s * 0.12,
 				Color(0.05, 0.05, 0.05, 0.75))
 	if photo and not zoom:
-		f.draw_string(f.font_type, r.position + Vector2(4, r.size.y - 4), "LUFTBILD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.8))
+		f.txt(f.font_type, r.position + Vector2(4, r.size.y - 4), "LUFTBILD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.8))
 
 
 ## Lupe: großes rundes Glas über dem Bild mit Ausschnitt und den Angaben (getippt).
@@ -232,7 +232,7 @@ static func _lupe(f: OperationsFile, r: Rect2, p: Dictionary, area: Rect2) -> vo
 	f.draw_rect(card, Color(0.99, 0.98, 0.94))
 	f.draw_rect(card, OperationsFile.INK_SOFT, false, 1.0)
 	for i in lines.size():
-		f.draw_string(f.font_head if i == 0 else f.font_type, Vector2(tx, card.position.y + 17 + i * 15), String(lines[i]),
+		f.txt(f.font_head if i == 0 else f.font_type, Vector2(tx, card.position.y + 17 + i * 15), String(lines[i]),
 			HORIZONTAL_ALIGNMENT_LEFT, 150, 13 if i == 0 else 11, OperationsFile.RED if (i == 5 and bool(p.unsure)) else OperationsFile.INK)
 
 
@@ -248,16 +248,16 @@ static func _draw_intercepts(f: OperationsFile, sec: Dictionary, x: float, y: fl
 		f.draw_line(Vector2(dx, dial.end.y - (8 if k % 5 == 0 else 4)), Vector2(dx, dial.end.y), OperationsFile.INK, 1.0)
 	var needle := dial.position.x + 6 + (dial.size.x - 12) * 0.62
 	f.draw_line(Vector2(needle, dial.position.y + 2), Vector2(needle, dial.end.y), OperationsFile.RED, 2.0)
-	f.draw_string(f.font_type, dial.position + Vector2(4, 11), "Kurzwelle · Feindfrequenz", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK)
+	f.txt(f.font_type, dial.position + Vector2(4, 11), "Kurzwelle · Feindfrequenz", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK)
 	for k in 2:
 		var kc := Vector2(rx.end.x - 40 - k * 50, rx.position.y + 27)
 		f.draw_circle(kc, 16.0, Color(0.12, 0.10, 0.08))
 		f.draw_line(kc, kc + Vector2(cos(0.8 + k), sin(0.8 + k)) * 13.0, Color(0.85, 0.80, 0.70), 2.0)
-	f.draw_string(f.font_type, Vector2(dial.position.x, rx.end.y - 6), "Horchfunk", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.80, 0.70))
+	f.txt(f.font_type, Vector2(dial.position.x, rx.end.y - 6), "Horchfunk", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.80, 0.70))
 	var yy := rx.end.y + 12.0
 	var entries: Array = sec.get("entries", [])
 	if entries.is_empty():
-		f.draw_string(f.font_type, Vector2(x, yy + 14), "Noch nichts abgehört – der Funkhorchdienst meldet alle anderthalb Minuten, was er auffängt.",
+		f.txt(f.font_type, Vector2(x, yy + 14), "Noch nichts abgehört – der Funkhorchdienst meldet alle anderthalb Minuten, was er auffängt.",
 			HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return yy + 24.0
 	for e in entries:
@@ -269,10 +269,10 @@ static func _draw_intercepts(f: OperationsFile, sec: Dictionary, x: float, y: fl
 		f.draw_rect(strip, Color(0.98, 0.95, 0.80))                           # Fernschreibstreifen
 		f.draw_rect(strip, Color(0.75, 0.66, 0.40), false, 1.0)
 		var tt := float(e.t)
-		f.draw_string(f.font_type, Vector2(x + 6, yy + 16), "%d:%02d" % [int(tt / 3600.0), int(fmod(tt / 60.0, 60.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		f.txt(f.font_type, Vector2(x + 6, yy + 16), "%d:%02d" % [int(tt / 3600.0), int(fmod(tt / 60.0, 60.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			OperationsFile.RED if StringName(e.kind) == &"kolonne" else OperationsFile.BLUE_PENCIL)
 		for k in parts.size():
-			f.draw_string(f.font_type, Vector2(x + 60, yy + 16 + k * 15), parts[k].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w - 66, 12, OperationsFile.INK)
+			f.txt(f.font_type, Vector2(x + 60, yy + 16 + k * 15), parts[k].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w - 66, 12, OperationsFile.INK)
 		yy += hgt + 6.0
 	return yy
 
@@ -281,7 +281,7 @@ static func _draw_intercepts(f: OperationsFile, sec: Dictionary, x: float, y: fl
 static func _draw_cards(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	var cards: Array = sec.get("cards", [])
 	if cards.is_empty():
-		f.draw_string(f.font_type, Vector2(x, y + 20), "Kartei leer – noch keine Feindziele bekannt.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, Vector2(x, y + 20), "Kartei leer – noch keine Feindziele bekannt.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, OperationsFile.INK_SOFT)
 		return y + 30.0
 	var cw := (w - 12.0) * 0.5
 	var ch := 74.0
@@ -295,12 +295,12 @@ static func _draw_cards(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 		f.draw_rect(r, Color(0.99, 0.98, 0.94))
 		f.draw_line(Vector2(r.position.x, r.position.y + 20), Vector2(r.end.x, r.position.y + 20), Color(OperationsFile.RED, 0.6), 1.0)
 		f.draw_rect(r, OperationsFile.INK_SOFT, false, 1.0)
-		f.draw_string(f.font_head, r.position + Vector2(8, 16), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, cw - 70, 14, OperationsFile.INK)
-		f.draw_string(f.font_type, r.position + Vector2(8, 16), String(c.grid), HORIZONTAL_ALIGNMENT_RIGHT, cw - 16, 11, OperationsFile.INK_SOFT)
-		f.draw_string(f.font_type, r.position + Vector2(8, 36), "gesehen vor %d min · Zustand %s" % [int(c.age_min), c.state], HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11, OperationsFile.INK)
-		f.draw_string(f.font_type, r.position + Vector2(8, 52), "Quelle %s · Güte %d %%" % [c.source, roundi(float(c.quality) * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11,
+		f.txt(f.font_head, r.position + Vector2(8, 16), String(c.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, cw - 70, 14, OperationsFile.INK)
+		f.txt(f.font_type, r.position + Vector2(8, 16), String(c.grid), HORIZONTAL_ALIGNMENT_RIGHT, cw - 16, 11, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, r.position + Vector2(8, 36), "gesehen vor %d min · Zustand %s" % [int(c.age_min), c.state], HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11, OperationsFile.INK)
+		f.txt(f.font_type, r.position + Vector2(8, 52), "Quelle %s · Güte %d %%" % [c.source, roundi(float(c.quality) * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11,
 			OperationsFile.RED if bool(c.unsure) else OperationsFile.INK)
-		f.draw_string(f.font_type, r.position + Vector2(8, 68), "gesteckt" if bool(c.pinned) else "nicht gesteckt", HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11,
+		f.txt(f.font_type, r.position + Vector2(8, 68), "gesteckt" if bool(c.pinned) else "nicht gesteckt", HORIZONTAL_ALIGNMENT_LEFT, cw - 16, 11,
 			OperationsFile.GREEN_OK if bool(c.pinned) else OperationsFile.INK_SOFT)
 		if bool(c.pinned):
 			f.draw_circle(r.position + Vector2(cw - 10, 6), 4.0, OperationsFile.RED)

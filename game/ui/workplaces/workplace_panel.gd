@@ -8,12 +8,21 @@ extends Control
 ## M4.8 (Teil B): Die Akte ist bedienbar (AkteSpot) – ihre Stellen stehen vorn in der Fokuskette (↑↓/Tab/Kreuz/Stick),
 ## Enter/A führt aus bzw. nimmt in die Hand und legt ab, ←/→ (Kreuz) stellt Regler, Bild↑/Bild↓ bzw. LB/RB blättert;
 ## Esc/B legt zuerst zurück, was in der Hand ist. Maus: Klick, Ziehen und Ablegen, Mausrad auf Reglern.
+## M4.13 „Büro übersichtlicher“ (PO 01.01.2027, docs/recherche_buero_ui.md): ein Schema an jedem Pult –
+##   oben Kopfleiste (BueroHeader: Platz, wer führt, 3–5 Kennzahlen mit Trend), links Reiter (BueroTabs: Blätter der Akte),
+##   Mitte die Akte, rechts oben Detail/Vergleich zum markierten Feld (BueroDetail), darunter die Mappe mit Vordrucken,
+##   unten Tastenleiste mit Erklärzeile (BueroKeybar). Gleiche Bedienung überall; V / X heftet eine Forschungskarte zum
+##   Vergleich an. Oberflächen-Zustand (offener Ordner, Vergleich, Kolonnen-Vorlage …) liegt nur hier (`ui`), nie im Server.
 
 signal close_requested
 
 const DESIGN_H := 800.0
 const FOLDER_W := 430.0
 const BOARD_W := 520.0
+const TABS_W := 112.0
+const RIGHT_MIN := 380.0
+const HEAD_H := 62.0
+const KEYBAR_H := 34.0
 
 var workplace: Workplace
 var peer := 1
@@ -34,6 +43,15 @@ var _scroll: ScrollContainer
 var _stick_armed := true
 const STICK_ON := 0.6
 const STICK_OFF := 0.3
+## M4.13: Rahmen des Pults und Zustand der Oberfläche.
+var header: BueroHeader
+var tabs: BueroTabs
+var detail: BueroDetail
+var keybar: BueroKeybar
+var ui := {}
+var _content := {}
+var _last_focus: Control = null
+var _kpis: Array = []
 
 
 func _ready() -> void:
@@ -46,8 +64,14 @@ func _ready() -> void:
 	root_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ui.theme = PeriodTheme.make(font)
 	add_child(root_ui)
+	header = BueroHeader.new()
+	root_ui.add_child(header)
+	tabs = BueroTabs.new()
+	tabs.page_selected.connect(select_page)
+	root_ui.add_child(tabs)
 	akte = OperationsFile.new()
 	akte.place = workplace.place_id if workplace != null else Workplaces.WORKSHOP
+	akte.frame = true
 	akte.position = Vector2(18, 44)
 	root_ui.add_child(akte)
 	akte.spot_activated.connect(_on_spot)
@@ -68,6 +92,10 @@ func _ready() -> void:
 	_folder_box.custom_minimum_size = Vector2(FOLDER_W - 44.0, 0)
 	_folder_box.add_theme_constant_override("separation", 5)
 	sc.add_child(_folder_box)
+	detail = BueroDetail.new()
+	root_ui.add_child(detail)
+	keybar = BueroKeybar.new()
+	root_ui.add_child(keybar)
 	_stamp = Label.new()
 	_stamp.theme_type_variation = &"Stamp"
 	if font != null:
@@ -92,11 +120,37 @@ func _fit() -> void:
 	root_ui.scale = Vector2(ui_scale, ui_scale)
 	var w := size.x / ui_scale
 	var h := size.y / ui_scale
+	var L := layout(w, h)
+	header.position = L.header.position
+	header.size = L.header.size
+	tabs.position = L.tabs.position
+	tabs.size = L.tabs.size
+	akte.position = L.akte.position
+	akte.size = L.akte.size
+	detail.position = L.detail.position
+	detail.size = L.detail.size
 	var folder := root_ui.get_node("Mappe") as Control
-	folder.position = Vector2(w - FOLDER_W - 14.0, 14.0)
-	folder.size = Vector2(FOLDER_W, h - 28.0)
-	if akte != null:
-		akte.size = Vector2(minf(OperationsFile.PAGE_W, folder.position.x - 40.0), h - 44.0 - 14.0)
+	folder.position = L.mappe.position
+	folder.size = L.mappe.size
+	if _folder_box != null:
+		_folder_box.custom_minimum_size = Vector2(L.mappe.size.x - 44.0, 0)
+	keybar.position = L.keybar.position
+	keybar.size = L.keybar.size
+
+
+## Aufteilung des Pults in Entwurfskoordinaten (w × h): Kopfleiste, Reiter, Akte, Detail, Mappe, Tastenleiste.
+## Nichts überlappt (Test), alles liegt im Bild; die Akte ist höchstens PAGE_W breit, rechts bleibt ≥ RIGHT_MIN.
+static func layout(w: float, h: float) -> Dictionary:
+	var top := 8.0 + HEAD_H + 8.0
+	var bottom := h - KEYBAR_H - 12.0
+	var ax := 14.0 + TABS_W + 4.0
+	var aw := clampf(w - ax - 12.0 - RIGHT_MIN - 14.0, 360.0, OperationsFile.PAGE_W)
+	var rx := ax + aw + 12.0
+	var rw := maxf(w - rx - 14.0, 200.0)
+	var dh := clampf((bottom - top) * 0.62, 220.0, 470.0)
+	return {header = Rect2(14.0, 8.0, w - 28.0, HEAD_H), tabs = Rect2(14.0, top, TABS_W, bottom - top),
+		akte = Rect2(ax, top, aw, bottom - top), detail = Rect2(rx, top, rw, dh),
+		mappe = Rect2(rx, top + dh + 10.0, rw, bottom - top - dh - 10.0), keybar = Rect2(14.0, h - KEYBAR_H - 6.0, w - 28.0, KEYBAR_H)}
 
 
 func _shown_signature(c: Dictionary) -> String:
@@ -114,9 +168,22 @@ func refresh(force := false) -> void:
 	if workplace == null or _board_box == null:
 		return
 	var c := workplace.content(peer)
+	_content = c
+	var view := NationView.new(workplace.nation_id)
+	var now := SimClock.now_s()
 	if akte != null:
-		akte.set_sheet(OperationsFile.data(workplace.place_id, NationView.new(workplace.nation_id), SimClock.now_s(),
-			workplace.akte_opts(peer)))
+		var opts := workplace.akte_opts(peer)
+		opts.ui = ui
+		akte.set_sheet(OperationsFile.data(workplace.place_id, view, now, opts))
+		var pages: Array = akte.sheet.get("pages", [])
+		tabs.set_pages(pages if not pages.is_empty() else [String(c.title)], akte.page)
+		# M4.13: Kennzahlen mit Trend (Verlauf hält der Arbeitsplatz, nur Anzeige)
+		_kpis = BueroKpis.for_place(workplace.place_id, akte.sheet, view, opts)
+		workplace.kpi_trend.sample(_kpis, now)
+		for k in _kpis:
+			k.trend = workplace.kpi_trend.of(String(k.key), float(k.get("num", 0.0)))
+		header.set_data(String(c.title), short_status(), workplace.is_holder(peer), _kpis)
+	_update_focus_info(true)
 	var sig := _shown_signature(c)
 	if not force and sig == _sig:
 		return
@@ -138,49 +205,122 @@ func refresh(force := false) -> void:
 	for l in c.lines:
 		var x := Label.new()
 		x.theme_type_variation = &"Chalk"
-		x.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		x.custom_minimum_size = Vector2(BOARD_W - 40.0, 0)
 		x.text = "– " + String(l)
 		_board_box.add_child(x)
-	var t := Label.new()
-	t.theme_type_variation = &"RoleTitle"
-	t.text = String(c.title).to_upper()
-	_folder_box.add_child(t)
-	for pair in [[c.status, &"RoleStatus"], ["Was Sie hier tun: " + String(c.hint), &"Hint"]]:
-		var l := Label.new()
-		l.theme_type_variation = pair[1]
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(FOLDER_W - 50.0, 0)
-		l.text = pair[0]
-		_folder_box.add_child(l)
-	_folder_box.add_child(HSeparator.new())
+	# M4.13: Titel, Status und „Was Sie hier tun“ stehen in Kopfleiste, Detailkarte und Tastenleiste – die Mappe
+	# enthält nur noch die Vordrucke (Wichtigstes zuerst: Eingangskorb, dann Tagesarbeit).
 	if not (c.inbox as Array).is_empty():
 		_group("Eingangskorb")
 		for e in c.inbox:
 			var l := Label.new()
 			l.theme_type_variation = &"Info"
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(FOLDER_W - 50.0, 0)
+			l.custom_minimum_size = Vector2(maxf(_folder_box.custom_minimum_size.x - 10.0, 200.0), 0)
 			l.text = "%s (Frist %d s)" % [e.label, int(e.left_s)]
 			_folder_box.add_child(l)
 			for ch in e.choices:
-				_button(String(ch.label), ch.cmd, &"SlipButton")
+				_button(String(ch.label), ch.cmd, &"SlipButton", "Eingangskorb", String(e.label))
 	var group := ""
 	for a in c.actions:
 		if String(a.group) != group:
 			group = String(a.group)
 			_group(group)
-		_button(String(a.label), a.cmd, &"NoteButton" if group == "Vorschlag" else (&"SlipButton" if group == "Rückgängig" else &""))
+		_button(String(a.label), a.cmd, &"NoteButton" if group == "Vorschlag" else (&"SlipButton" if group == "Rückgängig" else &""), group,
+			String(a.get("hint", "")))
 	if not (c.slips as Array).is_empty():
 		_group("Laufzettel schreiben")
 		for s in c.slips:
-			_button(String(s.label), s.cmd, &"SlipButton")
+			_button(String(s.label), s.cmd, &"SlipButton", "Laufzettel schreiben", "Der Zettel geht in den Eingangskorb der anderen Rolle; die KI erledigt ihn, wenn niemand die Rolle hält.")
 	var close := Button.new()
 	close.text = "Schließen"
 	close.theme_type_variation = &"StampButton"
+	close.set_meta("hint", "Pult verlassen – Esc / B schließt auch (vorher wird zurückgelegt, was in der Hand ist).")
 	close.pressed.connect(func(): close_requested.emit())
 	_folder_box.add_child(close)
 	_restore_focus(keep_i, keep_text)
+
+
+## Kurzer Status für die Kopfleiste.
+func short_status() -> String:
+	if workplace.place_id == Workplaces.PILOTS:
+		return "Einsatztafel – jeder Flugzeugführer kann hier Aufträge annehmen"
+	var rs := RoleService.current
+	var o := rs.occupant(workplace.nation_id, workplace.role()) if rs != null else 0
+	if o == peer and peer > 0:
+		return "Ihr Arbeitsplatz – Sie führen die Rolle"
+	if o == 0:
+		return "Die KI führt %s – Namensschild holen, um selbst zu arbeiten" % PegBoard.role_title(workplace.role())
+	return "%s führt %s" % [ServerRequests.name_of(o), PegBoard.role_title(workplace.role())]
+
+
+## Blatt der Akte aufschlagen (Reiter links, Bild↑/↓, LB/RB).
+func select_page(i: int) -> void:
+	if akte == null:
+		return
+	var n := (akte.sheet.get("pages", []) as Array).size()
+	if n <= 0:
+		return
+	akte.page = clampi(i, 0, n - 1)
+	akte.carry = {}
+	akte.queue_redraw()
+	tabs.set_pages(akte.sheet.get("pages", []), akte.page)
+	_update_focus_info(true)
+
+
+## Forschungskarte zum Vergleich anheften (gleiche Id nochmal: lösen). Nur Oberfläche.
+func compare_with(id: String) -> void:
+	ui.compare = "" if String(ui.get("compare", "")) == id else id
+	refresh(true)
+
+
+## Detailkarte und Erklärzeile zum markierten Feld nachführen.
+func _update_focus_info(force := false) -> void:
+	if detail == null or not is_inside_tree():
+		return
+	var fo := get_viewport().gui_get_focus_owner()
+	if not force and fo == _last_focus:
+		return
+	_last_focus = fo
+	var d := {}
+	var hint := ""
+	var can_compare := false
+	if fo is AkteSpot and akte.is_ancestor_of(fo):
+		var it: Dictionary = (fo as AkteSpot).item
+		d = it.get("detail", {})
+		if d.is_empty():
+			d = {kind = &"lines", title = String(it.get("label", "")), lines = it.get("lines", [])}
+		hint = String(it.get("hint", ""))
+		if hint == "":
+			hint = _action_hint(it)
+		can_compare = it.has("compare_id")
+	elif fo is Button and _folder_box.is_ancestor_of(fo):
+		var b := fo as Button
+		var g := String(b.get_meta("group", ""))
+		var extra := String(b.get_meta("hint", ""))
+		d = {kind = &"lines", title = b.text if b.text.length() < 48 else g, sub = g if b.text.length() < 48 else "",
+			lines = ([b.text] if b.text.length() >= 48 else []) + ([extra] if extra != "" else []) + ["Enter / A: Vordruck abschicken – das Ergebnis kommt als Stempel."]}
+		hint = extra if extra != "" else "Enter / A: „%s“ abschicken" % b.text
+	else:
+		var lines: Array = (_content.get("lines", []) as Array).slice(0, 10)
+		d = {kind = &"lines", title = "Lagemeldung", sub = String(_content.get("hint", "")), lines = lines}
+		hint = "Was Sie hier tun: %s" % String(_content.get("hint", ""))
+	detail.set_detail(d)
+	keybar.set_hint(hint, can_compare)
+
+
+static func _action_hint(it: Dictionary) -> String:
+	var l := String(it.get("label", ""))
+	if it.has("slider"):
+		return "%s – ←/→ bzw. Mausrad ändern, Klick in die Säule setzt den Wert" % l
+	if it.has("carry"):
+		return "%s – Enter / A nimmt in die Hand, dann das gelb markierte Ziel wählen" % l
+	if it.has("on_drop"):
+		return "%s – hier ablegen, was in der Hand ist" % l
+	if it.has("cmd"):
+		return "%s – Enter / A führt aus" % l
+	if it.has("ui"):
+		return "%s – Enter / A öffnet" % l
+	return l
 
 
 ## Ersten Vordruck markieren (beim Öffnen); ohne Knöpfe das Pult selbst (Esc/B). M4.8: Die Stellen der Akte entstehen
@@ -273,9 +413,14 @@ func _first_spots() -> void:
 func _on_spot(sp: AkteSpot) -> void:
 	var it := sp.item
 	if it.has("page"):
-		akte.page = int(it.page)
-		akte.carry = {}
-		akte.queue_redraw()
+		select_page(int(it.page))
+		return
+	if it.has("compare_toggle"):               # M4.13: Büroklammer an der Forschungskarte (Maus)
+		compare_with(String(it.compare_toggle))
+		return
+	if it.has("ui") and not it.has("cmd"):      # M4.13: nur Oberfläche (Ordner öffnen, Vorlage/Ziel wählen …)
+		ui.merge(it.ui, true)
+		refresh(true)
 		return
 	var od: Dictionary = it.get("on_drop", {})
 	if not akte.carry.is_empty() and od.has(String(akte.carry.key)):
@@ -325,9 +470,11 @@ func _group(text: String) -> void:
 	_folder_box.add_child(h)
 
 
-func _button(text: String, cmd: Dictionary, variation: StringName) -> void:
+func _button(text: String, cmd: Dictionary, variation: StringName, group := "", hint := "") -> void:
 	var b := Button.new()
 	b.text = text
+	b.set_meta("group", group)
+	b.set_meta("hint", hint)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -360,6 +507,7 @@ func stamp_text() -> String:
 
 
 func _process(dt: float) -> void:
+	_update_focus_info()
 	_t += dt
 	if _t >= 1.0:
 		_t = 0.0
@@ -381,8 +529,10 @@ func _input(ev: InputEvent) -> void:
 	var press := false
 	var lr := 0
 	var pg := 0
+	var cmp := false
 	if ev is InputEventKey and (ev as InputEventKey).pressed:
 		match (ev as InputEventKey).keycode:
+			KEY_V: cmp = not (ev as InputEventKey).echo
 			KEY_UP: d = -1
 			KEY_DOWN: d = 1
 			KEY_TAB: d = -1 if (ev as InputEventKey).shift_pressed else 1
@@ -396,13 +546,22 @@ func _input(ev: InputEvent) -> void:
 			JOY_BUTTON_DPAD_UP: d = -1
 			JOY_BUTTON_DPAD_DOWN: d = 1
 			JOY_BUTTON_A: press = true
+			JOY_BUTTON_X: cmp = true
 			JOY_BUTTON_DPAD_LEFT: lr = -1
 			JOY_BUTTON_DPAD_RIGHT: lr = 1
 			JOY_BUTTON_LEFT_SHOULDER: pg = -1
 			JOY_BUTTON_RIGHT_SHOULDER: pg = 1
 	if pg != 0 and akte != null and akte.turn_page(pg):
+		tabs.set_pages(akte.sheet.get("pages", []), akte.page)
+		_update_focus_info(true)
 		get_viewport().set_input_as_handled()
 		return
+	if cmp:
+		var fo2 := get_viewport().gui_get_focus_owner()
+		if fo2 is AkteSpot and (fo2 as AkteSpot).item.has("compare_id"):
+			compare_with(String((fo2 as AkteSpot).item.compare_id))
+			get_viewport().set_input_as_handled()
+			return
 	if lr != 0:
 		var fo := get_viewport().gui_get_focus_owner()
 		if fo is AkteSpot and (fo as AkteSpot).is_slider() and akte.is_ancestor_of(fo):

@@ -220,13 +220,13 @@ static func _draw_history(f: OperationsFile, sec: Dictionary, x: float, y: float
 		gy -= mm
 		i += 1
 	f.draw_rect(r, OperationsFile.INK_SOFT, false, 1.0)
-	f.draw_string(f.font_type, Vector2(r.position.x + 2, r.position.y + 10), "100 %", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK_SOFT)
-	f.draw_string(f.font_type, Vector2(r.position.x + 2, r.end.y - 3), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK_SOFT)
+	f.txt(f.font_type, Vector2(r.position.x + 2, r.position.y + 10), "100 %", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK_SOFT)
+	f.txt(f.font_type, Vector2(r.position.x + 2, r.end.y - 3), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.INK_SOFT)
 	var series: Array = sec.get("series", [])
 	var span := float(sec.get("span_s", 0.0))
 	var ly := r.end.y + 14.0
 	if series.is_empty() or (series[0].values as PackedFloat32Array).size() < 2:
-		f.draw_string(f.font_type, Vector2(r.position.x + 30, r.position.y + h * 0.5), "Aufzeichnung läuft – alle 30 s ein Wert",
+		f.txt(f.font_type, Vector2(r.position.x + 30, r.position.y + h * 0.5), "Aufzeichnung läuft – alle 30 s ein Wert",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OperationsFile.INK_SOFT)
 	var lx := x
 	for s in series:
@@ -243,14 +243,14 @@ static func _draw_history(f: OperationsFile, sec: Dictionary, x: float, y: float
 			f.draw_dashed_line(Vector2(r.position.x, my), Vector2(r.end.x, my), Color(col, 0.6), 1.0, 5.0)
 		var t := "%s %d %%" % [String(s.label), roundi(maxf(v[v.size() - 1], 0.0) * 100.0)] if not v.is_empty() else String(s.label)
 		f.draw_line(Vector2(lx, ly - 4), Vector2(lx + 14, ly - 4), col, 2.0)
-		f.draw_string(f.font_type, Vector2(lx + 18, ly), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(lx + 18, ly), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
 		lx += f.font_type.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 34.0
 		if lx > x + w - 120.0:
 			lx = x
 			ly += 14.0
-	f.draw_string(f.font_type, Vector2(r.position.x, r.end.y + 28 + (ly - r.end.y - 14.0)), "− %d min" % roundi(span / 60.0) if span > 0.0 else "",
+	f.txt(f.font_type, Vector2(r.position.x, r.end.y + 28 + (ly - r.end.y - 14.0)), "− %d min" % roundi(span / 60.0) if span > 0.0 else "",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.INK_SOFT)
-	f.draw_string(f.font_type, Vector2(r.position.x, r.end.y + 28 + (ly - r.end.y - 14.0)), "jetzt", HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, 10, OperationsFile.INK_SOFT)
+	f.txt(f.font_type, Vector2(r.position.x, r.end.y + 28 + (ly - r.end.y - 14.0)), "jetzt", HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, 10, OperationsFile.INK_SOFT)
 	return ly + 22.0
 
 
@@ -269,12 +269,12 @@ static func _draw_convoys(f: OperationsFile, sec: Dictionary, x: float, y: float
 	var box := Rect2(board.position + Vector2(8, 8), Vector2(96, board.size.y - 16))
 	f.draw_rect(box, Color(0.62, 0.48, 0.30))
 	f.draw_rect(box, Color(0.35, 0.22, 0.12), false, 1.5)
-	f.draw_string(f.font_type, box.position + Vector2(6, 14), String(sec.get("depot", "Depot")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 11, OperationsFile.INK)
-	f.draw_string(f.font_type, box.position + Vector2(6, 28), "freie Kolonnen", HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 10, OperationsFile.INK)
+	f.txt(f.font_type, box.position + Vector2(6, 14), String(sec.get("depot", "Depot")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 11, OperationsFile.INK)
+	f.txt(f.font_type, box.position + Vector2(6, 28), "freie Kolonnen", HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 10, OperationsFile.INK)
 	for k in free.size():
 		_pennant(f, box.position + Vector2(14 + (k % 4) * 20, 44 + (k / 4) * 26), int(free[k]), false, false)
 	if free.is_empty():
-		f.draw_string(f.font_type, box.position + Vector2(6, 52), "alle unterwegs", HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 10, OperationsFile.INK_SOFT)
+		f.txt(f.font_type, box.position + Vector2(6, 52), "alle unterwegs", HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 8, 10, OperationsFile.INK_SOFT)
 	elif bool(sec.get("holder", false)):
 		f.spot("kasten", box, {carry = CARRY_CONVOY, label = "freie Kolonne (%d im Kasten)" % free.size()})
 	# Strecken
@@ -291,9 +291,9 @@ static func _draw_convoys(f: OperationsFile, sec: Dictionary, x: float, y: float
 			var tx := lerpf(x0, x1, k / 4.0)
 			f.draw_line(Vector2(tx, ry - 4), Vector2(tx, ry + 4), Color(0.20, 0.14, 0.08), 1.2)
 		f.draw_circle(Vector2(x1, ry), 4.0, Color(0.20, 0.14, 0.08))
-		f.draw_string(f.font_type, Vector2(x1 + 10, ry + 4), String(row.name), HORIZONTAL_ALIGNMENT_LEFT, 118, 12, OperationsFile.INK)
+		f.txt(f.font_type, Vector2(x1 + 10, ry + 4), String(row.name), HORIZONTAL_ALIGNMENT_LEFT, 118, 12, OperationsFile.INK)
 		if String(row.get("note", "")) != "":
-			f.draw_string(f.font_type, Vector2(x1 + 10, ry + 16), String(row.note), HORIZONTAL_ALIGNMENT_LEFT, 118, 10, OperationsFile.INK_SOFT)
+			f.txt(f.font_type, Vector2(x1 + 10, ry + 16), String(row.note), HORIZONTAL_ALIGNMENT_LEFT, 118, 10, OperationsFile.INK_SOFT)
 		if not (row.get("on_drop", {}) as Dictionary).is_empty():
 			f.spot("strecke:%d" % int(row.store_id), line_r, {on_drop = row.on_drop, label = "Fahrplan: Kolonne Depot → %s" % row.name})
 		for fl in row.flags:
@@ -301,7 +301,7 @@ static func _draw_convoys(f: OperationsFile, sec: Dictionary, x: float, y: float
 			var top := Vector2(px, ry - 4)
 			_pennant(f, top, int(fl.number), bool(fl.back), bool(fl.halted))
 			var info := ("H" if bool(fl.halted) else ("%d min" % int(fl.eta_min) if int(fl.eta_min) >= 0 and not bool(fl.back) else ("zurück" if bool(fl.back) else "")))
-			f.draw_string(f.font_type, Vector2(px - 30, ry + 15), info, HORIZONTAL_ALIGNMENT_CENTER, 60, 10, OperationsFile.INK)
+			f.txt(f.font_type, Vector2(px - 30, ry + 15), info, HORIZONTAL_ALIGNMENT_CENTER, 60, 10, OperationsFile.INK)
 			if fl.has("cmd"):
 				f.spot("fahne:%d" % int(fl.id), Rect2(top - Vector2(10, 22), Vector2(22, 26)), {cmd = fl.cmd, label = String(fl.label)})
 	return board.end.y + 6.0
@@ -316,7 +316,7 @@ static func _pennant(f: OperationsFile, foot: Vector2, number: int, back: bool, 
 	var dx := -12.0 if back else 12.0
 	var tri := PackedVector2Array([foot - Vector2(0, hgt), foot - Vector2(-dx, hgt - 5), foot - Vector2(0, hgt - 10)])
 	f.draw_colored_polygon(tri, col)
-	f.draw_string(f.font_type, foot - Vector2(-dx * 0.35 + 4, hgt - 8), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1))
+	f.txt(f.font_type, foot - Vector2(-dx * 0.35 + 4, hgt - 8), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1))
 
 
 ## Steckreihenfolge: Karten nebeneinander (1 = zuerst beliefert).
@@ -332,10 +332,10 @@ static func _draw_priority(f: OperationsFile, sec: Dictionary, x: float, y: floa
 		f.draw_rect(r, Color(0.99, 0.98, 0.94))
 		f.draw_rect(r, OperationsFile.INK_SOFT, false, 1.0)
 		f.draw_circle(r.position + Vector2(r.size.x * 0.5, 0), 3.0, OperationsFile.RED)       # Stecknadel
-		f.draw_string(f.font_head, r.position + Vector2(6, 17), "%d." % int(c.rank), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, OperationsFile.INK)
-		f.draw_string(f.font_type, r.position + Vector2(26, 17), String(c.name), HORIZONTAL_ALIGNMENT_LEFT, cw - 30, 11, OperationsFile.INK)
+		f.txt(f.font_head, r.position + Vector2(6, 17), "%d." % int(c.rank), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, OperationsFile.INK)
+		f.txt(f.font_type, r.position + Vector2(26, 17), String(c.name), HORIZONTAL_ALIGNMENT_LEFT, cw - 30, 11, OperationsFile.INK)
 		if c.has("carry"):
 			f.spot("prio:%d" % int(c.store_id), r, {carry = c.carry, on_drop = c.on_drop, label = String(c.label)})
 	var note := "gesteckt" if bool(sec.get("set", false)) else "Vorgabe (Benzin vor Munition vor Flak vor Bauholz)"
-	f.draw_string(f.font_type, Vector2(x, y + 62), note, HORIZONTAL_ALIGNMENT_LEFT, w, 11, OperationsFile.INK_SOFT)
+	f.txt(f.font_type, Vector2(x, y + 62), note, HORIZONTAL_ALIGNMENT_LEFT, w, 11, OperationsFile.INK_SOFT)
 	return y + 68.0

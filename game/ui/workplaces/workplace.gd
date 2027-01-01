@@ -65,6 +65,8 @@ var _last_inbox := 0
 var _bell_t := -1.0
 var _bell_voice: AudioStreamPlayer3D = null
 const BELL_S := 4.0
+## M4.13: Verlauf der Kennzahlen der Kopfleiste (Trendpfeile; nur Anzeige, bleibt beim Schließen erhalten).
+var kpi_trend := BueroKpis.Trend.new()
 
 
 func role() -> int:
