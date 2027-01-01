@@ -85,8 +85,7 @@ func _ready() -> void:
 	MatchRules.load_ground_config()
 	ProjectileSystem.reset_targets()
 	_setup_weather()
-	var terrain := use_terrain and not "--testwelt" in OS.get_cmdline_user_args() \
-			and ResourceLoader.exists(TERRAIN_SCENE)
+	var terrain := _wants_terrain()
 	if terrain:
 		world = (load(TERRAIN_SCENE) as PackedScene).instantiate()
 	else:
@@ -223,7 +222,7 @@ func _ready() -> void:
 	_print_diagnostics()
 	_print_ground_diagnostics()
 	Feedback.attach_game(self)   # Feedback-Taste: Ringpuffer, Ereignisse dieser Partie
-	ShaderWarmup.run(self, cam.camera, weapon_fx)   # M3.17: Effekt-Shader vorab kompilieren (Ruckler)
+	ShaderWarmup.run(self, cam.camera, weapon_fx, player_aircraft)   # M3.17: Effekt-Shader vorab kompilieren (Ruckler)
 	LoadCover.run(self, world)   # M3.18: Vegetation und Pipelines hinter dem Ladebildschirm aufbauen
 	if Selbsttest.requested():
 		var st := Selbsttest.new()
@@ -243,16 +242,15 @@ func _ready() -> void:
 				scenario.enemy_count, scenario.difficulty_name()])
 
 
-## M3.8: Wind der Partie (Stufe aus Einstellung/Startoption, Seed zufällig oder --wind_seed).
+## M3.8: Wind der Partie (Stufe aus Einstellung/Startoption, Seed: --wind_seed, sonst in der Partie aus
+## dem Partie-Seed, sonst zufällig).
 ## Tutorial höchstens schwach, Selbsttest ohne Wind.
 func _setup_weather() -> void:
 	var lvl := Weather.parse_level(String(GameSettings.get_value("wind")))
-	var seed_v := randi()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--wind="):
 			lvl = Weather.parse_level(a.substr(7))
-		elif a.begins_with("--wind_seed="):
-			seed_v = int(a.substr(12))
+	var seed_v := wind_seed(is_match() and _wants_terrain(), OS.get_cmdline_user_args())
 	if wind_override != "":
 		lvl = Weather.parse_level(wind_override)
 	if lvl < 0:
@@ -272,6 +270,25 @@ func _setup_weather() -> void:
 		if hud != null and is_instance_valid(hud) and hud.combat != null:
 			hud.combat.kill_feed.add_text(null, "Bodenpersonal: %s." % txt, player_aircraft))
 	print("Diagnose " + Weather.describe())
+
+
+## M4.11 (M5): Wind-Seed. --wind_seed hat Vorrang; in der Partie aus dem Partie-Seed (SimRng, vorher die
+## Partie-Konfiguration laden – _setup_weather läuft vor MatchSetup), sonst zufällig.
+static func wind_seed(match_mode: bool, args: PackedStringArray) -> int:
+	for a in args:
+		if a.begins_with("--wind_seed="):
+			return int(a.substr(12))
+	if not match_mode:
+		return randi()
+	MatchRules.load_match_config(MatchRules.CONFIG_PATH, args)
+	if MatchSetup.config_override.has("seed"):
+		MatchRules.match_seed = int(MatchSetup.config_override.seed)
+	return SimRng.seed_for(&"wind", Nations.NONE)
+
+
+func _wants_terrain() -> bool:
+	return use_terrain and not "--testwelt" in OS.get_cmdline_user_args() \
+			and ResourceLoader.exists(TERRAIN_SCENE)
 
 
 func is_tutorial() -> bool:

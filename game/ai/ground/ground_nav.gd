@@ -224,6 +224,7 @@ static func find_path(obs: Array, from: Vector3, to: Vector3, clear: float) -> P
 	stat_paths += 1
 	stat_path_us += us
 	stat_path_max_us = maxi(stat_path_max_us, us)
+	FrameProbe.add("Wegsuche", us)
 	return res
 
 
@@ -382,8 +383,12 @@ static func _los(cls: PackedByteArray, nx: int, nz: int, lo: Vector2, cell: floa
 	return true
 
 
+## M4.11 (Bild-Spitzen 30–50 ms bei Wegen um 100 m): gleiche Suche und gleiche Reihenfolge wie vorher
+## (bitgenau, test_fast_path_identical), aber ohne Aufrufe je Zelle: Halde hier ausgeschrieben, Raster mit
+## einem Rand aus „fertigen“ Zellen statt vier Randprüfungen je Nachbar.
 static func _astar(cls: PackedByteArray, nx: int, nz: int, s: int, g: int) -> PackedInt32Array:
-	var n := nx * nz
+	var w := nx + 2
+	var n := w * (nz + 2)
 	var gs := PackedFloat32Array()
 	gs.resize(n)
 	gs.fill(INF)
@@ -392,50 +397,97 @@ static func _astar(cls: PackedByteArray, nx: int, nz: int, s: int, g: int) -> Pa
 	par.fill(-1)
 	var done := PackedByteArray()
 	done.resize(n)
-	done.fill(0)
-	var hf := PackedFloat32Array()     # Heap: f-Werte
-	var hk := PackedInt32Array()       # Heap: Zellen
+	done.fill(1)
+	var pc := PackedByteArray()        # Klassen mit Rand
+	pc.resize(n)
+	for z in nz:
+		var src := z * nx
+		var dst := (z + 1) * w + 1
+		for x in nx:
+			pc[dst + x] = cls[src + x]
+			done[dst + x] = 0
+	var ps := (s / nx + 1) * w + s % nx + 1
+	var pg := (g / nx + 1) * w + g % nx + 1
+	var cap := n
+	var hf := PackedFloat32Array()     # Halde: f-Werte
+	var hk := PackedInt32Array()       # Halde: Zellen
+	hf.resize(cap)
+	hk.resize(cap)
 	var gx := g % nx
 	var gz := g / nx
-	gs[s] = 0.0
-	_push(hf, hk, _h(s % nx, s / nx, gx, gz), s)
+	gs[ps] = 0.0
+	hf[0] = _h(s % nx, s / nx, gx, gz)
+	hk[0] = ps
+	var hs := 1
 	var cost := PackedFloat64Array([1.0, COST_SOFT, COST_HARD])
 	# Nachbarn in derselben Reihenfolge wie vorher (dz außen -1..1, dx innen -1..1)
-	var ndx := _NDX
-	var ndz := _NDZ
-	var nst := _NSTEP
-	while hk.size() > 0:
-		var u := _pop(hf, hk)
+	var ndx := PackedInt32Array(_NDX)
+	var ndz := PackedInt32Array(_NDZ)
+	var nst := PackedFloat64Array(_NSTEP)
+	var ofs := PackedInt32Array([-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1])
+	while hs > 0:
+		# kleinstes Element entnehmen
+		var u := hk[0]
+		hs -= 1
+		if hs > 0:
+			var lf := hf[hs]
+			var lk := hk[hs]
+			var i := 0
+			while true:
+				var c := 2 * i + 1
+				if c >= hs:
+					break
+				if c + 1 < hs and hf[c + 1] < hf[c]:
+					c += 1
+				if hf[c] >= lf:
+					break
+				hf[i] = hf[c]
+				hk[i] = hk[c]
+				i = c
+			hf[i] = lf
+			hk[i] = lk
 		if done[u] == 1:
 			continue
 		done[u] = 1
-		if u == g:
+		if u == pg:
 			break
-		var ux := u % nx
-		var uz := u / nx
+		var ux := u % w - 1
+		var uz := u / w - 1
 		var gu: float = gs[u]
+		if hs + 8 > cap:
+			cap *= 2
+			hf.resize(cap)
+			hk.resize(cap)
 		for q in 8:
-			var vx: int = ux + ndx[q]
-			var vz: int = uz + ndz[q]
-			if vx < 0 or vz < 0 or vx >= nx or vz >= nz:
-				continue
-			var v := vz * nx + vx
+			var v := u + ofs[q]
 			if done[v] == 1:
 				continue
-			var ng: float = gu + nst[q] * cost[cls[v]]
+			var ng: float = gu + nst[q] * cost[pc[v]]
 			if ng < gs[v] - 1e-5:
 				gs[v] = ng
 				par[v] = u
-				var hx := absi(vx - gx)
-				var hz := absi(vz - gz)
-				_push(hf, hk, ng + (maxi(hx, hz) + 0.41421 * mini(hx, hz)), v)
-	if par[g] < 0 and g != s:
+				var hx := absi(ux + ndx[q] - gx)
+				var hz := absi(uz + ndz[q] - gz)
+				var fv: float = ng + (maxi(hx, hz) + 0.41421 * mini(hx, hz))
+				# einsortieren
+				var i := hs
+				hs += 1
+				while i > 0:
+					var p := (i - 1) >> 1
+					if hf[p] <= fv:
+						break
+					hf[i] = hf[p]
+					hk[i] = hk[p]
+					i = p
+				hf[i] = fv
+				hk[i] = v
+	if par[pg] < 0 and pg != ps:
 		return PackedInt32Array()
 	var out := PackedInt32Array()
-	var c := g
+	var c := pg
 	while c >= 0:
-		out.append(c)
-		if c == s:
+		out.append((c / w - 1) * nx + c % w - 1)
+		if c == ps:
 			break
 		c = par[c]
 	out.reverse()
@@ -451,44 +503,3 @@ static func _h(x: int, z: int, gx: int, gz: int) -> float:
 	var dx := absi(x - gx)
 	var dz := absi(z - gz)
 	return maxi(dx, dz) + 0.41421 * mini(dx, dz)
-
-
-static func _push(hf: PackedFloat32Array, hk: PackedInt32Array, f: float, k: int) -> void:
-	hf.append(f)
-	hk.append(k)
-	var i := hf.size() - 1
-	while i > 0:
-		var p := (i - 1) / 2
-		if hf[p] <= f:
-			break
-		hf[i] = hf[p]
-		hk[i] = hk[p]
-		i = p
-	hf[i] = f
-	hk[i] = k
-
-
-static func _pop(hf: PackedFloat32Array, hk: PackedInt32Array) -> int:
-	var top := hk[0]
-	var lf := hf[hf.size() - 1]
-	var lk := hk[hk.size() - 1]
-	hf.resize(hf.size() - 1)
-	hk.resize(hk.size() - 1)
-	var n := hf.size()
-	if n == 0:
-		return top
-	var i := 0
-	while true:
-		var c := 2 * i + 1
-		if c >= n:
-			break
-		if c + 1 < n and hf[c + 1] < hf[c]:
-			c += 1
-		if hf[c] >= lf:
-			break
-		hf[i] = hf[c]
-		hk[i] = hk[c]
-		i = c
-	hf[i] = lf
-	hk[i] = lk
-	return top

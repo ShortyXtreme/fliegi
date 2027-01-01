@@ -1,5 +1,17 @@
 # Änderungsprotokoll Flugkern
 
+## M4.11 Fehlerbehebung Welt/Leistung (Branch fix-welt-leistung, Prüfung 31.12. M5, M6, L1–L4, Tester M4.10)
+
+- **M5 Wind-Seed:** In der Partie aus dem Partie-Seed (`SimRng.seed_for(&"wind")`, Konfiguration wird dafür vor `_setup_weather` geladen); `--wind_seed` hat Vorrang; außerhalb der Partie weiter zufällig. Folge: Ohne `--seed`/`[m4] seed` ist der Partie-Seed immer 1 – jede Partie beginnt mit demselben Wind.
+- **M6 Wolkenversatz:** Integral der Zuggeschwindigkeit (10-s-Schritte, zwischengespeichert je `Weather.revision`) statt `w(t)·t`. STARK, 1–2 h Spielzeit, 5 Seeds: Zugtempo höchstens 1,0× Wind (vorher 8,6×).
+- **L1** Kniekarte: Rahmen und Hülle nur beim Einblenden, Land 4×/s. **L2** Ehrentafel liest die Chronik nur bei neuer Ehrung. **L3** Alt-HUD-Text nur wenn sichtbar. **L4** `StyleBoxFlat` einmal angelegt (Kompass, Fluginstrumente, HUD-Tafeln, Tastenleiste).
+- **„Rote Flecken“:** Die Blutspritzer (bis 6 Kleckse mit Tropfspur, mitten im Bild, auch in der Außenkamera) sind ersetzt durch einen dunkelroten, ausgefransten Rand, der in ~6 s abklingt; auch der Trefferblitz ist in der Mitte schwächer. „Drastische Darstellung: Aus“ schaltet den Rand ab. Bild: `docs/screens_m4_11_welt/treffer_rand.png`.
+- **Ruckler, Wegsuche:** Lange Bilder im Partie-Lauf (headless, 2-Kern-Rechner) kamen vor allem aus `GroundNav.find_path` des Bodenpersonals (bis 47 ms für Wege um 100 m, auch nur zum Schätzen der Gehzeit). A* ohne Funktionsaufrufe je Zelle und ohne Randprüfungen, Ergebnisse bitgleich (`test_fast_path_identical`). Schlimmster aufgezeichneter Weg 33 → 25 ms; im Lauf höchstes Bild 58–78 → 35 ms. Die restlichen ~23 ms sind weiter die Wegsuche.
+- **Ruckler, Vorwärmen:** Erster Absturz kompilierte 9 Pipelines mitten im Spiel (Blechfetzen 7, verbranntes Wrack 2; gemessen mit Forward+/llvmpipe) – `ShaderWarmup` zeichnet beides vorab, danach 0.
+- **Ursachen-Marken im F8-Bericht:** `FrameProbe.add(Abschnitt, µs)` für Wirtschaftstakt je Phase, Bodenpersonal, Wegsuche, Baumkollision; dazu Physik/Skripte/Zeichnen/GPU-Zeit und neue Knoten, jeweils erst ab Schwellen. `tests/diag/stutter_diag.gd` misst einen Partie-Lauf.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986; echte Flüge in einer Partie hängen jetzt wiederholbar vom Partie-Seed ab.
+- **Tests:** neu `tests/suites/ui/test_m4_11_welt.gd` (5); fast 797/797 grün nach Merge von main.
+
 ## M4.11 Fehlerbehebung Hallen/Schlepper/Kamera (Branch fix-hallen, Prüfung 31.12. S1–S4, M1, M7, Tester M4.10)
 
 - **S1 Torpfeiler:** `HangarService.open_doors` entfernt nur noch die als Torflügel markierten Kollisionsformen (`door_leaf`). Vorher wurden sie an der Breite (5,6 m) erkannt – die Torpfeiler sind genauso breit und verschwanden mit (je 5,6-m-Loch neben dem Tor).

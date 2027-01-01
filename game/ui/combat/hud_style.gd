@@ -55,6 +55,7 @@ static func apply(p: HudPalette) -> void:
 	KEY_FACE = p.key_face; KEY_TEXT = p.key_text; KEY_EDGE = p.key_edge
 	RADIUS = p.corner_radius; HEADING_SPACING = p.heading_spacing
 	_fonts.clear()
+	_panel_sb = null
 
 
 ## Godot-Theme der aktiven Palette (für Control-Knoten), sonst null.
@@ -113,15 +114,19 @@ static func _pick(bold: bool, size: float) -> Font:
 	return display(true) if bold and size >= DISPLAY_MIN_SIZE else font(bold)
 
 
+static var _panel_sb: StyleBoxFlat   # M4.11 (L4): einmal anlegen
+
+
 ## Halbtransparente Tafel mit Messingkante und feiner Innenlinie (Instrumententafel-Anmutung).
 static func draw_panel(ci: CanvasItem, rect: Rect2, _radius := 10.0) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = BG
-	sb.set_corner_radius_all(RADIUS)
-	sb.border_color = BG_EDGE
-	sb.set_border_width_all(1)
-	sb.anti_aliasing = true
-	ci.draw_style_box(sb, rect)
+	if _panel_sb == null:
+		_panel_sb = StyleBoxFlat.new()
+		_panel_sb.bg_color = BG
+		_panel_sb.set_corner_radius_all(RADIUS)
+		_panel_sb.border_color = BG_EDGE
+		_panel_sb.set_border_width_all(1)
+		_panel_sb.anti_aliasing = true
+	ci.draw_style_box(_panel_sb, rect)
 	if rect.size.x > 40 and rect.size.y > 30:
 		var inner := rect.grow(-3)
 		ci.draw_rect(inner, BG_INNER, false, 1.0)

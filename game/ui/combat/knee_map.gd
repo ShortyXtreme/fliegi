@@ -32,6 +32,8 @@ const LEATHER_DARK := Color(0.22, 0.13, 0.07)
 const BRASS := Color(0.78, 0.62, 0.30)
 const GREASE := Color(0.80, 0.18, 0.10, 0.9)
 const TILT_DEG := -1.6
+## M4.11 (L1): Neuzeichnen der Karte (Land, Zeichen, Standort) je Sekunde; Rahmen und Hülle nur beim Einblenden.
+const LAND_HZ := 4.0
 
 var nation_id: int = Nations.BLUE
 var view: NationView = null
@@ -46,6 +48,8 @@ var sleeve: Control
 var _roads: Array[Dictionary] = []   # RoadShape.map_lines (Sim x/z), geglättet wie in der Welt
 var _waters: Array = []      # [[PackedVector2Array, Breite], …]
 var _roads_for: TerrainData = null
+var _land_t := 0.0
+var _own_shown := false
 
 
 func _init() -> void:
@@ -199,12 +203,20 @@ func _build_roads() -> void:
 
 # --- Bild -----------------------------------------------------------------------------------------
 
-func _process(_dt: float) -> void:
-	if visible:
-		now_s = SimClock.now_s()
-		queue_redraw()
+func _process(dt: float) -> void:
+	if not visible:
+		_land_t = 0.0
+		return
+	# Godot zeichnet beim Einblenden selbst neu; danach bleiben Rahmen und Hülle gespeichert.
+	now_s = SimClock.now_s()
+	_land_t -= dt
+	if _land_t <= 0.0:
+		_land_t = maxf(_land_t + 1.0 / LAND_HZ, 0.0)
 		_land.queue_redraw()
-		sleeve.queue_redraw()
+	var own := shows_own_position()
+	if own != _own_shown:      # Kopfzeile nennt die eigene Position
+		_own_shown = own
+		queue_redraw()
 
 
 func _draw() -> void:

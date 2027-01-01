@@ -251,24 +251,26 @@ func _process(dt: float) -> void:
 	hit_debug.own = aircraft
 	hit_sound.own = aircraft
 	var t := aircraft.telemetry()
-	var thr := player.throttle if player else t.throttle_actual
-	var flaps := int(round(aircraft.pilot_seat.intent.flaps * 100.0))
-	var stall_aoa_deg := rad_to_deg(t.stall_aoa)
-	_info.text = "%s  [%s]\nFahrt   %4.0f km/h IAS\nHöhe    %4.0f m  (Grund %4.0f m)\nSteigen %+5.1f m/s\nGas     %3.0f %%   Klappen %d %%\nFahrwerk %s\nAnstellw. %+5.1f°  (Abriss ~%.0f°)\nG       %4.1f\nModus   %s%s\nKamera  %s\nFPS     %d" % [
-		aircraft.data.display_name, VERSION,
-		t.ias * 3.6, t.altitude, t.height_agl, t.climb_rate,
-		thr * 100.0, flaps, gear_text(t),
-		rad_to_deg(t.aoa) if t.airspeed > 10.0 else 0.0, stall_aoa_deg, t.g_load,
-		FlightAssist.MODE_NAMES[aircraft.assist_mode],
-		" + Maus-Ziel" if player and player.mouse_aim_active() else "",
-		CameraRig.MODE_NAMES[camera_rig.mode] if camera_rig else "-",
-		Engine.get_frames_per_second()]
-	if FlightPanel.show_parking_brake(player, t):
-		_info.text += "\nPARKBREMSE (Gas > 10 % oder B löst)"
-	elif aircraft.pilot_seat.intent.brakes > 0.1:
-		_info.text += "\nBREMSE"
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		_info.text += "\n(Linksklick: Maus fangen)"
+	# M4.11 (L3): ausgeblendeten Text nicht jedes Bild formatieren
+	if _info.is_visible_in_tree():
+		var thr := player.throttle if player else t.throttle_actual
+		var flaps := int(round(aircraft.pilot_seat.intent.flaps * 100.0))
+		var stall_aoa_deg := rad_to_deg(t.stall_aoa)
+		_info.text = "%s  [%s]\nFahrt   %4.0f km/h IAS\nHöhe    %4.0f m  (Grund %4.0f m)\nSteigen %+5.1f m/s\nGas     %3.0f %%   Klappen %d %%\nFahrwerk %s\nAnstellw. %+5.1f°  (Abriss ~%.0f°)\nG       %4.1f\nModus   %s%s\nKamera  %s\nFPS     %d" % [
+			aircraft.data.display_name, VERSION,
+			t.ias * 3.6, t.altitude, t.height_agl, t.climb_rate,
+			thr * 100.0, flaps, gear_text(t),
+			rad_to_deg(t.aoa) if t.airspeed > 10.0 else 0.0, stall_aoa_deg, t.g_load,
+			FlightAssist.MODE_NAMES[aircraft.assist_mode],
+			" + Maus-Ziel" if player and player.mouse_aim_active() else "",
+			CameraRig.MODE_NAMES[camera_rig.mode] if camera_rig else "-",
+			Engine.get_frames_per_second()]
+		if FlightPanel.show_parking_brake(player, t):
+			_info.text += "\nPARKBREMSE (Gas > 10 % oder B löst)"
+		elif aircraft.pilot_seat.intent.brakes > 0.1:
+			_info.text += "\nBREMSE"
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			_info.text += "\n(Linksklick: Maus fangen)"
 	# Stall-Warnung: ab FlightModel.BUFFET_ONSET (1,5°) vor dem Abriss, Ton progressiv
 	_warn_t += dt
 	var near_stall := not t.on_ground and t.airspeed > 10.0 \

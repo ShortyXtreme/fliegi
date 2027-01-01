@@ -151,18 +151,22 @@ func _spec_w(e: Array) -> float:
 	return KeyGlyphs.spec_width(s, CAP_H, _spec_pad(e))
 
 
+var _sb: StyleBoxFlat
+
+
 func _draw() -> void:
 	if entries.is_empty():
 		return
 	var w := bar_width()
 	var x := -w * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(HudStyle.BG, HudStyle.BG.a * 0.85)
-	sb.set_corner_radius_all(int(H * 0.5))
-	sb.border_color = Color(HudStyle.BG_EDGE, HudStyle.BG_EDGE.a * 0.8)
-	sb.set_border_width_all(1)
-	sb.anti_aliasing = true
-	draw_style_box(sb, Rect2(x, -H * 0.5, w, H))
+	if _sb == null:   # M4.11 (L4): einmal anlegen
+		_sb = StyleBoxFlat.new()
+		_sb.bg_color = Color(HudStyle.BG, HudStyle.BG.a * 0.85)
+		_sb.set_corner_radius_all(int(H * 0.5))
+		_sb.border_color = Color(HudStyle.BG_EDGE, HudStyle.BG_EDGE.a * 0.8)
+		_sb.set_border_width_all(1)
+		_sb.anti_aliasing = true
+	draw_style_box(_sb, Rect2(x, -H * 0.5, w, H))
 	x += 16.0
 	for e in entries:
 		var s := _spec(e)

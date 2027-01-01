@@ -63,6 +63,8 @@ const THERMAL_LEVEL := [0.0, 1.0, 0.9, 0.75]
 const THERMAL_CELL := 1700.0
 const THERMAL_LIFE := 1100.0
 
+## M4.11: zählt jedes setup()/set_steady() (Zwischenspeicher, z. B. CloudWeatherMap.drift)
+static var revision := 0
 static var level: int = Level.AUS
 static var seed_value := 0
 ## Grundwind: Richtung „woher“ (Grad) und Stärke (m/s, 10 m über Gras) zu Beginn
@@ -113,6 +115,7 @@ static func setup(lvl: int, s: int) -> void:
 	level = clampi(lvl, 0, LEVELS.size() - 1)
 	seed_value = s
 	steady = false
+	revision += 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(s) ^ 0x5eed
 	base_from_deg = rng.randf_range(-DIR_SECTOR, DIR_SECTOR)
@@ -161,6 +164,7 @@ static func set_steady(from_deg: float, speed: float) -> void:
 	base_speed = speed
 	steady = true
 	front_time = INF
+	revision += 1
 
 
 static func enabled() -> bool:

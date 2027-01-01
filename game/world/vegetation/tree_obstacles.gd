@@ -80,6 +80,7 @@ func _physics_process(_dt: float) -> void:
 	last_usec = Time.get_ticks_usec() - t0
 	max_usec = maxi(max_usec, last_usec)
 	sum_usec += last_usec
+	FrameProbe.add("Baumkollision", last_usec)
 	ticks += 1
 
 

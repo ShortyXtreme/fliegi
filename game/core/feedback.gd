@@ -106,6 +106,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	FrameProbe.attach(get_tree())   # M4.11: Zeitanteile je Bild für die Ursache der Spitzen
 	_match_start_ms = Time.get_ticks_msec()
 	_last_us = Time.get_ticks_usec()
 
