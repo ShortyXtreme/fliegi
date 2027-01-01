@@ -50,6 +50,7 @@ static func build(view: NationView, holder: bool, ui: Dictionary) -> Dictionary:
 	var home := Briefing._home(view)
 	var af := _airfield(n, home)
 	var origin: Vector3 = af.get("center", home)
+	var base := origin                  # Bezug für die Zuordnung nach Entfernung (bleibt der Platz)
 	var groups := {}
 	for s in ne.structures:
 		if s.def == null:
@@ -68,7 +69,7 @@ static func build(view: NationView, holder: bool, ui: Dictionary) -> Dictionary:
 		var sum := Vector3.ZERO
 		var cnt := 0
 		for s in ne.structures:
-			if s.def != null and _group_of(s.site_id, s.position, origin) == group:
+			if s.def != null and _group_of(s.site_id, s.position, base) == group:
 				sum += s.position
 				cnt += 1
 		origin = sum / cnt if cnt > 0 else origin
@@ -93,7 +94,7 @@ static func build(view: NationView, holder: bool, ui: Dictionary) -> Dictionary:
 				by_site[String(o.site_id)] = e
 	var rmax := 300.0
 	for s in ne.structures:
-		if s.def == null or _group_of(s.site_id, s.position, origin) != group:
+		if s.def == null or _group_of(s.site_id, s.position, base) != group:
 			continue
 		var rel := s.position - origin
 		rmax = maxf(rmax, Vector2(rel.x, rel.z).length() + 60.0)
@@ -110,7 +111,7 @@ static func build(view: NationView, holder: bool, ui: Dictionary) -> Dictionary:
 		var nr := 0
 		for site in eco.sites_of(&"build_slot", n):
 			var rel: Vector3 = (site.pos as Vector3) - origin
-			if _group_of(StringName(site.id), site.pos, origin) != group:
+			if _group_of(StringName(site.id), site.pos, base) != group:
 				continue
 			nr += 1
 			rmax = maxf(rmax, Vector2(rel.x, rel.z).length() + 60.0)
