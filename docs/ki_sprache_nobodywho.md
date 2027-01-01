@@ -163,3 +163,44 @@ Kein K.-o.-Grund für einen **Prototyp**. Für eine **Auslieferung** gibt es zwe
    CPU-Rechner machen, bevor die Einstellung im Menü sichtbar wird.
 
 Prototyp-Umsetzung und Messwerte: §7.
+
+## 7. Prototyp (Phase 2)
+
+| Datei | Aufgabe |
+|---|---|
+| `game/ai/crewmates/crew_voice.gd` | Adapter `CrewVoice`: `rephrase()` (Zeitlimit 2,5 s, höchstens eine wartende Anfrage, gleiche Zeile nur einmal), `shown()` für Sprechzettel, `sanitize()`, `parse_command()`; `ensure()` legt den Knoten nur bei „An“ an |
+| `game/ai/crewmates/crew_voice_backend.gd` | Schnittstelle (nur Text) |
+| `game/ai/crewmates/crew_voice_nobodywho.gd` | echtes Plugin: Ordnersuche, `load_extension`, nur lokale `.gguf`, `n_ctx` 1024, Regex-Zwang `LINE_REGEX`, JSON-Schema für Befehle |
+| `game/ai/crewmates/crew_voice_mock.gd` | Attrappen-Modell für Tests |
+| `game/ai/crewmates/crew_voice_commands.gd` | Stichwörter → fester Befehl, Prüfung gegen angebotene Optionen |
+| `game/ui/crewmates/crew_talk_menu.gd` | Texteingabe „Befehl in eigenen Worten“ (nur bei „An“) |
+| `game/ui/crewmates/crew_figures.gd`, `game/world/match/match_setup.gd` | Sprechzettel/Funkzeile über `CrewVoice` (bei Aus unverändert) |
+| `game/ui/menu/game_settings.gd` | `[ki] ki_sprache` aus/an, Standard aus; `--ki_sprache=an` zum Testen |
+| `game/tools/ki_sprache_probe.gd` | Messung mit echtem Plugin + Modell |
+| `game/addons/nobodywho/` | Lizenz, `.gdextension`-Vorlage, Anleitung (keine Binärdateien) |
+
+**Messwerte hier (2-Kern-Rechner, Linux, headless, CPU):**
+
+- Plugin laden (`load_extension`): **53 ms**; Klassen registriert; im Spielprojekt über `CrewVoiceNobodyWho` ebenfalls
+  geladen („NobodyWho Godot version: 14.0.0“).
+- Fehlendes oder kaputtes Modell: sauberer Rückfall („kein lokales Modell“ bzw. „not a gguf file“), kein Absturz.
+- **Antwortzeit mit Modell: nicht gemessen** (Modell-Host gesperrt). Nachholen mit
+  `godot --headless --path game --script res://tools/ki_sprache_probe.gd -- --ki_sprache_dir=<ordner> --ki_sprache_cpu`.
+
+**Offen im Prototyp:** Funkbefehle (RadioPanel) noch nicht an `parse_command` angeschlossen (Funktion ist
+generisch); Einstellung steht im Menü, obwohl der Download fehlt (Vorschlag: erst zeigen, wenn `ki_sprache/`
+gefunden wird); GPU-Abschaltung nach freiem VRAM noch nicht automatisch (nur `--ki_sprache_cpu`); Vulkan-
+Nebenbetrieb mit unserem Renderer nicht geprüft (kein GPU-Rechner hier).
+
+## 8. Empfehlung
+
+**Einbauen: ja – als optionales Zusatzpaket, noch nicht im Standardspiel.** Bedingungen:
+
+1. Eigener Plugin-Build ohne `kokoro` (kein GPL-3), Drittlizenz-Liste erzeugen, EUPL-Hinweise + Quellverweis im
+   Spiel und im Download; EULA-Ausnahme für Drittkomponenten.
+2. Host `huggingface.co` (+ CDN) freigeben, Modell laden, auf GTX 1660 (Vulkan, Grafik „Mittel“, volumetrische
+   Wolken an/aus) und einem 4–6-Kern-Rechner ohne GPU messen: Ziel ≤ 1 s Antwort, ≤ 1,5 GB VRAM, keine
+   Bildrate-Einbrüche > 2 ms. Erst danach die Einstellung sichtbar machen.
+3. Deutsche Qualität am echten Modell prüfen (Sprechproben der PO); fällt sie bei 1.5B zu schwach aus, lieber
+   beim Textbaustein-Ansatz bleiben und das Modell nur offline zum Schreiben neuer Zeilen-Varianten nutzen.
+4. Entscheidungen bleiben beim Rollen-KI/CrewRoster; Mehrspieler: nur lokale Anzeige, Befehle über ServerRequests.
