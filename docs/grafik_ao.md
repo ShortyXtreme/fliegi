@@ -32,7 +32,8 @@ Die Feinheiten aus den Fugen hängen teils am „Oberflächen-Relief“.
 **c) Kontaktschatten** (`contact_shadow.gd`/`.gdshader`, durchsichtige Flächen, ohne Tiefenpuffer): Flugzeug (je Rad,
 Rumpf, Flügel; folgt der Maschine, in der Luft aus), Wagen und Schlepper (samt Rädern), Bodenpersonal, Fässer,
 Kisten, Reifenstapel, Bänke, Möbel im Anbau, nahe Bäume (Stammfuß), Sockel von Halle, Schuppen, Wirtschafts-
-gebäuden, Tanklager und Bunker. Ausblendung 60–150 m.
+gebäuden, Tanklager und Bunker. Ausblendung 60–150 m. Flecken
+fahrbarer Dinge liegen 8 cm über dem Fußpunkt, damit Hallenboden und Vorfeld sie nicht verdecken.
 
 **d) Innenräume:** Streifen in den Raumkanten des Anbaus (Boden, Decke, senkrechte Ecken, Balken) und in der Halle
 (Sockel, Torpfeiler, Bogenkante an den Stirnwänden). **LightmapGI verworfen:** Halle und Anbau entstehen zur

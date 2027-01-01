@@ -45,9 +45,12 @@ static func build(id: StringName, fp: Vector3, seed_: int) -> Dictionary:
 				var size := Vector2(fp.x, width) if along_x else Vector2(width, fp.z)
 				# Fenster nur an den Außenwänden der äußeren Schiffe (Vorderseite +v, Rückseite -v)
 				_house(s, c, size, fp.y * (1.0 if n == 1 else 0.92), i == n - 1, i == 0)
-	var out := {bases = s.bases}   # Grafik „AO“: Grundflächen [Mitte, halbe Maße] für den Sockelschatten
+	var out := {}
 	for k in [&"walls", &"roof"]:
 		out[k] = (s[k] as SurfaceTool).commit()
+	# Grafik „AO“: Grundflächen [Mitte, halbe Maße] der Häuser für den Sockelschatten
+	if out.walls != null:
+		(out.walls as ArrayMesh).set_meta("bases", s.bases)
 	var trim := (s.glass as SurfaceTool).commit()
 	if trim == null:
 		trim = ArrayMesh.new()

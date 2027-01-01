@@ -8,6 +8,9 @@ extends Node3D
 const LIFT_FULL := 0.15
 const LIFT_NONE := 1.2
 const MAX_DISTANCE := 150.0
+## Über dem Gelände: Hallenboden und Vorfeld liegen sichtbar bis 7,5 cm höher als das Gelände, auf dem die
+## Räder rechnen – darunter wäre der Fleck dort unsichtbar.
+const Y := ContactShadow.FLOOR_CLEARANCE
 
 var aircraft: Node3D
 var _wheels: Array = []     # [MeshInstance3D, Fleck]
@@ -67,7 +70,7 @@ func update() -> void:
 		var up := clampf((p.y - ground) / 0.35, 0.0, 1.0)
 		b.visible = up < 0.99 and (_wheels[i][0] as MeshInstance3D).is_visible_in_tree()
 		b.global_transform = Transform3D(flat.scaled_local(Vector3.ONE * (1.0 - 0.6 * up) * k),
-				Vector3(p.x, ground + 0.012, p.z))
-	var at := Vector3(pos.x, ground + 0.008, pos.z)
+				Vector3(p.x, ground + Y + 0.004, p.z))
+	var at := Vector3(pos.x, ground + Y, pos.z)
 	_body.global_transform = Transform3D(flat.scaled_local(Vector3.ONE * k), at - fwd.slide(Vector3.UP) * 1.4)
 	_wings.global_transform = Transform3D(flat.scaled_local(Vector3.ONE * k), at - fwd.slide(Vector3.UP) * 0.3)

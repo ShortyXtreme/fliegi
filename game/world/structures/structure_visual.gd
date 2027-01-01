@@ -249,9 +249,9 @@ func _build_model() -> void:
 	trim.visibility_range_end = BuildingMesh.TRIM_RANGE
 	if ContactShadow.enabled():
 		var st := ContactShadow.begin()   # Grafik „Ambient Occlusion“: Sockel
-		for b in meshes.bases:
+		for b in (meshes.walls as Mesh).get_meta("bases", []) if meshes.walls != null else []:
 			ContactShadow.add_ring(st, (b[0] as Vector3) + Vector3(0, 0.04, 0), b[1], 1.1)
-		ContactShadow.commit(_model, st, 0.5)
+		ContactShadow.commit(_model, st, 0.4)
 	var production := d != null and d.category == StructureDef.Category.PRODUCTION
 	if at_airfield() and GroundTextures.effective_level() != GroundTextures.Level.NIEDRIG:
 		# M4.1: am Platz Bretterschuppen wie Flugleitung/Schuppen (AirfieldDressing) statt Farbquader

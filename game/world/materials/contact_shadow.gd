@@ -8,6 +8,8 @@ const SHADER := preload("res://world/materials/contact_shadow.gdshader")
 enum Shape { BOX, ELLIPSE, EDGE }
 ## Mit Bildschirm-AO (Forward+) liegt in den Ecken schon SSAO: Flächen etwas schwächer (nicht doppelt).
 const WITH_SSAO := 0.8
+## Höhe der Flecken fahrbarer Dinge über ihrem Fußpunkt (über Hallenboden 7,5 cm und Vorfeld 6 cm).
+const FLOOR_CLEARANCE := 0.082
 
 static var on := true
 static var with_ssao := false
