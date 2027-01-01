@@ -2539,6 +2539,8 @@ const VNAV_RETRY_S := 1.5
 const VNAV_CRUMBS := 80
 const VNAV_STUCK_S := 25.0
 var _vstuck_t := 0.0
+const VNAV_TOW_WAIT_S := 90.0
+var _vtow_wait := 0.0
 ## Diagnose: wer gerade blockiert („“ = frei).
 var vnav_block := ""
 var _vplan: VehiclePlanner = null
@@ -2623,6 +2625,7 @@ func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
 		_vleg = leg
 		_vfail = 0
 		_vreplans = 0
+		_vtow_wait = 0.0
 		_vcrumbs = PackedFloat32Array()
 	if _vdrv == null:
 		if _vretry_t > 0.0:
@@ -2660,6 +2663,11 @@ func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
 				return
 			_vretreat_from = null
 			_vretry_t = VNAV_RETRY_S
+			return
+		if not GroundTraffic.tow_boxes([]).is_empty() and _vtow_wait < VNAV_TOW_WAIT_S:
+			# ein Schleppweg liegt quer: warten, bis er frei ist (zählt nicht als Fehlschlag)
+			_vtow_wait += VNAV_RETRY_S * 2.0
+			_vretry_t = VNAV_RETRY_S * 2.0
 			return
 		_vfail += 1
 		if _vfail >= 3:

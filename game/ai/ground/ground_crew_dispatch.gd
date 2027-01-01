@@ -139,10 +139,14 @@ func spot_local(a: Node3D, cart: bool):
 	var tz := cap.z - TRUCK_AHEAD
 	if not cart:
 		return Vector2(truck_side * SPOT_SIDE, tz)
+	# M4.13 (Dauerlauf): nicht mehr auf der Spurseite – dort liegt seit M4.9 die Schleppspur der Hallen (11 m neben den
+	# Plätzen); ein Munitionswagen dort hielt jede vorbeigeschleppte Maschine auf. Jetzt auf der abgewandten Seite, steht
+	# der Tankwagen auch dort, mit SPOT_GAP dahinter.
+	var cart_side := -lane_side
 	var cz := SPOT_CART_BACK
-	if truck_side == lane_side:
-		cz = maxf(cz, tz + TRUCK_LEN * 0.5 + CART_LEN * 0.5 + SPOT_GAP)
-	return Vector2(lane_side * SPOT_SIDE, cz)
+	if truck_side == cart_side:
+		cz = maxf(cz, tz + TRUCK_LEN * 0.5 + CART_LEN * 0.5 + SPOT_GAP + 2.0)
+	return Vector2(cart_side * SPOT_SIDE, cz)
 
 
 ## Seite der Fahrspur im Flugzeug-System (+1 = rechts, +X).
