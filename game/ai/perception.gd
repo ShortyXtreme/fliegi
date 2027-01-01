@@ -44,6 +44,8 @@ class Contact:
 	var seen_flags := 0
 	var seen_plume := 0.0
 	var doomed_time := 0.0
+	## M4.11 M4: fester Einschätz-Takt aus der Entitäts-Id des Ziels (früher get_instance_id → je Lauf anders).
+	var phase := 0
 	var _ring_pos := PackedVector3Array()
 	var _ring_vel := PackedVector3Array()
 	var _n := 0
@@ -156,6 +158,7 @@ func update(dt: float) -> void:
 		var c: Contact = contacts.get(n)
 		if c == null:
 			c = Contact.new(n)
+			c.phase = assess_phase(n)
 			contacts[n] = c
 		var v: Vector3 = n.get("linear_velocity") if n is RigidBody3D else Vector3.ZERO
 		c.push(n.global_position, v)
@@ -164,7 +167,7 @@ func update(dt: float) -> void:
 			c.lost_time = 0.0
 			if c.visible_time >= reaction_time:
 				c.known = true
-			if (_ticks + c.get_instance_id()) % ASSESS_TICKS == 0:
+			if (_ticks + c.phase) % ASSESS_TICKS == 0:
 				_assess(c, n)
 		else:
 			c.visible_time = 0.0
@@ -178,6 +181,12 @@ func update(dt: float) -> void:
 	for n in contacts.keys():
 		if not seen.has(n):
 			contacts.erase(n)
+
+
+## M4.11 M4: deterministische Phase des Einschätz-Takts: Entitäts-Id des Ziels (Flugzeug/Boden), sonst 0.
+static func assess_phase(n: Object) -> int:
+	var id = n.get("entity_id") if n != null else null
+	return absi(int(id)) % ASSESS_TICKS if id is int else 0
 
 
 ## Sichtbaren Schaden einschätzen (nur sichtbare Hinweise, siehe DamageModel.observed_flags).

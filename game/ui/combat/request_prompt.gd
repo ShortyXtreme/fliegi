@@ -34,7 +34,11 @@ func current_request() -> RequestBus.Request:
 ## Kurzbefehl: älteste Anfrage beantworten. Rückgabe: beantwortet.
 func answer(choice: StringName) -> bool:
 	var r := current_request()
-	return r != null and RequestBus.current.answer(r.id, choice, peer)
+	if r == null:
+		return false
+	# M4.11 M10: offline/Server direkt, Client per RPC (der Server prüft, ob der Absender antworten darf)
+	var res := ServerRequests.request_answer(peer, r.id, choice)
+	return res == RoleService.Result.OK or res == ServerRequests.PENDING
 
 
 ## Worum es geht („Begleitschutz für Kolonne 2“).

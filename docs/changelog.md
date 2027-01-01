@@ -1,5 +1,35 @@
 # Änderungsprotokoll Flugkern
 
+## M4.11 Fehlerbehebung Hallen/Schlepper/Kamera (Branch fix-hallen, Prüfung 31.12. S1–S4, M1, M7, Tester M4.10)
+
+- **S1 Torpfeiler:** `HangarService.open_doors` entfernt nur noch die als Torflügel markierten Kollisionsformen (`door_leaf`). Vorher wurden sie an der Breite (5,6 m) erkannt – die Torpfeiler sind genauso breit und verschwanden mit (je 5,6-m-Loch neben dem Tor).
+- **S2 Hallen-Kollision als Bogen** (`AirfieldOps.build_hangar_collision`): Seiten und Dach als Plattenkette entlang `HangarDressing.ARCH` (Außenfläche = Bogen, 0,4 m nach innen), Rückwand, Torpfeiler und Sturz als Streifen bis zur Bogenhöhe (`arch_outer`), Anbau-Tür über `add_back_wall`. Außen keine unsichtbaren Wände mehr über dem flachen Bogenfuß; innen hält die Dachhaut (Kamera tritt nicht mehr hindurch – „kann in Wand schauen“).
+- **M7 Kameras:** `CameraRig.clear_view` rückt nur bis vor den Treffer (vorher hob der Mindestabstand 2 m die Kamera hinter nahe Wände), Kugelradius ≥ halbe Nahebenen-Diagonale (`ARM_RADIUS` 0,55, `arm_radius()` rechnet mit Sichtfeld/Seitenverhältnis), Absturz- und Fallschirmkamera mit Gebäudeprüfung. `CrewCamera` ebenso ohne Mindestabstand hinter dem Treffer.
+- **S3 Schlepper bleibt nicht mehr hängen:** Heimweg über Wegpunkte auf der Schleppspur (ein Stück geradeaus, auf die Spur, Spur zurück bis vor die Halle, Stellplatz) statt Luftlinie durch die eben abgestellte Maschine; ein neuer Auftrag während der Heimfahrt übernimmt den Restweg; Anfahrt zum Hineinschleppen über die Spur. Rückfall nach `TowTug.FALLBACK_WAITS` (180) Wartezyklen in Folge: Wegpunkt überspringen bzw. an den Stellplatz/Haken.
+- **S4 Wagen als Hindernis:** `HangarGeometry.vehicle_rects/aircraft_vehicle_hit` (Tank-/Munitionswagen, Schlepper). Die geschleppte (kinematische) Maschine wartet vor Wagen und Maschinen (`tow_pose_free`), Schieben von Hand (`pose_free`), Schlepper (`path_clear`), `SpawnManager.spot_free` (≥ 2 m zum Grundriss) und `_ground_bodies` berücksichtigen Fahrzeuge; Schlepper als Hindernis der Wegsuche.
+- **M1 Schlepp-RPC:** `_rpc_tow` prüft die Nation des echten Absenders (Figur, Sitz oder Rolle – `HangarService.peer_nation`) und weist ab, wenn ein anderer Mensch im Pilotensitz sitzt (`tow_permission`).
+- **Tester „Flugzeug in Tanker“:** Wagen-Stellplätze und Personal 4,5 m weiter westlich (`AirfieldLayout.make_default`, Daten neu erzeugt). Die Schleppspur überstrich mit der Tragfläche die Wälle der Splitterschutz-Buchten und kam den Wagen auf 0,5 m nahe; jetzt ≥ 2,9 m. Karte mit `build_terrain.gd -- --nur-karte` neu beplant: nur die vier Revetment-Standorte verschoben, Höhen und Straßen bitgleich. Halteplätze beim Abfertigen ≥ 2 m zur Flügelspitze (Test).
+- **Tester „Typ sitzt im Schlepper“:** Schlepper neu gebaut (Ackerschlepper-Bauart: Haube mit Grill und Scheinwerfern, große Hinterräder mit Kotflügeln, Trittblech, Sitz auf Pfosten, schräge Lenksäule, Zugmaul), Fahrer mit der Hüfte auf dem Sitz, Füße auf dem Trittblech, Hände am Lenkrad.
+- **Tester „gelbes Ding“:** Der Schleppgriff zeigte das Standard-Teil eines `CarryItem` (gelber Zylinder) – jetzt ohne eigenes Teil, sichtbar ist eine eiserne Spornrad-Deichsel mit Quergriff von der Hand zum Spornrad, Zieh-Haltung wie beim Schlauch. Der „graue Kreis um die Figur“ war der glänzende Ölfleck (Scheibe r 0,9 m) unter dem Stellplatz.
+- **Tester „Stellplatz-Markierungen wirken wie Fehler“:** statt roter Platten, rotem Kreis und loser schwarzer Klötze gelbe Haltebalken vor den Haupträdern, Querstrich am Spornrad, Radkeile paarweise neben dem Rahmen; Ölflecken als matte, unregelmäßige Gruppen.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986.
+- **Tests:** `test_hangars` +7 (`test_hall_collision_arch`, `test_several_tows_in_a_row` ohne `tug.park()`, `test_tug_fallback_when_blocked`, `test_tow_and_push_respect_vehicles`, `test_tow_rpc_checks_sender`, `test_vehicles_park_clear_of_tow_paths`; vorhandene Tests ohne `tug.park()`), neu `tests/suites/world/test_camera_walls_m4_11.gd` (3). Gegen den alten Stand rot: Bogen/Pfeiler, Kamera hinter Wand, Absturz-/Fallschirmkamera, mehrere Aufträge (Schlepper wartete 3.899 Zyklen), Wagen neben der Schleppspur.
+- **Bilder:** `docs/screens_fix/fix_1…6_*.png` (`tools/screenshot_fix_hallen.gd`).
+## M4.11 Fehlerbehebung KI/Karriere/Mehrspieler (Branch fix-ki-netz, `docs/pruefung_gesamt_31_12.md`)
+
+- **K1 Kolonnen-Endlosschleife:** Wurde die Brücke unter einer fahrenden Kolonne gesperrt, plante `_drive` auf der gesperrten laufenden Kante endlos um (Umkehr-Route beginnt mit derselben Kante) – Server/Spiel fror ein. Jetzt merkt sich die Kolonne die Kante, von der sie herunterfährt (`Convoy.escape_edge`, nur Laufzeit, nicht im Hash), fährt sie zu Ende und pendelt bei weiteren Umplanungen (andere Brücke, `resume`) nicht hin und her. `_drive` hat eine Schleifenbegrenzung (Kanten + 8 Durchläufe, höchstens 2 Umplanungen je Schritt).
+- **S5:** Gefangener Spieler bekommt beim Neustart einen Nachfolger („II“) mit neuer Akte (`CareerService.on_respawned`).
+- **S6:** Tod bei harter Fallschirmlandung wird verbucht: gefallen, Fall geschlossen, Ersatz von der Schule, Ehrentafel (`CareerService._resolve`).
+- **S7:** `EntityIds.reset()` und `Aircraft._next_entity_id = 1` beim Partiestart (`Game._ready`) und bei der Rückkehr ins Menü (`AppShutdown.reset_session`) – die zweite Partie einer Sitzung hat dieselben Ids wie die erste.
+- **M2/M3 Waffenstillstand:** Annahme nur bei echtem, offenem Angebot des Gegners; `accept_from` von Menschen (Peers) wird verworfen. Tagt die Gegennation gerade, wird das Angebot nach ihrem Beschluss vorgelegt statt still verloren.
+- **M4:** Einschätz-Takt der Kampf-KI (`AIPerception`) aus der Entitäts-Id des Ziels statt `get_instance_id()`.
+- **M8/M9 Personal:** Ein Pilot fliegt nie zwei Maschinen; die Melder-Vertretung bleibt bei Verlust/Vermisstsein des Rolleninhabers bestehen und endet sauber, sobald er zurück bzw. der Ersatz angekommen ist (`CrewRoster._deputy_check`).
+- **M10–M13 Mehrspieler:** Funk-Anfragen beantworten (`RequestPrompt` → Funkgerät, HUD-Tasten), Funk-Rollenbefehle Kanal 5–8 (`RadioRoleAdapter`: Client leitet an den Server, der baut, fragt den Menschen am Tisch oder lässt die KI handeln), Übergabezettel (`PegBoardVisual`) und Übernehmen/Abgeben am Planungstisch (`StrategyMap.toggle_take`) laufen über `ServerRequests` (neu: `request_answer`, `radio_role`, `handover`, `toggle_role`; 4 RPCs). Der Server prüft den echten Absender (`may_answer`: Rolleninhaber bzw. Mensch der Nation bzw. angesprochener Spieler; Funk nur von Menschen der Nation, Maschine nur die eigene).
+- **M14 Lagetisch:** Controller-Fokus auf dem Vordruck überlebt den Neuaufbau der Mappe (Abstimmung alle 5 s, Stempel) – gleiche Beschriftung, sonst gleiche Stelle (wie `WorkplacePanel._restore_focus`).
+- **Eingefrorene Datei:** `core/app_shutdown.gd` (zwei Zeilen in `reset_session`, Vermerk `docs/m4_vertrag.md` §15).
+- **Partie-Hash:** ändert sich durch M4 (anderer, jetzt fester Einschätz-Takt – vorher hing er an Objekt-Ids und damit an der Erzeugungsreihenfolge im Prozess) und durch S7 nur ab der zweiten Partie einer Sitzung (vorher verschobene Ids). K1, M8/M9 ändern ihn nur in Lagen, die vorher fehlerhaft waren. Determinismus-Tests vergleichen zwei Läufe miteinander (keine gespeicherten Hashwerte) und bleiben unverändert.
+- **Tests (12 neu, je vorher rot, nachher grün):** `test_bridge_blocked_under_convoy`, `test_resume_on_blocked_edge` (vorher: Lauf hängt, 60-s-Zeitlimit), `test_captured_player_successor`, `test_hard_chute_landing_kia`, `test_second_match_same_ids`, `test_ceasefire_accept_needs_offer_m4_11`, `test_ceasefire_offer_waits_for_session_m4_11`, `test_perception_assess_phase_deterministic`, `test_pilot_not_two_aircraft_m4_11`, `test_deputy_held_until_replacement_m4_11`, `test_server_requests_ui_paths_m4_11`, `test_table3d_focus_survives_refresh_m4_11`. Angepasst: `test_server_requests_m4_8` (14 RPCs). Suite fast 781/783 (rot nur die wackelnden Zeitmess-Tests `test_perf_75min`, `test_query_cost` unter Last – einzeln grün); slow `test_match_full_twice_deterministic` und `test_stage_a_hash_with_without_crew` grün.
+
 ## Grafik: prozedurales Rauschen (Branch grafik-noise, PO-Wunsch 31.12.)
 
 Gegen die sichtbare Texturwiederholung am Boden. Nur Shader, keine neuen Dateien, keine CPU-Kosten je Bild.
@@ -486,7 +516,6 @@ Offene Punkte aus `docs/pruefung_flugphysik.md`, `pruefung_waffen_schaden.md`, `
 
 ### Build
 - Import-Einstellungen der Platz-/Figur-Texturen (`assets/ground/*.png.import`) jetzt versioniert; ein frischer Checkout lieferte sonst 40,8 MB. Flugkern.pck 30.478.340 Byte (29,1 MiB), Flugkern.exe unverändert.
-
 
 ## M3 „Bodenbetrieb“ (02.11.2026)
 

@@ -333,9 +333,7 @@ func career_away(nation: int, pid: int, now: float) -> void:
 	var p := get_person(nation, pid)
 	if p == null or p.status == Persona.Status.LOST:
 		return
-	if p.flying_aircraft != 0:
-		p.flying_aircraft = 0
-		_release_deputy(p, now, false)
+	p.flying_aircraft = 0     # M4.11 M9: Vertretung bleibt, bis der Inhaber zurück bzw. Ersatz da ist (_deputy_check)
 	p.status = Persona.Status.AWAY
 	_put(p, CrewMind.ACT_AWAY, CrewSpots.FLIGHT, now, INF)
 
@@ -383,6 +381,7 @@ func tick(_step := 0) -> void:
 	for n in Nations.COUNT:
 		_desk_talk(n, now)
 		_coverage(n, now)
+		_deputy_check(n, now)
 		_standby_rota(n, now)
 		for p in persons(n):
 			_update(p, now)
@@ -464,7 +463,8 @@ func _assign_flight(n: int, _sortie_id: int, aircraft_id: int, now: float) -> vo
 			if not bool(c[1]):
 				deputy = m
 	if flyer == null:
-		flyer = own if own != null and own.status == Persona.Status.ACTIVE else _first(n, func(p: Persona):
+		# M4.11 M8: der eigene Pilot nur, wenn er nicht schon eine andere Maschine fliegt.
+		flyer = own if own != null and own.status == Persona.Status.ACTIVE and own.flying_aircraft == 0 else _first(n, func(p: Persona):
 			return p.post == Persona.Post.PILOT and p.status == Persona.Status.ACTIVE and p.flying_aircraft == 0)
 	if flyer == null:
 		return
@@ -509,7 +509,7 @@ func _land(p: Persona, now: float) -> void:
 func _lose(p: Persona, survived: bool, now: float) -> void:
 	var n := p.nation_id
 	p.flying_aircraft = 0
-	_release_deputy(p, now, false)
+	# M4.11 M9: kein _release_deputy hier – der Melder hält die Rolle, bis Rückkehr oder Ersatz (_deputy_check).
 	var who := p.display_name()
 	var sp := _first(n, func(q: Persona): return (q != p and q.status == Persona.Status.ACTIVE
 		and not q.is_traveling(now) and CrewSpots.in_annex(q.spot)))
@@ -538,12 +538,24 @@ func _release_deputy(p: Persona, now: float, report: bool) -> void:
 		return
 	for q in persons(p.nation_id):
 		if q.deputy_for == p.role() and q != p:
-			if not report and p.status != Persona.Status.ACTIVE:
-				continue
 			q.deputy_for = -1
 			if report:
 				_say(q, &"deputy_back", {role = RoleService.ROLE_NAMES[p.role()], who = p.display_name()}, now + 25.0)
 			_put(q, CrewMind.ACT_PEG, CrewSpots.PEG, now + 25.0, now + 60.0)
+
+
+## M4.11 M9: KI-Vertretung (Melder) sauber beenden, sobald der Rolleninhaber wieder am Platz ist – zurückgekehrt
+## (gerettet, genesen) oder als Ersatz angekommen. Vertretungen für Menschen (human_deputy) regelt _coverage.
+func _deputy_check(n: int, now: float) -> void:
+	var hd: Dictionary = human_deputy[n]
+	for q in persons(n):
+		if q.deputy_for < 0 or hd.has(q.deputy_for):
+			continue
+		var h := holder(n, q.deputy_for)
+		if h == null or h == q or h.status != Persona.Status.ACTIVE or h.flying_aircraft != 0 \
+				or h.activity == CrewMind.ACT_TO_AIRCRAFT or h.is_traveling(now):
+			continue
+		_release_deputy(h, now, true)
 
 
 ## Lagebesprechung: alle anwesenden Rolleninhaber/Vertreter zum Lagetisch (fliegende: Rückruf nach der Landung).

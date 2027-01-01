@@ -89,6 +89,9 @@ var state_before_halt: int = State.IDLE
 var seek_m := -1.0
 ## Kolonne verloren: Ersatz nach EconomyRules.convoy_replace_s.
 var lost_s := 0.0
+## M4.11 K1: Kante, von der die Kolonne gerade trotz Sperre herunterfährt (Umkehr auf zerstörter Brücke),
+## sonst −1. Nur Laufzeit (nicht in to_array/Hash): verhindert endloses Umplanen und Hin-und-her-Pendeln.
+var escape_edge := -1
 ## Letzter Schritt mit Ereignis „attacked“ (höchstens eines je Schritt).
 var attacked_step := -1
 

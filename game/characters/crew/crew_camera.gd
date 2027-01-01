@@ -20,7 +20,6 @@ const VEHICLE_EYE := Vector3(-0.45, 2.0, -1.2)
 const GROUND_CLEAR := 0.35
 const SMOOTH := 14.0
 const ARM_RADIUS := 0.2
-const ARM_MIN := 0.25
 const MASK_ARM_CREW := Layers.WORLD | Layers.AIRCRAFT | Layers.GROUND_VEHICLE | Layers.WRECK
 const MASK_ARM_VEHICLE := Layers.WORLD | Layers.AIRCRAFT | Layers.WRECK
 
@@ -125,8 +124,7 @@ func _character_xf(c: CrewCharacter) -> Transform3D:
 	return Transform3D(b, pos)
 
 
-## Kugel von `from` nach `to` werfen; Rückgabe: Position vor dem ersten Treffer
-## (mindestens ARM_MIN vom Start). Ohne Welt/Treffer unverändert `to`.
+## Kugel von `from` nach `to` werfen; Rückgabe: Position vor dem ersten Treffer. Ohne Welt/Treffer unverändert `to`.
 func _spring_arm(from: Vector3, to: Vector3, mask: int, exclude: Array) -> Vector3:
 	arm_pulled = false
 	if not is_inside_tree():
@@ -145,8 +143,8 @@ func _spring_arm(from: Vector3, to: Vector3, mask: int, exclude: Array) -> Vecto
 		return to
 	arm_pulled = true
 	var d := (to - from).length()
-	var safe := maxf(r[0] * d, minf(ARM_MIN, d))
-	return from + (to - from).normalized() * safe
+	# M4.11 (M7): nur bis vor den Treffer – ein Mindestabstand dahinter läge in der Wand
+	return from + (to - from).normalized() * (r[0] * d)
 
 
 func _vehicle_xf(v: Node3D) -> Transform3D:

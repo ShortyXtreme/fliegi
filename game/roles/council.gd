@@ -85,6 +85,8 @@ var _present: Array = []
 var ceasefire_offered := {}
 ## M4.8 (Teil B Punkt 9): angenommener Waffenstillstand – Angriffsruhe bis Partie-s (alle Nationen des Paares).
 var ceasefire_until_s := -1.0
+## M4.11 M3: Angebote, die warten, bis die Gegennation ihre laufende Sitzung beschlossen hat (Gegennation → Anbieter).
+var _pending_offers := {}
 const CEASEFIRE_S := 600.0
 ## [nation][topic] -> Partie-s der letzten Ablehnung (KI-Sperre).
 var _rejected_s: Array = []
@@ -196,6 +198,10 @@ func propose(peer: int, nation: int, topic: int, cmd: Dictionary = {}) -> int:
 		return RoleService.Result.INVALID
 	var want: StringName = TOPIC_KINDS[topic]
 	if want != &"" and StringName(cmd.get("kind", &"")) != want:
+		return RoleService.Result.INVALID
+	# M4.11 M2: „Angebot annehmen?“ stellt nur der Server selbst (_ceasefire nach echtem Angebot) – ein Mensch kann
+	# keine Annahme ohne Angebot erzwingen.
+	if peer > 0 and cmd.has("accept_from"):
 		return RoleService.Result.INVALID
 	if open.has(nation):
 		return RoleService.Result.OCCUPIED
@@ -337,6 +343,22 @@ func tick(_step := 0) -> void:
 		_fill_ai(s, now >= s.deadline_s)       # wer den Tisch verlässt oder fliegt, wird vertreten
 		if waiting_for(n).is_empty():
 			_decide(s)
+	_flush_offers()
+
+
+## M4.11 M3: zurückgestellte Waffenstillstand-Angebote vorlegen, sobald die Gegennation nicht mehr tagt.
+func _flush_offers() -> void:
+	if _pending_offers.is_empty():
+		return
+	var ns := _pending_offers.keys()
+	ns.sort()
+	for enemy in ns:
+		if open.has(enemy):
+			continue
+		var from := int(_pending_offers[enemy])
+		_pending_offers.erase(enemy)
+		if ceasefire_offered.has(from) and not ceasefire_active(enemy):
+			propose(0, enemy, Topic.CEASEFIRE, {accept_from = from})
 
 
 func _decide(s: Session) -> void:
@@ -394,6 +416,9 @@ func _ceasefire(s: Session) -> int:
 	var now := SimClock.now_s()
 	if s.cmd.has("accept_from"):
 		var from := int(s.cmd.accept_from)
+		# M4.11 M2: nur ein echtes, offenes Angebot des Gegners lässt sich annehmen.
+		if from == n or not Nations.is_valid(from) or not Nations.is_hostile(n, from) or not ceasefire_offered.has(from):
+			return RoleService.Result.INVALID
 		ceasefire_until_s = now + CEASEFIRE_S
 		ceasefire_offered.erase(from)
 		for m in [from, n]:
@@ -409,7 +434,10 @@ func _ceasefire(s: Session) -> int:
 	if enemy == Nations.NONE:
 		return RoleService.Result.INVALID
 	if _has_humans(enemy):
-		propose(0, enemy, Topic.CEASEFIRE, {accept_from = n})
+		# M4.11 M3: Tagt die Gegennation gerade über etwas anderes, wird das Angebot nach deren Beschluss nachgereicht
+		# (tick), statt still verloren zu gehen.
+		if propose(0, enemy, Topic.CEASEFIRE, {accept_from = n}) == RoleService.Result.OCCUPIED:
+			_pending_offers[enemy] = n
 		return RoleService.Result.OK
 	var rec := ai_recommendation(NationView.new(enemy), Topic.CEASEFIRE, {})
 	if StringName(rec.choice) == YES:

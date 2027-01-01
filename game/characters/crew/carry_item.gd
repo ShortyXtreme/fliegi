@@ -115,6 +115,8 @@ func _build_visual() -> void:
 	var old := get_node_or_null("Visual")
 	if old != null:
 		old.free()
+	if kind == &"tow":
+		return          # M4.11 (Tester „gelbes Ding“): Schleppgriff ohne eigenes Teil – TowHandle zeigt die Deichsel
 	var m := MeshInstance3D.new()
 	m.name = "Visual"
 	var mat := StandardMaterial3D.new()

@@ -225,8 +225,15 @@ func _rpc_arms_decide(nation: int, aircraft_id: int, choice: String, cmd: Dictio
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_tow(aircraft_id: int, into_hall: bool) -> void:
-	if Authority.is_server():
-		_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
+	if not Authority.is_server():
+		return
+	# M4.11 (Prüfung 31.12. M1): nur Maschinen der eigenen Nation, nicht unter einem anderen Menschen im Pilotensitz
+	var a := HangarService.find(aircraft_id)
+	var perm := HangarService.tow_permission(_sender(), a)
+	if perm != RoleService.Result.OK:
+		_reply("tow", perm)
+		return
+	_reply("tow", HangarService.request_tow_id(aircraft_id, into_hall, _sender()))
 
 
 ## KI-Mitspieler (PO F11): eine Person ansprechen – „Komm mit“, „Hilf hier“, „Vertritt mich“, „Vertretung beenden“
@@ -243,6 +250,141 @@ func _rpc_crew_talk(nation: int, persona_id: int, kind: String) -> void:
 	if Authority.is_server():
 		_reply("crew_talk", CrewRoster.current.talk_to(_sender(), nation, persona_id, StringName(kind)) \
 			if CrewRoster.current != null else RoleService.Result.INVALID)
+
+
+# --- M4.11 (Prüfung M10–M13): weitere Oberflächenwege nur über diese Stelle; der Server prüft den echten Absender ------
+
+## Gehört peer zur Nation (hält dort eine Rolle oder fliegt eine ihrer Maschinen)? Nur Server-Daten.
+static func peer_in_nation(peer: int, nation: int) -> bool:
+	if peer <= 0 or not Nations.is_valid(nation):
+		return false
+	var rs := RoleService.current
+	if rs != null:
+		for r in RoleService.Role.size():
+			if rs.occupant(nation, r) == peer:
+				return true
+	var eco := Economy.current
+	var ne = eco.nation(nation) if eco != null else null
+	if ne != null:
+		for aid in ne.aircraft.in_use:
+			if int(ne.aircraft.in_use[aid]) == peer:
+				return true
+	return false
+
+
+## Darf peer die Anfrage beantworten? An eine Rolle: nur ihr Inhaber; an „Pilot“: ein Mensch dieser Nation;
+## an einen bestimmten Spieler (payload.peer, z. B. Karriere-Tausch): nur er.
+static func may_answer(peer: int, r: RequestBus.Request) -> bool:
+	if r == null or peer <= 0:
+		return false
+	if r.payload.has("peer") and int(r.payload.peer) != peer:
+		return false
+	if r.to_role == RoleService.Role.PILOT:
+		return peer_in_nation(peer, r.nation)
+	return RoleService.current != null and RoleService.current.occupant(r.nation, r.to_role) == peer
+
+
+## M10: Anfrage beantworten (Funk-Kurzbefehl, Funkgerät-Menü, HUD-Tasten).
+static func request_answer(peer: int, request_id: int, choice: StringName) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_request_answer", request_id, String(choice))
+		return PENDING
+	var bus := RequestBus.current
+	if bus == null:
+		return RoleService.Result.INVALID
+	return RoleService.Result.OK if bus.answer(request_id, choice, peer) else RoleService.Result.INVALID
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_answer(request_id: int, choice: String) -> void:
+	if not Authority.is_server() or RequestBus.current == null:
+		return
+	var s := _sender()
+	var r := RequestBus.current.get_request(request_id)
+	if not may_answer(s, r):
+		_reply("request_answer", RoleService.Result.NOT_ALLOWED)
+		return
+	_reply("request_answer", RoleService.Result.OK if RequestBus.current.answer(request_id, StringName(choice), s)
+		else RoleService.Result.INVALID)
+
+
+## M11: Funkspruch auf den Rollenkanälen 5–8 (RadioRoleAdapter). Der Server baut und führt aus (bzw. fragt den Menschen
+## am Tisch); aircraft_id zählt nur, wenn es die eigene Maschine des Absenders ist.
+static func radio_role(peer: int, nation: int, channel: int, code: int, aircraft_id: int) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_radio_role", nation, channel, code, aircraft_id)
+		return PENDING
+	if current == null:
+		return RoleService.Result.INVALID
+	return current._radio_role(peer, nation, channel, code, aircraft_id)
+
+
+## Server-seitige Funk-Empfänger für entfernte Piloten (je Nation, ohne eigene Kanäle).
+var _radio := {}
+
+
+func _radio_role(peer: int, nation: int, channel: int, code: int, aircraft_id: int) -> int:
+	if not Authority.is_server() or not RadioRoleAdapter.CHANNEL_ROLE.has(channel):
+		return RoleService.Result.INVALID
+	if not peer_in_nation(peer, nation):
+		return RoleService.Result.NOT_ALLOWED
+	var target: Node = null
+	if aircraft_id > 0:
+		var eco := Economy.current
+		var ne = eco.nation(nation) if eco != null else null
+		if ne != null and int(ne.aircraft.in_use.get(aircraft_id, 0)) == peer:
+			target = OrdnancePlanner.find_aircraft(aircraft_id)
+	if not _radio.has(nation):
+		var ad := RadioRoleAdapter.new()
+		ad.nation_id = nation
+		ad.listen()                        # nur Anfragen mit remote = true (die des Host-Piloten bleiben beim Host-Adapter)
+		_radio[nation] = ad
+	return (_radio[nation] as RadioRoleAdapter).remote_send(peer, channel, code, target)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_radio_role(nation: int, channel: int, code: int, aircraft_id: int) -> void:
+	if Authority.is_server():
+		_reply("radio_role", _radio_role(_sender(), nation, channel, code, aircraft_id))
+
+
+## M12: Übergabezettel am Steckbrett umschreiben (PegBoard.set_handover prüft: hält der Absender eine Rolle?).
+static func handover(peer: int, nation: int, policy: int) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_handover", nation, policy)
+		return PENDING
+	if not Authority.is_server():
+		return RoleService.Result.NOT_SERVER
+	return PegBoard.set_handover(RoleService.current, peer, nation, policy)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_handover(nation: int, policy: int) -> void:
+	if Authority.is_server():
+		_reply("handover", PegBoard.set_handover(RoleService.current, _sender(), nation, policy))
+
+
+## M13: Planungstisch „Übernehmen/Abgeben“: hält der Absender die Rolle, gibt er sie ab, sonst übernimmt er sie
+## (RoleService prüft Besetzung und übernehmbare Rollen).
+static func toggle_role(peer: int, nation: int, role: int) -> int:
+	if _is_client() and current != null:
+		current.rpc_id(1, "_rpc_toggle_role", nation, role)
+		return PENDING
+	return _toggle_role(peer, nation, role)
+
+
+static func _toggle_role(peer: int, nation: int, role: int) -> int:
+	var rs := RoleService.current
+	if rs == null:
+		return RoleService.Result.INVALID
+	return rs.release(peer, nation, role) if rs.occupant(nation, role) == peer and peer > 0 \
+		else rs.request_take(peer, nation, role)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_toggle_role(nation: int, role: int) -> void:
+	if Authority.is_server():
+		_reply("toggle_role", _toggle_role(_sender(), nation, role))
 
 
 @rpc("authority", "call_remote", "reliable")

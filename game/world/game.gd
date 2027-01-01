@@ -78,6 +78,9 @@ func _ready() -> void:
 		DisplayServer.window_set_title("Flugkern %s" % Hud.VERSION)
 	CombatEvents.reset()
 	GroundEvents.reset()
+	# M4.11 S7: Id-Räume je Partie neu (zweite Partie derselben Sitzung = gleiche Ids/Hash wie die erste).
+	EntityIds.reset()
+	Aircraft._next_entity_id = 1
 	GameAudio.setup()
 	MatchRules.load_ground_config()
 	ProjectileSystem.reset_targets()

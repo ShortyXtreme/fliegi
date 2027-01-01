@@ -7,6 +7,9 @@ extends Node3D
 ## Anhänger um das Hauptfahrwerk (Deichsel-Modell). Wand oder andere Maschine im Weg: die Figur bleibt stehen, die
 ## Maschine rührt sich nicht (HangarService.pose_free). Loslassen: Ablegen (G / Controller) – die Maschine bleibt stehen.
 ## Gehtempo × HangarService.PUSH_SPEED_MUL, kein Sprint.
+## M4.11 (Tester „gelbes Ding“): Beim Anfassen trug die Figur das Standard-Teil eines CarryItem (gelber Zylinder, gedacht
+## als Schlauchende) – jetzt ohne eigenes Teil; sichtbar ist eine eiserne Spornrad-Deichsel von der Hand der Figur zum
+## Spornrad (mit Quergriff), die Figur nimmt die Zieh-Haltung (wie Schlauch) ein.
 
 const TAIL_Z := 5.84
 const GEAR_Z := -0.6
@@ -24,6 +27,9 @@ var _last_p := Vector3.ZERO
 var _holder: Node = null
 ## Schritte, die eine Wand/Maschine aufgehalten hat (Tests).
 var blocked_steps := 0
+## Deichsel (sichtbar, solange jemand hält).
+var bar: MeshInstance3D = null
+var grip: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -48,6 +54,58 @@ func _ready() -> void:
 	item.visible = false
 	add_child(item)
 	item.dropped.connect(_on_dropped)
+	var iron := HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
+	bar = MeshInstance3D.new()
+	bar.name = "Deichsel"
+	var c := CylinderMesh.new()
+	c.top_radius = 0.022
+	c.bottom_radius = 0.022
+	c.height = 1.0
+	c.radial_segments = 8
+	bar.mesh = c
+	bar.material_override = iron
+	bar.top_level = true
+	bar.visible = false
+	add_child(bar)
+	grip = MeshInstance3D.new()
+	grip.name = "Quergriff"
+	var g := CylinderMesh.new()
+	g.top_radius = 0.02
+	g.bottom_radius = 0.02
+	g.height = 0.36
+	g.radial_segments = 8
+	grip.mesh = g
+	grip.material_override = HallProps.mat("griff_holz", Color(0.40, 0.28, 0.16), 0.8)
+	grip.top_level = true
+	grip.visible = false
+	add_child(grip)
+
+
+func _process(_dt: float) -> void:
+	_update_bar()
+
+
+## Deichsel von der Hand (Trage-Punkt der Figur) zum Spornrad.
+func _update_bar() -> void:
+	if bar == null:
+		return
+	var on := held() and item != null and is_instance_valid(item) and item.is_inside_tree() and aircraft != null
+	bar.visible = on
+	grip.visible = on
+	if not on:
+		return
+	var hand := item.global_position
+	var tail := aircraft.global_transform * Vector3(0, -0.55, TAIL_Z)
+	var d := tail - hand
+	if d.length() < 0.05:
+		bar.visible = false
+		grip.visible = false
+		return
+	var up := d.normalized()
+	var side := up.cross(Vector3.UP if absf(up.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT).normalized()
+	var fwd := side.cross(up).normalized()
+	bar.global_transform = Transform3D(Basis(side, up * d.length(), fwd), (hand + tail) * 0.5)
+	grip.global_transform = Transform3D(Basis(up, side, -fwd), hand)
 
 
 func held() -> bool:

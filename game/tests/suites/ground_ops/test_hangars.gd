@@ -196,8 +196,7 @@ func test_back_berth_chain() -> Array:
 	var j: HangarService.Job = hs.jobs.get(b, null)
 	var hits := hs.path_aircraft_hits(j, 0.5) if j != null else -1
 	hs.finish_now(b)
-	# vorne quer gestellt (im Weg): Kette
-	hs.tug.park()
+	# vorne quer gestellt (im Weg): Kette – M4.11: ohne tug.park(), der Schlepper ist noch auf dem Heimweg
 	b.place_on_ground(bk[0], bk[1], false)
 	var mid := hs.hall_xf(0) * Vector3(5.6, 0, -6.0)
 	a.place_on_ground(Vector3(mid.x, 0, mid.z), (hs.hall_xf(0).basis * Vector3(1, 0, 0)).normalized(), false)
@@ -249,12 +248,13 @@ func test_push_by_hand_and_radio() -> Array:
 	var radio := n == 1 and hs.jobs.has(a)
 	hs.finish_now(a)
 	a.place_on_ground(f[0], f[1], false)
-	hs.tug.park()
 	await _step(2)
 	var sr := ServerRequests.new()
 	world.add_child(sr)
+	var ch2 := CrewTestUtil.make_crew(world, f[0] + Vector3(0, 0, 0), 2)       # M4.11 (M1): Absender mit Figur (Blau)
 	sr.simulate_rpc("_rpc_tow", 2, [a.entity_id, false])
 	var rpc_ok := hs.jobs.has(a) and int(sr.last_result.get("tow", -1)) == RoleService.Result.OK
+	ch2.queue_free()
 	var ok: bool = grabbed and moved > 3.0 and wall == 0 and blocked and engine and released and radio and rpc_ok
 	var steps := th.blocked_steps
 	ch.queue_free()
@@ -391,8 +391,13 @@ func test_tug_collision() -> Array:
 		hs._tick_job(j, 0.25)
 	var resumed := j.s > s0 + 0.5
 	hs.finish_now(a)
+	# M4.11: Heimweg über die Schleppspur statt tug.park() – der Schlepper kommt selbst an seinen Stellplatz
+	var home_guard := 0
+	while hs.tug.state != TowTug.State.PARKED and home_guard < 600:
+		hs.tug.tick(0.25)
+		home_guard += 1
+	var came_home := hs.tug.state == TowTug.State.PARKED and hs.tug.fallbacks == 0
 	# fremde Maschine auf dem Anfahrtsweg (Schlepper fährt zur nächsten)
-	hs.tug.park()
 	var b := _aircraft(s, "Blau 2")
 	b.place_on_ground(hs.berth_pose(0, HangarService.BACK)[0], f[1], false)
 	var blocker := _aircraft(s, "Quer")
@@ -404,7 +409,325 @@ func test_tug_collision() -> Array:
 	for i in 40:
 		hs.tug.tick(0.25)
 	var waits := hs.tug.waited > w0 and not hs.tug.arrived()
-	var ok: bool = hit_body and rope_on and stopped and resumed and waits
+	var ok: bool = hit_body and rope_on and stopped and resumed and came_home and waits
 	await _free(s)
-	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, wartet vor Maschine %s" % [
-		hit_body, rope_on, stopped, resumed, waits]]
+	return [ok, "Körper getroffen %s, Seil mit Kollision %s, hält vor Person %s, fährt weiter %s, allein heim %s (%d Schritte), wartet vor Maschine %s" % [
+		hit_body, rope_on, stopped, resumed, came_home, home_guard, waits]]
+
+
+## M4.11 (Prüfung 31.12. S1/S2, Tester „kann in Wand schauen“): Hallen-Kollision nach dem Bogen.
+##  * S1: nach open_doors bleiben beide Torpfeiler fest (vorher je 5,6-m-Loch: gleiche Breite wie ein Torflügel),
+##    die Toröffnung ist frei.
+##  * S2: außen keine unsichtbaren Wände über dem flachen Bogenfuß (Seite, Rückwand-Ecke); innen hält die Dachhaut
+##    nahe der Seite (Strahl nach oben trifft unter dem sichtbaren Bogen); die Schulterkamera einer Figur an der
+##    Seitenwand (steil nach unten geblickt, Kamera oben) bleibt unter der Dachhaut.
+func test_hall_collision_arch() -> Array:
+	var s := _ops()
+	await _step(3)
+	var hs: HangarService = s.hs
+	var h: Node3D = hs.halls[0]
+	var space := world.get_world_3d().direct_space_state
+	var hit := func(a: Vector3, b: Vector3) -> Dictionary:
+		var q := PhysicsRayQueryParameters3D.create(h.to_global(a), h.to_global(b), Layers.WORLD)
+		var r := space.intersect_ray(q)
+		if r.is_empty() or (r.collider as Node).get_parent() != h:
+			return {}
+		return {pos = h.to_local(r.position)}
+	var fz := AirfieldOps.HANGAR_FRONT_Z
+	var pier_l: bool = not hit.call(Vector3(-14.0, 2.0, fz - 6.0), Vector3(-14.0, 2.0, fz + 3.0)).is_empty()
+	var pier_r: bool = not hit.call(Vector3(14.0, 2.0, fz - 6.0), Vector3(14.0, 2.0, fz + 3.0)).is_empty()
+	var door_free: bool = hit.call(Vector3(0.0, 2.0, fz - 6.0), Vector3(0.0, 2.0, fz + 3.0)).is_empty() \
+		and hit.call(Vector3(9.0, 2.0, fz - 6.0), Vector3(9.0, 2.0, fz + 3.0)).is_empty() \
+		and hit.call(Vector3(-9.0, 2.0, fz - 6.0), Vector3(-9.0, 2.0, fz + 3.0)).is_empty()
+	var lintel: bool = not hit.call(Vector3(0.0, 8.0, fz - 6.0), Vector3(0.0, 8.0, fz + 3.0)).is_empty()
+	# außen: in 6 m Höhe von der Seite heran bis x = 15 (Bogen dort erst bei x ≈ 14,4) – frei
+	var out_side: bool = hit.call(Vector3(26.0, 6.0, 0.0), Vector3(15.0, 6.0, 0.0)).is_empty()
+	# außen hinter der Rückwand-Ecke in 8 m Höhe (Bogen bei x = 15 nur ≈ 4,9 m hoch) – frei
+	var out_back: bool = hit.call(Vector3(15.0, 8.0, 22.0), Vector3(15.0, 8.0, 5.0)).is_empty()
+	# Seite/Boden-Rand weiter fest (Figur läuft nicht hindurch)
+	var side_low: bool = not hit.call(Vector3(26.0, 0.8, 0.0), Vector3(10.0, 0.8, 0.0)).is_empty()
+	# innen bei x = 15,5 nach oben: Treffer unter der sichtbaren Dachhaut
+	var up: Dictionary = hit.call(Vector3(15.5, 1.0, 0.0), Vector3(15.5, 11.0, 0.0))
+	var skin := HangarDressing.arch_height(15.5)
+	var roof_ok: bool = not up.is_empty() and float(up.pos.y) <= skin + 0.3
+	# Schulterkamera an der Seitenwand
+	var ch := CrewTestUtil.make_crew(world, h.to_global(Vector3(15.0, 0, 3.0)))
+	var dx: Vector3 = h.global_basis.x
+	CrewTestUtil.ctl(ch).ci.look_yaw = atan2(dx.x, dx.z)        # Kamera hinter der Figur Richtung Seitenwand
+	CrewTestUtil.ctl(ch).ci.look_pitch = -1.1                  # steil nach unten → Kamera oben
+	var cam := CrewCamera.new()
+	world.add_child(cam)
+	await _step(3)
+	cam.follow(ch)
+	cam.update_now()
+	var cl := h.to_local(cam.camera.global_position)
+	var cam_ok := absf(cl.x) < AirfieldOps.HANGAR_HALF_W and cl.y < HangarDressing.arch_height(cl.x) - 0.05
+	ch.queue_free()
+	cam.queue_free()
+	var ok: bool = pier_l and pier_r and door_free and lintel and out_side and out_back and side_low and roof_ok and cam_ok
+	await _free(s)
+	return [ok, "Pfeiler links %s rechts %s, Tor frei %s, Sturz %s; außen Seite frei %s, Rückwand-Ecke frei %s, Seite unten fest %s; Dach innen bei y %.2f (Haut %.2f) %s; Kamera (%.2f, %.2f) Haut %.2f %s" % [
+		pier_l, pier_r, door_free, lintel, out_side, out_back, side_low, float(up.get("pos", Vector3(0, -1, 0)).y), skin, roof_ok,
+		cl.x, cl.y, HangarDressing.arch_height(cl.x), cam_ok]]
+
+
+## Grundriss des Schleppers (Ecken und Mitte) in einer Maschine außer der geschleppten?
+func _tug_in_aircraft(hs: HangarService) -> bool:
+	var t := hs.tug
+	var f := -t.global_transform.basis.z
+	f.y = 0.0
+	f = f.normalized()
+	var r := Vector3(-f.z, 0, f.x)
+	for m in GroundNav.movers:
+		if not (m is Aircraft) or m == t.towed or not is_instance_valid(m):
+			continue
+		for lx in [-TowTug.SIZE.x * 0.5, 0.0, TowTug.SIZE.x * 0.5]:
+			for lz in [-TowTug.SIZE.z * 0.5, 0.0, TowTug.SIZE.z * 0.5]:
+				var q: Vector3 = t.global_position + r * lx + f * lz
+				if HangarGeometry.inside_aircraft(Vector2(q.x, q.z), (m as Node3D).global_position, -(m as Node3D).global_transform.basis.z, 0.0):
+					return true
+	return false
+
+
+## M4.11 (Prüfung 31.12. S3, Tester „Schlepper bleibt hängen“): drei Maschinen in drei Hallen, alle drei Aufträge auf
+## einmal (Warteschlange), danach nur der echte Ablauf (_physics_process) – kein tug.park() zwischen den Aufträgen.
+## Alle drei kommen an ihren Abstellplatz, der Schlepper fährt nie durch eine Maschine (Heimweg über die Schleppspur
+## statt Luftlinie durch die eben abgestellte) und steht am Ende allein an seinem Stellplatz, ohne Rückfall.
+func test_several_tows_in_a_row() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var sm: SpawnManager = s.sm
+	var list := []
+	for k in 3:
+		var a := _aircraft(s, "Blau %d" % (k + 1))
+		sm.register_ground(a, null, s.l)
+		var p := hs.berth_pose(k, HangarService.FRONT)
+		a.place_on_ground(p[0], p[1], false)
+		list.append(a)
+	await _step(2)
+	var accepted := 0
+	for a: Aircraft in list:
+		if hs.request_tow(a, false):
+			accepted += 1
+	var through := 0
+	var steps := 0
+	while steps < 4000 and (not hs.jobs.is_empty() or not hs.queue.is_empty() or hs.tug.state != TowTug.State.PARKED):
+		hs._physics_process(0.25)
+		if _tug_in_aircraft(hs):
+			through += 1
+		steps += 1
+	await _step(2)
+	var spots := {}
+	var at_spot := 0
+	for a: Aircraft in list:
+		if hs.hall_of(a) < 0 and not HangarService.is_pending(a):
+			for sp in s.l.parking_count():
+				var o: Vector3 = s.l.parking_transform(sp).origin
+				if Vector2(a.global_position.x - o.x, a.global_position.z - o.z).length() < 0.6:
+					at_spot += 1
+					spots[sp] = true
+	var home: bool = hs.tug.state == TowTug.State.PARKED and Vector2(hs.tug.global_position.x - hs.tug.home.x, hs.tug.global_position.z - hs.tug.home.z).length() < 0.1
+	var ok: bool = accepted == 3 and at_spot == 3 and spots.size() == 3 and through == 0 and home and hs.tug.fallbacks == 0
+	var txt := "angenommen %d, am Abstellplatz %d (Plätze %s), Schlepper in Maschine %d×, daheim %s, Rückfall %d, Schritte %d, gewartet %d" % [
+		accepted, at_spot, spots.keys(), through, home, hs.tug.fallbacks, steps, hs.tug.waited]
+	await _free(s)
+	return [ok, txt]
+
+
+## M4.11 (S3): Rückfall – der Heimweg ist dauerhaft versperrt (Maschine quer auf dem Wegpunkt): nach FALLBACK_WAITS
+## Wartezyklen überspringt der Schlepper den Punkt bzw. stellt sich an seinen Stellplatz (kein ewiges Warten).
+func test_tug_fallback_when_blocked() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var t := hs.tug
+	var start := hs.hall_xf(1) * Vector3(0, 0, AirfieldOps.HANGAR_FRONT_Z - 8.0)
+	t._place_at(start, Vector3(1, 0, 0))
+	var mid := (Vector3(start.x, 0, start.z) + t.home) * 0.5
+	var blocker := _aircraft(s, "Quer")
+	blocker.place_on_ground(Vector3(mid.x, 0, mid.z), (t.home - start).normalized().cross(Vector3.UP), false)
+	await _step(2)
+	t.go_home([])
+	var n := 0
+	while t.state != TowTug.State.PARKED and n < TowTug.FALLBACK_WAITS * 3:
+		t.tick(0.25)
+		n += 1
+	var ok: bool = t.state == TowTug.State.PARKED and t.fallbacks >= 1 and n >= TowTug.FALLBACK_WAITS
+	var txt := "daheim %s nach %d Zyklen, Rückfälle %d (Soll ab %d Wartezyklen)" % [t.state == TowTug.State.PARKED, n, t.fallbacks, TowTug.FALLBACK_WAITS]
+	await _free(s)
+	return [ok, txt]
+
+
+## M4.11 (Prüfung 31.12. S4, Tester „Flieger in Munitionswagen“): Wagen zählen als Hindernis.
+##  * Schleppen: Tankwagen auf dem Weg – die Maschine wartet davor (kein Punkt im Wagen), fährt weiter, wenn er weg ist.
+##  * Schieben von Hand: Lage im Munitionswagen nicht erlaubt (pose_free).
+##  * Abstellplatz mit Wagen darauf ist nicht frei (spot_free); Schlepper hält vor einem Wagen (path_clear).
+func test_tow_and_push_respect_vehicles() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var ops: AirfieldOps = s.ops
+	var sm: SpawnManager = s.sm
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	hs.request_tow(a, false)
+	var j: HangarService.Job = hs.jobs.get(a, null)
+	if j == null:
+		await _free(s)
+		return [false, "kein Auftrag"]
+	# Tankwagen 4 m neben dem Weg (Mitte des Schleppwegs): der Schlepper kommt vorbei, die Tragfläche nicht
+	var mp: Array = HangarService.pose_at(j, j.length * 0.55)
+	var md: Vector3 = mp[1]
+	var truck: GroundVehicle = ops.truck
+	truck.place((mp[0] as Vector3) + Vector3(-md.z, 0, md.x) * 4.0, atan2(md.x, md.z))
+	await _step(1)
+	var in_truck := 0
+	var guard := 0
+	while hs.jobs.has(a) and guard < 600 and not (j.phase == 1 and j.blocked > 8):
+		hs._tick_job(j, 0.25)
+		hs.tug.tick(0.25)
+		if HangarGeometry.aircraft_vehicle_hit(a.global_position, HangarService._nose(a), HangarGeometry.vehicle_rects([hs.tug]), 0.0):
+			in_truck += 1
+		guard += 1
+	var waited := j.blocked > 0 and hs.jobs.has(a)
+	var vh := hs.path_vehicle_hits(j, 0.5)
+	# Wagen weg: weiter bis zum Abstellplatz
+	truck.place(ops.dispatch.home_of(truck), 0.0)
+	await _step(1)
+	guard = 0
+	while hs.jobs.has(a) and guard < 800:
+		hs._tick_job(j, 0.25)
+		hs.tug.tick(0.25)
+		guard += 1
+	var done := not hs.jobs.has(a) and hs.hall_of(a) < 0
+	# Schieben von Hand: Munitionswagen direkt neben die Maschine
+	var cart: GroundVehicle = ops.cart
+	var nose := HangarService._nose(a)
+	var side := Vector3(-nose.z, 0, nose.x)
+	cart.place(a.global_position + side * 7.0, atan2(nose.x, nose.z))
+	await _step(1)
+	var push_block := not hs.pose_free(a, a.global_position + side * 1.5, nose)
+	var push_free := hs.pose_free(a, a.global_position - side * 0.5, nose)
+	# Abstellplatz mit Wagen
+	var sp := 5
+	var sxf: Transform3D = s.l.parking_transform(sp)
+	var free_before := sm.spot_free(s.l, sp)
+	cart.place(sxf.origin + sxf.basis.x * 4.0, 0.0)
+	await _step(1)
+	var free_with := sm.spot_free(s.l, sp)
+	# Schlepper vor einem Wagen
+	var tf := -hs.tug.global_transform.basis.z
+	cart.place(hs.tug.global_position + tf * 3.5, 0.0)
+	await _step(1)
+	var tug_stops := not hs.tug.path_clear(hs.tug.global_position + tf * 0.5, tf, [])
+	var ok: bool = waited and in_truck == 0 and vh > 0 and done and push_block and push_free and free_before and not free_with and tug_stops
+	await _free(s)
+	return [ok, "Schleppen wartet vor Wagen %s (Schritte im Wagen %d, Wegpunkte im Wagen %d), danach am Platz %s; Schieben in Wagen gesperrt %s, weg davon frei %s; Platz frei ohne/mit Wagen %s/%s; Schlepper hält vor Wagen %s" % [
+		waited, in_truck, vh, done, push_block, push_free, free_before, free_with, tug_stops]]
+
+
+## M4.11 (Prüfung 31.12. M1): Schlepp-RPC prüft den echten Absender – ohne Figur/Rolle (Nation unbekannt) und aus der
+## anderen Nation abgewiesen, ebenso wenn ein anderer Mensch im Pilotensitz sitzt; eigene Nation mit freiem Sitz: Auftrag.
+func test_tow_rpc_checks_sender() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var a := _aircraft(s, "Blau 1")
+	var f := hs.berth_pose(0, HangarService.FRONT)
+	a.place_on_ground(f[0], f[1], false)
+	await _step(2)
+	var sr := ServerRequests.new()
+	world.add_child(sr)
+	var res := func(peer: int) -> int:
+		sr.last_result.erase("tow")
+		sr.simulate_rpc("_rpc_tow", peer, [a.entity_id, false])
+		return int(sr.last_result.get("tow", -1))
+	var unknown: int = res.call(5)
+	var job_unknown := hs.jobs.has(a)
+	var red := CrewTestUtil.make_crew(world, f[0] + Vector3(30, 0, 0), 3)
+	red.nation_id = Nations.RED
+	var r_red: int = res.call(3)
+	var blue := CrewTestUtil.make_crew(world, f[0] + Vector3(32, 0, 0), 2)
+	var pilot := Controller.new()
+	pilot.peer_id = 4
+	a.add_child(pilot)
+	a.pilot_seat.possess(pilot)
+	var r_seat: int = res.call(2)
+	var job_seat := hs.jobs.has(a)
+	a.pilot_seat.release()
+	var r_ok: int = res.call(2)
+	var job_ok := hs.jobs.has(a)
+	var ok: bool = unknown == RoleService.Result.BAD_NATION and not job_unknown and r_red == RoleService.Result.BAD_NATION \
+		and r_seat == RoleService.Result.OCCUPIED and not job_seat and r_ok == RoleService.Result.OK and job_ok
+	var txt := "ohne Figur %d (Auftrag %s), Rot %d, anderer Mensch im Sitz %d (Auftrag %s), eigene Nation %d (Auftrag %s)" % [
+		unknown, job_unknown, r_red, r_seat, job_seat, r_ok, job_ok]
+	red.queue_free()
+	blue.queue_free()
+	sr.queue_free()
+	await _free(s)
+	return [ok, txt]
+
+
+## M4.11 (Tester „Flugzeug in Tanker“): Tank-/Munitionswagen stehen nicht auf Schleppwegen. Für jede Halle, jeden
+## Stellplatz und jeden Abstellplatz stromab: entlang des ganzen Schleppwegs ≥ 2 m zwischen Maschine und den Wagen
+## an ihren Stellplätzen sowie den Wällen ihrer Splitterschutz-Buchten (EarthBerm, Standort = Wagen-Stellplatz);
+## am Abstellplatz beim Abfertigen ≥ 2 m zwischen Wagen und Flügelspitze.
+func test_vehicles_park_clear_of_tow_paths() -> Array:
+	var s := _ops()
+	await _step(2)
+	var hs: HangarService = s.hs
+	var l: AirfieldLayout = s.l
+	var ops: AirfieldOps = s.ops
+	var rects := HangarGeometry.vehicle_rects([hs.tug])
+	# Wälle der Buchten als Rechtecke (Standort = Wagen-Stellplatz, Drehung wie MapPlanner: PI/2)
+	for k in mini(2, l.vehicle_spawns.size()):
+		var site := Transform3D(Basis(Vector3.UP, PI * 0.5), l.to_scene(l.vehicle_spawns[k]))
+		var hl := EarthBerm.INNER_HL_TRUCK if k == 0 else EarthBerm.INNER_HL_CART
+		for seg in EarthBerm.revetment_segments(hl):
+			var a := site * Vector3((seg.a as Vector2).x, 0, (seg.a as Vector2).y)
+			var b := site * Vector3((seg.b as Vector2).x, 0, (seg.b as Vector2).y)
+			var d := Vector2(b.x - a.x, b.z - a.z)
+			var c := (a + b) * 0.5
+			rects.append([Vector2(c.x, c.z), d.normalized(), EarthBerm.BASE_HW, d.length() * 0.5 + EarthBerm.BASE_HW])
+	var bad := []
+	var paths := 0
+	for h in hs.halls.size():
+		for berth in HangarService.BERTHS.size():
+			var bp := hs.berth_pose(h, berth)
+			for sp in l.parking_count():
+				var j := HangarService.Job.new()
+				j.hall = h
+				j.berth = berth
+				j.spot = sp
+				var xf := l.parking_transform(sp)
+				var hd := -xf.basis.z
+				if hd.dot(hs._exit_point(h, berth) - xf.origin) > -(HangarService.LANE_IN + HangarService.S_LEN + 1.0):
+					continue                                   # nicht stromab (wählt _target_spot nie)
+				hs._path_out(j, bp[0], bp[1])
+				paths += 1
+				var t := 0.0
+				while t <= j.length:
+					var pd := HangarService.pose_at(j, t)
+					if HangarGeometry.aircraft_vehicle_hit(pd[0], pd[1], rects, 2.0):
+						bad.append("H%d/%d → %d bei %.0f m" % [h, berth, sp, t])
+						break
+					t += 0.5
+	# Abfertigung: Wagen am Halteplatz neben der Maschine
+	var a := _aircraft(s, "Blau 1")
+	var sxf: Transform3D = l.parking_transform(2)
+	a.place_on_ground(sxf.origin, -sxf.basis.z, false)
+	await _step(2)
+	var svc := []
+	for cart in [false, true]:
+		var p = ops.dispatch.vehicle_spot(a, cart)
+		if p is Vector3:
+			var v: GroundVehicle = ops.cart if cart else ops.truck
+			svc.append([Vector2(p.x, p.z), Vector2(-sxf.basis.z.x, -sxf.basis.z.z).normalized(), maxf(v.body_radius, 1.12), v.body_length * 0.5])
+	var svc_hit := HangarGeometry.aircraft_vehicle_hit(a.global_position, HangarService._nose(a), svc, 2.0)
+	var ok: bool = bad.is_empty() and paths >= 6 and svc.size() == 2 and not svc_hit
+	var txt := "Schleppwege %d, zu nah an Wagen/Wall: %s; Abfertigung: Wagen ≥ 2 m zur Flügelspitze %s" % [paths, bad.slice(0, 6), not svc_hit]
+	await _free(s)
+	return [ok, txt]

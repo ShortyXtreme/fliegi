@@ -93,3 +93,52 @@ static func aircraft_overlap(pos_a: Vector3, nose_a: Vector3, pos_b: Vector3, no
 static func origin_in_hall(hall_xf: Transform3D, pos: Vector3) -> bool:
 	var l := hall_xf.affine_inverse() * pos
 	return absf(l.x) <= OUTER_X and l.z <= OUTER_Z and l.z >= -OUTER_Z
+
+
+# --- Bodenfahrzeuge (M4.11, Prüfung 31.12. S4) -------------------------------------------------------------------
+## Tank-/Munitionswagen (GroundVehicle in GroundNav.movers) und Schlepper (TowTug.all_tugs) als Rechtecke im Grundriss:
+## [Mitte (Vector2, Welt-XZ), Vorn (Vector2), halbe Breite, halbe Länge]. Schleppen, Schieben von Hand und die Wahl
+## freier Abstellplätze prüfen damit auch gegen Fahrzeuge (vorher nur gegen Flugzeuge – „Flieger im Munitionswagen“).
+
+static func vehicle_rects(exclude: Array = []) -> Array:
+	var out := []
+	for m in GroundNav.movers:
+		if m is GroundVehicle and is_instance_valid(m) and m.is_inside_tree() and not exclude.has(m):
+			var v := m as GroundVehicle
+			out.append(_rect(v.global_transform, Vector3.ZERO, maxf(v.body_radius, 1.12), v.body_length * 0.5))
+	for t in TowTug.all_tugs:
+		if is_instance_valid(t) and (t as Node3D).is_inside_tree() and not exclude.has(t):
+			out.append(_rect((t as Node3D).global_transform, Vector3(0, 0, 0.05), TowTug.SIZE.x * 0.5, TowTug.SIZE.z * 0.5))
+	return out
+
+
+static func _rect(xf: Transform3D, c: Vector3, hw: float, hl: float) -> Array:
+	var p := xf * c
+	var f := -xf.basis.z
+	var fv := Vector2(f.x, f.z)
+	fv = fv.normalized() if fv.length() > 1e-4 else Vector2(0, -1)
+	return [Vector2(p.x, p.z), fv, hw, hl]
+
+
+## Punkt p (Welt-XZ) im Fahrzeug-Rechteck r (mit Rand margin)?
+static func in_vehicle(p: Vector2, r: Array, margin := 0.3) -> bool:
+	var d: Vector2 = p - (r[0] as Vector2)
+	var f: Vector2 = r[1]
+	var side := Vector2(-f.y, f.x)
+	return absf(d.dot(f)) <= float(r[3]) + margin and absf(d.dot(side)) <= float(r[2]) + margin
+
+
+## Berührt der Grundriss einer Maschine (Lage pos/nose) ein Fahrzeug aus rects (Rand margin)?
+static func aircraft_vehicle_hit(pos: Vector3, nose: Vector3, rects: Array, margin := 0.3, step := 0.5) -> bool:
+	var near := []
+	var o := Vector2(pos.x, pos.z)
+	for r in rects:
+		if ((r[0] as Vector2) - o).length() < 8.0 + float(r[3]) + margin:
+			near.append(r)
+	if near.is_empty():
+		return false
+	for p in points(pos, nose, step):
+		for r in near:
+			if in_vehicle(p, r, margin):
+				return true
+	return false
