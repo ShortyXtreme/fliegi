@@ -328,8 +328,11 @@ void fragment() {
 	fcol *= vec3(1.0 + 0.10 * tint, 1.0 + 0.03 * tint, 1.0 - 0.12 * tint);
 	fcol *= 0.9 + 0.2 * n3;
 	// Bearbeitungsstreifen (mittlere Entfernung) und Furchen (nah)
-	float stripe = sin(row * 0.8);
-	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70) * stripe_aa(fw_row * 1.6);
+	// (7,8 m Abstand: hier die verzogene Feld-Lage wie bisher – gerade Bahnen standen aus 150 m als Raster da;
+	// die 8-bit-Stufen sind bei dieser Wellenlänge nicht zu sehen)
+	float row_w = dot(fq, sdir);
+	float stripe = sin(row_w * 0.8);
+	fcol *= 1.0 + stripe * 0.06 * near * step(cell, 0.70) * stripe_aa(fwidth(row_w) * 0.8);
 	// Furchen fleckenweise deutlich oder verschlämmt (gegen das gleichförmige Streifenbild)
 	float furrow_v = 0.3 + 1.4 * smoothstep(0.3, 0.7, nz(ROT_A * tpos / 71.0 + 0.9));
 	fcol *= 1.0 - furrow * 0.17 * furrow_v * close * stripe_aa(fw_row * 6.0) * smoothstep(-0.2, 0.9, sin(row * 6.0 + d1 * 4.0));
