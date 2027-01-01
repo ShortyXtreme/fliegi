@@ -63,7 +63,9 @@ static func _plain_mat(k: StringName) -> StandardMaterial3D:
 	if not _plain.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(0.09, 0.12, 0.14) if k == &"glass" else Color(0.23, 0.16, 0.09)
-		m.roughness = 0.2 if k == &"glass" else 0.85
+		m.roughness = 0.08 if k == &"glass" else 0.85   # Fensterglas glatt
+		if k == &"glass":
+			m.metallic_specular = 0.65
 		if k == &"wood":
 			NormalDetail.apply(m, "bretter")   # Grafik „Normal Mapping“
 		_plain[k] = m

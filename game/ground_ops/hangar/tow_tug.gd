@@ -49,7 +49,7 @@ func _build_model() -> void:
 	var paint := HallProps.mat("schlepper", Color(0.30, 0.34, 0.24), 0.7, 0.2)
 	var paint_d := HallProps.mat("schlepper_dunkel", Color(0.22, 0.25, 0.18), 0.75, 0.2)
 	var iron := HallProps.mat("eisen", Color(0.12, 0.12, 0.13), 0.6, 0.6)
-	var steel := HallProps.mat("stahl_blank", Color(0.45, 0.45, 0.43), 0.4, 0.8)
+	var steel := HallProps.mat("stahl_blank", Color(0.45, 0.45, 0.43), 0.28, 0.85)
 	var tyre := HallProps.mat("reifen", Color(0.06, 0.06, 0.06), 0.9)
 	var rim := HallProps.mat("felge_rot", Color(0.45, 0.12, 0.08), 0.6, 0.3)
 	var leather := HallProps.mat("leder", Color(0.30, 0.20, 0.12), 0.7)

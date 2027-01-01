@@ -98,6 +98,12 @@ void fragment() {
 		// Lackflecken (nachgestrichen, verwittert) und Glanzunterschiede
 		alb *= 0.86 + 0.28 * big.r;
 		rough = clamp(rough * (0.86 + 0.3 * big.g) - 0.03, 0.2, 1.0);
+		if (relief > 0.5) {
+			// Grafik „Roughness“: matt bis seidenmatt – nachgestrichene Stellen glänzen etwas mehr
+			float mid_g = surf_noise(p.zxy, n.zxy, 1.3).g;
+			float satin = smoothstep(0.46, 0.62, big.r * 0.5 + mid_g * 0.5);
+			rough = mix(rough + 0.1 + (fine.g - 0.5) * 0.18, 0.34, satin);
+		}
 
 		// Ausbleichen oben
 		float sun = smoothstep(0.35, 0.95, n.y) * smoothstep(0.3, 0.7, big.g);
@@ -138,6 +144,8 @@ void fragment() {
 			alb *= 1.0 - 0.22 * line;
 			float wash = (1.0 - smoothstep(0.0, 0.06, d)) * smoothstep(0.42, 0.7, fine.r);
 			alb *= 1.0 - 0.3 * wash;
+			// Schmutz in den Stößen ist matt
+			rough = mix(rough, 0.85, relief * max(line, wash * 0.6));
 			if (relief > 0.5) {
 				// Blechwellen zwischen den Nietreihen und Nietköpfe als Relief (auch auf Stufe Mittel)
 				// (glatte Felder: jedes Blech wölbt sich leicht zwischen den Stößen, weich verschieden hoch)
@@ -145,6 +153,8 @@ void fragment() {
 				float wave = sin(p.x * 4.1 + p.z * 2.3) * sin(p.z * 5.3 - p.y * 3.7 + p.x * 1.9);
 				height += belly * (0.0016 + 0.0014 * wave) * rl_fade(0.08, px_m);
 				height += riv * 0.0016 * (1.0 - smoothstep(0.004, 0.01, px_m));
+				// Nietköpfe blank gerieben: leicht glänzend
+				rough -= 0.16 * riv * (1.0 - smoothstep(0.004, 0.012, px_m));
 			}
 			if (detail > 1) {
 				float near_r = 1.0 - smoothstep(0.004, 0.012, px_m);
@@ -159,7 +169,8 @@ void fragment() {
 			float near_l = 1.0 - smoothstep(0.02, 0.07, px_m);
 			height += (tape * 0.0016 + smoothstep(0.0, 0.11, rib) * -0.0022) * near_l * (1.0 + 1.5 * relief);
 			alb *= 1.0 + 0.1 * tape;
-			rough = 0.86;
+			// Spannlack auf Stoff: matt, Gewebe fleckig, Rippenbänder minimal glatter
+			rough = mix(0.86, 0.9 + (fine.g - 0.5) * 0.12 - 0.08 * tape, relief);
 			metal = 0.0;
 			spec = 0.25;
 		}
@@ -175,7 +186,9 @@ void fragment() {
 			soot = clamp(soot * (0.2 + 1.45 * streak), 0.0, 0.9);
 			vec3 col = mix(vec3(0.11, 0.06, 0.032), vec3(0.012, 0.011, 0.01), smoothstep(0.05, 0.6, aft));
 			alb = mix(alb, col, soot);
-			rough = mix(rough, 0.82, soot);
+			// am Stutzen ölig glänzend, weiter hinten rußig-matt
+			float sr = mix(0.82, mix(0.34, 0.93, smoothstep(0.1, 0.9, aft + (fine.r - 0.5) * 0.6)), relief);
+			rough = mix(rough, sr, soot);
 			metal *= 1.0 - soot;
 		}
 		// Öl unter Motor und Rumpf: glänzende Schlieren
@@ -184,7 +197,7 @@ void fragment() {
 			float oil = smoothstep(0.5, 0.72, s) * smoothstep(0.15, 0.6, -n.y)
 					* smoothstep(-3.0, 0.5, p.z) * (1.0 - smoothstep(0.35, 0.6, abs(p.x)));
 			alb = mix(alb, vec3(0.022, 0.016, 0.008), oil * 0.85);
-			rough = mix(rough, 0.2, oil);
+			rough = mix(rough, mix(0.2, 0.12 + 0.22 * fine.g, relief), oil);
 		}
 		// Pulverschmauch hinter den Flügelwaffen (x = ±2,35)
 		if (wing) {
@@ -219,10 +232,13 @@ void fragment() {
 			float chip = smoothstep(thr, thr + 0.025 + px_m, grain);
 			float halo = smoothstep(thr - 0.06, thr, grain) * step(0.05, wear) * (1.0 - chip);
 			alb = mix(alb, vec3(0.19, 0.21, 0.1), halo * 0.75);
+			// abgegriffener Lack glänzt speckig, die freigelegte Grundierung ist matt
+			rough = mix(rough, 0.36, relief * wear * smoothstep(0.35, 0.65, fine.r) * 0.6);
+			rough = mix(rough, 0.72, relief * halo);
 			vec3 bare = vec3(0.52, 0.53, 0.53) * (0.75 + 0.5 * fine.g);
 			alb = mix(alb, bare, chip);
 			metal = mix(metal, 0.85, chip);
-			rough = mix(rough, 0.34, chip);
+			rough = mix(rough, mix(0.34, 0.22 + 0.24 * fine.g, relief), chip);
 			height -= chip * 0.0004;
 		}
 	} else if (detail > 0) {
@@ -231,6 +247,12 @@ void fragment() {
 		alb *= 0.85 + 0.3 * fine.r;
 		float dust = smoothstep(-0.7, -1.5, p.y) * smoothstep(0.4, 0.8, fine.r) * 0.32;
 		alb = mix(alb, vec3(0.17, 0.135, 0.085), dust);
+		if (relief > 0.5) {
+			// Gummi matt, blanke Fahrwerksteile glatt (fleckig), Lack dazwischen seidenmatt
+			float rubber = (1.0 - smoothstep(0.015, 0.045, lum(alb))) * (1.0 - step(0.4, metal));
+			rough = mix(rough, max(rough, 0.72), rubber);
+			rough = mix(rough, 0.24 + 0.22 * fine.g, step(0.6, metal));
+		}
 		rough = mix(rough, 0.92, dust);
 	}
 
@@ -353,6 +375,9 @@ void fragment() {
 	}
 	ALBEDO = alb;
 	METALLIC = metal;
+	if (relief > 0.5) {
+		rough = rl_spec_aa(rough, NORMAL, length(fwidth(mpos)));
+	}
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = spec;
 	AO = ao;

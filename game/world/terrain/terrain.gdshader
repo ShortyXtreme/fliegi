@@ -571,10 +571,26 @@ void fragment() {
 		nw = normalize(nw - vec3(sdir.x, 0.0, sdir.y) * slope_row * fur_k);
 	}
 
+	// Grafik „Roughness“: Acker und Gras rau; im nassen Uferschlamm stehen nah kleine Pfützen (glatt, eben).
+	// Blenden mit der Entfernung aus (kein Glitzern).
+	float puddle = 0.0;
+	if (relief > 0.5) {
+		rough_t = max(rough_t, mix(rough_t, 0.88, (1.0 - rock) * (1.0 - bare)));
+		float pk = max(mud_k, wet * 0.7) * flat_k * (1.0 - water) * (1.0 - under) * (1.0 - smoothstep(60.0, 220.0, dist));
+		if (pk > 0.01) {
+			float pn = nz(tpos / 23.0 + 0.41) * 0.7 + nz(tpos / 6.1 + 0.13) * 0.3;
+			puddle = smoothstep(0.52, 0.6, pn) * smoothstep(0.0, 0.5, pk);
+			col *= 1.0 - 0.35 * puddle;
+			nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0), puddle));
+		}
+	}
+
 	col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.88);
 	ALBEDO = col * albedo_gain;
 	ROUGHNESS = mix(rough_t, 0.35, max(water, max(mud_k * 0.7, wet * 0.8)));
 	SPECULAR = mix(0.15, 0.5, max(water, max(mud_k * 0.5, wet * 0.6)));
+	ROUGHNESS = mix(ROUGHNESS, 0.1, puddle);
+	SPECULAR = mix(SPECULAR, 0.5, puddle);
 	// G5: in der Ferne kein Glanz – unter flachem Blickwinkel spiegelte der raue Boden den hellen Himmel
 	// (Fresnel im Umgebungslicht) und das ferne Land wurde zum weißlichen Streifen über dem Dunst
 	SPECULAR *= 1.0 - smoothstep(1500.0, 6000.0, dist) * (1.0 - water);

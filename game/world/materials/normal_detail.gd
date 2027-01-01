@@ -22,6 +22,8 @@ const KEYS := {
 }
 
 static var _tex := {}
+## Art -> [ImageTexture, Mittelwert]
+static var _rough := {}
 ## [WeakRef Material]
 static var _mats: Array = []
 
@@ -45,14 +47,84 @@ static func apply(m: StandardMaterial3D, kind: String) -> void:
 	var s := 1.0 / float(KINDS[kind][0])
 	m.uv1_scale = Vector3(s, s, s)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.normal_enabled = GroundTextures.relief_on()
+	m.set_meta("nd_kind", kind)
+	m.set_meta("nd_rough", m.roughness)
+	_switch(m)
 	_mats.append(weakref(m))
 
 
 static func refresh() -> void:
 	_mats = _mats.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
 	for w: WeakRef in _mats:
-		(w.get_ref() as StandardMaterial3D).normal_enabled = GroundTextures.relief_on()
+		_switch(w.get_ref() as StandardMaterial3D)
+
+
+## Relief und ortsabhängige Rauheit an/aus. Aus: konstante Rauheit wie beim Anlegen.
+static func _switch(m: StandardMaterial3D) -> void:
+	var on := GroundTextures.relief_on()
+	m.normal_enabled = on
+	var base: float = m.get_meta("nd_rough")
+	if on:
+		var r: Array = roughness(m.get_meta("nd_kind"))
+		m.roughness_texture = r[0]
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		m.roughness = minf(base / float(r[1]), 1.0)   # Mittel bleibt beim alten Wert
+	else:
+		m.roughness_texture = null
+		m.roughness = base
+
+
+## Grafik „Roughness“: Faktor-Karte 0..1 (1 = am rauesten) passend zur Höhe derselben Art, mit Mipmaps
+## (in der Ferne also der Mittelwert, kein Glitzern). Rückgabe [Textur, Mittelwert].
+static func roughness(kind: String) -> Array:
+	if not _rough.has(kind):
+		var map := rough_values(kind)
+		var data := PackedByteArray()
+		data.resize(map.size())
+		var sum := 0.0
+		for i in map.size():
+			data[i] = roundi(map[i] * 255.0)
+			sum += data[i] / 255.0
+		var img := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_L8, data)
+		img.generate_mipmaps()
+		_rough[kind] = [ImageTexture.create_from_image(img), sum / map.size()]
+	return _rough[kind]
+
+
+static func rough_values(kind: String) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(SIZE * SIZE)
+	var coarse := _noise(21, 4.0)
+	var fine := _noise(22, 40.0)
+	for y in SIZE:
+		for x in SIZE:
+			var u := float(x) / SIZE
+			var v := float(y) / SIZE
+			var c := coarse[y * SIZE + x]
+			var f := fine[y * SIZE + x]
+			var z := 1.0
+			match kind:
+				"blech":   # Staubfilm matt, blank gewischte Flecken und Nietköpfe glänzender
+					z = 0.94 + f * 0.08 - smoothstep(0.15, 0.6, c) * 0.28
+					var riv := Vector2((fposmod(u * 12.0, 1.0) - 0.5) * SIZE / 12.0, absf(v - 0.5) * SIZE - 7.0).length()
+					if riv < 3.0:
+						z = 0.55
+				"beton":   # rau, einzelne abgeschliffene bzw. fettige Stellen
+					z = 0.95 + f * 0.08 - smoothstep(0.25, 0.55, c) * 0.35
+				"putz":
+					z = 0.94 + f * 0.08
+				"pappe":   # Teer: weich gewordene Stellen glänzen
+					z = 0.93 + f * 0.1 - smoothstep(0.2, 0.5, c) * 0.4
+				"riffel":   # Rippen blank getreten, Täler verdreckt
+					var cx := int(u * 8.0)
+					var cy := int(v * 8.0)
+					var p := Vector2(fposmod(u * 8.0, 1.0) - 0.5, fposmod(v * 8.0, 1.0) - 0.5) \
+							.rotated(PI * 0.25 if (cx + cy) % 2 == 0 else -PI * 0.25)
+					z = 0.95 - clampf(1.0 - (p * Vector2(2.6, 8.0)).length_squared(), 0.0, 1.0) * 0.55
+				"bretter":   # Maserung
+					z = 0.92 + fine[(y * SIZE + x / 8) % (SIZE * SIZE)] * 0.12
+			out[y * SIZE + x] = clampf(z, 0.0, 1.0)
+	return out
 
 
 static func texture(kind: String) -> ImageTexture:

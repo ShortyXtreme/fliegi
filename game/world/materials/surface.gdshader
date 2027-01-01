@@ -69,6 +69,8 @@ void fragment() {
 			float nail = rl_bead(length(vec2(rl_grid(a - 0.04, 0.32), rl_grid(row_c - 0.06, 2.1))), 0.018)
 					* rl_fade(0.02, px);
 			height += nail * 0.008 + (fine.b - 0.5) * 0.004 * r * rl_fade(0.03, px);
+			// verzinkt: je Blech anders glänzend, Zinkblumen; Rost matt
+			rough = mix(0.3 + 0.24 * h + (mid.b - 0.5) * 0.2, 0.93, r);
 			alb *= 1.0 - 0.4 * nail;
 		}
 	} else if (mode == 2) {
@@ -87,6 +89,8 @@ void fragment() {
 			vec2 tilt = vec2(hash(floor(b) + 3.1), hash(floor(b) + 7.7)) - 0.5;
 			vec2 in_b = fract(b) - 0.5;
 			height += (-joint * 0.005 + dot(tilt, in_b) * 0.012 * (1.0 - joint) + (fine.g - 0.5) * 0.004) * near;
+			// Ziegel rau, einzelne hart gebrannte etwas glatter, Mörtel stumpf
+			rough = mix(0.9, mix(0.72 + 0.22 * hash(floor(b) + 1.3), 0.97, joint), near);
 		}
 	} else if (mode == 4) {
 		// Kalkputz: Kellenwurf, feine Körnung, Haarrisse, stellenweise abgeplatzt (Ziegel darunter)
@@ -104,6 +108,7 @@ void fragment() {
 		if (relief > 0.5) {
 			float trowel = texture(noise_tex, uv / 0.55 + 0.19).r;
 			float grain = texture(noise_tex, uv / 0.13).g;
+			rough = 0.86 + 0.12 * grain;
 			height = (trowel - 0.5) * 0.012 * rl_fade(0.06, px) + (grain - 0.5) * 0.004 * rl_fade(0.012, px)
 					- crack * 0.003 - gone * (0.01 + joint * 0.006) * near;
 		}
@@ -129,6 +134,8 @@ void fragment() {
 		alb = mix(alb, vec3(0.06, 0.07, 0.03), moss * 0.45);
 		rough = 0.82;
 		if (relief > 0.5) {
+			// Glasurreste auf einzelnen Ziegeln, Moos stumpf
+			rough = mix(mix(0.82, 0.55 + 0.4 * h, tile_fade), 0.97, max(moss, edge));
 			height = (1.0 - fv) * 0.022 * tile_fade + (0.25 - fu * fu) * 0.018 * tile_fade - gap * 0.006
 					+ (fine.b - 0.5) * 0.004 * rl_fade(0.02, px);
 		}
@@ -147,6 +154,7 @@ void fragment() {
 		if (relief > 0.5) {
 			// abgeriebene Fugenkanten, Poren, Unebenheit; Wände: Schalbrett-Abdrücke
 			height -= joint * 0.006;
+			rough = 0.84 + 0.14 * fine.g;
 			height -= smoothstep(0.62, 0.7, texture(noise_tex, uv / 0.21).g) * 0.004 * rl_fade(0.012, px);
 			height += (texture(noise_tex, uv / 1.4 + 0.27).r - 0.5) * 0.008 * rl_fade(0.1, px);
 			if (mode == 1 && !flat_face) {
@@ -159,7 +167,7 @@ void fragment() {
 			// Ölflecken und Reifenspuren
 			float oil = smoothstep(0.63, 0.75, texture(noise_tex, uv / 6.3 + 0.17).g * 0.75 + fine.r * 0.25);
 			alb = mix(alb, alb * vec3(0.3, 0.27, 0.22), oil);
-			rough = mix(0.88, 0.35, oil);
+			rough = mix(rough, mix(0.35, 0.18, relief), oil);
 		}
 	}
 	if (mode != 3 && mode != 5 && !flat_face) {
@@ -186,6 +194,9 @@ void fragment() {
 		if (abs(det) > 1e-10) {
 			NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2));
 		}
+	}
+	if (relief > 0.5) {
+		rough = rl_spec_aa(rough, NORMAL, px);
 	}
 	ALBEDO = alb;
 	METALLIC = metal;

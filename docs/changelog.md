@@ -1,5 +1,15 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: Roughness (Branch grafik-rough, PO-Wunsch 01.01., `docs/grafik_roughness.md`)
+
+- **Flugzeug:** Lack matt bis seidenmatt, abgegriffene Kanten und blanke Stellen, Nietköpfe glänzend, Abgas am Stutzen ölig und hinten matt, Stoff matt, Gummi matt.
+- **Fahrzeuge/Schlepper:** Staubfilm matt, blankes Metall glatt, Reifen, Kraftstoffläufer am Tank, Scheinwerferglas glatt.
+- **Halle/Gebäude:** Fahrspuren und Ölflecken auf Boden und Vorfeld (neuer Shader `apron.gdshader`), verzinktes Dach, ortsabhängige Rauheit der Bauflächen, Rauheitskarten der Requisiten, Fensterglas glatter.
+- **Boden:** Acker/Gras rau, kleine Pfützen im Uferschlamm. Wasser unverändert.
+- **Gegen Glitzern:** geometrische Rauheit und Mindestrauheit in der Ferne (`rl_spec_aa`). In Bewegung und unter Vulkan noch nicht geprüft.
+- **Einstellung:** gekoppelt an „Oberflächen-Relief“ (Niedrig aus). Keine neuen Bilddateien.
+- Tests `world/test_roughness.gd` (3). Bilder `docs/screens_grafik/rough_*`.
+
 ## Grafik: Normal Mapping (Branch grafik-normal, PO-Wunsch 01.01., `docs/grafik_normal_mapping.md`)
 
 - **Flugzeug:** gewölbte Blechfelder, Nietköpfe ab Mittel, Beulen passend zu den Einschusslöchern (Eintritt eingedrückt, Austritt aufgeworfen).
