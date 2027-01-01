@@ -5,6 +5,7 @@
 // Mit #define HOLES: Lochliste des Schadensmodells (P5, siehe hole_skin.gdshader).
 // detail: 0 = nur Bake (Stufe Niedrig), 1 = Verwitterung und Linien, 2 = dazu Nieten.
 #include "res://world/materials/weather.gdshaderinc"
+#include "res://world/materials/relief.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -132,14 +133,22 @@ void fragment() {
 			// Linie mindestens pixelbreit, in der Ferne ausblenden
 			float near_l = 1.0 - smoothstep(0.015, 0.05, px_m);
 			float line = (1.0 - smoothstep(0.0, max(0.0055, px_m), d)) * near_l;
-			height -= line * 0.0014;
+			height -= line * mix(0.0014, 0.0026, relief);
 			ao *= 1.0 - 0.4 * line;
 			alb *= 1.0 - 0.22 * line;
 			float wash = (1.0 - smoothstep(0.0, 0.06, d)) * smoothstep(0.42, 0.7, fine.r);
 			alb *= 1.0 - 0.3 * wash;
+			if (relief > 0.5) {
+				// Blechwellen zwischen den Nietreihen und Nietköpfe als Relief (auch auf Stufe Mittel)
+				// (glatte Felder: jedes Blech wölbt sich leicht zwischen den Stößen, weich verschieden hoch)
+				float belly = smoothstep(0.0, 0.16, d);
+				float wave = sin(p.x * 4.1 + p.z * 2.3) * sin(p.z * 5.3 - p.y * 3.7 + p.x * 1.9);
+				height += belly * (0.0016 + 0.0014 * wave) * rl_fade(0.08, px_m);
+				height += riv * 0.0016 * (1.0 - smoothstep(0.004, 0.01, px_m));
+			}
 			if (detail > 1) {
 				float near_r = 1.0 - smoothstep(0.004, 0.012, px_m);
-				height += riv * 0.0009 * near_r;
+				height += riv * 0.0009 * near_r * (1.0 - relief);
 				alb *= 1.0 + 0.22 * riv * near_r;
 				rough -= 0.12 * riv * near_r;
 			}
@@ -148,7 +157,7 @@ void fragment() {
 			float rib = grid_dist(rib_axis < 0.5 ? p.x : p.y, 0.23, 0.0);
 			float tape = 1.0 - smoothstep(0.012, 0.022 + px_m, rib);
 			float near_l = 1.0 - smoothstep(0.02, 0.07, px_m);
-			height += (tape * 0.0016 + smoothstep(0.0, 0.11, rib) * -0.0022) * near_l;
+			height += (tape * 0.0016 + smoothstep(0.0, 0.11, rib) * -0.0022) * near_l * (1.0 + 1.5 * relief);
 			alb *= 1.0 + 0.1 * tape;
 			rough = 0.86;
 			metal = 0.0;
@@ -256,6 +265,7 @@ void fragment() {
 	float bare_h = 0.0;
 	float soot_h = 0.0;
 	float dark = 0.0;
+	float dent = 0.0;
 	if (hole_count > 0 && -VERTEX.z < lod_distance) {
 		for (int i = 0; i < MAX_HOLES; i++) {
 			if (i >= hole_count) {
@@ -291,9 +301,26 @@ void fragment() {
 				float ring = inf.x > 0.5 && inf.x < 1.5 ? 0.8 : 1.4;
 				bare_h = max(bare_h, 1.0 - smoothstep(0.0, ring, t));
 			}
+			// Grafik „Normal Mapping“: Beule passend zum Loch – Eintritt eingedrückt, Austritt aufgeworfen,
+			// Sprengtreffer tiefe, unregelmäßige Delle mit aufgebogenem Rand
+			if (relief > 0.5 && !is_fabric && r >= 0.003) {
+				float rr = max(r, 0.012);
+				float q = (l - r) / rr;   // glatt um die Lochmitte (nicht dem Zackenrand folgen)
+				float dish = 1.0 - smoothstep(0.0, 2.2, q);
+				float lip = rl_bead(abs(q - 0.25), 0.6);
+				float petal = 0.8 + 0.2 * jag(dn, inf.y + 0.31, 2.5);
+				if (inf.x > 2.5) {
+					dent += rr * (-0.22 * dish + 0.18 * lip * petal);
+				} else if (inf.x > 0.5) {
+					dent += rr * (0.16 * dish + 0.3 * lip * petal);
+				} else {
+					dent += rr * (-0.24 * dish + 0.1 * lip);
+				}
+			}
 			soot_h = max(soot_h, inf.z * (1.0 - smoothstep(0.2, inf.x > 2.5 ? 2.8 : 1.8, t)));
 		}
 	}
+	height += clamp(dent, -0.025, 0.025) * rl_fade(0.03, length(fwidth(obj_pos)));
 	alb = mix(alb, vec3(0.70, 0.71, 0.72), bare_h);
 	metal = mix(metal, 1.0, bare_h);
 	rough = mix(rough, 0.3, bare_h);
@@ -316,7 +343,12 @@ void fragment() {
 		face *= sign(dot(face, NORMAL) + 1e-5);
 		NORMAL = normalize(mix(NORMAL, face, 0.6 * crumple));
 	}
-	if (detail > 0 || burn > 0.0) {
+#ifdef HOLES
+	bool has_dent = relief > 0.5 && hole_count > 0;
+#else
+	bool has_dent = false;
+#endif
+	if (detail > 0 || burn > 0.0 || has_dent) {
 		NORMAL = bump(NORMAL, VERTEX, height);
 	}
 	ALBEDO = alb;

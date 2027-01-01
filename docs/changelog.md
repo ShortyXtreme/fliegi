@@ -1,5 +1,14 @@
 # Änderungsprotokoll Flugkern
 
+## Grafik: Normal Mapping (Branch grafik-normal, PO-Wunsch 01.01., `docs/grafik_normal_mapping.md`)
+
+- **Flugzeug:** gewölbte Blechfelder, Nietköpfe ab Mittel, Beulen passend zu den Einschusslöchern (Eintritt eingedrückt, Austritt aufgeworfen).
+- **Fahrzeuge/Schlepper:** Blechstöße, Nieten, Schweißraupen, Pritschenbretter, Reifenprofil und Felgenbolzen.
+- **Hallen/Gebäude:** Bodenplatte mit Fugen und Rissen, Wellblech-Nägel, Ziegel, Schalbeton, **Putz und Ziegeldach** (neu), Normal-Maps für Requisiten.
+- **Gelände:** Ackerfurchen als Relief. Wasser unverändert.
+- **Einstellung:** Grafik → „Oberflächen-Relief“ (Niedrig aus). Ohne externe Assets, ohne Größenzuwachs der Pakete.
+- Tests `world/test_normal_mapping.gd` (3). Bilder `docs/screens_grafik/normal_*` (OpenGL; Vulkan/Forward+ noch nicht geprüft).
+
 ## M4.11 Fehlerbehebung Welt/Leistung (Branch fix-welt-leistung, Prüfung 31.12. M5, M6, L1–L4, Tester M4.10)
 
 - **M5 Wind-Seed:** In der Partie aus dem Partie-Seed (`SimRng.seed_for(&"wind")`, Konfiguration wird dafür vor `_setup_weather` geladen); `--wind_seed` hat Vorrang; außerhalb der Partie weiter zufällig. Folge: Ohne `--seed`/`[m4] seed` ist der Partie-Seed immer 1 – jede Partie beginnt mit demselben Wind.

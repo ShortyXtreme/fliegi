@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 #include "res://world/materials/weather.gdshaderinc"
+#include "res://world/materials/relief.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -15,10 +16,17 @@ uniform float streak = 0.5;
 uniform float mud = 1.0;
 uniform float mud_h = 0.9;
 instance uniform float scorch = 0.0;
+// Grafik „Normal Mapping“, je Netz: 0 = nur Bake, 1 = Blech (Stöße, Nieten), 2 = Holzbretter, 3 = Rad, 4 = Tank,
+// 5 = Hallengerippe mit Bodenplatte (nur die Platte bekommt Relief)
+instance uniform int part_kind = 0;
+// Reifenhalbmesser (m) bei part_kind 3 (Netz: Achse = x, Ursprung = Nabe)
+instance uniform float wheel_r = 0.46;
+varying vec3 lpos;
 
 void vertex() {
 	mpos = to_model(VERTEX);
 	mnrm = dir_to_model(NORMAL);
+	lpos = VERTEX;
 }
 
 void fragment() {
@@ -75,6 +83,69 @@ void fragment() {
 		rough = mix(rough, 0.97, splash);
 		metal *= 1.0 - splash;
 		height += splash * fine.b * 0.003 * (1.0 - smoothstep(0.01, 0.04, px_m));
+		if (relief > 0.5) {
+			if (part_kind == 1 || part_kind == 4) {
+				// Blech: leichte Beulen, Stöße bzw. Schweißraupen, Niet- bzw. Punktreihen
+				height += sin(p.x * 5.3 + p.z * 3.1) * sin(p.y * 6.7 - p.z * 4.3) * 0.0025 * rl_fade(0.2, px_m);
+				float along = abs(n.x) > abs(n.z) ? p.z : p.x;
+				if (part_kind == 4) {
+					float ring = rl_grid(p.z - 0.1, 0.86);
+					float seam = abs(p.y - 1.55);
+					float bead = max(rl_bead(ring, 0.022), rl_bead(seam, 0.018) * step(0.4, abs(n.x)));
+					bead *= rl_fade(0.022, px_m) * (0.8 + 0.4 * fine.g);
+					height += bead * 0.009;
+					alb *= 1.0 - 0.18 * bead;
+				} else {
+					float side = 1.0 - smoothstep(0.6, 0.8, abs(n.y));
+					// senkrechte Stöße nur unterhalb der Fenster, waagerechte an Brüstung und Dachkante
+					float dv = p.y < 1.36 ? rl_grid(along - 0.07, 0.62) : 1.0;
+					float dh = min(abs(p.y - 1.37), abs(p.y - 2.1));
+					float d = mix(rl_grid(p.x, 0.62), min(dv, dh), side);
+					// Scheiben und Kühlergrill (dunkel) bekommen keine Stöße
+					float paint = smoothstep(0.06, 0.11, lum(alb));
+					float groove = (1.0 - smoothstep(0.003, 0.012, d)) * rl_fade(0.014, px_m) * paint;
+					float riv = rl_bead(length(vec2(d - 0.03, rl_grid(mix(p.z, dv < dh ? p.y : along, side), 0.08))), 0.011)
+							* rl_fade(0.012, px_m) * paint;
+					height += riv * 0.005 - groove * 0.005;
+					alb *= 1.0 - 0.3 * groove + 0.15 * riv;
+				}
+			} else if (part_kind == 2) {
+				// Bretter: Fugen und Maserung
+				bool lying = abs(n.y) > 0.7;
+				float across = lying ? p.x : p.y;
+				float along = lying ? p.z : (abs(n.x) > abs(n.z) ? p.z : p.x);
+				float gap = (1.0 - smoothstep(0.003, 0.01, rl_grid(across - 0.02, 0.14))) * rl_fade(0.014, px_m);
+				float grain = texture(noise_tex, vec2(along * 0.18, across * 2.6 + floor(across / 0.14) * 0.37)).g;
+				height += (grain - 0.5) * 0.002 * rl_fade(0.03, px_m) - gap * 0.006;
+				alb *= (1.0 - 0.35 * gap) * (1.0 + (grain - 0.5) * 0.18 * rl_fade(0.03, px_m));
+			} else if (part_kind == 5 && n.y > 0.8 && p.y < 0.2) {
+				// Beton: Plattenfugen alle 3 m, Poren, Unebenheit der Abziehlatte, Haarrisse
+				float jd = min(rl_grid(p.x, 3.0), rl_grid(p.z, 3.0));
+				float joint = (1.0 - smoothstep(0.006, 0.022, jd)) * rl_fade(0.03, px_m);
+				vec4 pore = texture(noise_tex, p.xz / 0.8);
+				float hole = smoothstep(0.72, 0.84, pore.g) * rl_fade(0.02, px_m);
+				float crack = (1.0 - smoothstep(0.0, 0.01 + px_m * 0.05, abs(mid.a - 0.5))) * smoothstep(0.55, 0.7, big.g)
+						* rl_fade(0.015, px_m);
+				height += (texture(noise_tex, p.xz / 1.1 + 0.3).r - 0.5) * 0.012 * rl_fade(0.1, px_m)
+						- joint * 0.012 - hole * 0.003 - crack * 0.004;
+				alb *= (1.0 - 0.45 * joint) * (1.0 - 0.12 * hole) * (1.0 - 0.4 * crack);
+			} else if (part_kind == 3) {
+				float rad = length(lpos.yz);
+				float rubber = smoothstep(wheel_r * 0.66, wheel_r * 0.7, rad);
+				float groove;
+				float h = rl_tyre(rad, atan(lpos.z, lpos.y), lpos.x, wheel_r, px_m, groove);
+				vec3 gum = vec3(0.022, 0.021, 0.02) * (0.8 + 0.5 * fine.g);
+				gum = mix(gum, vec3(0.12, 0.09, 0.055), 0.65 * smoothstep(0.45, 0.75, fine.r) + 0.3 * groove);
+				alb = mix(alb, gum, rubber);
+				rough = mix(rough, 0.9, rubber);
+				metal *= 1.0 - rubber;
+				// Felge: Bördelrand und Radbolzen
+				float bolt = rl_bead(length(vec2(rad - wheel_r * 0.24, rl_grid(atan(lpos.z, lpos.y), 1.0472) * rad)),
+						0.022) * rl_fade(0.02, px_m);
+				height += h * rubber + bolt * 0.012 + rl_bead(abs(rad - wheel_r * 0.62), 0.025) * 0.012;
+				alb *= 1.0 - 0.3 * bolt;
+			}
+		}
 		// Ruß nach Treffern
 		float s = clamp(scorch * (0.6 + 1.4 * big.r), 0.0, 0.95);
 		alb = mix(alb, vec3(0.012), s);
