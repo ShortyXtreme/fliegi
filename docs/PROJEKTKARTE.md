@@ -5,7 +5,8 @@ Pflege: Bei jeder neuen Version, jedem Merge und jeder PO-Entscheidung „Aktuel
 
 ## Aktueller Stand (Stand 01.01.2027)
 - **Letzte Version:** M4.12.1 (auf dem PC des PO). Enthält: Hallen/Schlepper/Kamera-Fixes (M4.11), Gesamtprüfung-Fixes, Bodenrauschen, Normal Mapping, Roughness, Ambient Occlusion, High-Poly+LOD, KI-Sprache (NobodyWho, Standard Aus).
-- **Laufende Branches/Agenten:** `ki-boden` (Boden-KI: Fahrzeuge, Schlepper, Personal – M4.13), `ui-buero` (Büro übersichtlicher: Forschung als Karteikarten, Kolonnen-Fahrplan – M4.13).
+- **In main, noch nicht gebaut:** Büro übersichtlicher (M4.13, Branch ui-buero gemergt).
+- **Laufende Branches/Agenten:** `ki-boden` (Boden-KI: Fahrzeuge, Schlepper, Personal – M4.13).
 - **Beim PO im Test:** KI-Sprache (Modell `ki_sprache\qwen2.5-1.5b-instruct-q4_k_m.gguf` liegt auf dem PC).
 - **Offene PO-Fragen:** (1) Kampf-KI fester Takt (Hash-Änderung) freigeben? (2) Jede Partie zufälliger Seed? (3) Reiter am Lagetisch bei zugeklappter Mappe ausblenden?
 - **Bekannte offene Punkte:** Start-Ruckler (Shader-Kompilierung), Cockpit-Kamera/brauner Fleck prüfen, „ABGESCHOSSEN“-Text läuft über Kasten, Sternbruch/Ölfilm in Außenkamera, Bäume/Anbau/Gebäude noch nicht High-Poly, Flügel-Rumpf-Übergang, Instrumente ohne Anzeige, Bergungsfahrzeug unsichtbar, Pilotname nur per Einstellungsdatei, Handschieben für Mitspieler, eigener NobodyWho-Build ohne GPL (vor Weitergabe), Sound-Überarbeitung (wartet auf PO-Downloads), M5 Koop/Speichern.
