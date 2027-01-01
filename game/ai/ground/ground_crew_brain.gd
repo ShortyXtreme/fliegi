@@ -2818,7 +2818,7 @@ func _vnav_intent(v: GroundVehicle, i: PilotIntent, dt: float) -> void:
 		ex.append(body())
 	var res := GroundTraffic.check(v, GroundTraffic.Cls.VEHICLE, cor, _vcirc_off, _vcirc_r, ex)
 	_vdrv.stop_at = res.stop_at
-	_vdrv.v_limit = INF
+	_vdrv.v_limit = res.v_limit
 	var blocked: bool = res.stop_at < 2.5 and absf(v.speed) < 0.4
 	vnav_block = "%s %s" % [res.kind, (res.blocker as Node).name if res.blocker != null and is_instance_valid(res.blocker) else "-"] if blocked else ""
 	var waiting_for: Node = res.blocker if blocked else null

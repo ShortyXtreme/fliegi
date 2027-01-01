@@ -16,6 +16,8 @@ enum Cls { PERSON, VEHICLE, TUG, AIRCRAFT }
 const PERSON_R := 0.35
 const GAP := 0.6
 const PERSON_GAP := 1.0
+const PERSON_HARD := 0.4
+const PERSON_SLOW := 1.2
 const LOOK_EXTRA := 5.0
 ## Schleppweg: so weit voraus reserviert (m) und Abtastung (m).
 const TOW_AHEAD := 60.0
@@ -97,7 +99,7 @@ static func cls_of(n: Node) -> int:
 ## Prüft den Fahrweg corridor ([[x, z, yaw, s]]) eines Fahrzeugs self (Kreise offs/r, Klasse cls). Rückgabe:
 ## {stop_at: float (INF = frei), blocker: Node, kind: &"person"|&"vehicle"|&"aircraft"|&"tow"|&"static", moving: bool}
 static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32Array, r: float, exclude: Array) -> Dictionary:
-	var res := {stop_at = INF, blocker = null, kind = &"", moving = false}
+	var res := {stop_at = INF, blocker = null, kind = &"", moving = false, v_limit = INF}
 	if corridor.is_empty():
 		return res
 	var here := Vector2(self_n.global_position.x, self_n.global_position.z)
@@ -120,10 +122,18 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 		var vel = w.get("velocity")
 		if vel is Vector3:
 			wv = Vector2(vel.x, vel.z)
+		# M4.13 (Dauerlauf): an einer stehenden, arbeitenden Person darf der Wagen langsam dicht vorbei (Halt erst bei
+		# PERSON_HARD), an einer gehenden hält er mit vollem Abstand
+		var moving_p := wv.length() > 0.2
 		for q in [wp, wp + wv * 0.8]:
-			var s := _first_hit(cs, q, r + PERSON_R + PERSON_GAP)
+			var s := _first_hit(cs, q, r + PERSON_R + (PERSON_GAP if moving_p else PERSON_HARD))
 			if s < res.stop_at:
-				res = {stop_at = s, blocker = w, kind = &"person", moving = wv.length() > 0.2}
+				res.stop_at = s
+				res.blocker = w
+				res.kind = &"person"
+				res.moving = moving_p
+			if not moving_p and _first_hit(cs, q, r + PERSON_R + PERSON_GAP) < 6.0:
+				res.v_limit = minf(res.v_limit, PERSON_SLOW)
 	# Fahrzeuge (Wagen, Schlepper)
 	var others: Array = []
 	for m in GroundNav.movers:
@@ -174,7 +184,10 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 			mine_first = precedes(self_n, cls, o, oc)
 		var hit := minf(s, s2 if not mine_first else INF)
 		if hit < res.stop_at:
-			res = {stop_at = hit, blocker = o, kind = &"vehicle", moving = moving}
+			res.stop_at = hit
+			res.blocker = o
+			res.kind = &"vehicle"
+			res.moving = moving
 	# Maschinen: rollend (vorausgeschätzt) und geschleppt (Schleppweg)
 	for m in GroundNav.movers:
 		if not (m is Aircraft) or not is_instance_valid(m) or exclude.has(m) or not (m as Node3D).is_inside_tree():
@@ -216,7 +229,10 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 				dd = minf(dd, now - 0.1)
 			var s := _first_box_hit(cs, ob, dd)
 			if s < res.stop_at:
-				res = {stop_at = s, blocker = a, kind = &"tow" if towed else &"aircraft", moving = true}
+				res.stop_at = s
+				res.blocker = a
+				res.kind = &"tow" if towed else &"aircraft"
+				res.moving = true
 	# Stehende Hindernisse, die nicht in der Planung waren (neu abgestellte Maschine, stehen gebliebener Wagen) –
 	# nur jedes STATIC_EVERY-te Bild neu (Leistung), dazwischen der letzte Befund (Weg-Meter ab damals)
 	var f := Engine.get_physics_frames()
@@ -238,7 +254,10 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 	else:
 		st_s = float(sc.s) - (sc.at as Vector2).distance_to(here) if float(sc.s) < INF else INF
 	if st_s < res.stop_at:
-		res = {stop_at = maxf(st_s, 0.0), blocker = null, kind = &"static", moving = false}
+		res.stop_at = maxf(st_s, 0.0)
+		res.blocker = null
+		res.kind = &"static"
+		res.moving = false
 	return res
 
 
