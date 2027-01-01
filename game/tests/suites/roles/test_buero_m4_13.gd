@@ -209,3 +209,182 @@ func test_supply_alerts_timetable_new_convoy() -> Array:
 	return [ok, "Reichweite %.1f min, Warnung %s (%s), Kennzahl %s „%s“, Vorlage/Ziel %s/%s, Ladung %s, Abfahrt %s %s, nur Benzin %s (%s), Fahrplan %s %s" % [
 		reach, alert_ok, al.items, kpi_ok, kp[0].value if not kp.is_empty() else "?", t1, t2, p.ui.get("amount", -1), dispatched, d, only_fuel,
 		moving[0].order if not moving.is_empty() else {}, row_ok, row]]
+
+
+# --- Schema: Aufteilung, Bedienketten, Vergleich --------------------------------------------------------------
+
+## Kopfleiste, Reiter, Akte, Detail, Mappe und Tastenleiste überlappen nicht und liegen im Bild – bei 720p, 768p,
+## 1080p und 1440p (Entwurfsmaße nach ui_scale); im offenen Pult liegen alle Stellen der Akte innerhalb der Akte.
+func test_layout_no_overlap() -> Array:
+	var bad := []
+	for sz: Vector2 in [Vector2(1280, 720), Vector2(1366, 768), Vector2(1920, 1080), Vector2(2560, 1440), Vector2(1280, 1024)]:
+		var sc := maxf(1.0, sz.y / WorkplacePanel.DESIGN_H)
+		var w := sz.x / sc
+		var h := sz.y / sc
+		var L := WorkplacePanel.layout(w, h)
+		var keys := L.keys()
+		for i in keys.size():
+			var a: Rect2 = L[keys[i]]
+			if a.position.x < 0 or a.position.y < 0 or a.end.x > w + 0.5 or a.end.y > h + 0.5 or a.size.x < 100 or a.size.y < 30:
+				bad.append("%s %s außerhalb/zu klein bei %s" % [keys[i], a, sz])
+			for j in range(i + 1, keys.size()):
+				var b: Rect2 = L[keys[j]]
+				if a.intersects(b):
+					bad.append("%s ∩ %s bei %s" % [keys[i], keys[j], sz])
+	# Stellen im offenen Pult (1280×720) liegen in der Akte
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var outside := []
+	for place in Workplaces.DESKS:
+		var role: int = Workplaces.ROLE_OF[place]
+		if role != RoleService.Role.PILOT:
+			rs.request_take(1, B, role)
+		var w2 := await _open(place)
+		var p: WorkplacePanel = w2.panel
+		var pages := maxi((p.akte.sheet.get("pages", []) as Array).size(), 1)
+		for pg in pages:
+			p.select_page(pg)
+			await _step(3)
+			var ar := Rect2(Vector2.ZERO, p.akte.size).grow(4.0)
+			for s in p.akte.spots:
+				if not ar.encloses(s.rect as Rect2):
+					outside.append("%s/%d %s" % [place, pg, s.id])
+		w2.close()
+		w2.queue_free()
+		if role != RoleService.Role.PILOT:
+			rs.release(1, B, role)
+		await _step(1)
+	get_tree().root.size = old
+	var ok: bool = bad.is_empty() and outside.is_empty()
+	return [ok, "Überlappungen %s, Stellen außerhalb %s" % [bad, outside.slice(0, 6)]]
+
+
+## Controller kommt an jedem Pult auf jedem Blatt an jede Stelle und jeden Vordruck (Kreuz ↓ rundum), die Reiter
+## wechseln mit RB, die Erklärzeile ist nie leer, und B schließt das Pult wieder.
+func test_controller_reaches_everything_and_out() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	var lines := []
+	var ok := true
+	for place in Workplaces.DESKS:
+		var role: int = Workplaces.ROLE_OF[place]
+		if role != RoleService.Role.PILOT:
+			rs.request_take(1, B, role)
+		var w := await _open(place)
+		var p: WorkplacePanel = w.panel
+		var pages := maxi((p.akte.sheet.get("pages", []) as Array).size(), 1)
+		var place_ok := true
+		var visited_total := 0
+		for pg in pages:
+			await _step(2)
+			var ids := p.buttons().map(func(b): return b.get_instance_id())
+			var seen := {}
+			var empty_hint := 0
+			for k in ids.size() + 1:
+				await _pad(JOY_BUTTON_DPAD_DOWN)
+				var fo := get_viewport().gui_get_focus_owner()
+				if fo != null:
+					seen[fo.get_instance_id()] = true
+				if p.keybar.hint == "":
+					empty_hint += 1
+			var reach_all := ids.all(func(i): return seen.has(i) or not is_instance_valid(instance_from_id(i)))
+			visited_total += seen.size()
+			place_ok = place_ok and reach_all and empty_hint == 0 and p.akte.page == pg
+			if pages > 1:
+				await _pad(JOY_BUTTON_RIGHT_SHOULDER)
+		var back_to_first := p.akte.page == 0
+		await _pad(JOY_BUTTON_B)
+		await _step(1)
+		var closed := not w.is_open()
+		place_ok = place_ok and back_to_first and closed
+		ok = ok and place_ok
+		lines.append("%s: %d Blätter, %d Felder besucht, rundum %s, zu %s" % [place, pages, visited_total, back_to_first, closed])
+		w.queue_free()
+		if role != RoleService.Role.PILOT:
+			rs.release(1, B, role)
+		await _step(1)
+	get_tree().root.size = old
+	return [ok, "; ".join(lines)]
+
+
+## Forschung am Pult: Ordner per Enter öffnen, Karte markieren zeigt Detail (besser/schlechter), V heftet an, die zweite
+## Karte zeigt den Vergleich, X löst; Enter auf einer verfügbaren Karte stellt die Forschung zur Abstimmung (Council).
+func test_research_desk_compare_and_propose() -> Array:
+	var old := get_tree().root.size
+	get_tree().root.size = Vector2i(1280, 720)
+	_setup()
+	rs.request_take(1, B, W)
+	var w := await _open(Workplaces.WORKSHOP)
+	var p: WorkplacePanel = w.panel
+	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
+	await _step(2)
+	var on_research := p.akte.page == 1 and p.tabs.current == 1
+	var opened := p.activate_spot("ordner:bewaffnung")
+	await _step(3)
+	var a := p.akte.spot_by_id("entwurf:weapon_127")
+	if a != null:
+		a.grab_focus()
+	await _step(2)
+	var det: Dictionary = p.detail.detail
+	var det_ok: bool = StringName(det.get("kind", &"")) == &"research" and String(det.card.id) == "weapon_127" and not (det.card.worse as Array).is_empty()
+	await _key(KEY_V)
+	var pinned := String(p.ui.get("compare", "")) == "weapon_127"
+	await _step(2)
+	var b := p.akte.spot_by_id("entwurf:weapon_20")
+	if b != null:
+		b.grab_focus()
+	await _step(2)
+	var cmp: Dictionary = p.detail.detail.get("compare", {})
+	var cmp_ok := String(cmp.get("id", "")) == "weapon_127" and p.keybar.compare
+	await _pad(JOY_BUTTON_X)
+	var switched := String(p.ui.get("compare", "")) == "weapon_20"
+	await _pad(JOY_BUTTON_X)
+	var cleared := String(p.ui.get("compare", "")) == ""
+	p.activate_spot("ordner:zelle_motor")
+	await _step(3)
+	var h0 := council.history.size()
+	var prop := p.activate_spot("entwurf:high_octane")
+	clock.advance_steps(2)
+	var decided: bool = council.history.size() == h0 + 1 and (council.history[-1] as Council.Session).topic == Council.Topic.RESEARCH
+	w.close()
+	w.queue_free()
+	get_tree().root.size = old
+	var ok: bool = on_research and opened and det_ok and pinned and cmp_ok and switched and cleared and prop and decided
+	return [ok, "Blatt %s, Ordner %s, Detail %s, angeheftet %s, Vergleich %s, X wechselt %s / löst %s, Vorschlag %s → entschieden %s" % [
+		on_research, opened, det_ok, pinned, cmp_ok, switched, cleared, prop, decided]]
+
+
+## Kopfleiste: je Pult 3–5 Kennzahlen, Trendpfeil folgt dem Verlauf (Flugbenzin fällt → ▼), Forschungstafel und
+## Lagetisch zeigen die Ordner bzw. besser/schlechter; nur Anzeige (kein Befehl, kein Zustand im Server).
+func test_kpis_trend_board_and_table() -> Array:
+	_setup()
+	var view := NationView.new(B)
+	var counts := []
+	for place in Workplaces.DESKS:
+		var sheet := OperationsFile.data(place, view, 0.0, {holder = false})
+		counts.append(BueroKpis.for_place(place, sheet, view, {}).size())
+	var counts_ok := counts.all(func(n): return n >= 3 and n <= 5)
+	var tr := BueroKpis.Trend.new()
+	var ne := eco.nation(B)
+	var fs := ne.first_of(&"fuel_store")
+	var k0 := BueroKpis.for_place(Workplaces.SUPPLY, {}, view, {})
+	tr.sample(k0, 0.0)
+	Goods.take(ne.store(fs.id), Goods.AVGAS, Goods.available(ne.store(fs.id), Goods.AVGAS) * 0.5)
+	var k1 := BueroKpis.for_place(Workplaces.SUPPLY, {}, view, {})
+	var trend := tr.of(String(k1[0].key), float(k1[0].num))
+	var log0 := rs.action_log.size()
+	var rl := ResearchBoard.lines(B)
+	var board_ok := Array(rl).any(func(t): return String(t).contains("(Bewaffnung)"))
+	rs.request_take(1, B, RoleService.Role.COMMAND)
+	var m := StrategyMap.new()
+	m.lagetisch = true
+	m.setup(view, MapAccess.Access.PLAN, 1)
+	m.tab = RoleService.Role.COMMAND
+	var acts := RoleTabs.actions(m).filter(func(a): return String(a.label).begins_with("Forschung: Überschweres MG"))
+	m.free()
+	var table_ok: bool = not acts.is_empty() and String(acts[0].label).contains("besser: Schaden je Treffer +200 %") \
+		and String(acts[0].label).contains("schlechter:") and String(acts[0].get("hint", "")).contains("Kadenz")
+	var ok: bool = counts_ok and trend == -1 and board_ok and table_ok and rs.action_log.size() == log0
+	return [ok, "Kennzahlen je Pult %s, Trend Flugbenzin %d, Tafel %s (%s), Lagetisch %s" % [counts, trend, board_ok, rl[0] if not rl.is_empty() else "", acts.map(func(a): return a.label)]]

@@ -193,7 +193,8 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 				f.draw_dashed_line(e[0], e[1], CHALK, 1.2, 3.0)
 			f.txt(f.font_type, Vector2(p.x - 30, p.y + 24), "Bauplatz", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(CHALK, 0.8))
 		if not (sl.on_drop as Dictionary).is_empty():
-			f.spot("platz:%s" % sl.id, sr, {on_drop = sl.on_drop, label = "Bauplatz %s (frei)" % sl.id})
+			f.spot("platz:%s" % sl.id, sr, {on_drop = sl.on_drop, label = "Freier Bauplatz %s" % slot_name(String(sl.id)),
+				hint = "Freier Bauplatz %s – erst eine Baukarte (rechts) in die Hand nehmen, dann hier ablegen" % slot_name(String(sl.id))})
 	for it in sec.get("items", []):
 		var p := c + Vector2(float(it.x), float(it.z)) * sc
 		var ir := Rect2(p - Vector2(9, 7), Vector2(18, 14))
@@ -212,7 +213,10 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		if st != Structure.State.INTACT or not _crowded(sec, it):        # dicht stehende Anlagen ohne Beschriftung (Tooltip/Lupe)
 			f.txt(f.font_type, Vector2(p.x - 45, p.y + 17), String(it.name), HORIZONTAL_ALIGNMENT_CENTER, 90, 9, CHALK)
 		if it.has("cmd"):
-			f.spot("anlage:%d" % int(it.id), ir.grow(4.0), {cmd = it.cmd, label = String(it.label)})
+			f.spot("anlage:%d" % int(it.id), ir.grow(4.0), {cmd = it.cmd, label = String(it.label),
+				hint = "%s – Enter / A setzt den Auftrag auf die Bauliste (Bautrupp fährt hin)" % it.label,
+				detail = {kind = &"lines", title = String(it.name), sub = ["intakt", "beschädigt", "zerstört"][clampi(int(it.state), 0, 2)],
+					lines = ["!Schaden am Platz", "Enter / A: gründlich instandsetzen (Bauholz, Bautrupp)", "Behelf: in der Mappe rechts (schneller, hält weniger)"]}})
 	# Baukarten (rechts)
 	var cy := r.position.y
 	for ch in chips:
@@ -221,12 +225,20 @@ static func _draw_plan(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 		f.draw_rect(cr, Color(0.99, 0.98, 0.94))
 		f.draw_rect(cr, BLUEPRINT, false, 1.5)
 		f.txt(f.font_head, cr.position + Vector2(6, 17), String(ch.name), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 13, OperationsFile.INK)
-		f.txt(f.font_type, cr.position + Vector2(6, 33), "%d min · %.1f t Holz" % [roundi(float(ch.minutes)), float(ch.timber)],
+		f.txt(f.font_type, cr.position + Vector2(6, 33), "%d min · %s t Holz" % [roundi(float(ch.minutes)), ResearchCatalog.num(float(ch.timber), 1)],
 			HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 10, 10, OperationsFile.INK_SOFT)
 		f.txt(f.font_type, cr.position + Vector2(6, 44), "Baukarte", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, OperationsFile.BLUE_PENCIL)
-		f.spot("baukarte:%s" % ch.def_id, cr, {carry = ch.carry, label = "Baukarte %s" % ch.name})
+		f.spot("baukarte:%s" % ch.def_id, cr, {carry = ch.carry, label = "Baukarte %s" % ch.name,
+			detail = {kind = &"lines", title = "Baukarte %s" % ch.name, sub = "%d min Bauzeit · %s t Bauholz" % [roundi(float(ch.minutes)), ResearchCatalog.num(float(ch.timber), 1)],
+				lines = ["Enter / A: Karte in die Hand nehmen", "dann einen gestrichelten freien Bauplatz wählen (gelb markiert)", "Esc / B legt die Karte zurück"]}})
 		cy += 56.0
 	return r.end.y + 4.0
+
+
+## M4.13: Bauplatz lesbar benennen („blue_build_air_1“ → „Nr. 1“).
+static func slot_name(id: String) -> String:
+	var tail := id.get_slice("_", id.get_slice_count("_") - 1)
+	return "Nr. %s" % tail if tail.is_valid_int() else id
 
 
 ## Steht eine andere Anlage näher als 6 % des Planradius (Beschriftungen würden sich überdecken)?

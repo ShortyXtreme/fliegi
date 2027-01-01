@@ -120,6 +120,10 @@ static func _draw_board(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 			f.txt(f.font_head, Vector2(r.position.x + 10 + cols[i] * (w - 20), yy), vals[i], HORIZONTAL_ALIGNMENT_LEFT, cw, 14, CHALK)
 		if int(o.bounty) > 0:
 			f.txt(f.font_head, Vector2(r.end.x - 60, yy), "+%d %%" % int(o.bounty), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.4))
+		f.spot("auftrag:%d" % int(o.id), Rect2(Vector2(r.position.x + 4, yy - 16), Vector2(w - 8, 21)), {label = "%s: %s" % [o.kind, o.target],
+			hint = "Auftrag %s auf %s – Sammeln %s, %d Maschinen" % [o.kind, o.target, o.rally, int(o.want)],
+			detail = {kind = &"lines", title = "%s" % o.kind, sub = String(o.target), lines = ["Sammeln: %s%s" % [o.rally, (" (in %d min)" % int(o.rally_in_min)) if int(o.rally_in_min) > 0 else ""],
+				"Maschinen: %d" % int(o.want), "Stand: %s" % o.state] + (["Kopfgeld +%d %% Dienst" % int(o.bounty)] if int(o.bounty) > 0 else [])}})
 		yy += 22.0
 	if not bounties.is_empty() or not escorts.is_empty():
 		yy += 8.0

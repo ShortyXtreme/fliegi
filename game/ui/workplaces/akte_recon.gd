@@ -73,6 +73,17 @@ static func records(view: NationView, now_s: float) -> Array:
 	return out
 
 
+## M4.13: Detailkarte eines Ziels (Wichtigstes zuerst: gesteckt?, Zustand, Alter, Güte).
+static func record_detail(p: Dictionary) -> Dictionary:
+	var lines: Array = []
+	lines.append(("" if bool(p.get("pinned", false)) else "!") + ("gesteckt – steht auf dem Lagetisch" if bool(p.get("pinned", false)) else "noch nicht gesteckt – der Stab sieht es nicht"))
+	lines.append("Zustand: %s%s" % [p.state, (" (vor %d min gesehen)" % int(p.state_age_min)) if int(p.get("state_age_min", -1)) >= 0 else ""])
+	lines.append("Füllstand: %s" % p.stock)
+	lines.append("Quelle: %s · Güte %d %%%s" % [p.source, roundi(float(p.quality) * 100.0), " · unsicher" if bool(p.get("unsure", false)) else ""])
+	lines.append("zuletzt gesehen vor %d min" % int(p.age_min))
+	return {kind = &"lines", title = String(p.name), sub = "Planquadrat %s" % p.grid, lines = lines}
+
+
 # --- Zeichnen ------------------------------------------------------------------------------------------------
 
 static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
@@ -110,7 +121,8 @@ static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float,
 		var r := Rect2(Vector2(cx, cy), Vector2(pw, ph))
 		_photo(f, r, p, false)
 		var sid := "bild:%d" % int(p.id)
-		f.spot(sid, r, {label = "%s (%s) – Lupe" % [p.name, p.grid], photo = true})
+		f.spot(sid, r, {label = "%s (%s) – Lupe" % [p.name, p.grid], photo = true, detail = record_detail(p),
+			hint = "%s – Bild unter der Lupe%s" % [p.name, " · rechts daneben: Stecken = bestätigen" if p.has("pin") else ""]})
 		var sp := f.spot_by_id(sid)
 		if sp != null and (sp.has_focus() or sp.is_hovered()):
 			lupe = {p = p, r = r}
@@ -124,12 +136,14 @@ static func _draw_photos(f: OperationsFile, sec: Dictionary, x: float, y: float,
 		if p.has("pin"):
 			var br := Rect2(Vector2(bx, by), Vector2(62, 18))
 			_stamp_btn(f, br, "STECKEN", OperationsFile.GREEN_OK)
-			f.spot("stecken:%d" % int(p.id), br, {cmd = p.pin, label = "Stecken: %s" % p.name})
+			f.spot("stecken:%d" % int(p.id), br, {cmd = p.pin, label = "Stecken: %s" % p.name, detail = record_detail(p),
+				hint = "Stecken: %s erscheint auf dem Lagetisch – der Stab kann es dann angreifen" % p.name})
 			bx += 68.0
 		if p.has("discard"):
 			var br := Rect2(Vector2(bx, by), Vector2(70, 18))
 			_stamp_btn(f, br, "VERWERFEN", OperationsFile.RED)
-			f.spot("verwerfen:%d" % int(p.id), br, {cmd = p.discard, label = "Verwerfen: %s (unsicher)" % p.name})
+			f.spot("verwerfen:%d" % int(p.id), br, {cmd = p.discard, label = "Verwerfen: %s (unsicher)" % p.name, detail = record_detail(p),
+				hint = "Verwerfen: die unsichere Meldung %s wird gestrichen (sichere Meldungen bleiben)" % p.name})
 			bx += 76.0
 		if bool(p.unsure):
 			f.txt(f.font_type, Vector2(bx, by + 12), "unsicher", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OperationsFile.RED)
@@ -304,5 +318,7 @@ static func _draw_cards(f: OperationsFile, sec: Dictionary, x: float, y: float, 
 			OperationsFile.GREEN_OK if bool(c.pinned) else OperationsFile.INK_SOFT)
 		if bool(c.pinned):
 			f.draw_circle(r.position + Vector2(cw - 10, 6), 4.0, OperationsFile.RED)
+		f.spot("karte:%d" % int(c.id), r, {label = "Zielkarte %s" % c.name, detail = record_detail(c),
+			hint = "Zielkarte %s – %s, gesehen vor %d min" % [c.name, "gesteckt" if bool(c.pinned) else "nicht gesteckt", int(c.age_min)]})
 		yy = r.end.y + 8.0
 	return yy

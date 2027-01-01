@@ -54,7 +54,7 @@ func _poke() -> void:
 func set_item(p_id: String, p_item: Dictionary) -> void:
 	id = p_id
 	item = p_item
-	tooltip_text = String(item.get("label", ""))
+	tooltip_text = String(item.get("hint", item.get("label", "")))      # M4.13: Erklärsatz als Tooltip
 
 
 func is_slider() -> bool:
