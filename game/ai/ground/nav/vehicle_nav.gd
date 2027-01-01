@@ -51,12 +51,14 @@ static func pump() -> void:
 	var left := budget
 	while left > 0 and not _queue.is_empty():
 		var p: VehiclePlanner = _queue[0]
-		var used := p.step(left)
-		left -= maxi(used, 1)
+		var w0 := p.work
+		p.step(left)
+		left -= maxi(p.work - w0, 1)
 		if p.done():
 			_queue.pop_front()
 			if not p.ok():
 				stat_failed += 1
+			break            # höchstens ein fertiger Weg je Bild (Glätten/Aufbau kosten extra)
 	var us := Time.get_ticks_usec() - t0
 	stat_work += budget - maxi(left, 0)
 	stat_us += us

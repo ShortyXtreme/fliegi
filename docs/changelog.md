@@ -1,5 +1,18 @@
 # Änderungsprotokoll Flugkern
 
+## M4.13 Boden-KI (Branch ki-boden, PO-Wunsch 01.01., `docs/ki_boden_analyse.md`)
+
+- **Fahrzeug-Wegsuche für alle Wagen und den Schlepper** (`ai/ground/nav/`): Abstandsfeld der Bauten (`NavField`, Hallen mit Wänden, Tor offen), Hybrid-A* mit Wendekreis, vorwärts und rückwärts, Dubins-Zielanschluss (ausgerichtet an der Maschine, Stutzenseite; in die Bucht), Glätten, belegtes Ziel ⇒ nächste freie Lage (`VehiclePlanner`); verteilt über die Bilder nach Arbeitseinheiten (`VehicleNav.budget` 1 200, FrameProbe „Wegsuche“), deterministisch. Abgestellte Maschinen, stehende Wagen, Schlepper und Schleppwege sind Hindernisse, Hallen für Tank-/Munitionswagen geschlossen.
+- **Fahrer** (`VehicleDriver`): Vorausblick-Lenkung, Rückwärtsfahren, Halt an Richtungswechseln, Tempo nach Kurve/Haltepunkt/Verkehr mit Bremsvorhalt, sanftes Gas/Bremsen; neu planen bei fehlendem Fortschritt. Rückfall erst nach drei Versuchen (zuletzt gelockerte Ziellage) auf die alte Fahrspur.
+- **Verkehr** (`GroundTraffic`): Vorfahrt Flugzeug (rollend/geschleppt) > Schlepper > Wagen, Halt vor Personen (≥ 1 m), Wartezeit-Grenzen je Grund ⇒ neu planen; Verklemmung: der Nachrangige plant mit dem anderen als Hindernis oder setzt auf seiner Spur zurück und wartet. Geschleppte Maschine reserviert ihren Weg.
+- **Schlepper** plant selbst (Haken-Lage = Ankoppel-Lage, `HangarService.tug_hold_pose`), fährt stetig ohne Sprünge und Drehsprünge, versperrt ⇒ neu planen statt an den Stellplatz setzen.
+- **Fahrmodell** (`GroundVehicle`): Rückwärtsgang fiel bei genau −0,05 m/s heraus; ohne Fahrer bremst die Feststellbremse auch rückwärts (vorher rollte ein Wagen nach dem Aussteigen beim Zurücksetzen weiter – „fährt durch Haus“/„steht in Gebäude“). Aussteigen erst im Stand.
+- **Personal**: stetige Gehrichtung, langsamer vor dem Ziel und in Kurven, Ausweichen nach rechts bei Gegenverkehr, aus Fahr- und Schleppwegen heraus, Leerlauf (schauen, ein paar Schritte), Zwischenarbeit an anderen Maschinen statt „helfen“ (Bericht „nur einer läuft und arbeitet“). **Kameraden** zählen im Verkehr als Personen und warten am Rand von Fahrwegen.
+- **Messung** (`tests/diag/ki_boden_diag.gd`, 420 s Vorfeld-Lage): abgefertigt 1 → 3 von 3, Eindringen Wagen 326 → 0 Bilder, Umsetzen 2 → 0, Schlepper-Sprünge 19 → 0, Physik-Bild Spitze 53,8 → 39,5 ms. Abfertigung (Physik) 105/83/97 → 87/81/94 s.
+- **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986.
+- **Tests:** neu `ai_ground/test_ki_boden_m4_13.gd` (8: Gebäude umfahren/nie darin, frontal in schmaler Gasse, Vorfahrt geschleppte Maschine, Person im Fahrweg, Stau zu dritt, Arbeit verteilt, Wegsuche verteilt+bitgleich) und `test_ki_boden_soak_m4_13.gd` (slow, 10 min Abfertigungs-Wellen ohne hängende Aufträge). Angepasst mit Begründung: `test_cart_unstick_behind_tail` (Rückwärts-Stück der Wegsuche zählt als Zurücksetzen), `test_tug_collision` (weicht der Maschine aus statt zu warten), `test_tug_fallback_when_blocked` (fährt herum, kein Rückfall/Sprung), `test_ground_nav` `CREW_MIN` 0,25 → 0,15 m (Ankoppeln am Stutzen unter der Flügelwurzel).
+- **Bilder:** `docs/screens_ki_boden/` (`tools/screenshot_ki_boden.gd`, `tools/ki_boden_wege.gd`).
+
 ## Grafik: High-Poly + LOD (Branch grafik-mesh, PO-Wunsch 01.01., `docs/grafik_mesh.md`)
 
 - **Ohne Blender:** Nachbearbeitung der fertigen GLBs mit numpy (`art/scripts/mesh_refine.py`, `refine_aircraft.py`, `refine_props.py`): Unterteilung mit Phong/Hermite (rissfrei über geschnittene Teile), UV/Bake/Tangenten/Gewichte bleiben gültig, Modellmaße bitgleich. `build_game_aircraft.py --build` ruft die Nachbearbeitung selbst auf.

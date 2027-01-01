@@ -384,3 +384,50 @@ func test_work_is_shared_between_crews() -> Array:
 		done, t, str(works.map(func(w): return snappedf(w, 1.0))), share * 100.0, str(idle)]
 	await _free_ops(s)
 	return [done and share >= 0.25 and idle_max <= 10.0, txt]
+
+
+# --- Leistung und Determinismus der Fahrzeug-Wegsuche ------------------------------------------------------------
+
+## Vier typische Fahrten auf dem Platz (Stellplatz ↔ Halteplätze an zwei Maschinen, mit Hallen/Lager/Bunker) gleichzeitig
+## angefordert: VehicleNav rechnet sie verteilt über die Bilder (je Bild höchstens das Budget), alle werden fertig, und
+## zweimal gerechnet ergeben sie bitgleiche Wege (deterministisch, nach Arbeitseinheiten statt Uhrzeit).
+func test_vehicle_planning_spread_and_deterministic() -> Array:
+	var s := await _ops([1, 4])
+	await _step(3)
+	var ops: AirfieldOps = s.ops
+	var reqs := []
+	for a: Aircraft in s.planes:
+		for cart in [false, true]:
+			var v: GroundVehicle = ops.cart if cart else ops.truck
+			var br: GroundCrewBrain = ops.brains[0]
+			var leg := br._spot_leg(v, a, ops.dispatch.vehicle_spot(a, cart), cart)
+			reqs.append([v, leg.pos, br._goal_yaw_for(leg)])
+	var runs := []
+	var frame_max := 0
+	var frames := 0
+	for rep in 2:
+		var ps := []
+		for r in reqs:
+			ps.append(VehicleNav.submit(VehicleNav.plan_for(r[0], r[1], r[2], [r[0]])))
+		var guard := 0
+		while ps.any(func(p): return not p.done()) and guard < 3000:
+			var t0 := Time.get_ticks_usec()
+			VehicleNav._frame = -1
+			VehicleNav.pump()
+			frame_max = maxi(frame_max, Time.get_ticks_usec() - t0)
+			guard += 1
+		frames = maxi(frames, guard)
+		runs.append(ps)
+	var same := true
+	var ok_all := true
+	var lens := []
+	for k in reqs.size():
+		var p1: VehiclePlanner = runs[0][k]
+		var p2: VehiclePlanner = runs[1][k]
+		ok_all = ok_all and p1.ok()
+		same = same and p1.path_p == p2.path_p and p1.path_yaw == p2.path_yaw and p1.path_rev == p2.path_rev
+		lens.append(snappedf(p1.length, 0.1))
+	var txt := "Wege %s m, alle fertig %s, bitgleich %s, Bilder %d, teuerstes Bild %.1f ms (Budget %d Einheiten)" % [
+		str(lens), ok_all, same, frames, frame_max / 1000.0, VehicleNav.budget]
+	await _free_ops(s)
+	return [ok_all and same and frame_max < 25000 and frames < 600, txt]

@@ -690,7 +690,9 @@ func _finish(n: int, tail: Array) -> void:
 		out_p.append(Vector3(t[0], WorldGround.height_at(t[0], t[1]), t[1]))
 		out_y.append(t[2])
 		out_r.append(t[3])
+	_an_work = 0
 	var sm := _smooth(out_p, out_y, out_r)
+	work += _an_work * 3
 	out_p = sm[0]
 	out_y = sm[1]
 	out_r = sm[2]
@@ -740,6 +742,8 @@ func _smooth(pp: PackedVector3Array, py: PackedFloat32Array, pr: PackedByteArray
 					orig += Vector2(pp[k].x - pp[k - 1].x, pp[k].z - pp[k - 1].z).length()
 				if db[0] > orig - 0.3:
 					continue
+				if _an_work > 900:
+					break                    # Glätten begrenzt (Leistung)
 				if not _dubins_free(pp[i].x, pp[i].z, py[i] + flip, db, d == 1, 0.9):
 					continue
 				var pts := sample_dubins(pp[i].x, pp[i].z, py[i] + flip, db, radius, SAMPLE)
