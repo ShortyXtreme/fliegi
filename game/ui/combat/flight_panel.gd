@@ -267,16 +267,20 @@ func _draw_lamps(y: float) -> void:
 				HudStyle.WARNING if int(top.level) >= 2 else HudStyle.CAUTION, false)
 
 
+var _chip_sb: StyleBoxFlat   # M4.11 (L4): einmal anlegen
+
+
 func _chip(x: float, t: String, col: Color) -> float:
 	var s := t.to_upper()
 	var mw := HudStyle.text_width(s, 11, true) + HudStyle.HEADING_SPACING * s.length()
 	var chip := Rect2(x, 166, mw + 16, 20)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col, 0.14)
-	sb.border_color = Color(col, 0.6)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
-	draw_style_box(sb, chip)
+	if _chip_sb == null:
+		_chip_sb = StyleBoxFlat.new()
+		_chip_sb.set_border_width_all(1)
+		_chip_sb.set_corner_radius_all(3)
+	_chip_sb.bg_color = Color(col, 0.14)
+	_chip_sb.border_color = Color(col, 0.6)
+	draw_style_box(_chip_sb, chip)
 	HudStyle.heading(self, Vector2(x + 8, 180), s, 11, col)
 	return chip.end.x + 6.0
 

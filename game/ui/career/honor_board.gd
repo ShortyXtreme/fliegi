@@ -11,6 +11,9 @@ const REFRESH_S := 2.0
 var nation_id: int = Nations.BLUE
 var text: Label3D
 var _t := 0.0
+## M4.11 (L2): Chronik früherer Partien nur lesen, wenn sich etwas geändert haben kann (neue Ehrung).
+var _old: Array = []
+var _old_key := []
 
 
 func _ready() -> void:
@@ -35,11 +38,16 @@ func _process(dt: float) -> void:
 
 func refresh() -> void:
 	if text != null:
-		text.text = "\n".join(lines(nation_id))
+		var cs := CareerService.current
+		var key := [HonorRoll.path, cs.get_instance_id() if cs != null else 0, cs.honor.size() if cs != null else 0]
+		if key != _old_key:
+			_old_key = key
+			_old = HonorRoll.recent(5)
+		text.text = "\n".join(lines(nation_id, _old))
 
 
 ## Zeilen (Tests): diese Partie, dann frühere Partien.
-static func lines(nation: int) -> PackedStringArray:
+static func lines(nation: int, old_entries = null) -> PackedStringArray:
 	var out := PackedStringArray()
 	var cs := CareerService.current
 	var now: Array = []
@@ -55,7 +63,7 @@ static func lines(nation: int) -> PackedStringArray:
 	else:
 		for i in range(now.size() - 1, maxi(now.size() - 7, -1), -1):
 			out.append(HonorRoll.line(now[i]))
-	var old := HonorRoll.recent(5)
+	var old: Array = old_entries if old_entries != null else HonorRoll.recent(5)
 	if not old.is_empty():
 		out.append("")
 		out.append("Frühere Partien:")

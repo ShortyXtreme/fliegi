@@ -4,7 +4,7 @@ extends RefCounted
 ## für KI-Sicht durch Wolken und Wolkenschatten im Gelände (dieselbe Abfrage auf der CPU).
 ## Inhalt: kachelbares fBm-Rauschen aus dem Partie-Seed (RES² Pixel über WIDTH m, ≈ 312 m je Pixel),
 ## Alpha = regionale Wolkendichte 0..1 (RGB weiß = kein Farbton). Die Karte wandert mit dem Wind in
-## Wolkenhöhe; Versatz = drift(Weather.time) – auf allen Rechnern gleich (Seed + Wetterzeit).
+## Wolkenhöhe; Versatz = drift(Weather.time) (Integral des Winds) – auf allen Rechnern gleich (Seed + Wetterzeit).
 ## Bedeckung insgesamt (Front) über coverage_param(Weather.overcast_at(t)).
 
 const RES := 256
@@ -44,13 +44,34 @@ func _init(p_seed: int = 0) -> void:
 	texture = ImageTexture.create_from_image(image)
 
 
-## Windversatz der Karte (m) zur Wetterzeit t – rein aus Weather (deterministisch).
+## M4.11 (M6): Stützstellen des Windversatzes (Integral der Zuggeschwindigkeit in Schritten von
+## DRIFT_STEP s, Mittelpunktregel) – je Weather.setup() neu.
+const DRIFT_STEP := 10.0
+static var _sum := PackedVector2Array([Vector2.ZERO])
+static var _sum_rev := -1
+
+
+## Zuggeschwindigkeit der Wolken (m/s, x/z) zur Wetterzeit t.
+static func velocity(t: float) -> Vector2:
+	if not Weather.enabled():
+		return CALM_WIND
+	var v := Weather.dir_to(Weather.from_deg_at(t)) * Weather.mean_speed_at(t) * Weather.height_factor(1500.0)
+	return Vector2(v.x, v.z)
+
+
+## Windversatz der Karte (m) zur Wetterzeit t = ∫ velocity dt – rein aus Weather (deterministisch,
+## unabhängig von Bildrate und Abfragereihenfolge). Früher velocity(t)·t: jedes Drehen oder Auffrischen
+## verschob nach langer Spielzeit die ganze Wolkendecke um Kilometer (rasen, pendeln).
 static func drift(t: float) -> Vector2:
-	var w := CALM_WIND
-	if Weather.enabled():
-		var v := Weather.dir_to(Weather.from_deg_at(t)) * Weather.mean_speed_at(t) * Weather.height_factor(1500.0)
-		w = Vector2(v.x, v.z)
-	return w * t
+	if not Weather.enabled() or t <= 0.0:
+		return velocity(t) * t
+	if _sum_rev != Weather.revision:
+		_sum_rev = Weather.revision
+		_sum = PackedVector2Array([Vector2.ZERO])
+	var k := int(t / DRIFT_STEP)
+	while _sum.size() <= k:
+		_sum.append(_sum[_sum.size() - 1] + velocity((_sum.size() - 0.5) * DRIFT_STEP) * DRIFT_STEP)
+	return _sum[k] + velocity((k + 0.5) * DRIFT_STEP) * (t - k * DRIFT_STEP)
 
 
 ## clouds_coverage des Plugins aus der Bedeckung (0 = Streu-Cumulus, 1 = geschlossene Decke).

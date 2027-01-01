@@ -107,7 +107,8 @@ func _update(force: bool) -> void:
 	effect.set("large_scale_clouds_position", center + Vector3(drift.x, 0.0, drift.y) * 1.0)
 	effect.set("medium_scale_clouds_position", center + Vector3(drift.x, 0.0, drift.y) * 1.3)
 	effect.set("detail_clouds_position", center + Vector3(drift.x, t * 0.6, drift.y) * 1.6)
-	effect.set("wind_direction", Vector3(drift.x, 0.0, drift.y).normalized() if drift.length() > 1.0 else Vector3(1, 0, 0))
+	var vel := CloudWeatherMap.velocity(t).normalized()
+	effect.set("wind_direction", Vector3(vel.x, 0.0, vel.y))
 	effect.set("clouds_coverage", CloudWeatherMap.coverage_param(Weather.overcast_at(t)))
 	var env := world_env.environment
 	if env != null:
