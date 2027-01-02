@@ -147,7 +147,7 @@ func spot_local(a: Node3D, cart: bool):
 	var d = a.get("data")
 	if d != null:
 		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
-	return Vector2(0.0, maxf(SPOT_CART_BACK, tail + CART_LEN * 0.5 + 1.5))
+	return Vector2(0.0, maxf(SPOT_CART_BACK, tail + CART_LEN * 0.5 + 2.5))
 
 
 ## Seite der Fahrspur im Flugzeug-System (+1 = rechts, +X).
