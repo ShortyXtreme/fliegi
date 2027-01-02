@@ -54,6 +54,9 @@ const SPRINT_SPEED := CrewCharacter.SPRINT_SPEED
 const TRUCK_STOP := 8.0         # „Tankwagen zu mir“: Halteabstand
 const TRUCK_PARK := 7.0         # Tankwagen zum Tanken: Abstand zum Tankdeckel (Schlauch 12 m)
 const CART_PARK := 6.0
+## M4.13: Alterung wartender Aufträge bei der Wahl (Punkte je Sekunde, Sekunde Weg = 1 Punkt; höchstens JOB_AGE_MAX_S).
+const JOB_AGE_W := 1.5
+const JOB_AGE_MAX_S := 300.0
 const CART_MAX := 15.0          # Munitionswagen weiter weg: erst hinfahren
 const DRIVE_ARRIVE := 2.5
 const VIA_ARRIVE := 5.0
@@ -138,6 +141,7 @@ var channel: StringName = &"crew"
 ## Abkoppeln dabei, räumt danach mit auf) statt am Stellplatz stehen zu bleiben.
 var helping := false
 var _help_goal = null              # Vector3 oder null
+var _help_done := Vector3.INF      # M4.13: hier am Helferplatz angekommen (nicht jedes Bild neu planen)
 ## M3.18 (PO zu G3): Leerlauf ohne Auftrag/Job (s); ab IDLE_TIDY_S räumt das Personal auf
 ## (Wagen einer beendeten oder abgebrochenen Abfertigung zurück, selbst zum Crew-Platz).
 const IDLE_TIDY_S := 4.0
@@ -863,6 +867,9 @@ func compute_intent(_dt: float) -> PilotIntent:
 	i.brakes = 0.0
 	i.yaw = 0.0
 	var v := in_vehicle()
+	if v != null and _vnav_active():
+		_vnav_intent(v, i, _dt if _dt > 0.0 else get_physics_process_delta_time())
+		return i
 	if v == null or _drive_goal == null:
 		if v != null and v.seat_speed() > 0.1:
 			i.brakes = 1.0
@@ -1135,6 +1142,13 @@ func think(dt: float) -> void:
 	if j == null or not j.is_open() or not _job_allowed(j):
 		_drop_focus()
 		j = _pick_job()
+		if j == null and ordered and command_target is Aircraft and not _holds_job() and _side_allowed():
+			# M4.13 (Bericht „nur einer läuft und arbeitet“): an der eigenen Maschine ist alles verteilt – statt daneben
+			# zu stehen, Arbeit an einer anderen Maschine des Platzes (KI-Abfertigung) übernehmen
+			j = _pick_side_job()
+			if j != null:
+				helping = false
+				_help_goal = null
 		if j == null:
 			state = State.IDLE
 			if ordered and not _order_open():
@@ -1146,6 +1160,8 @@ func think(dt: float) -> void:
 				_help_move(command_target, dt)
 			elif not ordered and _idle_tidy(dt):
 				return
+			elif not ordered:
+				_idle_behave(dt)
 			return
 	_idle_t = 0.0
 	_work_on(j, dt)
@@ -1233,6 +1249,13 @@ func _pick_job(only: Node = null) -> GroundJob:
 		# Priorität zuerst, dann längste Kette (Pumpzeit zählt doppelt: läuft parallel), dann Weg.
 		var score := j.priority * 1000.0 + _job_length(j, b.rules) - d / maxf(b.rules.walk_speed, 0.1) \
 			+ (500.0 if mine else 0.0)
+		# M4.13 (Dauerlauf): wartende Aufträge altern – sonst bleibt der letzte Munitionskasten einer fast fertigen
+		# Maschine liegen, solange an näheren Maschinen immer neue Arbeit entsteht (nur volle Darstellung; das Sim-LOD
+		# und damit der Partie-Hash bleiben unberührt).
+		if not abstract_mode:
+			if not j.has_meta(&"m413_seen"):
+				j.set_meta(&"m413_seen", b.clock_s)
+			score += minf(b.clock_s - float(j.get_meta(&"m413_seen")), JOB_AGE_MAX_S) * JOB_AGE_W
 		if score > best_score:
 			best_score = score
 			best = j
@@ -1293,11 +1316,12 @@ func _job_allowed(j: GroundJob) -> bool:
 		Command.REPAIR: return j is RepairJob
 		Command.FOLLOW, Command.TRUCK_TO_ME, Command.STANDBY: return false
 	if command_target != null and is_instance_valid(command_target) and j.target != command_target:
-		return false
+		return _side_pick or (j.id == _side_job_id and _side_job_id != 0)
 	return true
 
 
 func _drop_focus(release_claim := true) -> void:
+	_side_job_id = 0
 	var b := _board()
 	if release_claim and b != null and job_id != 0:
 		var j := b.get_job(job_id)
@@ -1333,6 +1357,12 @@ func _plan_legs(j: GroundJob, s: StringName) -> Array:
 ## Ausfädeln vom Flugzeug weg und Wegsuche (GroundNav) mit Sicherheitsabstand um Flugzeuge,
 ## Wagen und Gebäude, wo eine Gerade nicht frei ist.
 func _route_drives(legs: Array) -> Array:
+	if VehicleNav.enabled:
+		# M4.13: Fahrten plant der Fahrer selbst (VehiclePlanner) von der Lage beim Losfahren – nur die Zielrichtung
+		for leg in legs:
+			if leg.has("drive") and not leg.get("via", false) and not leg.has("goal_yaw"):
+				leg["goal_yaw"] = _goal_yaw_for(leg)
+		return legs
 	var out := []
 	var at := {}
 	for leg in legs:
@@ -1354,6 +1384,8 @@ func _route_drives(legs: Array) -> Array:
 ## Nach dem Einsteigen: Zwischenpunkte ab der aktuellen Wagenposition neu bestimmen (die Wege
 ## wurden evtl. geplant, als der Wagen noch woanders stand).
 func _reroute(v: GroundVehicle) -> void:
+	if VehicleNav.enabled and not _legs.is_empty() and _legs[0].get("drive") == v and not _legs[0].get("nav_fallback", false):
+		return
 	while not _legs.is_empty() and _legs[0].get("drive") == v and _legs[0].get("via", false):
 		_legs.pop_front()
 	if _legs.is_empty() or _legs[0].get("drive") != v:
@@ -1500,11 +1532,9 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 				if _flat_dist(cart.global_position, hatch) > CART_MAX:
 					var cs := _vehicle_spot(a, hatch, true)
 					legs.append(_spot_leg(cart, a, hatch, true))
-					var to_h := hatch - cs
-					to_h.y = 0.0
-					legs.append({pos = cs + to_h.normalized() * 2.5, wait = 0.0, teleport = false})
+					legs.append({pos = _beside_cart(cs, a.global_transform.basis.x, hatch, cart), wait = 0.0, teleport = false})
 				else:
-					legs.append({pos = cart.global_position + (hatch - cart.global_position).normalized() * 2.0,
+					legs.append({pos = _beside_cart(cart.global_position, cart.global_transform.basis.x, hatch, cart),
 						wait = 0.0, teleport = false})
 			else:
 				legs.append({pos = _cart_pos(a, hatch, r), wait = 0.0, teleport = false})
@@ -1532,6 +1562,20 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 	if legs.size() == 1 and legs[0].wait <= 0.0 and position_now().distance_to(legs[0].pos) <= ARRIVE_R:
 		legs.clear()
 	return legs
+
+
+## M4.13: Kasten-Abholpunkt seitlich am Munitionswagen (zur Klappe hin) – der Wagen steht hinter dem Leitwerk; ein
+## Punkt zwischen Wagen und Maschine läge im Hindernis-Saum des Leitwerks (Wegsuche ohne Ergebnis, jedes Bild neu).
+func _beside_cart(cp: Vector3, right: Vector3, hatch: Vector3, cart: Node3D) -> Vector3:
+	right.y = 0.0
+	right = right.normalized() if right.length() > 1e-4 else Vector3.RIGHT
+	var sd := signf((hatch - cp).dot(right))
+	if sd == 0.0:
+		sd = 1.0
+	var hw := 1.12
+	if cart is GroundVehicle:
+		hw = maxf((cart as GroundVehicle).body_radius, 1.12)
+	return cp + right * sd * (hw + 1.8)
 
 
 func _run_legs(dt: float) -> void:
@@ -1604,11 +1648,20 @@ func _go_to(p: Vector3, _dt: float) -> bool:
 	var dn := Vector3(tgt.x - here.x, 0.0, tgt.z - here.z)
 	if dn.length_squared() < 1e-6:
 		dn = d
-	var dir := dn.normalized() + _prop_push(here) + _crowd_push(here)
+	var dir := dn.normalized() + _prop_push(here) + _crowd_push(here) + _traffic_push(here)
 	dir.y = 0.0
 	if dir.length_squared() < 1e-6:
 		dir = dn.normalized()
 	dir = dir.normalized()
+	# M4.13: natürlich gehen – Richtung nicht springen lassen (höchstens WALK_TURN rad/s), in scharfen Kurven und kurz
+	# vor dem Ziel langsamer
+	var turn := 0.0
+	var obs_here := GroundNav.obstacles([], true)
+	if _walk_dir != Vector3.ZERO and GroundNav.min_dist(obs_here, here.x, here.z) > 1.2:
+		turn = _walk_dir.signed_angle_to(dir, Vector3.UP)
+		var lim := WALK_TURN * get_physics_process_delta_time()
+		if absf(turn) > lim:
+			dir = _walk_dir.rotated(Vector3.UP, clampf(turn, -lim, lim))
 	# Paket 14: festgelaufen -> eine Weile seitlich ausweichen (gleiche Seite, bis es klappt)
 	var cb := body() as CharacterBody3D
 	if cb != null:
@@ -1632,13 +1685,20 @@ func _go_to(p: Vector3, _dt: float) -> bool:
 			dir = (dir * 0.3 + dir.cross(Vector3.UP) * _side_sign).normalized()
 	# M3.1: nie in ein Hindernis hinein (Ausweichen, Gedränge, Seitschritt): Richtung drehen
 	# oder stehen bleiben
-	var safe := _safe_dir(here, dir)
+	var safe := _safe_dir(here, dir, obs_here)
 	if safe == Vector3.ZERO:
 		_intent.move = Vector2.ZERO
 		return false
 	dir = safe
+	_walk_dir = dir
 	_intent.look_yaw = atan2(-dir.x, -dir.z)
-	_intent.move = Vector2(0.0, 1.0)
+	var mv := 1.0
+	var dl := d.length()
+	if dl < ARRIVE_SLOW:
+		mv = clampf(dl / ARRIVE_SLOW, 0.55, 1.0)
+	if absf(turn) > 1.2:
+		mv = minf(mv, 0.6)
+	_intent.move = Vector2(0.0, mv)
 	_intent.sprint = not _carrying and (d.length() > SPRINT_FROM or (hurry() and d.length() > HURRY_FROM))
 	return false
 
@@ -1656,8 +1716,8 @@ func hurry() -> bool:
 
 ## Richtung (oder gedreht bis ±180°), die den Abstand zu Hindernissen nicht unter SAFE_R
 ## drückt; Vector3.ZERO = keine.
-func _safe_dir(here: Vector3, dir: Vector3) -> Vector3:
-	var obs := GroundNav.obstacles([], true)
+func _safe_dir(here: Vector3, dir: Vector3, obs_in: Array = []) -> Vector3:
+	var obs := obs_in if not obs_in.is_empty() else GroundNav.obstacles([], true)
 	var lim := minf(GroundNav.min_dist(obs, here.x, here.z), SAFE_R)
 	for ang in [0.0, 0.5, -0.5, 1.0, -1.0, 1.57, -1.57, 2.2, -2.2, 3.14]:
 		var dd := dir.rotated(Vector3.UP, ang * _side_sign)
@@ -1721,16 +1781,168 @@ func _step_aside(_dt: float) -> void:
 
 
 ## Abstand zu anderem Personal (nicht ineinander laufen).
+## M4.13: dazu vorausschauend – kommen sich zwei Personen entgegen (kleinster Abstand in den nächsten 2 s unter
+## MEET_R), weicht jede nach rechts aus (wie auf dem Gehweg); auch vor Spielerfigur und Kameraden.
 func _crowd_push(here: Vector3) -> Vector3:
 	var push := Vector3.ZERO
-	for br in all:
-		if br == self or not is_instance_valid(br) or br.in_vehicle() != null or br.abstract_mode:
+	var me := body()
+	var vm := Vector3.ZERO
+	if me is CharacterBody3D:
+		vm = (me as CharacterBody3D).velocity
+	elif me != null and me.get("velocity") is Vector3:
+		vm = me.get("velocity")
+	vm.y = 0.0
+	for w in GroundNav.walkers + all:
+		var n3: Node3D = null
+		var vo := Vector3.ZERO
+		if w is GroundCrewBrain:
+			var br := w as GroundCrewBrain
+			if br == self or not is_instance_valid(br) or br.in_vehicle() != null or br.abstract_mode:
+				continue
+			if br.body() != null and GroundNav.walkers.has(br.body()):
+				continue                       # Figur steht schon in walkers
+			var d0 := Vector3(here.x, 0.0, here.z) - Vector3(br.position_now().x, 0.0, br.position_now().z)
+			var l0 := d0.length()
+			if l0 < CROWD_R and l0 > 0.01:
+				push += d0 / l0 * (CROWD_R - l0) * 1.5
 			continue
-		var d := Vector3(here.x, 0.0, here.z) - Vector3(br.position_now().x, 0.0, br.position_now().z)
-		var l := d.length()
-		if l < CROWD_R and l > 0.01:
-			push += d / l * (CROWD_R - l) * 1.5
+		if not is_instance_valid(w) or w == me or not (w is Node3D) or not (w as Node3D).is_inside_tree() or not (w as Node3D).visible:
+			continue
+		n3 = w as Node3D
+		var v3 = n3.get("velocity")
+		if v3 is Vector3:
+			vo = v3
+		vo.y = 0.0
+		var rel := Vector3(here.x - n3.global_position.x, 0.0, here.z - n3.global_position.z)
+		var l := rel.length()
+		if l > 4.5 or l < 0.01:
+			continue
+		if l < CROWD_R:
+			push += rel / l * (CROWD_R - l) * 1.5
+		var vr := vm - vo
+		var vv := vr.length_squared()
+		if vv < 0.04 or vm.length_squared() < 0.04:
+			continue
+		var tca := -rel.dot(vr) / vv
+		if tca <= 0.0 or tca > 2.0:
+			continue
+		var miss := (rel + vr * tca).length()
+		if miss < MEET_R:
+			var f := vm.normalized()
+			var right := Vector3(-f.z, 0.0, f.x)
+			push += right * (MEET_R - miss) * 1.3 * (1.0 - tca / 2.0)
 	return push
+
+
+## M4.13: Abstand zu fahrenden Wagen, dem Schlepper und geschleppten Maschinen – aus ihrem Fahrweg (GroundTraffic)
+## heraus, quer zur Fahrtrichtung (Personen weichen aus, Fahrzeuge halten ohnehin).
+func _traffic_push(here: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	var h := Vector2(here.x, here.z)
+	for n in GroundTraffic._agents.keys():
+		var e := GroundTraffic.info(n)
+		if e.is_empty() or n == in_vehicle():
+			continue
+		var cor: Array = e.corridor
+		var r: float = float(e.r) + TRAFFIC_CLEAR
+		for c in cor:
+			var cp := Vector2(float(c[0]), float(c[1]))
+			var d := h.distance_to(cp)
+			if d < r + 2.0 and d > 0.01:
+				var f := VehiclePlanner.fwd(float(c[2]))
+				var side := Vector2(-f.y, f.x)
+				var sgn := signf((h - cp).dot(side))
+				if sgn == 0.0:
+					sgn = 1.0
+				var w := clampf((r + 2.0 - d) / 2.0, 0.0, 1.0)
+				push += Vector3(side.x, 0.0, side.y) * sgn * w * 1.6
+	for hs in HangarService.all():
+		for a in hs.jobs.keys():
+			if not is_instance_valid(a) or (a as Node3D).global_position.distance_to(here) > 25.0:
+				continue
+			for ob: PackedFloat32Array in GroundTraffic.tow_boxes_of(a, 12.0):
+				var d := GroundNav.dist_to(ob, here.x, here.z)
+				if d < 1.5:
+					var away := Vector3(here.x - ob[0], 0.0, here.z - ob[1])
+					if away.length_squared() > 1e-4:
+						push += away.normalized() * (1.5 - d)
+	return push
+
+
+## M4.13: Leerlauf (nichts zu tun): aus Fahrwegen treten, zu dem schauen, was auf dem Platz passiert (Maschine in
+## Arbeit, fahrender Wagen, Kollege), ab und zu ein paar Schritte am Stellplatz (Vertreten) – nicht wie angewurzelt.
+func _idle_behave(dt: float) -> void:
+	if abstract_mode or body() == null or in_vehicle() != null:
+		return
+	var here := position_now()
+	var tp := _traffic_push(here) + _prop_push(here)
+	if tp.length() > 0.8:
+		var dir := _safe_dir(here, tp.normalized())
+		if dir != Vector3.ZERO:
+			_intent.look_yaw = atan2(-dir.x, -dir.z)
+			_intent.move = Vector2(0.0, 1.0)
+			_idle_goal = Vector3.INF
+			return
+	_idle_look_t -= dt
+	if _idle_look_t <= 0.0:
+		_idle_look_t = 2.0
+		_idle_look = _idle_focus(here)
+	_idle_step_t -= dt
+	if _idle_goal != Vector3.INF:
+		if _go_to(_idle_goal, dt) or _idle_step_t < -6.0:
+			_idle_goal = Vector3.INF
+		return
+	if _idle_step_t <= 0.0 and dispatch != null and _flat_dist(here, dispatch.crew_spawn) < IDLE_HOME_R:
+		# deterministisch: Versatz aus Name und Board-Uhr
+		var k := hash(crew_name()) + int(_board().clock_s * 10.0) if _board() != null else hash(crew_name())
+		var ang := float(posmod(k, 360)) * PI / 180.0
+		var rad := 0.5 + float(posmod(k / 7, 10)) * 0.08
+		var g: Vector3 = dispatch.crew_spawn + Vector3(cos(ang), 0.0, sin(ang)) * rad
+		g.y = WorldGround.height_at(g.x, g.z)
+		_idle_step_t = IDLE_STEP_S + float(posmod(k / 13, 8))
+		if GroundNav.clear_at(GroundNav.obstacles([], true), g.x, g.z, GroundNav.CREW_CLEAR):
+			_idle_goal = g
+			return
+	if _idle_look != Vector3.INF:
+		var d := _idle_look - here
+		if Vector2(d.x, d.z).length() > 0.5:
+			var want := atan2(-d.x, -d.z)
+			_intent.look_yaw = rotate_toward(_intent.look_yaw, want, IDLE_TURN * dt)
+
+
+## Wohin schaut einer, der nichts zu tun hat? Fahrender Wagen in der Nähe, sonst Maschine mit offener Arbeit, sonst
+## der nächste Kollege (Plausch).
+func _idle_focus(here: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var bd := 45.0
+	for n in GroundTraffic._agents.keys():
+		if is_instance_valid(n) and not GroundTraffic.info(n).is_empty():
+			var d := _flat_dist((n as Node3D).global_position, here)
+			if d < bd:
+				bd = d
+				best = (n as Node3D).global_position
+	if best != Vector3.INF:
+		return best
+	var b := _board()
+	if b != null:
+		bd = 60.0
+		for j: GroundJob in b.open_jobs():
+			var a := j.aircraft()
+			if a != null:
+				var d := _flat_dist(a.global_position, here)
+				if d < bd:
+					bd = d
+					best = a.global_position
+	if best != Vector3.INF:
+		return best
+	bd = 12.0
+	for br in all:
+		if br != self and is_instance_valid(br) and br.body() != null and br.in_vehicle() == null:
+			var d := _flat_dist(br.position_now(), here)
+			if d < bd:
+				bd = d
+				best = br.position_now()
+	return best
 
 
 func _place(p: Vector3) -> void:
@@ -1766,9 +1978,12 @@ func _help_move(a: Aircraft, dt: float) -> void:
 	if abstract_mode:
 		_place(_help_goal)
 		arrived = true
+	elif _help_done.is_finite() and _flat_dist(position_now(), _help_done) < 0.5:
+		arrived = true                   # M4.13: schon da (Ziel im Saum: Wegsuche lieferte die letzte freie Stelle)
 	else:
 		state = State.TRAVEL
 		arrived = _go_to(_help_goal, dt)
+		_help_done = position_now() if arrived else Vector3.INF
 	if arrived:
 		state = State.IDLE
 		var d := a.global_position - position_now()
@@ -2030,6 +2245,9 @@ func _run_drive(leg: Dictionary, dt: float) -> void:
 		_legs.pop_front()
 		_after_drive()
 		return
+	if VehicleNav.enabled and not leg.get("via", false) and not leg.get("nav_fallback", false):
+		_vnav_drive(v, leg, dt)
+		return
 	_drive_goal = leg.pos
 	_drive_align = leg.get("align")
 	if leg.get("via", false):
@@ -2096,6 +2314,8 @@ func _exit_vehicle() -> bool:
 	if v == null:
 		return true
 	_drive_goal = null
+	if v.seat_speed() < Seat.MAX_SWITCH_SPEED:
+		_vnav_reset(v)
 	if v.seat_speed() >= Seat.MAX_SWITCH_SPEED:
 		return false
 	var ch := body()
@@ -2291,3 +2511,435 @@ func _release_mine() -> void:
 			j.for_worker = null
 		if j.worker == _worker_node() and not j.autonomous(j.current_step(), b.rules):
 			b.release(j.id, _worker_node())
+
+
+# --- M4.13 Boden-KI: Fahren mit Wegsuche (VehiclePlanner), Fahrer (VehicleDriver) und Verkehr (GroundTraffic) ---
+
+## M4.13 Personal: Drehen beim Gehen (rad/s), langsamer ab ARRIVE_SLOW m vor dem Ziel, Ausweichen entgegenkommender
+## Personen (kleinster Abstand, m), Abstand zu Fahrwegen (m), Leerlauf (Schritte alle IDLE_STEP_S s, Blick drehen rad/s).
+const WALK_TURN := 7.0
+const ARRIVE_SLOW := 1.2
+const MEET_R := 0.9
+const TRAFFIC_CLEAR := 1.0
+const IDLE_STEP_S := 9.0
+const IDLE_TURN := 2.5
+var _walk_dir := Vector3.ZERO
+var _idle_goal := Vector3.INF
+var _idle_look := Vector3.INF
+var _idle_look_t := 0.0
+var _idle_step_t := IDLE_STEP_S
+var _side_job_id := 0
+var _side_pick := false
+## Zwischenarbeiten an anderen Maschinen (Tests/Diagnose).
+var side_jobs := 0
+
+
+## Darf das Personal mit Auftrag an einer Maschine dort, wo alles verteilt ist, anderswo helfen? Nicht mit Schlauch
+## an der Maschine (Tankwart bleibt), nicht in Pause/Folgen, nicht bei Einzelbefehlen.
+func _side_allowed() -> bool:
+	return hose_job == 0 and command_kind in [Command.FULL_SERVICE, Command.QUICK_SERVICE, Command.FUEL_ONLY, Command.AMMO_ONLY, Command.REPAIR]
+
+
+func _pick_side_job() -> GroundJob:
+	_side_pick = true
+	var j := _pick_job()
+	_side_pick = false
+	if j != null:
+		if j.target == command_target:
+			return j
+		_side_job_id = j.id
+		side_jobs += 1
+		_report("Hier ist alles verteilt – helfe solange an %s" % _name_of(j.target))
+	return j
+
+
+## Nach so vielen Sekunden Warten vor einem stehenden Hindernis bzw. Wagen neu planen; Verklemmung: der Nachrangige
+## plant nach VNAV_DEADLOCK_S mit dem anderen als Hindernis, findet er keinen Weg, setzt er auf seiner Spur zurück.
+const VNAV_STATIC_S := 1.2
+const VNAV_VEHICLE_S := 3.0
+const VNAV_DEADLOCK_S := 0.8
+const VNAV_PERSON_S := 8.0
+const VNAV_AIRCRAFT_S := 20.0
+const VNAV_MAX_REPLANS := 6
+const VNAV_RETRY_S := 1.5
+const VNAV_CRUMBS := 80
+const VNAV_STUCK_S := 25.0
+var _vstuck_t := 0.0
+const VNAV_TOW_WAIT_S := 90.0
+var _vtow_wait := 0.0
+## Diagnose: wer gerade blockiert („“ = frei).
+var vnav_block := ""
+var _vplan: VehiclePlanner = null
+var _vleg = null
+var _vdrv: VehicleDriver = null
+var _vfail := 0
+var _vreplans := 0
+var _vwait_t := 0.0
+var _vretry_t := 0.0
+var _vcrumbs := PackedFloat32Array()
+var _vretreat_from: Node = null
+var _vretreat_wait := 0.0
+var _vgoal := Vector3.INF
+var _vcirc_for: Node = null
+var _vcirc_off := PackedFloat32Array()
+var _vcirc_r := 1.3
+var _vextra: Array = []
+## Messwerte (Tests/Diagnose): Pläne, Neuplanungen, Rückfälle auf die alte Fahrweise, Zurücksetzen.
+var vnav_stats := {plans = 0, replans = 0, fallbacks = 0, retreats = 0, last_reason = ""}
+
+
+func _vnav_active() -> bool:
+	return VehicleNav.enabled and _vleg != null and not _legs.is_empty() and _legs[0] == _vleg \
+		and not (_vleg as Dictionary).get("nav_fallback", false)
+
+
+## Zielrichtung einer Fahrt: Halteplatz an der Maschine (align = Richtung des Einlaufs, parallel zur Maschine), Stellplatz
+## (Richtung wie aufgestellt), sonst egal (NAN).
+func _goal_yaw_for(leg: Dictionary) -> float:
+	var al = leg.get("align")
+	if al is Vector3 and Vector2(al.x, al.z).length() > 0.1:
+		return atan2(-al.x, -al.z)
+	var v = leg.get("drive")
+	if dispatch != null and dispatch.has_method("home_yaw_of") and v is GroundVehicle:
+		var h: Vector3 = dispatch.home_of(v)
+		if _flat_dist(h, leg.pos) < 0.5:
+			return dispatch.home_yaw_of(v)
+	return NAN
+
+
+func _vnav_reset(v: Node = null) -> void:
+	if _vplan != null:
+		VehicleNav.cancel(_vplan)
+	_vplan = null
+	_vdrv = null
+	_vleg = null
+	_vwait_t = 0.0
+	_vretreat_from = null
+	_vextra = []
+	if v != null:
+		GroundTraffic.withdraw(v)
+
+
+func _vnav_request(v: GroundVehicle, leg: Dictionary) -> void:
+	var ex: Array = [v]
+	if body() != null:
+		ex.append(body())
+	var p := VehicleNav.plan_for(v, leg.pos, float(leg.get("goal_yaw", NAN)), ex, vehicle_label(v))
+	p.dyn.append_array(_vextra)
+	if dispatch != null and dispatch.has_method("home_of") and _flat_dist(dispatch.home_of(v), leg.pos) < 0.5:
+		# Stellplatz (Bucht im Splitterschutzwall): etwas schräg oder versetzt ist in Ordnung – wie ein Fahrer einparkt
+		p.goal_tol = 1.5
+		p.yaw_tol = deg_to_rad(25.0)
+	# nach gescheiterten Versuchen: länger und gieriger suchen, Ziellage lockerer (erst schräg, dann Richtung egal)
+	if _vfail >= 1:
+		p.max_expand = 9000
+		p.goal_tol = maxf(p.goal_tol, 2.0)
+		p.yaw_tol = maxf(p.yaw_tol, deg_to_rad(40.0))
+	if _vfail >= 2:
+		p.goal_yaw = NAN
+		p.goal_tol = 3.0
+	_vplan = VehicleNav.submit(p)
+	vnav_stats.plans += 1
+
+
+## Fahrt-Weg leg mit dem Wagen v (Fahrer sitzt): planen, fahren, ankommen.
+func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
+	_drive_goal = leg.pos
+	_drive_align = null
+	if _vleg != leg:
+		_vnav_reset(v)
+		_vleg = leg
+		_vfail = 0
+		_vreplans = 0
+		_vtow_wait = 0.0
+		_vcrumbs = PackedFloat32Array()
+	if _vdrv == null:
+		if _vretry_t > 0.0:
+			_vretry_t -= dt
+			return
+		if _vplan == null:
+			var gy := float(leg.get("goal_yaw", NAN))
+			var here_ok := _flat_dist(v.global_position, leg.pos) <= DRIVE_ARRIVE and (is_nan(gy) or absf(wrapf(v.heading - gy, -PI, PI)) < 0.35)
+			if here_ok and v.seat_speed() < 0.3:
+				_vnav_arrive(v)
+				return
+			_vnav_request(v, leg)
+		VehicleNav.pump()
+		if not _vplan.done():
+			return
+		if OS.has_environment("VNAVDBG"):
+			print("[%d] VNAV %s: %s Länge %.1f m, %d Knoten, %d Einheiten, Ziel verschoben %s, Start %s -> Ziel %s (Richtung %.0f°) %s" % [
+				Engine.get_physics_frames(), vehicle_label(v), "ok" if _vplan.ok() else "FEHLER", _vplan.length, _vplan.expanded, _vplan.work, _vplan.goal_moved,
+				v.global_position.snapped(Vector3.ONE * 0.1), (leg.pos as Vector3).snapped(Vector3.ONE * 0.1),
+				rad_to_deg(float(leg.get("goal_yaw", NAN))), _vplan.fail_reason])
+		if _vplan.ok():
+			_vdrv = VehicleDriver.new(v, _vplan)
+			_vgoal = _vplan.goal_p
+			_vplan = null
+			_vretreat_from = null
+			_vextra = []
+			return
+		vnav_stats.last_reason = _vplan.fail_reason
+		_vplan = null
+		if _vextra.size() > 0:
+			# mit dem Blockierer als Hindernis kein Weg: auf der eigenen Spur zurücksetzen (Platz machen); sonst später
+			# ohne ihn neu versuchen (zählt nicht als Fehlschlag – der Weg ist nur gerade besetzt)
+			_vextra = []
+			if _vnav_retreat(v):
+				return
+			_vretreat_from = null
+			_vretry_t = VNAV_RETRY_S
+			return
+		if not GroundTraffic.tow_boxes([]).is_empty() and _vtow_wait < VNAV_TOW_WAIT_S:
+			# ein Schleppweg liegt quer: warten, bis er frei ist (zählt nicht als Fehlschlag)
+			_vtow_wait += VNAV_RETRY_S * 2.0
+			_vretry_t = VNAV_RETRY_S * 2.0
+			return
+		_vfail += 1
+		if _vfail >= 3:
+			_vnav_fallback(v, leg, "kein Weg (%s)" % vnav_stats.last_reason)
+			return
+		_vretry_t = VNAV_RETRY_S * 0.3
+		return
+	if _vdrv.finished:
+		if absf(v.speed) > 0.08:
+			return                      # erst stehen, dann aussteigen
+		if _vretreat_from != null:
+			# zurückgesetzt: warten, bis der andere vorbei ist (sein restlicher Weg nicht mehr hier), dann neu planen
+			var o := _vretreat_from
+			_vretreat_wait += dt
+			var here := Vector2(v.global_position.x, v.global_position.z)
+			if is_instance_valid(o) and _vretreat_wait < 45.0 and (o as Node3D).global_position.distance_to(v.global_position) < 40.0 \
+					and GroundTraffic.on_route(o, here, v.body_length * 0.5 + 3.5):
+				return
+			_vretreat_from = null
+			_vretreat_wait = 0.0
+			_vdrv = null
+			return
+		if _flat_dist(v.global_position, leg.pos) <= DRIVE_ARRIVE + 0.6 or _flat_dist(v.global_position, _vgoal) <= DRIVE_ARRIVE:
+			_vnav_arrive(v)            # am Ziel bzw. an der nächsten freien Stelle davor (Ziel war belegt)
+		else:
+			_vdrv = null            # Ende des Wegs, aber nicht am Ziel (verschobenes Ziel): neu planen
+			_vnav_replan(v, "Ende, nicht am Ziel")
+		return
+	if _vdrv.need_replan:
+		_vnav_replan(v, _vdrv.replan_reason)
+		return
+	# schon praktisch am Ziel (nah, ungefähr ausgerichtet, langsam): ankommen statt eine Schleife zu Ende zu fahren
+	if _vretreat_from == null and _vdrv.remaining() > 3.0 and v.seat_speed() < 0.6:
+		var gy2 := float(leg.get("goal_yaw", NAN))
+		if _flat_dist(v.global_position, leg.pos) <= DRIVE_ARRIVE and (is_nan(gy2) or absf(wrapf(v.heading - gy2, -PI, PI)) < 0.6):
+			if absf(v.speed) <= 0.08:
+				_vnav_arrive(v)
+			else:
+				_vdrv.stop_at = 0.0
+
+
+func _vnav_replan(v: GroundVehicle, why: String, count := true) -> void:
+	if OS.has_environment("VNAVDBG"):
+		print("VNAV %s neu planen: %s (bei %s, Rest %.1f m, quer %.1f m, v %.1f)" % [vehicle_label(v), why, v.global_position.snapped(Vector3.ONE * 0.1),
+			_vdrv.remaining() if _vdrv != null else -1.0, _vdrv.cross if _vdrv != null else -1.0, v.speed])
+	if count:
+		_vreplans += 1
+	vnav_stats.replans += 1
+	vnav_stats.last_reason = why
+	_vdrv = null
+	if _vreplans > VNAV_MAX_REPLANS and _vleg != null:
+		_vnav_fallback(v, _vleg, why)
+
+
+func _vnav_arrive(v: GroundVehicle) -> void:
+	if OS.has_environment("VNAVDBG"):
+		print("[%d] VNAV %s angekommen bei %s Richtung %.0f° (Ziel %s)" % [Engine.get_physics_frames(), vehicle_label(v), v.global_position.snapped(Vector3.ONE * 0.01), rad_to_deg(v.heading), _vgoal.snapped(Vector3.ONE * 0.01)])
+	_drive_goal = null
+	_vnav_reset(v)
+	_legs.pop_front()
+	_after_drive()
+
+
+## Rückfall: alte Fahrweise (Zwischenpunkte über die Fahrspur, Wegsuche um Hindernisse).
+func _vnav_fallback(v: GroundVehicle, leg: Dictionary, why: String) -> void:
+	vnav_stats.fallbacks += 1
+	print("Bodenpersonal: %s – %s, fahre auf der Fahrspur" % [vehicle_label(v), why])
+	leg["nav_fallback"] = true
+	_vnav_reset(v)
+	var pts := drive_vias(v, v.global_position, v.forward(), leg)
+	pts.reverse()
+	for q in pts:
+		_legs.push_front({drive = v, pos = q.pos, via = true, r = q.r, nav_fallback = true})
+
+
+## Platz machen: auf der eigenen Spur (Brotkrumen) rückwärts, bis der Grundriss aus dem Fahrweg des anderen heraus ist
+## (höchstens 30 m). Rückgabe: Rückweg gestartet.
+func _vnav_retreat(v: GroundVehicle) -> bool:
+	var other := _vretreat_from
+	if other == null or not is_instance_valid(other) or _vcrumbs.size() < 6:
+		return false
+	var p := VehiclePlanner.new()
+	p.hw = maxf(v.body_radius, 1.12)
+	p.hl = v.body_length * 0.5
+	p._setup_circles()
+	var pts := PackedVector3Array([v.global_position])
+	var yaws := PackedFloat32Array([v.heading])
+	var revs := PackedByteArray([1])
+	var n := _vcrumbs.size() / 3
+	var dist := 0.0
+	var last := Vector2(v.global_position.x, v.global_position.z)
+	for k in range(n - 1, -1, -1):
+		var x := _vcrumbs[k * 3]
+		var z := _vcrumbs[k * 3 + 1]
+		var y := _vcrumbs[k * 3 + 2]
+		dist += last.distance_to(Vector2(x, z))
+		last = Vector2(x, z)
+		pts.append(Vector3(x, WorldGround.height_at(x, z), z))
+		yaws.append(y)
+		revs.append(1)
+		var clear := not GroundTraffic.on_route(other, Vector2(x, z), p.hl + 3.5)
+		var od := Vector2((other as Node3D).global_position.x - x, (other as Node3D).global_position.z - z).length()
+		if (clear and od > p.hl * 2.0 + 4.0) or dist > 45.0:
+			break
+	if pts.size() < 3:
+		return false
+	p.path_p = pts
+	p.path_yaw = yaws
+	p.path_rev = revs
+	p.state = VehiclePlanner.State.DONE
+	_vdrv = VehicleDriver.new(v, p)
+	_vcrumbs = PackedFloat32Array()
+	vnav_stats.retreats += 1
+	print("Bodenpersonal: %s macht Platz für %s (setzt %.0f m zurück)" % [vehicle_label(v), other.name, dist])
+	return true
+
+
+## Fahr-Eingaben mit dem neuen Fahrer; dazu Verkehr (Vorfahrt, Warten, Verklemmung).
+func _vnav_intent(v: GroundVehicle, i: PilotIntent, dt: float) -> void:
+	VehicleNav.pump()
+	if _vdrv == null:
+		# plant (oder wartet auf erneuten Versuch): stehen bleiben
+		if absf(v.speed) > 0.06:
+			i.brakes = 0.8 if v.speed > 0.0 else 0.0
+			i.throttle = 0.6 if v.speed < 0.0 else 0.0
+		GroundTraffic.publish(v, GroundTraffic.Cls.VEHICLE, [], PackedFloat32Array(), 1.3, null)
+		return
+	# Brotkrumen der eigenen Spur (Zurücksetzen bei Verklemmung)
+	var n := _vcrumbs.size()
+	var gp := v.global_position
+	if n < 3 or Vector2(gp.x - _vcrumbs[n - 3], gp.z - _vcrumbs[n - 2]).length() > 1.0:
+		if not _vdrv.reversing():
+			_vcrumbs.append_array(PackedFloat32Array([gp.x, gp.z, v.heading]))
+			if _vcrumbs.size() > VNAV_CRUMBS * 3:
+				_vcrumbs = _vcrumbs.slice(3)
+	if _vcirc_for != v:
+		var pl := VehiclePlanner.new()
+		pl.hw = maxf(v.body_radius, 1.12)
+		pl.hl = v.body_length * 0.5
+		pl._setup_circles()
+		_vcirc_for = v
+		_vcirc_off = pl._circ_off
+		_vcirc_r = pl._circ_r
+	var look := v.speed * v.speed / (2.0 * VehicleDriver.A_DEC) + v.body_length * 0.5 + GroundTraffic.LOOK_EXTRA
+	var cor := _vdrv.corridor(look)
+	var ex: Array = []
+	if body() != null:
+		ex.append(body())
+	var res := GroundTraffic.check(v, GroundTraffic.Cls.VEHICLE, cor, _vcirc_off, _vcirc_r, ex)
+	_vdrv.stop_at = res.stop_at
+	_vdrv.v_limit = res.v_limit
+	var blocked: bool = res.stop_at < 2.5 and absf(v.speed) < 0.4
+	vnav_block = "%s %s" % [res.kind, (res.blocker as Node).name if res.blocker != null and is_instance_valid(res.blocker) else "-"] if blocked else ""
+	var waiting_for: Node = res.blocker if blocked else null
+	GroundTraffic.publish(v, GroundTraffic.Cls.VEHICLE, cor, _vcirc_off, _vcirc_r, waiting_for, _vdrv.route())
+	_mover_block = blocked and res.kind in [&"person", &"aircraft", &"tow"]
+	if blocked and _vretreat_from == null:
+		_vwait_t += dt
+		var limit := VNAV_VEHICLE_S
+		match res.kind:
+			&"static":
+				limit = VNAV_STATIC_S
+			&"person":
+				limit = VNAV_PERSON_S
+			&"aircraft":
+				limit = VNAV_AIRCRAFT_S
+			&"tow":
+				limit = VNAV_AIRCRAFT_S
+				var tg := _tug_of(res.blocker)
+				if tg != null and GroundTraffic.info(tg).get("waiting_for") == v:
+					limit = VNAV_DEADLOCK_S       # der Schlepper wartet auf mich: aus dem Schleppweg fahren
+			&"vehicle":
+				var o: Node = res.blocker
+				if o != null and GroundTraffic.mutual(v, o):
+					limit = VNAV_DEADLOCK_S if not GroundTraffic.precedes(v, GroundTraffic.Cls.VEHICLE, o, GroundTraffic.cls_of(o)) else INF
+				elif res.moving:
+					limit = VNAV_VEHICLE_S * 2.0
+		if _vwait_t > limit:
+			_vwait_t = 0.0
+			_vextra = []
+			var tgb := _tug_of(res.blocker) if res.kind == &"tow" else null
+			if tgb != null:
+				_vretreat_from = tgb
+				_vextra = _blocker_boxes(tgb)
+			elif res.kind == &"vehicle" and res.blocker != null:
+				# mit dem anderen (seinem Grundriss und dem Stück Fahrweg davor) als Hindernis neu planen
+				_vretreat_from = res.blocker
+				_vextra = _blocker_boxes(res.blocker)
+			elif res.kind == &"person" and res.blocker != null:
+				_vextra = [GroundNav._circle((res.blocker as Node3D).global_position, 0.7)]
+			_vnav_replan(v, "wartet auf %s" % res.kind, false)
+			if res.kind != &"vehicle" and tgb == null:
+				_vretreat_from = null
+			if absf(v.speed) > 0.06:
+				i.brakes = 0.8 if v.speed > 0.0 else 0.0
+				i.throttle = 0.6 if v.speed < 0.0 else 0.0
+			return
+	elif blocked and _vretreat_from != null:
+		# M4.13 (Dauerlauf): beim Zurücksetzen selbst blockiert – nicht ewig warten, sondern neu planen
+		_vwait_t += dt
+		if _vwait_t > VNAV_VEHICLE_S:
+			_vwait_t = 0.0
+			_vretreat_from = null
+			_vextra = []
+			_vnav_replan(v, "Zurücksetzen blockiert (%s)" % res.kind, false)
+			return
+	elif not blocked:
+		_vwait_t = 0.0
+	# Wächter: egal warum – wer über VNAV_STUCK_S steht, plant neu (mit dem Blockierer als Hindernis)
+	if blocked:
+		_vstuck_t += dt
+		if _vstuck_t > VNAV_STUCK_S:
+			_vstuck_t = 0.0
+			_vretreat_from = null
+			_vextra = _blocker_boxes(res.blocker) if res.blocker != null and (res.blocker is GroundVehicle or res.blocker is TowTug) else []
+			_vnav_replan(v, "steht zu lange (%s)" % res.kind)
+			return
+	else:
+		_vstuck_t = 0.0
+	_vdrv.update(i, dt)
+
+
+## Schlepper, der die Maschine a schleppt (oder null).
+func _tug_of(a) -> TowTug:
+	if a == null or not is_instance_valid(a):
+		return null
+	for t in TowTug.all_tugs:
+		if is_instance_valid(t) and (t as TowTug).towed == a:
+			return t
+	return null
+
+
+## Grundriss und gemeldeter Fahrweg (erste Meter) eines blockierenden Fahrzeugs als Boxen.
+func _blocker_boxes(o: Node) -> Array:
+	var out := []
+	var o3 := o as Node3D
+	if o is GroundVehicle:
+		out.append(GroundNav._box(o3.global_transform, Vector3.ZERO, Vector2(maxf((o as GroundVehicle).body_radius, 1.12) + 0.2, (o as GroundVehicle).body_length * 0.5 + 0.3)))
+	elif o is TowTug:
+		out.append(GroundNav._box(o3.global_transform, Vector3(0, 0, 0.05), Vector2(TowTug.SIZE.x * 0.5 + 0.2, TowTug.SIZE.z * 0.5 + 0.3)))
+	if o is TowTug and (o as TowTug).towed != null:
+		# schleppt: der ganze Schleppweg ist belegt
+		out.append_array(GroundTraffic.tow_boxes_of((o as TowTug).towed, 60.0))
+	var oi := GroundTraffic.info(o)
+	for c in oi.get("corridor", []):
+		if float(c[3]) > 10.0:
+			break
+		out.append(GroundNav._circle(Vector3(float(c[0]), 0, float(c[1])), float(oi.get("r", 1.3))))
+	return out

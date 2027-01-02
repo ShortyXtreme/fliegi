@@ -139,10 +139,15 @@ func spot_local(a: Node3D, cart: bool):
 	var tz := cap.z - TRUCK_AHEAD
 	if not cart:
 		return Vector2(truck_side * SPOT_SIDE, tz)
-	var cz := SPOT_CART_BACK
-	if truck_side == lane_side:
-		cz = maxf(cz, tz + TRUCK_LEN * 0.5 + CART_LEN * 0.5 + SPOT_GAP)
-	return Vector2(lane_side * SPOT_SIDE, cz)
+	# M4.13 (Dauerlauf): nicht mehr seitlich. Auf der Spurseite liegt seit M4.9 die Schleppspur der Hallen (11 m neben
+	# den Plätzen) – ein Munitionswagen dort hielt jede vorbeigeschleppte Maschine auf; auf der anderen Seite stand er im
+	# Rollweg der Nachbarmaschine (vom Platz schräg zur Rollbahn) – die KI-Maschine schob ihn beiseite. Jetzt auf der
+	# Längsachse hinter dem Leitwerk: dort rollt und schleppt niemand, solange die Maschine auf dem Platz steht.
+	var tail := 6.0
+	var d = a.get("data")
+	if d != null:
+		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
+	return Vector2(0.0, maxf(SPOT_CART_BACK, tail + CART_LEN * 0.5 + 3.2))
 
 
 ## Seite der Fahrspur im Flugzeug-System (+1 = rechts, +X).
@@ -178,7 +183,7 @@ func vehicle_approach(a: Node3D, cart: bool) -> Array:
 	var out := []
 	if cart:
 		var zc := maxf(l.y + APPROACH_RUN, tail + APPROACH_TAIL)
-		if signf(l.x) != lane_side:
+		if l.x != 0.0 and signf(l.x) != lane_side:
 			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zc))
 		out.append(Vector3(l.x, 0.0, zc))
 	else:
@@ -304,6 +309,8 @@ func tick(_dt: float) -> void:
 	for v in [fuel_truck, ammo_cart]:
 		if v != null and is_instance_valid(v) and v.is_inside_tree() and not _home.has(v):
 			_home[v] = v.global_position
+		if v != null and is_instance_valid(v) and not _home_yaw.has(v):
+			_home_yaw[v] = v.heading
 	if not Authority.is_server():
 		return
 	if board == null:
@@ -944,6 +951,14 @@ func home_of(v: Node3D) -> Vector3:
 
 func set_home(v: Node3D, p: Vector3) -> void:
 	_home[v] = p
+	if v is GroundVehicle:
+		_home_yaw[v] = (v as GroundVehicle).heading
+
+
+## M4.13: Richtung des Wagens am Stellplatz (wie aufgestellt), NAN = unbekannt.
+var _home_yaw := {}
+func home_yaw_of(v: Node3D) -> float:
+	return float(_home_yaw.get(v, NAN))
 
 
 ## Selbstbedienung (Automatik für a aus): Offene, unbearbeitete KI-Jobs werden für den Spieler

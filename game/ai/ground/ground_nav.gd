@@ -58,16 +58,18 @@ static func remove_walker(n: Node) -> void:
 
 
 ## Gebäude-Box (lokal zu owner: Mitte und halbe Größe x/z). Verschwindet mit owner.
-static func register_static(owner: Node3D, center: Vector3, half: Vector2) -> void:
-	_statics.append({node = owner, xf = Transform3D(Basis(), center), h = half})
+## M4.13: dyn = bewegliches Hindernis (Schlepper) – nicht im festen Abstandsfeld (NavField); kind = &"hall": Halle, im
+## Abstandsfeld nur mit ihren Wänden (Tor offen). Die Wegsuche hier (obstacles/find_path) ist davon unberührt.
+static func register_static(owner: Node3D, center: Vector3, half: Vector2, dyn := false, kind: StringName = &"") -> void:
+	_statics.append({node = owner, xf = Transform3D(Basis(), center), h = half, dyn = dyn, kind = kind})
 
 
 ## Gebäude aus dem Modell: Box um alle Meshes (lokal zum Modell), optional verkleinert.
-static func register_model(model: Node3D, shrink := 0.0) -> void:
+static func register_model(model: Node3D, shrink := 0.0, kind: StringName = &"") -> void:
 	var bb := model_aabb(model)
 	if bb.size.length_squared() < 0.01:
 		return
-	register_static(model, bb.get_center(), Vector2(bb.size.x, bb.size.z) * 0.5 - Vector2(shrink, shrink))
+	register_static(model, bb.get_center(), Vector2(bb.size.x, bb.size.z) * 0.5 - Vector2(shrink, shrink), false, kind)
 
 
 static func model_aabb(model: Node3D) -> AABB:

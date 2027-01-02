@@ -301,10 +301,16 @@ func test_cart_unstick_behind_tail() -> Array:
 	var br := _crew(s, 0, cart.driver_seat.entry_position() + back * 1.5)
 	await _run(1.0, func(): return false)
 	var n: int = s.disp.command(C.CART_HOME, null)
-	var t := await _run(120.0, func(): return _home_d(s, cart) < GroundCrewBrain.HOME_R)
-	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and br.unstick_count[0] >= 1
-	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %d×, umgesetzt %d×" % [
-		t, _home_d(s, cart), br.unstick_count[0], br.unstick_count[1]]]
+	# M4.13: mit der Fahrzeug-Wegsuche plant der Fahrer das Zurücksetzen selbst (Rückwärtsstück im Weg) – gezählt
+	# wird, dass der Wagen rückwärts fuhr (alte Fahrweise: Befreien-Zähler), nie umgesetzt
+	var min_v := [0.0]
+	var t := await _run(120.0, func():
+		min_v[0] = minf(min_v[0], cart.speed)
+		return _home_d(s, cart) < GroundCrewBrain.HOME_R)
+	var reversed: bool = br.unstick_count[0] >= 1 or min_v[0] < -0.3
+	var ok: bool = n == 1 and _home_d(s, cart) < GroundCrewBrain.HOME_R and reversed and br.unstick_count[1] == 0
+	return [ok, "zu Hause nach %.0f s (%.1f m), zurückgesetzt %s (Befreien %d×, rückwärts bis %.1f m/s), umgesetzt %d×" % [
+		t, _home_d(s, cart), reversed, br.unstick_count[0], min_v[0], br.unstick_count[1]]]
 
 
 ## M3.16 (Durchsicht S6): Rückfall „umsetzen“ nach 30 s. (a) Steht eine Figur im Fahrweg, zählt
@@ -368,7 +374,7 @@ func test_cart_teleport_only_to_free_unseen_spot() -> Array:
 
 
 ## M3.17 (Feedback F6/F7/F9): Platz mit Layout. Tankwagen kommt auf die Seite des Tankstutzens
-## (über das Heck, parallel), Munitionswagen auf die Spurseite; beide halten Abstand zum Flugzeug
+## (über das Heck, parallel), Munitionswagen hinter das Leitwerk (M4.13); beide halten Abstand zum Flugzeug
 ## (keine Berührung, kein Befreien/Umsetzen nötig), stehen nicht aneinander, der angekoppelte
 ## Schlauch geht nicht durch Rumpf, Flügel oder Propeller; zurück fahren beide ohne Hängenbleiben.
 func test_vehicles_around_parked_aircraft() -> Array:
@@ -410,7 +416,9 @@ func test_vehicles_around_parked_aircraft() -> Array:
 	var tl := inv * t.global_position
 	var cl := inv * cart.global_position
 	var cap_side := signf(tl.x) == signf(cap_l.x)
-	var lane_side: bool = signf(cl.x) == s.disp.lane_side_of(a)
+	# M4.13: Munitionswagen hinter dem Leitwerk auf der Längsachse (vorher Spurseite = Schleppspur; daneben der
+	# Rollweg der Nachbarmaschine)
+	var lane_side: bool = absf(cl.x) < 1.5 and cl.z > 6.0
 	var parallel := absf(t.forward().dot(-a.global_transform.basis.z)) > 0.9
 	var gap := _vehicle_gap(t, cart)
 	# Schlauch ankoppeln: keine Punkte im Flugzeug
@@ -426,7 +434,7 @@ func test_vehicles_around_parked_aircraft() -> Array:
 	var unst: int = br.unstick_count[0] + br.unstick_count[1] + br2.unstick_count[0] + br2.unstick_count[1]
 	var ok: bool = cap_side and lane_side and parallel and gap > 4.0 and hits == 0 and min_d[0] > 1.0 \
 		and unst == 0 and home and t1 < 90.0 and t2 < 90.0
-	return [ok, "Tankwagen %.0f s (Stutzenseite %s, parallel %s), Wagen %.0f s (Spurseite %s), Abstand Wagen %.1f m, Schlauch im Flugzeug %d, min. Abstand Flugzeug %.2f m, Befreien %d, zurück %s nach %.0f s" % [
+	return [ok, "Tankwagen %.0f s (Stutzenseite %s, parallel %s), Wagen %.0f s (hinter dem Leitwerk %s), Abstand Wagen %.1f m, Schlauch im Flugzeug %d, min. Abstand Flugzeug %.2f m, Befreien %d, zurück %s nach %.0f s" % [
 		t1, cap_side, parallel, t2, lane_side, gap, hits, min_d[0], unst, home, t3]]
 
 

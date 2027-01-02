@@ -410,7 +410,7 @@ func _start(j: Job) -> void:
 	reserved[j.spot] = j.aircraft
 	j.phase = 0
 	if tug != null:
-		tug.go_to(_tug_hook(j))
+		tug.go_to(_tug_hook(j), tug_hold_pose(j, 0.0)[1], j.aircraft)
 	tow_started.emit(j.aircraft, j.into)
 	_say("Bodenpersonal: %s wird %s." % [_name(j.aircraft), "in die Halle geschleppt" if j.into else "hinausgeschleppt"], j.aircraft)
 
@@ -690,11 +690,15 @@ func _tick_job(j: Job, dt: float) -> void:
 			# M4.9b: Schlepper hält, wenn vor ihm jemand steht oder eine fremde Maschine im Weg ist
 			if tug != null:
 				tug.towed = a
-				var nxt := pose_at(j, minf(j.s + v, j.length) + (TUG_LEAD if not j.into else 0.0))
-				var tp: Vector3 = nxt[0] if not j.into else (nxt[0] as Vector3) + (nxt[1] as Vector3) * TUG_LEAD
-				var td: Vector3 = nxt[1] if not j.into else -(nxt[1] as Vector3)
+				# M4.13: genau die Lage prüfen, in die der Schlepper gesetzt wird (tug_hold_pose) – am Wegende lief er
+				# sonst bis TUG_LEAD über die geprüfte Stelle hinaus (in einen dort wartenden Wagen)
+				var nxt := tug_hold_pose(j, minf(j.s + v, j.length))
+				var tp: Vector3 = nxt[0]
+				var td: Vector3 = nxt[1]
 				if not tug.path_clear(tp, td, []):
 					tug.waited += 1
+					tug.speed = 0.0
+					_publish_tow(j, tug.last_blocker)
 					return
 			# M4.11 (S4): Maschine selbst nicht in einen Wagen oder eine andere Maschine schieben
 			var nx := pose_at(j, minf(j.s + v, j.length))
@@ -702,21 +706,59 @@ func _tick_job(j: Job, dt: float) -> void:
 				j.blocked += 1
 				if tug != null:
 					tug.waited += 1
+					tug.speed = 0.0
+					_publish_tow(j, _nearest_vehicle(nx[0]))
 				if j.blocked == 1:
 					_say("Bodenpersonal: Weg für %s versperrt – wir warten, bis er frei ist." % _name(a), a)
 				return
 			j.s = minf(j.s + v, j.length)
+			if tug != null:
+				tug.speed = TOW_SPEED
+				_publish_tow(j, null)
 			var pd := pose_at(j, j.s)
 			_set_pose(a, pd[0], pd[1])
 			if tug != null:
-				if not j.into:
-					var ahead := pose_at(j, j.s + TUG_LEAD)
-					var extra := maxf(j.s + TUG_LEAD - j.length, 0.0)
-					tug.hold_at((ahead[0] as Vector3) + (ahead[1] as Vector3) * extra, ahead[1], a)
-				else:
-					tug.hold_at((pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD, -(pd[1] as Vector3), a)
+				var hp := tug_hold_pose(j, j.s)
+				tug.hold_at(hp[0], hp[1], a)
 			if j.s >= j.length - 1e-3:
 				_finish(j, true)
+
+
+## M4.13: Schlepper beim Schleppen im Verkehr melden – Fahrweg (die nächsten Meter vor dem Schlepper), Restweg (der
+## Schleppweg der Maschine) und wer ihn gerade aufhält; so erkennt ein Wagen, der ihm im Weg steht, die Verklemmung und
+## macht Platz (GroundCrewBrain).
+func _publish_tow(j: Job, blocker: Node) -> void:
+	if tug == null:
+		return
+	var cor := []
+	var hp0 := tug_hold_pose(j, j.s)
+	var k := 0.0
+	while k <= 10.0:
+		var hp := tug_hold_pose(j, j.s + k)
+		var f: Vector3 = hp[1]
+		cor.append([(hp[0] as Vector3).x, (hp[0] as Vector3).z, atan2(-f.x, -f.z), k])
+		k += 1.0
+	var route := PackedVector2Array()
+	var s := j.s
+	while s <= j.length:
+		var pd := pose_at(j, s)
+		route.append(Vector2((pd[0] as Vector3).x, (pd[0] as Vector3).z))
+		s += 2.0
+	route.append(Vector2((hp0[0] as Vector3).x, (hp0[0] as Vector3).z))
+	var offs := PackedFloat32Array([-TowTug.SIZE.z * 0.25, TowTug.SIZE.z * 0.25])
+	GroundTraffic.publish(tug, GroundTraffic.Cls.TUG, cor, offs, 1.2, blocker, route)
+
+
+func _nearest_vehicle(p: Vector3) -> Node:
+	var best: Node = null
+	var bd := 12.0
+	for m in GroundNav.movers:
+		if m is GroundVehicle and is_instance_valid(m):
+			var d := Vector2((m as Node3D).global_position.x - p.x, (m as Node3D).global_position.z - p.z).length()
+			if d < bd:
+				bd = d
+				best = m
+	return best
 
 
 ## Maschine kinematisch auf eine Lage setzen (Boden + Fahrwerkshöhe, Heck unten).
@@ -776,9 +818,20 @@ func _tug_home() -> Vector3:
 ## Haken-Punkt des Schleppers: vor der Nase (hinaus) bzw. vor der Nase am Abstellplatz (hinein).
 ## M4.11 (S3): Hinein – über die Schleppspur bis vor den Abstellplatz, dann schräg vor die Nase (vorher Luftlinie quer
 ## über das Vorfeld, an abgestellten Maschinen und Wagen vorbei).
+## M4.13: Lage des Schleppers am Haken bei Weglänge s: [Position, Blickrichtung] – hinaus zieht er TUG_LEAD m voraus auf
+## dem Weg, hinein schiebt er von vorn (Blick zur Maschine). Dieselbe Lage gilt fürs Anfahren (kein Sprung beim Ankoppeln).
+func tug_hold_pose(j: Job, s: float) -> Array:
+	if not j.into:
+		var ahead := pose_at(j, s + TUG_LEAD)
+		var extra := maxf(s + TUG_LEAD - j.length, 0.0)
+		return [(ahead[0] as Vector3) + (ahead[1] as Vector3) * extra, ahead[1]]
+	var pd := pose_at(j, s)
+	return [(pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD, -(pd[1] as Vector3)]
+
+
 func _tug_hook(j: Job) -> Array:
 	var pd := pose_at(j, 0.0)
-	var front: Vector3 = (pd[0] as Vector3) + (pd[1] as Vector3) * TUG_LEAD
+	var front: Vector3 = tug_hold_pose(j, 0.0)[0]
 	front.y = 0.0
 	if j.hall >= 0 and not j.into:
 		var via := hall_xf(j.hall) * Vector3((hall_xf(j.hall).affine_inverse() * front).x, 0, AirfieldOps.HANGAR_FRONT_Z - 4.5)

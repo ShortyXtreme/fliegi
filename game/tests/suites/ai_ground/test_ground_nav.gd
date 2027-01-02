@@ -6,7 +6,9 @@ extends TestSuite
 const CENTER := Vector3(700, 0, -250)    # Jolt: WorldBoundary nur ±1000 m
 ## Figur gilt als „im Hindernis“, wenn ihr Mittelpunkt tiefer als 0,05 m in der Box liegt
 ## (Kapselradius 0,3 m: Mindestabstand Mitte–Box ≥ 0,25 m wäre Berührung).
-const CREW_MIN := 0.25
+## M4.13: 0,15 m – am Tankstutzen (Flügelwurzel) steht der Mechaniker beim Ankoppeln unter der Tragfläche; deren
+## Grundriss-Box reicht bis dort (vorher 0,25, der Weg endete zufällig weiter weg). Rumpf/Propeller bleiben außen.
+const CREW_MIN := 0.15
 const C_LIMIT := 105.0
 
 
