@@ -17,7 +17,7 @@ const PERSON_R := 0.35
 const GAP := 0.6
 const PERSON_GAP := 1.0
 const PERSON_HARD := 0.4
-const PERSON_SLOW := 1.2
+const PERSON_SLOW := 2.0
 const LOOK_EXTRA := 5.0
 ## Schleppweg: so weit voraus reserviert (m) und Abtastung (m).
 const TOW_AHEAD := 60.0
@@ -132,7 +132,7 @@ static func check(self_n: Node3D, cls: int, corridor: Array, offs: PackedFloat32
 				res.blocker = w
 				res.kind = &"person"
 				res.moving = moving_p
-			if not moving_p and _first_hit(cs, q, r + PERSON_R + PERSON_GAP) < 6.0:
+			if not moving_p and _first_hit(cs, q, r + PERSON_R + 0.8) < 4.0:
 				res.v_limit = minf(res.v_limit, PERSON_SLOW)
 	# Fahrzeuge (Wagen, Schlepper)
 	var others: Array = []

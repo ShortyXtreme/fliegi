@@ -1853,7 +1853,7 @@ func _idle_behave(dt: float) -> void:
 		return
 	var here := position_now()
 	var tp := _traffic_push(here) + _prop_push(here)
-	if tp.length() > 0.15:
+	if tp.length() > 0.8:
 		var dir := _safe_dir(here, tp.normalized())
 		if dir != Vector3.ZERO:
 			_intent.look_yaw = atan2(-dir.x, -dir.z)
@@ -2642,8 +2642,8 @@ func _vnav_drive(v: GroundVehicle, leg: Dictionary, dt: float) -> void:
 		if not _vplan.done():
 			return
 		if OS.has_environment("VNAVDBG"):
-			print("VNAV %s: %s Länge %.1f m, %d Knoten, %d Einheiten, Ziel verschoben %s, Start %s -> Ziel %s (Richtung %.0f°) %s" % [
-				vehicle_label(v), "ok" if _vplan.ok() else "FEHLER", _vplan.length, _vplan.expanded, _vplan.work, _vplan.goal_moved,
+			print("[%d] VNAV %s: %s Länge %.1f m, %d Knoten, %d Einheiten, Ziel verschoben %s, Start %s -> Ziel %s (Richtung %.0f°) %s" % [
+				Engine.get_physics_frames(), vehicle_label(v), "ok" if _vplan.ok() else "FEHLER", _vplan.length, _vplan.expanded, _vplan.work, _vplan.goal_moved,
 				v.global_position.snapped(Vector3.ONE * 0.1), (leg.pos as Vector3).snapped(Vector3.ONE * 0.1),
 				rad_to_deg(float(leg.get("goal_yaw", NAN))), _vplan.fail_reason])
 		if _vplan.ok():
@@ -2724,7 +2724,7 @@ func _vnav_replan(v: GroundVehicle, why: String, count := true) -> void:
 
 func _vnav_arrive(v: GroundVehicle) -> void:
 	if OS.has_environment("VNAVDBG"):
-		print("VNAV %s angekommen bei %s Richtung %.0f° (Ziel %s)" % [vehicle_label(v), v.global_position.snapped(Vector3.ONE * 0.01), rad_to_deg(v.heading), _vgoal.snapped(Vector3.ONE * 0.01)])
+		print("[%d] VNAV %s angekommen bei %s Richtung %.0f° (Ziel %s)" % [Engine.get_physics_frames(), vehicle_label(v), v.global_position.snapped(Vector3.ONE * 0.01), rad_to_deg(v.heading), _vgoal.snapped(Vector3.ONE * 0.01)])
 	_drive_goal = null
 	_vnav_reset(v)
 	_legs.pop_front()
