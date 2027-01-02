@@ -104,18 +104,18 @@ Ursachen der Tester-Berichte:
 
 | Messung | Vorher | Nachher |
 |---|---|---|
-| Abgefertigt / offen am Ende | 1 von 3 / 2 | **3 von 3** (177/248/404 s) / **0** |
-| Bilder mit Eindringen Wagen (Bau, Maschine, Wagen) | 58 + 268 | **0** |
-| Kleinster Abstand Wagen–Maschine | −0,34 m | 0,61 m |
+| Abgefertigt / offen am Ende | 1 von 3 / 2 | **3 von 3** (160/234/320 s) / **0** |
+| Bilder mit Eindringen Wagen/Schlepper (Bau, Maschine, Wagen) | 58 + 268 | **0** |
+| Kleinster Abstand Wagen–Maschine | −0,34 m | 1,26 m |
 | Umsetzen / Befreien | 2 / 16 | **0 / 0** |
 | Schlepper Sprünge / Drehsprünge / Rückfälle | 3 / 16 / – | **0 / 0 / 0** |
-| Untätig bei offenen Aufträgen (A / B) | 57 / 118 s | 22 / 49 s |
+| Untätig bei offenen Aufträgen (A / B) | 57 / 118 s | 4 / 63 s (B „hilft“, solange nur Tankwagen-Arbeit offen ist) |
 | Arbeitszeit A / B | 36 / 11 s | 21 / 37 s |
-| Wegsuche Personal | 7 199 Aufrufe, 9,6 s | 3 054 Aufrufe, 4,2 s |
-| Fahrzeug-Wegsuche | – | 10 Pläne, 0 gescheitert, 0,43 s gesamt, höchstens 7,7 ms je Bild |
-| Physik-Bild Mittel / Spitze | 14,6 / 53,8 ms | 13,4 / 39,5 ms |
+| Wegsuche Personal | 7 199 Aufrufe, 9,6 s | 74 Aufrufe, 0,24 s |
+| Fahrzeug-Wegsuche | – | 20 Pläne, 0 gescheitert, 0,41 s gesamt, höchstens 16,6 ms je Bild |
+| Physik-Bild Mittel / Spitze | 14,6 / 53,8 ms | 14–19 / 34–56 ms (je Lauf schwankend, 2 Kerne) |
 
-Abfertigungszeiten (Balance): `test_turnaround_no_penetration` (echte Physik, Plätze 0/2/5) 105/83/97 s → 87/81/94 s;
+Abfertigungszeiten (Balance): `test_turnaround_no_penetration` (echte Physik, Plätze 0/2/5) 105/83/97 s → 87–89/80–81/94 s;
 Wagen an der Maschine (`test_vehicles_around_parked_aircraft`) Tankwagen 35 → 30 s, zurück 51 → 40–51 s;
 Sim-LOD-Zeiten (`test_turnaround_totals`, `test_sim_lod_same_result`) unverändert. Nicht länger.
 
@@ -131,3 +131,13 @@ Bilder: `docs/screens_ki_boden/` (Zeitraffer-Standbilder der Lage, Wege vorher/n
 - Reeds-Shepp (Bögen mit Wendepunkt) wäre als Zielanschluss noch besser als Dubins + Suche; die Suche findet Rangier-
   Züge selbst, braucht dafür in engen Buchten einige hundert Knoten.
 - Der alte Rückfall (Fahrspur, Umsetzen nur ungesehen) bleibt als letzte Stufe; in den Läufen nicht mehr gebraucht.
+- **Dauerlauf (600 s, fünf Wellen):** anfangs rot (ältester Auftrag 600 s, Stillstand 109 s). Ursachen: (1) der
+  Munitionswagen stand im schrägen Rollweg der Nachbarmaschine (Platz → Rollbahn); die KI-Maschine beim Alarmstart
+  schob ihn weg und rollte dann in die nächste abgestellte Maschine – deren Tankdeckel lag in ihrer Propellerzone, der
+  Mechaniker pendelte davor; (2) der letzte Kasten einer fast fertigen Maschine wurde nie gewählt, weil an näheren
+  Maschinen immer neue Arbeit entstand. Behoben: Munitionswagen hinter dem Leitwerk auf der Längsachse, Kasten seitlich
+  am Wagen, Alterung wartender Aufträge (nur volle Darstellung), Schlepper prüft die echte Haltelage. Jetzt grün:
+  ältester Auftrag 308 s (Grenze 420), längster Stillstand 31 s.
+- **Rollende KI-Maschinen** (`AirfieldPhases._blocked`) sehen nur Maschinen ihrer Flotte – keine Wagen, keine fremd
+  abgestellten Maschinen. Nicht angefasst (Flug-KI, berührt den Partie-Hash); Vorschlag für ein eigenes Paket.
+- Die KI fährt den leeren Munitionswagen nicht selbst zum Bunker (der Dauerlauf füllt ihn von außen nach).
