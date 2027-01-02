@@ -303,8 +303,20 @@ func path_clear(p: Vector3, dir: Vector3, halls: Array = [], persons := true) ->
 		if is_instance_valid(t) and t != self and (t as Node3D).is_inside_tree():
 			vnodes.append(t)
 	var vrs := HangarGeometry.vehicle_rects([self])
+	var own := [Vector2(p.x, p.z), Vector2(f.x, f.z).normalized(), SIZE.x * 0.5, SIZE.z * 0.5]
 	for vi in vrs.size():
 		var vr = vrs[vi]
+		# M4.13: auch umgekehrt – Ecken des Wagens im eigenen Rechteck (eine Wagenecke passte zwischen die Prüfpunkte)
+		var vf: Vector2 = vr[1]
+		var vs := Vector2(-vf.y, vf.x)
+		var corner_hit := false
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				if HangarGeometry.in_vehicle((vr[0] as Vector2) + vs * float(vr[2]) * sx + vf * float(vr[3]) * sz, own, 0.3):
+					corner_hit = true
+		if corner_hit:
+			last_blocker = vnodes[vi] if vi < vnodes.size() else null
+			return false
 		for q in pts:
 			if HangarGeometry.in_vehicle(q, vr, 0.3):
 				last_blocker = vnodes[vi] if vi < vnodes.size() else null

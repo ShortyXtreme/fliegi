@@ -690,9 +690,11 @@ func _tick_job(j: Job, dt: float) -> void:
 			# M4.9b: Schlepper hält, wenn vor ihm jemand steht oder eine fremde Maschine im Weg ist
 			if tug != null:
 				tug.towed = a
-				var nxt := pose_at(j, minf(j.s + v, j.length) + (TUG_LEAD if not j.into else 0.0))
-				var tp: Vector3 = nxt[0] if not j.into else (nxt[0] as Vector3) + (nxt[1] as Vector3) * TUG_LEAD
-				var td: Vector3 = nxt[1] if not j.into else -(nxt[1] as Vector3)
+				# M4.13: genau die Lage prüfen, in die der Schlepper gesetzt wird (tug_hold_pose) – am Wegende lief er
+				# sonst bis TUG_LEAD über die geprüfte Stelle hinaus (in einen dort wartenden Wagen)
+				var nxt := tug_hold_pose(j, minf(j.s + v, j.length))
+				var tp: Vector3 = nxt[0]
+				var td: Vector3 = nxt[1]
 				if not tug.path_clear(tp, td, []):
 					tug.waited += 1
 					tug.speed = 0.0
