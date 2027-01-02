@@ -53,7 +53,7 @@ func sync() -> void:
 	var sc := p.ui_scale
 	var off := (p.akte.position + mv.position)
 	var clip := Rect2(Vector2.ZERO, mv.size).grow(-6.0)
-	var fig_s := clampf(0.55 * sqrt(float(tf.zoom)), 0.55, 1.0)
+	var fig_s := clampf(0.42 * sqrt(float(tf.zoom)), 0.42, 0.9)
 	for it in sec.get("items", []):
 		var id := "i%d" % int(it.id)
 		var q: Vector2 = AkteFieldMap.to_screen(tf, Vector2(float(it.x), float(it.z)))

@@ -81,7 +81,6 @@ func setup(p_wp: Workplace, p_panel: WorkplacePanel) -> void:
 	if _lamp != null:
 		_lamp.shadow_enabled = true
 		_lamp_energy = _lamp.light_energy
-		_lamp.light_energy = _lamp_energy * 0.3
 	sel = panel.akte.page if panel.akte != null else 0
 	_layout_folders()
 	if wp.place_id == Workplaces.FIELD:
@@ -129,7 +128,7 @@ func _build() -> void:
 		Vector3(PAGE.x * 0.5 + 0.004, 0.0031, 0))
 	HallProps.box(spread, Vector3(PAGE.x - 0.006, 0.007, PAGE.y - 0.004), HallProps.mat("mappe_seiten", Color(0.90, 0.86, 0.76), 0.9),
 		Vector3(PAGE.x * 0.5 + 0.004, 0.0068, 0))
-	var right := DeskPaper.sheet(spread, PAGE, DeskPaper.mat(tex, PAGE.x, Rect2(0.5, 0, 0.5, 1), 0.006, 0.0), Vector3(PAGE.x * 0.5 + 0.004, 0.0104, 0))
+	var right := DeskPaper.sheet(spread, PAGE, DeskPaper.page_mat(tex, Rect2(0.5, 0, 0.5, 1), 0.006, 0.0), Vector3(PAGE.x * 0.5 + 0.004, 0.0118, 0))
 	right.name = "SeiteRechts"
 	# Vorderdeckel (klappt um den Falz): innen die linke Seite, außen die Pappe
 	_pivot = Node3D.new()
@@ -141,14 +140,14 @@ func _build() -> void:
 	outer.rotation.z = PI
 	HallProps.box(_pivot, Vector3(PAGE.x - 0.006, 0.004, PAGE.y - 0.004), HallProps.mat("mappe_seiten", Color(0.90, 0.86, 0.76), 0.9),
 		Vector3(-PAGE.x * 0.5 - 0.002, 0.005, 0))
-	var left := DeskPaper.sheet(_pivot, PAGE, DeskPaper.mat(tex, PAGE.x, Rect2(0, 0, 0.5, 1), 0.006, 1.0), Vector3(-PAGE.x * 0.5 - 0.002, 0.0072, 0))
+	var left := DeskPaper.sheet(_pivot, PAGE, DeskPaper.page_mat(tex, Rect2(0, 0, 0.5, 1), 0.006, 1.0), Vector3(-PAGE.x * 0.5 - 0.002, 0.0092, 0))
 	left.name = "SeiteLinks"
 	_build_tabs()
 	# Leselicht: weiches Licht von oben auf die offene Mappe (ohne Schatten), damit die ganze Doppelseite lesbar ist
 	_read_light = SpotLight3D.new()
 	_read_light.name = "Leselicht"
 	_read_light.light_color = Color(1.0, 0.93, 0.82)
-	_read_light.light_energy = 1.1
+	_read_light.light_energy = 0.75
 	_read_light.spot_range = 2.0
 	_read_light.spot_angle = 62.0
 	_read_light.spot_attenuation = 0.4
@@ -220,7 +219,7 @@ func _build_tabs() -> void:
 		var z := -span * 0.5 + th * (i + 0.5)
 		var w := 0.034
 		var x := PAGE.x + 0.004 + w * 0.5 - 0.004
-		node.position = Vector3(x, 0.0108, z)
+		node.position = Vector3(x, 0.0122, z)
 		var m := HallProps.mat("lasche_%d" % i, Color("d9c596"), 0.9)
 		HallProps.box(node, Vector3(w, 0.0008, th - 0.004), m, Vector3.ZERO)
 		var lb := _flat_label(node, String(pages[i]), Vector3(0.002, 0.0006, 0), 30, 0.00024, DeskPaper.INK)
@@ -380,6 +379,8 @@ func snap() -> void:
 	spread.visible = level == 2
 	if _read_light != null:
 		_read_light.visible = level == 2
+	if _lamp != null and is_instance_valid(_lamp):
+		_lamp.light_energy = _lamp_energy * (0.07 if level == 2 else 0.6)
 	_cam_t = -1.0
 	if wp.camera != null:
 		wp.camera.transform = camera_pose()
@@ -419,6 +420,11 @@ func _process(dt: float) -> void:
 		_keys.text = String(t[1])
 	if _minis != null:
 		_minis.sync()
+	# Tischlampe: am Tisch volles Licht (Stimmung), über der offenen Mappe gedimmt – sonst brennt der Kegel die
+	# Schrift aus; das Leselicht übernimmt (gleichmäßig über die Doppelseite)
+	if _lamp != null and is_instance_valid(_lamp):
+		var want := _lamp_energy * (0.07 if level == 2 else 0.6)
+		_lamp.light_energy = lerpf(_lamp.light_energy, want, clampf(dt * 6.0, 0.0, 1.0))
 
 
 func _update_signals() -> void:
@@ -535,7 +541,7 @@ func _mouse(ev: InputEventMouse) -> bool:
 	var ld := (inv.basis * dir).normalized()
 	if absf(ld.y) < 1e-5:
 		return true
-	var t := (0.0104 - lo.y) / ld.y
+	var t := (0.0118 - lo.y) / ld.y
 	var p := lo + ld * t
 	if click:
 		for tb in _tabs:
@@ -585,4 +591,4 @@ func _folder_at(o: Vector3, dir: Vector3) -> int:
 func paper_to_local(px: Vector2) -> Vector3:
 	var u := px.x / vp.size.x
 	var v := px.y / vp.size.y
-	return Vector3(-PAGE.x + u * 2.0 * PAGE.x, 0.0104, -PAGE.y * 0.5 + v * PAGE.y)
+	return Vector3(-PAGE.x + u * 2.0 * PAGE.x, 0.0118, -PAGE.y * 0.5 + v * PAGE.y)

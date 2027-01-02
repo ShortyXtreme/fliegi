@@ -547,7 +547,7 @@ func _build_props() -> void:
 					Vector3(0, 0, 0.03), Vector3(PI * 0.5, 0, 0))
 				m.set_meta("keep", true)          # bewegt sich – nicht mit den Requisiten zusammenfassen
 				route_pins.append(pin)
-			phone = HallProps.phone(props, Vector3(0.45, 0.78, -0.2), 0.3)
+			phone = HallProps.phone(props, Vector3(0.66, 0.78, 0.14), -0.3)
 		Workplaces.RECON:
 			HallProps.light_table(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
@@ -559,8 +559,8 @@ func _build_props() -> void:
 			HallProps.desk(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(-0.55, 0.78, -0.15))
-			phone = HallProps.phone(props, Vector3(0.5, 0.78, -0.15), -0.3)
-			HallProps.phone(props, Vector3(0.2, 0.78, -0.25), 0.1)
+			phone = HallProps.phone(props, Vector3(0.62, 0.78, -0.2), -0.3)
+			HallProps.phone(props, Vector3(0.62, 0.78, 0.16), -0.2)
 			var b := HallProps.board(props, 1.3, 0.9, Color(0.18, 0.30, 0.55), "BAUPLAN", Vector3(-0.4, 1.75, -0.55))
 			HallProps.chalk_grid(b, 1.3, 0.9, 2, 3)
 			HallProps.board(props, 0.8, 0.9, Color(0.14, 0.20, 0.17), "POSTEN", Vector3(0.75, 1.75, -0.55))
@@ -600,7 +600,7 @@ func _dress_desk(props: Node3D) -> void:
 			HallProps.typewriter(props, Vector3(0.52, top, -0.2), -0.12)
 			HallProps.papers(props, Vector3(-0.66, top, 0.22), 5)
 		Workplaces.FIELD:
-			HallProps.typewriter(props, Vector3(-0.08, top, -0.27), 0.05)
+			HallProps.typewriter(props, Vector3(0.05, top, -0.36), 0.05)
 		Workplaces.WORKSHOP:
 			HallProps.papers(props, Vector3(0.62, top, -0.18), 6)
 		Workplaces.RECON:

@@ -331,37 +331,83 @@ static func _size(tf: Dictionary, it: Dictionary) -> Vector2:
 static func draw_map(ci: CanvasItem, sec: Dictionary, r: Rect2, carry: Dictionary, font: Font, head: Font) -> void:
 	var tf := transform(sec, r)
 	ci.draw_rect(r, PAPER)
-	# feines Raster (100 m) wie auf einem Lageplan
-	var step := 100.0 * float(tf.s)
-	if step >= 8.0:
-		var o := to_screen(tf, Vector2.ZERO)
-		var gx := fposmod(o.x - r.position.x, step) + r.position.x
-		while gx < r.end.x:
-			ci.draw_line(Vector2(gx, r.position.y), Vector2(gx, r.end.y), Color(PENCIL, 0.06), 1.0)
-			gx += step
-		var gy := fposmod(o.y - r.position.y, step) + r.position.y
-		while gy < r.end.y:
-			ci.draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(PENCIL, 0.06), 1.0)
-			gy += step
+	# M4.13 Büro 3D: Gelände wie auf der Lagetisch-Karte – Schummerung, Wald, Gewässer, Straßen (PlanRelief)
+	var rel := PlanRelief.for_origin(sec.get("origin", Vector3.ZERO))
+	if rel.tex != null:
+		var xf := Transform2D().translated(-(tf.mid as Vector2)).scaled(Vector2(float(tf.s), float(tf.s))) \
+			.rotated(PI * 0.5 if bool(tf.rot) else 0.0).translated(tf.c as Vector2)
+		ci.draw_set_transform_matrix(xf)
+		ci.draw_texture_rect(rel.tex, rel.rect, false)
+		ci.draw_set_transform_matrix(Transform2D())
+	for wl in rel.waters:
+		var pts := PackedVector2Array()
+		for q in wl[0]:
+			pts.append(to_screen(tf, q))
+		ci.draw_polyline(pts, Color(0.20, 0.38, 0.58, 0.28), 7.0 if wl[1] else 4.0, true)
+		ci.draw_polyline(pts, Color(0.20, 0.38, 0.58), 2.6 if wl[1] else 1.4, true)
+	for rl in rel.roads:
+		var pts2 := PackedVector2Array()
+		for q in rl[0]:
+			pts2.append(to_screen(tf, q))
+		if rl[1]:
+			for i in range(0, pts2.size() - 1, 2):
+				ci.draw_line(pts2[i], pts2[i + 1], Color(0.45, 0.22, 0.10, 0.6), 1.2, true)
+		else:
+			ci.draw_polyline(pts2, Color(INK, 0.8), 4.0, true)
+			ci.draw_polyline(pts2, Color(0.93, 0.80, 0.55), 2.2, true)
+	_grid(ci, r, tf, font)
 	var lay: Dictionary = sec.get("layout", {})
 	if not lay.is_empty():
 		_draw_airfield(ci, tf, lay, font)
 	_draw_flak(ci, tf, sec)
+	var labels: Array = []              # belegte Rechtecke (Beschriftungen, Symbole) – nichts überdeckt sich
+	for it in sec.get("items", []):
+		var sz := _size(tf, it)
+		labels.append(Rect2(to_screen(tf, Vector2(float(it.x), float(it.z))) - sz * 0.5, sz))
 	for sl in sec.get("slots", []):
 		_draw_slot(ci, tf, sl, carry, font)
-	var crowd := _crowded_set(tf, sec)
-	for it in sec.get("items", []):
-		_draw_item(ci, tf, it, font, crowd.has(int(it.id)))
+	var order: Array = (sec.get("items", []) as Array).duplicate()
+	order.sort_custom(func(x, y): return int(x.state) > int(y.state))      # Schäden zuerst beschriften
+	for it in order:
+		_draw_item(ci, tf, it, font, labels)
 	var used: Array = []
 	for p in sec.get("posts", []):
 		_draw_post(ci, r, tf, p, font, used)
 	_north_and_scale(ci, r, tf, font)
-	ci.draw_rect(r, INK, false, 1.5)
+	ci.draw_rect(r, INK, false, 2.0)
+	ci.draw_rect(r.grow(-5.0), Color(INK, 0.6), false, 1.0)
+
+
+## Planquadrate (250 m) wie auf der Lagekarte: feine Linien, Buchstaben oben, Zahlen links (am Kartenrand).
+static func _grid(ci: CanvasItem, r: Rect2, tf: Dictionary, font: Font) -> void:
+	var step := 250.0 * float(tf.s)
+	if step < 24.0:
+		return
+	var o := to_screen(tf, Vector2.ZERO)
+	var letters := "abcdefghijklmnopqrstuvwxyz"
+	var gx := fposmod(o.x - r.position.x, step) + r.position.x
+	var i0 := int(floor((r.position.x - o.x) / step))
+	var i := 0
+	while gx < r.end.x:
+		ci.draw_line(Vector2(gx, r.position.y), Vector2(gx, r.end.y), Color(INK, 0.16), 1.0)
+		if gx + step * 0.5 < r.end.x - 10.0:
+			ci.draw_string(font, Vector2(gx + step * 0.5 - 6, r.position.y + 18), letters[posmod(i0 + i + 13, 26)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(INK, 0.7))
+		gx += step
+		i += 1
+	var gy := fposmod(o.y - r.position.y, step) + r.position.y
+	var j0 := int(floor((r.position.y - o.y) / step))
+	var j := 0
+	while gy < r.end.y:
+		ci.draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(INK, 0.16), 1.0)
+		if gy + step * 0.5 < r.end.y - 20.0:
+			ci.draw_string(font, Vector2(r.position.x + 9, gy + step * 0.5 + 5), str(posmod(j0 + j + 20, 99) + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(INK, 0.7))
+		gy += step
+		j += 1
 
 
 static func _draw_airfield(ci: CanvasItem, tf: Dictionary, lay: Dictionary, font: Font) -> void:
 	var fr: Rect2 = lay.field
-	_poly_fill(ci, tf, [fr.position, Vector2(fr.end.x, fr.position.y), fr.end, Vector2(fr.position.x, fr.end.y)], GRASS, Color(GREEN, 0.5), 1.0)
+	_poly_fill(ci, tf, [fr.position, Vector2(fr.end.x, fr.position.y), fr.end, Vector2(fr.position.x, fr.end.y)], Color(GRASS, 0.42), Color(GREEN, 0.6), 1.2)
 	# Piste
 	var a: Vector2 = lay.rw_a
 	var b: Vector2 = lay.rw_b
@@ -441,7 +487,7 @@ static func _draw_slot(ci: CanvasItem, tf: Dictionary, sl: Dictionary, carry: Di
 	ci.draw_string(font, Vector2(p.x - 40, r.end.y + 14), String(sl.name), HORIZONTAL_ALIGNMENT_CENTER, 80, 10, AMBER if target else PENCIL)
 
 
-static func _draw_item(ci: CanvasItem, tf: Dictionary, it: Dictionary, font: Font, crowded: bool) -> void:
+static func _draw_item(ci: CanvasItem, tf: Dictionary, it: Dictionary, font: Font, used: Array) -> void:
 	var p := to_screen(tf, Vector2(float(it.x), float(it.z)))
 	var sz := _size(tf, it)
 	var r := Rect2(p - sz * 0.5, sz)
@@ -455,10 +501,24 @@ static func _draw_item(ci: CanvasItem, tf: Dictionary, it: Dictionary, font: Fon
 			ci.draw_line(Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), RED, 1.8)
 	if not (it.order as Dictionary).is_empty():
 		_progress(ci, Rect2(Vector2(r.position.x, r.end.y + 2), Vector2(maxf(r.size.x, 18.0), 4)), float(it.order.frac))
-	if not crowded or st != Structure.State.INTACT:
-		var lab := String(it.name)
-		var col := RED if st != Structure.State.INTACT else INK
-		ci.draw_string(font, Vector2(p.x - 50, r.position.y - 3), BueroDraw.fit(font, lab, 10, 100), HORIZONTAL_ALIGNMENT_CENTER, 100, 10, col)
+	# M4.13 Büro 3D: Beschriftung an der ersten freien Stelle (rechts, links, oben, unten) – im Vorfeld-Gedränge
+	# bleibt sie lieber weg (die Detailkarte nennt jede Anlage), statt Namen übereinander zu legen
+	var lab := String(it.name) + (" (beschädigt)" if st == Structure.State.DAMAGED else (" (zerstört)" if st == Structure.State.DESTROYED else ""))
+	var col := RED if st != Structure.State.INTACT else INK
+	var fs := 11
+	var tw := minf(font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 150.0)
+	for cand in [Vector2(r.end.x + 4, p.y - 7), Vector2(r.position.x - tw - 4, p.y - 7), Vector2(p.x - tw * 0.5, r.position.y - 16), Vector2(p.x - tw * 0.5, r.end.y + 3)]:
+		var lr := Rect2(cand, Vector2(tw, 14))
+		var free := true
+		for u in used:
+			if (u as Rect2).grow(1.0).intersects(lr) and not (u as Rect2).is_equal_approx(r):
+				free = false
+				break
+		if free:
+			used.append(lr)
+			ci.draw_rect(lr.grow(1.0), Color(PAPER, 0.75))
+			ci.draw_string(font, Vector2(lr.position.x, lr.end.y - 3), BueroDraw.fit(font, lab, fs, 150.0), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			return
 
 
 ## Symbol je Anlagenart (Draufsicht, Tusche) im Rechteck r.
@@ -644,7 +704,7 @@ static func draw_sheet(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 			label = "Karte vergrößern" if String(pair[0]) == "zoom:ein" else "Karte verkleinern", hint = "%s – auch +/− bzw. LT/RT, Mausrad" % ("Vergrößern" if String(pair[0]) == "zoom:ein" else "Verkleinern")})
 	yy += 30.0
 	var chips: Array = sec.get("chips", [])
-	var ph := clampf(y_max - yy - (72.0 if not chips.is_empty() else 0.0) - 36.0, 180.0, 400.0)
+	var ph := clampf(y_max - yy - (72.0 if not chips.is_empty() else 0.0) - 36.0, 180.0, 600.0 if f.flat else 400.0)
 	var mr := Rect2(Vector2(x, yy), Vector2(w, ph))
 	f.map_rect = mr
 	f.map_sec = sec

@@ -60,7 +60,59 @@ void fragment() {
 }
 """
 
+## Bedruckte Seiten der offenen Mappe: gleichmäßig ausgeleuchtet (Lesbarkeit vor Lichtspiel) – warmer Lampenton,
+## Falzschatten zur Mitte, leichte Vignette zum Rand, Faser; keine harten Kegelkanten der Tischlampe auf der Schrift.
+const PAGE_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
+uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float curl = 0.0;
+uniform float curl_w = 0.16;
+uniform float curl_side = 0.0;
+uniform vec4 tint : source_color = vec4(0.93, 0.89, 0.82, 1.0);
+uniform float fold = 0.18;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void vertex() {
+	if (curl > 0.0) {
+		float d = curl_side < 0.5 ? UV.x : 1.0 - UV.x;
+		float t = clamp(1.0 - d / curl_w, 0.0, 1.0);
+		VERTEX.y += curl * t * t;
+	}
+}
+void fragment() {
+	vec2 uv = uv_rect.xy + UV * uv_rect.zw;
+	vec3 c = texture(tex, uv).rgb;
+	float d = curl_side < 0.5 ? UV.x : 1.0 - UV.x;
+	float sh = 1.0 - fold * pow(clamp(1.0 - d / 0.09, 0.0, 1.0), 2.0);
+	vec2 q = UV - 0.5;
+	float vig = 1.0 - 0.10 * dot(q, q) * 2.2;
+	float n = vn(UV * vec2(900.0, 1200.0)) * 0.6 + vn(UV * vec2(90.0, 120.0)) * 0.4;
+	c *= tint.rgb * sh * vig * (1.0 - 0.04 * (n - 0.5));
+	ALBEDO = c;
+}
+"""
+
 static var _shader: Shader = null
+static var _page_shader: Shader = null
+
+
+## Bedruckte Seite (unshaded, siehe PAGE_SHADER).
+static func page_mat(tex: Texture2D, uv_rect: Rect2, curl := 0.0, curl_side := 0.0) -> ShaderMaterial:
+	if _page_shader == null:
+		_page_shader = Shader.new()
+		_page_shader.code = PAGE_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _page_shader
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("uv_rect", Vector4(uv_rect.position.x, uv_rect.position.y, uv_rect.size.x, uv_rect.size.y))
+	m.set_shader_parameter("curl", curl)
+	m.set_shader_parameter("curl_side", curl_side)
+	return m
 static var _cover_cache := {}
 
 
