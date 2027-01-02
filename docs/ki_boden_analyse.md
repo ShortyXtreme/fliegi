@@ -115,7 +115,7 @@ Ursachen der Tester-Berichte:
 | Fahrzeug-Wegsuche | – | 20 Pläne, 0 gescheitert, 0,41 s gesamt, höchstens 16,6 ms je Bild |
 | Physik-Bild Mittel / Spitze | 14,6 / 53,8 ms | 14–19 / 34–56 ms (je Lauf schwankend, 2 Kerne) |
 
-Abfertigungszeiten (Balance): `test_turnaround_no_penetration` (echte Physik, Plätze 0/2/5) 105/83/97 s → 87–89/80–81/94 s;
+Abfertigungszeiten (Balance): `test_turnaround_no_penetration` (echte Physik, Plätze 0/2/5) 105/83/97 s → 87/81/94 s;
 Wagen an der Maschine (`test_vehicles_around_parked_aircraft`) Tankwagen 35 → 30 s, zurück 51 → 40–51 s;
 Sim-LOD-Zeiten (`test_turnaround_totals`, `test_sim_lod_same_result`) unverändert. Nicht länger.
 

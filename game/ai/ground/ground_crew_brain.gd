@@ -1575,7 +1575,7 @@ func _beside_cart(cp: Vector3, right: Vector3, hatch: Vector3, cart: Node3D) -> 
 	var hw := 1.12
 	if cart is GroundVehicle:
 		hw = maxf((cart as GroundVehicle).body_radius, 1.12)
-	return cp + right * sd * (hw + 1.0)
+	return cp + right * sd * (hw + 1.8)
 
 
 func _run_legs(dt: float) -> void:
