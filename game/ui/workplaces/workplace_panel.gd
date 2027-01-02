@@ -26,6 +26,9 @@ const KEYBAR_H := 34.0
 
 var workplace: Workplace
 var peer := 1
+## M4.13 Büro 3D: Panel liegt als Doppelseite im SubViewport der Mappe (DeskView) – links die Akte, rechts Lage,
+## Detailkarte und Vordrucke; Reiter sind 3D-Registerlaschen, die Tastenleiste steht als eine Zeile am Bildschirm.
+var desk3d := false
 var ui_scale := 1.0
 var root_ui: Control
 var _board_box: VBoxContainer
@@ -67,6 +70,8 @@ func _ready() -> void:
 	root_ui.name = "Pult"
 	root_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ui.theme = PeriodTheme.make(font)
+	if desk3d:
+		DeskStyle.apply(root_ui.theme)
 	add_child(root_ui)
 	header = BueroHeader.new()
 	root_ui.add_child(header)
@@ -76,6 +81,9 @@ func _ready() -> void:
 	akte = OperationsFile.new()
 	akte.place = workplace.place_id if workplace != null else Workplaces.WORKSHOP
 	akte.frame = true
+	akte.flat = desk3d
+	if desk3d:
+		akte.font_type = DeskStyle.body_font()
 	akte.position = Vector2(18, 44)
 	root_ui.add_child(akte)
 	akte.spot_activated.connect(_on_spot)
@@ -98,6 +106,8 @@ func _ready() -> void:
 	_folder_box.add_theme_constant_override("separation", 5)
 	sc.add_child(_folder_box)
 	detail = BueroDetail.new()
+	detail.flat = desk3d
+	header.flat = desk3d
 	root_ui.add_child(detail)
 	keybar = BueroKeybar.new()
 	root_ui.add_child(keybar)
@@ -125,7 +135,9 @@ func _fit() -> void:
 	root_ui.scale = Vector2(ui_scale, ui_scale)
 	var w := size.x / ui_scale
 	var h := size.y / ui_scale
-	var L := layout(w, h)
+	var L := layout_3d(w, h) if desk3d else layout(w, h)
+	tabs.visible = not desk3d
+	keybar.visible = not desk3d
 	header.position = L.header.position
 	header.size = L.header.size
 	tabs.position = L.tabs.position
@@ -156,6 +168,20 @@ static func layout(w: float, h: float) -> Dictionary:
 	return {header = Rect2(14.0, 8.0, w - 28.0, HEAD_H), tabs = Rect2(14.0, top, TABS_W, bottom - top),
 		akte = Rect2(ax, top, aw, bottom - top), detail = Rect2(rx, top, rw, dh),
 		mappe = Rect2(rx, top + dh + 10.0, rw, bottom - top - dh - 10.0), keybar = Rect2(14.0, h - KEYBAR_H - 6.0, w - 28.0, KEYBAR_H)}
+
+
+## M4.13 Büro 3D: Doppelseite (w × h in Entwurfskoordinaten). Links die Akte über die ganze Seite; rechts oben die
+## Lage (Kennzahlen als Ziffern), darunter die Detailkarte der markierten Stelle, unten die Vordrucke. Reiter und
+## Tastenleiste liegen außerhalb (3D-Laschen, Bildschirmzeile), bleiben aber als Daten bestehen.
+static func layout_3d(w: float, h: float) -> Dictionary:
+	var half := w * 0.5
+	var x0 := half + 24.0
+	var rw := half - 46.0
+	var dt := 126.0
+	var dh := (h - dt - 24.0) * 0.62
+	return {header = Rect2(x0, 20.0, rw, 94.0), tabs = Rect2(-400.0, 0.0, TABS_W, 10.0),
+		akte = Rect2(22.0, 18.0, half - 42.0, h - 36.0), detail = Rect2(x0, dt, rw, dh),
+		mappe = Rect2(x0, dt + dh + 12.0, rw, h - 24.0 - (dt + dh + 12.0)), keybar = Rect2(-400.0, h + 40.0, 10.0, KEYBAR_H)}
 
 
 func _shown_signature(c: Dictionary) -> String:
@@ -506,7 +532,7 @@ func activate_spot(id: String) -> bool:
 func _group(text: String) -> void:
 	var h := Label.new()
 	h.theme_type_variation = &"GroupHead"
-	h.text = text.to_upper()
+	h.text = text if desk3d else text.to_upper()
 	_folder_box.add_child(h)
 
 

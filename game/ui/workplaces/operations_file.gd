@@ -16,12 +16,13 @@ extends Control
 const PAGE_W := 600.0
 const MANILA := Color(0.80, 0.69, 0.48)
 const MANILA_DARK := Color(0.60, 0.49, 0.31)
-const PAPER := Color(0.965, 0.945, 0.885)
-const INK := Color(0.16, 0.12, 0.08)
-const INK_SOFT := Color(0.16, 0.12, 0.08, 0.55)
-const RED := Color(0.70, 0.13, 0.09)
-const BLUE_PENCIL := Color(0.18, 0.30, 0.55)
-const GREEN_OK := Color(0.22, 0.42, 0.22)
+## M4.13 Büro 3D (Richtung A): Papier, Blauschwarz-Tinte, Stempelrot, Kopierstift-Violett als Markierung.
+const PAPER := Color(0.925, 0.898, 0.824)
+const INK := Color(0.114, 0.137, 0.188)
+const INK_SOFT := Color(0.114, 0.137, 0.188, 0.66)
+const RED := Color(0.64, 0.15, 0.11)
+const BLUE_PENCIL := Color(0.29, 0.235, 0.56)
+const GREEN_OK := Color(0.184, 0.365, 0.227)
 const CARD_W := 268.0
 const CARD_H := 118.0
 const MAX_CARDS := 6
@@ -41,6 +42,9 @@ var carry := {}
 ## M4.13: Pult-Rahmen (WorkplacePanel) zeigt Titel, Reiter und Kennzahlen selbst – die Akte lässt dann Titelreiter,
 ## Blattreiter und die große Überschrift weg und beginnt gleich mit dem Blatt (mehr Platz, keine Doppelung).
 var frame := false
+## M4.13 Büro 3D: Blatt liegt direkt auf dem Papier der 3D-Mappe – ohne gezeichnete Manilamappe, Lochrand, Heftklammer
+## und Dienstsache-Stempel (die Mappe ist echt, das Papier kommt aus dem Shader).
+var flat := false
 ## Kleinste Schriftgröße der Schreibmaschine (Lesbarkeit, docs/recherche_buero_ui.md Regel 15); kleinere Angaben
 ## werden angehoben, Nummern in Fähnchen (≤ 8) bleiben.
 const MIN_FONT := 12
@@ -275,6 +279,9 @@ func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	# Mappe (Manila) mit Karteireiter und Schatten
 	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
+	if flat:
+		_draw_flat()
+		return
 	var tab_text := "BETRIEBSAKTE · %s" % String(sheet.get("title", "")).to_upper()
 	var tab := Rect2(Vector2(22, -26), Vector2(clampf(font_head.get_string_size(tab_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 28.0, 250.0, 340.0), 30))
 	if not frame:
@@ -347,6 +354,34 @@ func _draw() -> void:
 	_sync_spots.call_deferred()
 
 
+## M4.13 Büro 3D: Blatt ohne gezeichnete Mappe. Kopf: Blattname groß (Oswald, Satzanfang groß), klein darunter
+## Formblatt und Stand; dann die Abschnitte wie gehabt.
+func _draw_flat() -> void:
+	var pages: Array = sheet.get("pages", [])
+	var x0 := 14.0
+	var w := size.x - 28.0
+	var y := 44.0
+	var pn: String = String(pages[page]) if page < pages.size() else String(sheet.get("title", ""))
+	txt(font_head, Vector2(x0, y), pn, HORIZONTAL_ALIGNMENT_LEFT, w * 0.7, 34, INK)
+	txt(font_type, Vector2(x0, y - 2), "Formblatt %s, %s" % [String(sheet.get("form", "")), String(sheet.get("stand", ""))],
+		HORIZONTAL_ALIGNMENT_RIGHT, w, 11, INK_SOFT)
+	y += 12.0
+	draw_line(Vector2(x0, y), Vector2(x0 + w, y), INK, 1.5)
+	y += 26.0
+	for sec in sheet.get("sections", []):
+		if int(sec.get("page", 0)) != page:
+			continue
+		if y > size.y - 30.0:
+			break
+		y = _section(sec, x0, y, w, size.y - 10.0)
+		y += 20.0
+	if not carry.is_empty():
+		draw_string(font_type, Vector2(x0, size.y - 6), "In der Hand: %s – markiertes Ziel wählen, Esc / B legt zurück" % String(carry.get("label", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, w, 12, BLUE_PENCIL)
+	_sync_map_view()
+	_sync_spots.call_deferred()
+
+
 ## M4.13 v2: Kartenfläche des Lageplans nachführen (anlegen, Lage/Größe, Daten) bzw. verbergen, wenn das Blatt keine hat.
 func _sync_map_view() -> void:
 	if map_sec.is_empty():
@@ -370,7 +405,7 @@ func _sync_map_view() -> void:
 ## M4.13: Schrift auf dem Blatt – hebt kleine Größen auf MIN_FONT an (Fähnchen-Nummern ≤ 8 bleiben) und kürzt auf die
 ## angegebene Breite („…“), damit größere Schrift nirgends aus Karten und Feldern läuft.
 func txt(font: Font, pos: Vector2, text: String, align: int, width: float, fsize: int, col: Color, fit_w := -1.0) -> void:
-	var fs := fsize if fsize <= 8 else maxi(fsize + 1, MIN_FONT)
+	var fs := fsize if fsize <= 8 else maxi(fsize + (2 if flat else 1), MIN_FONT + (2 if flat else 0))
 	var t := text
 	if (width > 0.0 or fit_w > 0.0) and font != null:
 		t = BueroDraw.fit(font, text, fs, fit_w if fit_w > 0.0 else width)
@@ -379,9 +414,14 @@ func txt(font: Font, pos: Vector2, text: String, align: int, width: float, fsize
 
 func _section(sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
 	# M4.13 v2: klare Rangfolge – Blatt (Oswald 20) → Abschnitt (Oswald 14, feine Linie) → Inhalt (Schreibmaschine)
-	txt(font_head, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK)
-	draw_line(Vector2(x, y + 5), Vector2(x + w, y + 5), Color(INK, 0.25), 1.0)
-	y += 14.0
+	if flat:
+		txt(font_head, Vector2(x, y + 4), String(sec.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, w, 18, INK)
+		draw_line(Vector2(x, y + 10), Vector2(x + w, y + 10), Color(INK, 0.18), 1.0)
+		y += 22.0
+	else:
+		txt(font_head, Vector2(x, y), String(sec.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, w, 13, INK)
+		draw_line(Vector2(x, y + 5), Vector2(x + w, y + 5), Color(INK, 0.25), 1.0)
+		y += 14.0
 	match StringName(sec.get("kind", &"")):
 		&"tally":
 			return _draw_tally(sec, x, y, w)

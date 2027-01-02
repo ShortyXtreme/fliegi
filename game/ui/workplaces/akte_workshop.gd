@@ -175,6 +175,8 @@ static func effects_text(nd: ResearchNodeDef) -> String:
 
 
 static func draw(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	if f.flat:
+		return draw_flat(f, sec, x, y, w, y_max)
 	var yy := y + 8.0
 	# In Arbeit (Balken), Vorrat und Institutstempo
 	f.txt(f.font_type, Vector2(x, yy + 6), "In Arbeit: %s" % (String(sec.current) if String(sec.current) != "" else "nichts gewählt"),
@@ -394,3 +396,147 @@ static func _draw_tree(f: OperationsFile, sec: Dictionary, x: float, y: float, w
 	BueroDraw.arrow(f, Vector2(lx + 4, ly - 4), -1, OperationsFile.RED, 4.0)
 	f.txt(f.font_type, Vector2(lx + 12, ly), "schlechter", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, OperationsFile.INK)
 	return ly + 8.0
+
+
+
+# --- M4.13 Büro 3D (Richtung A „Registratur“): Forschung als Register mit Signalreitern -----------------------------
+
+## Registerleiste oben (ein Reiter je Bereich, Signalreiter: Gelb läuft, Blau wählbar, Grün alles erforscht), darunter
+## die Forschungen des offenen Registers als ruhige Zeilen (Tuschezeichnung, Name, Kosten/Dauer bzw. Sperrgrund,
+## Zustand rechts), die Reihenfolge als eine Zeile „A → B“ und die Legende der Signalreiter. Gleiche Stellen wie im
+## Kachel-Blatt (ordner:, entwurf:, heften:) – Bedienung und Befehle unverändert; die große Karte steht rechts.
+static func draw_flat(f: OperationsFile, sec: Dictionary, x: float, y: float, w: float, y_max: float) -> float:
+	var ink := OperationsFile.INK
+	var soft := OperationsFile.INK_SOFT
+	var yy := y + 6.0
+	var cur := String(sec.current)
+	f.txt(f.font_type, Vector2(x, yy + 8), ("In Arbeit: %s" % cur) if cur != "" else "Noch keine Forschung in Arbeit", HORIZONTAL_ALIGNMENT_LEFT, w * 0.56, 14, ink)
+	var bar := Rect2(Vector2(x + w * 0.58, yy), Vector2(w * 0.2, 6))
+	f.draw_rect(bar, Color(DeskPaper.SIG_RUN, 0.25))
+	f.draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(sec.progress), bar.size.y)), DeskPaper.SIG_RUN)
+	f.txt(f.font_type, Vector2(bar.end.x + 8, yy + 8), "%d %%, %s FP/min" % [roundi(float(sec.progress) * 100.0), ResearchCatalog.num(float(sec.rate), 1)],
+		HORIZONTAL_ALIGNMENT_LEFT, x + w - bar.end.x - 8, 12, soft)
+	yy += 26.0
+	if String(sec.vote) != "":
+		f.txt(f.font_head, Vector2(x, yy + 6), String(sec.vote), HORIZONTAL_ALIGNMENT_LEFT, w, 15, OperationsFile.RED)
+		yy += 24.0
+	# Registerleiste
+	var fl: Array = sec.get("folders", [])
+	var n := fl.size()
+	var tw := w / maxf(n, 1)
+	var th := 40.0
+	var base := yy + th
+	for i in n:
+		var e: Dictionary = fl[i]
+		var on := String(e.id) == String(sec.folder)
+		var r := Rect2(Vector2(x + i * tw + 1, yy + (0.0 if on else 5.0)), Vector2(tw - 3, th - (0.0 if on else 5.0)))
+		var poly := PackedVector2Array([Vector2(r.position.x, r.end.y), Vector2(r.position.x + 6, r.position.y), Vector2(r.end.x - 6, r.position.y), Vector2(r.end.x, r.end.y)])
+		f.draw_colored_polygon(poly, Color(1, 1, 1, 0.55) if on else Color(0.80, 0.69, 0.48, 0.55))
+		f.draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3]]), Color(ink, 0.6 if on else 0.35), 1.2, true)
+		var nl := BueroDraw.wrap(f.font_head, String(e.name).get_slice(" & ", 0), 14, r.size.x - 10)
+		f.txt(f.font_head, Vector2(r.position.x + 6, r.position.y + 18), nl[0] if not nl.is_empty() else "", HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 10, 13, ink)
+		f.txt(f.font_type, Vector2(r.position.x + 6, r.position.y + 33), "%d/%d" % [int(e.done), int(e.total)], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 22, 10, soft)
+		var sc := DeskPaper.SIG_RUN if bool(e.running) else (DeskPaper.SIG_OPEN if int(e.open) > 0 else (DeskPaper.SIG_DONE if int(e.done) == int(e.total) and int(e.total) > 0 else Color(0, 0, 0, 0)))
+		if sc.a > 0.0:
+			f.draw_rect(Rect2(Vector2(r.end.x - 16, r.position.y - 4), Vector2(9, 13)), sc)
+		var what := "%d Forschung%s, %d verfügbar%s" % [int(e.total), "" if int(e.total) == 1 else "en", int(e.open), ", eine läuft" if bool(e.running) else ""]
+		f.spot("ordner:%s" % e.id, r, {ui = {folder = String(e.id)}, label = "Register %s: %s" % [e.name, what],
+			hint = "Register „%s“ aufschlagen – %s" % [e.name, what],
+			detail = {kind = &"lines", title = "Register %s" % e.name, sub = what, lines = _folder_lines(sec, String(e.id))}})
+	f.draw_line(Vector2(x, base), Vector2(x + w, base), Color(ink, 0.6), 1.2)
+	yy = base + 14.0
+	# Forschungen des offenen Registers
+	var cards: Array = (sec.get("cards", []) as Array).filter(func(c): return String(c.folder) == String(sec.folder))
+	var by_id := {}
+	for c in sec.cards:
+		by_id[String(c.id)] = c
+	var cmp := String(sec.get("compare", ""))
+	var rh := 78.0
+	for c in cards:
+		if yy + rh > y_max - 70.0:
+			break
+		var r := Rect2(Vector2(x, yy), Vector2(w, rh - 6))
+		var st := String(c.state)
+		var locked := st == "locked"
+		var col := ink if not locked else Color(ink, 0.5)
+		ResearchSketch.draw(f, Rect2(r.position + Vector2(2, 10), Vector2(70, 50)), StringName(c.sketch), col, 1.5)
+		f.txt(f.font_head, Vector2(x + 86, yy + 26), String(c.name), HORIZONTAL_ALIGNMENT_LEFT, w - 210, 20, col)
+		var dur := ("etwa %d min" % int(c.minutes)) if int(c.minutes) >= 0 else "fertig"
+		var sub := String(c.lock_reason) if locked and String(c.lock_reason) != "" else "%d FP, %s" % [int(c.cost), dur]
+		if bool(c.flow) and not locked:
+			sub += ", Gegner hat es: −30 %"
+		f.txt(f.font_type, Vector2(x + 86, yy + 48), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 210, 12, OperationsFile.RED if locked else soft)
+		# rechts: Zustand
+		var sx := x + w - 118.0
+		match st:
+			"running":
+				var b2 := Rect2(Vector2(sx, yy + 18), Vector2(110, 6))
+				f.draw_rect(b2, Color(DeskPaper.SIG_RUN, 0.25))
+				f.draw_rect(Rect2(b2.position, Vector2(b2.size.x * float(c.progress), b2.size.y)), DeskPaper.SIG_RUN)
+				f.txt(f.font_type, Vector2(sx, yy + 42), "in Arbeit %d %%" % roundi(float(c.progress) * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 110, 12, ink)
+			"done":
+				f.txt(f.font_head, Vector2(sx, yy + 30), "erforscht", HORIZONTAL_ALIGNMENT_RIGHT, 110, 15, DeskPaper.GOOD)
+			"open":
+				if c.has("cmd"):
+					var fr := Rect2(Vector2(sx, yy + 12), Vector2(110, 34))
+					for e2 in [[fr.position, Vector2(fr.end.x, fr.position.y)], [Vector2(fr.end.x, fr.position.y), fr.end], [fr.end, Vector2(fr.position.x, fr.end.y)], [Vector2(fr.position.x, fr.end.y), fr.position]]:
+						f.draw_dashed_line(e2[0], e2[1], soft, 1.0, 4.0)
+					f.txt(f.font_type, Vector2(sx, yy + 34), "vorschlagen", HORIZONTAL_ALIGNMENT_CENTER, 110, 12, ink)
+				else:
+					f.txt(f.font_type, Vector2(sx, yy + 34), "verfügbar", HORIZONTAL_ALIGNMENT_RIGHT, 110, 13, ink)
+		f.draw_line(Vector2(x, r.end.y + 2), Vector2(x + w, r.end.y + 2), Color(ink, 0.14), 1.0)
+		# Büroklammer (Maus): zum Vergleich daneben legen
+		var pinned := cmp == String(c.id)
+		var clip := Rect2(Vector2(x + 60, yy + 2), Vector2(14, 20))
+		f.draw_rect(Rect2(clip.position + Vector2(3, 1), Vector2(7, 17)), DeskPaper.MARK if pinned else soft, false, 1.5)
+		f.spot("heften:%s" % c.id, clip, {compare_toggle = String(c.id), mouse_only = true,
+			label = ("Vergleich lösen" if pinned else "Zum Vergleich daneben legen: %s" % c.name)})
+		var tip := "Enter / A: Vorschlag an die Lagebesprechung – entschieden wird am Lagetisch" if c.has("cmd") else \
+			("Vorschlagen kann der Inhaber der Werkstatt-Rolle" if st == "open" and not bool(sec.get("holder", false)) \
+			else ("Während einer Abstimmung kein neuer Vorschlag" if st == "open" else ""))
+		var det := {kind = &"research", card = c, compare = by_id.get(cmp, {}) if cmp != "" and cmp != String(c.id) else {}, tip = tip}
+		var item := {label = "%s (%s)" % [c.name, c.state_name], compare_id = String(c.id), detail = det,
+			hint = "%s – %s. V / X: zum Vergleich daneben legen%s" % [c.name, c.state_name, (". Enter / A: vorschlagen" if c.has("cmd") else "")]}
+		if c.has("cmd"):
+			item.cmd = c.cmd
+			item.label = "Vorschlag an die Lagebesprechung: %s" % c.name
+		f.spot("entwurf:%s" % c.id, r, item)
+		if pinned:
+			f.txt(f.font_type, Vector2(x + 86, yy + 64), "liegt rechts daneben", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, DeskPaper.MARK)
+		yy += rh
+	if cards.is_empty():
+		f.txt(f.font_type, Vector2(x, yy + 16), "Dieses Register ist leer.", HORIZONTAL_ALIGNMENT_LEFT, w, 13, soft)
+		yy += 30.0
+	# Reihenfolge im Register (eine Zeile)
+	var t: Dictionary = sec.get("tree", {})
+	var ids := cards.map(func(c): return String(c.id))
+	var edges: Array = (t.get("edges", []) as Array).filter(func(e): return ids.has(String(e[1])) and ids.has(String(e[0])))
+	if not edges.is_empty() and yy + 50.0 < y_max - 30.0:
+		yy += 10.0
+		f.txt(f.font_type, Vector2(x, yy + 10), "Reihenfolge", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, soft)
+		var lx := x
+		var ly := yy + 34.0
+		for k in cards.size():
+			var c: Dictionary = cards[k]
+			var nm := String(c.name)
+			var tw2 := f.font_type.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
+			var br := Rect2(Vector2(lx, ly - 16), Vector2(tw2, 24))
+			f.draw_rect(br, Color(ink, 0.6 if String(c.state) != "locked" else 0.3), false, 1.0)
+			f.txt(f.font_type, Vector2(lx + 8, ly), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink if String(c.state) != "locked" else Color(ink, 0.5))
+			lx = br.end.x
+			if k + 1 < cards.size():
+				f.draw_line(Vector2(lx + 4, ly - 4), Vector2(lx + 22, ly - 4), ink, 1.2)
+				BueroDraw.arrow(f, Vector2(lx + 26, ly - 4), 0, ink, 4.0)
+				lx += 34.0
+			if lx > x + w - 60.0:
+				break
+		yy = ly + 14.0
+	# Legende der Signalreiter (Regel 14: nie Farbe allein – Wort dazu)
+	var gy := y_max - 8.0
+	var gx := x
+	for pr in [[DeskPaper.SIG_OPEN, "verfügbar"], [DeskPaper.SIG_RUN, "in Arbeit"], [DeskPaper.SIG_DONE, "alles erforscht"]]:
+		f.draw_rect(Rect2(Vector2(gx, gy - 11), Vector2(8, 12)), pr[0])
+		f.txt(f.font_type, Vector2(gx + 14, gy), String(pr[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, soft)
+		gx += f.font_type.get_string_size(String(pr[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 34.0
+	f.txt(f.font_type, Vector2(gx, gy), "Signalreiter am Register", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, soft)
+	return maxf(yy, gy)

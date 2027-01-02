@@ -126,7 +126,6 @@ static func desk(parent: Node3D, w := 1.6, d := 0.8, h := 0.78) -> Node3D:
 		box(n, Vector3(0.1, 0.015, 0.015), brass, Vector3(w * 0.5 - 0.27, 0.2 + i * 0.2, d * 0.5 - 0.04))
 	# Schreibunterlage, Papiere, Tintenfass
 	box(n, Vector3(0.6, 0.006, 0.42), mat("filz", Color(0.16, 0.30, 0.18), 0.95), Vector3(-0.15, h + 0.003, 0.05))
-	box(n, Vector3(0.21, 0.004, 0.297), mat("papier", Color(0.94, 0.91, 0.83), 0.9), Vector3(-0.2, h + 0.009, 0.08), Vector3(0, 0.12, 0))
 	cyl(n, 0.025, 0.03, 0.05, mat("tinte", Color(0.06, 0.06, 0.08), 0.2), Vector3(0.25, h + 0.025, -0.2))
 	return n
 
@@ -402,16 +401,31 @@ static func typewriter(parent: Node3D, pos: Vector3, yaw := 0.0) -> Node3D:
 	return n
 
 
-## M4.9: Kaffeetasse (Porzellan) – Ursprung auf der Platte.
+## M4.9: Kaffeetasse (Porzellan) – Ursprung auf der Platte. M4.13 Büro 3D: Untertasse, gewölbter Körper mit
+## Goldrand, runder Henkel (Torus) statt Platzhalter-Quader.
 static func mug(parent: Node3D, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
 	n.name = "Tasse"
 	parent.add_child(n)
 	n.position = pos
-	var por := mat("porzellan", Color(0.92, 0.90, 0.85), 0.3)
-	cyl(n, 0.04, 0.035, 0.08, por, Vector3(0, 0.04, 0))
-	cyl(n, 0.035, 0.035, 0.005, mat("kaffee", Color(0.18, 0.10, 0.05), 0.2), Vector3(0, 0.077, 0))
-	box(n, Vector3(0.012, 0.04, 0.03), por, Vector3(0.05, 0.045, 0))
+	var por := mat("porzellan", Color(0.92, 0.90, 0.85), 0.22)
+	cyl(n, 0.068, 0.055, 0.008, por, Vector3(0, 0.004, 0))
+	cyl(n, 0.034, 0.025, 0.018, por, Vector3(0, 0.017, 0))
+	cyl(n, 0.041, 0.034, 0.05, por, Vector3(0, 0.051, 0))
+	cyl(n, 0.0415, 0.0412, 0.004, mat("goldrand", Color(0.78, 0.62, 0.28), 0.3, 0.8), Vector3(0, 0.077, 0))
+	cyl(n, 0.037, 0.037, 0.002, mat("kaffee", Color(0.16, 0.09, 0.04), 0.12), Vector3(0, 0.072, 0))
+	var h := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.011
+	tm.outer_radius = 0.017
+	tm.rings = 16
+	tm.ring_segments = 8
+	h.mesh = tm
+	h.material_override = por
+	h.position = Vector3(0.046, 0.05, 0)
+	h.rotation = Vector3(PI * 0.5, 0, 0)
+	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(h)
 	return n
 
 
@@ -533,16 +547,37 @@ static func alarm_bell(parent: Node3D, pos: Vector3) -> Node3D:
 	return n
 
 
+## M4.13 Büro 3D: Feldtelefon der späten 1930er – Holzkasten mit Lederriemen und Messingbeschlägen, Kurbel seitlich,
+## Bakelit-Hörer auf der Gabel (Hör- und Sprechmuschel), Wählscheibe vorn. Ursprung auf der Platte.
 static func phone(parent: Node3D, pos: Vector3, yaw := 0.0) -> Node3D:
 	var n := Node3D.new()
 	n.name = "Feldtelefon"
 	parent.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
+	var case_w := wood("telefonkasten", Color(0.48, 0.32, 0.18), 6.0)
+	var brass := mat("messing", Color(0.72, 0.56, 0.26), 0.35, 0.8)
+	var bak := mat("bakelit", Color(0.05, 0.05, 0.05), 0.25)
 	var leather := mat("leder", Color(0.30, 0.20, 0.12), 0.7)
-	box(n, Vector3(0.26, 0.14, 0.18), leather, Vector3(0, 0.07, 0))
-	box(n, Vector3(0.24, 0.035, 0.05), mat("bakelit", Color(0.05, 0.05, 0.05), 0.3), Vector3(0, 0.16, 0))
-	cyl(n, 0.012, 0.012, 0.08, mat("messing", Color(0.72, 0.56, 0.26), 0.35, 0.8), Vector3(0.15, 0.08, 0), Vector3(0, 0, PI * 0.5))
+	box(n, Vector3(0.22, 0.10, 0.16), case_w, Vector3(0, 0.05, 0), Vector3.ZERO, true)
+	box(n, Vector3(0.226, 0.012, 0.166), case_w, Vector3(0, 0.106, 0))           # Deckelkante
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			box(n, Vector3(0.016, 0.016, 0.016), brass, Vector3(sx * 0.106, 0.008, sz * 0.076))
+	box(n, Vector3(0.03, 0.115, 0.172), leather, Vector3(-0.05, 0.056, 0))        # Riemen
+	# Wählscheibe vorn
+	cyl(n, 0.034, 0.034, 0.008, bak, Vector3(0.04, 0.055, 0.082), Vector3(PI * 0.5, 0, 0))
+	cyl(n, 0.026, 0.026, 0.004, mat("zifferblatt", Color(0.90, 0.86, 0.76), 0.5), Vector3(0.04, 0.055, 0.087), Vector3(PI * 0.5, 0, 0))
+	# Kurbel rechts
+	cyl(n, 0.006, 0.006, 0.03, brass, Vector3(0.125, 0.06, 0), Vector3(0, 0, PI * 0.5))
+	box(n, Vector3(0.008, 0.05, 0.008), brass, Vector3(0.14, 0.04, 0))
+	cyl(n, 0.007, 0.007, 0.025, bak, Vector3(0.152, 0.018, 0), Vector3(0, 0, PI * 0.5))
+	# Gabel und Hörer
+	for sz in [-0.05, 0.05]:
+		box(n, Vector3(0.012, 0.03, 0.012), bak, Vector3(0.0, 0.127, sz))
+	cyl(n, 0.011, 0.011, 0.17, bak, Vector3(0.0, 0.148, 0), Vector3(PI * 0.5, 0, 0))
+	cyl(n, 0.026, 0.018, 0.026, bak, Vector3(0.0, 0.14, -0.085), Vector3(PI * 0.5, 0, 0))
+	cyl(n, 0.018, 0.026, 0.026, bak, Vector3(0.0, 0.14, 0.085), Vector3(PI * 0.5, 0, 0))
 	return n
 
 

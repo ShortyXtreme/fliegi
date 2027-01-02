@@ -3,15 +3,15 @@ extends RefCounted
 ## M4.13: gemeinsame Zeichenhilfen der Pult-Oberfläche (Kopfleiste, Reiter, Detailkarte, Tastenleiste): Farben des
 ## Zeitstils, Umbruch und Kürzen nach echter Schriftbreite, Trendpfeile als Dreiecke (keine Sonderzeichen nötig).
 
-const INK := Color(0.15, 0.11, 0.07)
-const INK_SOFT := Color(0.15, 0.11, 0.07, 0.68)
+const INK := Color(0.114, 0.137, 0.188)
+const INK_SOFT := Color(0.114, 0.137, 0.188, 0.68)
 const PAPER := Color(0.965, 0.945, 0.885)
 const MANILA := Color(0.80, 0.69, 0.48)
 const MANILA_DARK := Color(0.62, 0.51, 0.33)
 const WOOD := Color(0.30, 0.21, 0.13)
-const RED := Color(0.66, 0.12, 0.08)
+const RED := Color(0.64, 0.15, 0.11)
 const GREEN := Color(0.16, 0.42, 0.18)
-const BLUE := Color(0.16, 0.28, 0.55)
+const BLUE := Color(0.29, 0.235, 0.56)
 const AMBER := Color(0.80, 0.52, 0.06)
 const WARN_COLORS := [Color(0.16, 0.42, 0.18), Color(0.80, 0.52, 0.06), Color(0.66, 0.12, 0.08)]
 

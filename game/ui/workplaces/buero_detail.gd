@@ -10,6 +10,9 @@ extends Control
 var detail := {}
 var font_head: Font
 var font_type: Font
+## M4.13 Büro 3D: direkt auf dem Papier der Mappe (Richtung A) – große Karteikarte mit Schriftfeld, Vergleich als zwei
+## Karten nebeneinander.
+var flat := false
 
 
 func _init() -> void:
@@ -28,6 +31,9 @@ func set_detail(d: Dictionary) -> void:
 
 func _draw() -> void:
 	var body := get_theme_default_font()
+	if flat:
+		DeskCard.draw_detail(self, detail, size, font_head, body)
+		return
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0, 0, 0, 0.28))
 	draw_rect(r, Color(0.99, 0.98, 0.94))

@@ -67,6 +67,31 @@ var _bell_voice: AudioStreamPlayer3D = null
 const BELL_S := 4.0
 ## M4.13: Verlauf der Kennzahlen der Kopfleiste (Trendpfeile; nur Anzeige, bleibt beim Schließen erhalten).
 var kpi_trend := BueroKpis.Trend.new()
+## M4.13 Büro 3D (docs/buero_3d_konzept.md): Schreibtisch mit Mappen (Einstellung „Büro: 3D“, Standard). null = aus
+## bzw. Rückfall „Einfach“ (Panel auf dem Bildschirm wie bisher). -1 = aus der Einstellung, 0 = einfach, 1 = 3D.
+var desk_view: DeskView = null
+var mode_3d := -1
+
+
+func use_3d() -> bool:
+	if mode_3d >= 0:
+		return mode_3d == 1
+	return DeskView.enabled()
+
+
+## Ebene am Pult: 0 = zu, 1 = Tisch (Mappen liegen), 2 = Mappe aufgeschlagen (auch im Rückfall „Einfach“).
+func desk_level() -> int:
+	if user_peer == 0:
+		return 0
+	return desk_view.level if desk_view != null else 2
+
+
+## Mappe aufschlagen (Blatt i, -1 = die gewählte) – wie E/Enter/A auf dem Tisch. Im Rückfall nur Blatt wählen.
+func open_object(i := -1) -> void:
+	if desk_view != null:
+		desk_view.open_object(i)
+	elif panel != null and i >= 0:
+		(panel as WorkplacePanel).select_page(i)
 
 
 func role() -> int:
@@ -135,24 +160,35 @@ func open_for(peer: int, character: Node = null) -> void:
 	user_peer = peer
 	_character = character as Node3D
 	if show_ui and panel == null and is_inside_tree():
-		_layer = CanvasLayer.new()
-		_layer.name = "WorkplaceUI"
-		_layer.layer = 20
-		add_child(_layer)
 		var wp := WorkplacePanel.new()
 		wp.workplace = self
 		wp.peer = peer
 		wp.close_requested.connect(close)
 		panel = wp
-		_layer.add_child(wp)
-		wp.focus_first()           # M4.7 (L7): erster Vordruck markiert (Pfeiltasten/Kreuz/A)
 		_prev_cam = get_viewport().get_camera_3d() if get_viewport() != null else null
-		if _prev_cam != null and _prev_cam != camera:
-			_from = global_transform.affine_inverse() * _prev_cam.global_transform
-			camera.transform = _from
-			_swing_t = 0.0
+		if use_3d():
+			# M4.13 Büro 3D: Panel auf das Papier der Mappe, Kamera fährt auf die Tischübersicht
+			desk_view = DeskView.new()
+			add_child(desk_view)
+			desk_view.setup(self, wp)
+			wp.focus_first()
+			_from = global_transform.affine_inverse() * _prev_cam.global_transform if _prev_cam != null and _prev_cam != camera \
+				else desk_view.overview_pose()
+			desk_view.begin(_from)
+			_swing_t = -1.0
 		else:
-			camera.transform = view_pose()
+			_layer = CanvasLayer.new()
+			_layer.name = "WorkplaceUI"
+			_layer.layer = 20
+			add_child(_layer)
+			_layer.add_child(wp)
+			wp.focus_first()           # M4.7 (L7): erster Vordruck markiert (Pfeiltasten/Kreuz/A)
+			if _prev_cam != null and _prev_cam != camera:
+				_from = global_transform.affine_inverse() * _prev_cam.global_transform
+				camera.transform = _from
+				_swing_t = 0.0
+			else:
+				camera.transform = view_pose()
 		camera.make_current()
 		if _character != null:
 			_char_was_visible = _character.visible
@@ -168,6 +204,10 @@ func close() -> void:
 	if _layer != null:
 		_layer.queue_free()
 	_layer = null
+	if desk_view != null:
+		desk_view.teardown()
+		desk_view.queue_free()
+		desk_view = null
 	panel = null
 	_swing_t = -1.0
 	if _prev_cam != null and is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
@@ -180,6 +220,14 @@ func close() -> void:
 		closed.emit(p)
 	if get_parent() != null and get_parent().has_method("update_figures"):
 		get_parent().call("update_figures")
+
+
+## M4.13 Büro 3D: Eingaben am offenen Pult gehen an den Schreibtisch (Ebenen, Strahl auf das Papier, SubViewport).
+func _input(ev: InputEvent) -> void:
+	if desk_view == null or user_peer == 0:
+		return
+	if desk_view.handle_input(ev) and get_viewport() != null:
+		get_viewport().set_input_as_handled()
 
 
 func _process(dt: float) -> void:
@@ -544,15 +592,16 @@ func _dress_desk(props: Node3D) -> void:
 	if place_id == Workplaces.PILOTS:
 		return
 	var top := 0.82 if place_id == Workplaces.RECON else 0.78
-	HallProps.desk_lamp(props, Vector3(-0.74, top, -0.33) if place_id == Workplaces.RECON else Vector3(-0.25, top, -0.3), 0.5)
-	HallProps.mug(props, Vector3(0.12, top, 0.18) if place_id != Workplaces.RECON else Vector3(0.25, top, 0.3))
+	# M4.13 Büro 3D: Mitte des Pults bleibt frei für die Mappen – Lampe hinten links, Kleinkram an die Ränder
+	HallProps.desk_lamp(props, Vector3(-0.74, top, -0.33) if place_id == Workplaces.RECON else Vector3(-0.42, top, -0.3), 0.5)
+	HallProps.mug(props, Vector3(0.66, top, 0.24) if place_id != Workplaces.RECON else Vector3(0.66, top, 0.3))
 	match place_id:
 		Workplaces.SUPPLY:
-			HallProps.typewriter(props, Vector3(0.05, top, -0.12), 0.08)
-			HallProps.papers(props, Vector3(0.62, top, 0.12), 5)
+			HallProps.typewriter(props, Vector3(0.52, top, -0.2), -0.12)
+			HallProps.papers(props, Vector3(-0.66, top, 0.22), 5)
 		Workplaces.FIELD:
-			HallProps.typewriter(props, Vector3(-0.2, top, 0.05), -0.1)
+			HallProps.typewriter(props, Vector3(-0.08, top, -0.27), 0.05)
 		Workplaces.WORKSHOP:
-			HallProps.papers(props, Vector3(0.3, top, -0.05), 6)
+			HallProps.papers(props, Vector3(0.62, top, -0.18), 6)
 		Workplaces.RECON:
 			HallProps.papers(props, Vector3(0.62, top, -0.1), 3)
