@@ -299,13 +299,13 @@ static func a_card(ci: CanvasItem, sz: Vector2, c: Dictionary) -> void:
 		text(ci, Vector2(x, y + 88), small, "body", 28, k.good if bool(v[4]) else k.bad)
 		y += 124.0
 		shown += 1
-		if shown >= 4:
+		if shown >= 3:
 			break
 	if total > shown:
-		text(ci, Vector2(x, y + 40), "%d weitere Werte auf der Rückseite" % (total - shown), "body", 28, k.soft)
+		text(ci, Vector2(x, y + 20), "%d weitere Werte auf der Rückseite" % (total - shown), "body", 28, k.soft)
 	# Kosten und Dauer als zwei ruhige Zahlen
-	var yb := sz.y - 250.0
-	hline(ci, Vector2(x, yb - 60), w, k.rule, 2.0)
+	var yb := sz.y - 200.0
+	hline(ci, Vector2(x, yb - 74), w, k.rule, 2.0)
 	text(ci, Vector2(x, yb), "%d FP" % c.cost, "head", 60, k.ink)
 	text(ci, Vector2(x, yb + 40), "Kosten", "body", 26, k.soft)
 	var dur := "%d min" % c.minutes if int(c.minutes) >= 0 else "–"
@@ -621,8 +621,8 @@ static func local_relief(td: TerrainData, world: Rect2, res: Vector2i) -> ImageT
 			if m.b > 0.5:
 				base = Color(0.70, 0.78, 0.82)
 			elif m.r > 0.5:
-				base = Color(0.70, 0.74, 0.62)
-			img.set_pixel(x, z, base * (0.72 + 0.42 * shade))
+				base = Color(0.58, 0.64, 0.50)
+			img.set_pixel(x, z, base * (0.50 + 0.62 * shade))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 

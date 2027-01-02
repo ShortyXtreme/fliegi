@@ -279,7 +279,7 @@ func _a_room() -> Node3D:
 	P3.room(stage, Color(0.42, 0.40, 0.35), Color(0.55, 0.42, 0.30))
 	var top := _top()
 	P3.desk(top, P3.wood(Color(0.50, 0.40, 0.32), 1.8), P3.wood(Color(0.36, 0.27, 0.2), 2.0))
-	P3.lamp(top, Vector3(-0.62, 0, -0.28), Vector3(0.0, 0, 0.02), Color(0.10, 0.26, 0.17), 0.75)
+	P3.lamp(top, Vector3(-0.62, 0, -0.28), Vector3(0.0, 0, 0.02), Color(0.10, 0.26, 0.17), 0.38)
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.22
 	fill.light_color = Color(0.75, 0.82, 1.0)
@@ -338,8 +338,8 @@ func _a_werkstatt() -> void:
 	await _folder(top, Vector3(-0.5, 0.012, 0.06), 0.10, Color("a9885a"), "Laufzettel", 0.07)
 	await _folder(top, Vector3(0.52, 0, -0.16), -0.12, Color("c2a26b"), "Wünsche", 0.1)
 	var f1 := await _folder(top, Vector3(-0.02, 0.006, 0.06), -0.04, k.cover, "Forschung", 0.04, Vector2(0.30, 0.42), 0.016)
-	P3.stamp_pad(top, Vector3(0.34, 0, 0.18), Color(0.20, 0.16, 0.34))
-	P3.stamp(top, Vector3(0.47, 0, 0.2), Color(0.3, 0.2, 0.5))
+	P3.stamp_pad(top, Vector3(0.42, 0, 0.24), Color(0.20, 0.16, 0.34))
+	P3.stamp(top, Vector3(0.55, 0, 0.24), Color(0.3, 0.2, 0.5))
 	P3.pencil(top, Vector3(0.26, 0, 0.3), 0.5, Color(0.36, 0.28, 0.62))
 	P3.mug(top, Vector3(0.62, 0, -0.2))
 	P3.phone(top, Vector3(0.66, 0, -0.02), -0.6)
@@ -354,7 +354,7 @@ func _a_werkstatt() -> void:
 	var card_m := P3.paper_mat(right, 0.27, 0.0, 0.0)
 	var cm := P3.sheet(top, Vector2(0.27, 0.375), card_m, Vector3(0.156, 0.0122, 0.025), -0.018)
 	P3.pencil(top, Vector3(-0.08, 0.009, 0.2), -0.35, Color(0.36, 0.28, 0.62), 0.16)
-	_look(Vector3(0.03, 0.56, 0.15), Vector3(0.03, 0.0, 0.015), 46.0)
+	_look(Vector3(0.05, 0.63, 0.17), Vector3(0.05, 0.0, 0.0), 46.0)
 	_hints([["↑↓", "Karte wählen"], ["Bild↑↓", "Register"], ["Enter", "vorschlagen"], ["V", "zum Vergleich daneben"], ["Esc", "zuklappen"]])
 	await _shot("a_werkstatt_2_nah")
 
@@ -398,7 +398,7 @@ func _b_room() -> Node3D:
 	P3.room(stage, Color(0.50, 0.53, 0.52), Color(0.42, 0.36, 0.30))
 	var top := _top()
 	P3.desk(top, P3.wood(Color(0.70, 0.62, 0.52), 1.6), P3.mat(Color(0.18, 0.19, 0.2), 0.5, 0.6))
-	P3.lamp(top, Vector3(0.64, 0, -0.3), Vector3(0.0, 0.1, -0.05), Color(0.16, 0.17, 0.18), 0.75, Color(1.0, 0.88, 0.70))
+	P3.lamp(top, Vector3(0.64, 0, -0.3), Vector3(0.0, 0.1, -0.05), Color(0.16, 0.17, 0.18), 0.38, Color(1.0, 0.88, 0.70))
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.35
 	fill.light_color = Color(0.8, 0.86, 1.0)
@@ -531,7 +531,7 @@ func _c_room() -> Node3D:
 	lino.set_shader_parameter("rough", 0.55)
 	P3.desk(top, lino, P3.mat(Color(0.12, 0.12, 0.12), 0.35, 0.7))
 	P3.box(top, Vector3(1.6, 0.006, 0.02), P3.mat(Color(0.75, 0.62, 0.35), 0.3, 0.9), Vector3(0, -0.003, 0.405))
-	P3.lamp(top, Vector3(-0.64, 0, -0.26), Vector3(0.0, 0, 0.05), Color(0.08, 0.08, 0.08), 0.75, Color(1.0, 0.84, 0.62))
+	P3.lamp(top, Vector3(-0.64, 0, -0.26), Vector3(0.0, 0, 0.05), Color(0.08, 0.08, 0.08), 0.38, Color(1.0, 0.84, 0.62))
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.25
 	fill.light_color = Color(0.8, 0.86, 1.0)
