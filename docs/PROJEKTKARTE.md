@@ -5,11 +5,9 @@ Pflege: Bei jeder neuen Version, jedem Merge und jeder PO-Entscheidung „Aktuel
 
 ## Aktueller Stand (Stand 01.01.2027)
 - **Letzte Version:** M4.12.1 (auf dem PC des PO). Enthält: Hallen/Schlepper/Kamera-Fixes (M4.11), Gesamtprüfung-Fixes, Bodenrauschen, Normal Mapping, Roughness, Ambient Occlusion, High-Poly+LOD, KI-Sprache (NobodyWho, Standard Aus).
-- **In main, noch nicht gebaut:** Büro übersichtlicher (M4.13, Branch ui-buero gemergt).
-- **Gestoppte WIP-Branches (auf PO-Wunsch 01.01. 16:39, fortsetzen per SendMessage):**
-  - `ki-boden` (Agent a6e9234bf5970a1cd): Boden-KI fast fertig; offen: roter Dauerlauf test_apron_soak_no_hanging_jobs (keine Abfertigungswelle in 600 s), Bilder, voller fast-Lauf.
-  - `ui-buero` v2 (Agent a2d0ae49f21b8d3f5): Lageplan Platzleitung gebaut, Kartenfläche wird noch nicht gezeichnet; offen: Aufräumen, Bilder, fast.
-  - `grafik-clearcoat` (Agent a55b46da5ab0274ce): Klarlack/Oberflächen geschrieben, ungetestet.
+- **In main, noch nicht gebaut (für M4.13):** Büro v2 (Lageplan), Clear Coat + Oberflächen, Boden-KI (Wege, Vorfahrt, Schlepper, Personal; Dauerlauf grün, fast 838/838).
+- **Laufend:** `buero-3d` (Agent a036418d371483d6c): Büro als 3D-Gegenstände, Richtung A „Registratur“ (PO 02.01.), Phase 2 Umbau.
+- **Vorschlag offen:** rollende KI-Maschinen sehen keine Wagen/fremden Maschinen (AirfieldPhases._blocked, berührt Hash); KI fährt leeren Munitionswagen nicht selbst zum Bunker.
 - **Beim PO im Test:** KI-Sprache (Modell `ki_sprache\qwen2.5-1.5b-instruct-q4_k_m.gguf` liegt auf dem PC).
 - **Offene PO-Fragen:** (1) Kampf-KI fester Takt (Hash-Änderung) freigeben? (2) Jede Partie zufälliger Seed? (3) Reiter am Lagetisch bei zugeklappter Mappe ausblenden?
 - **Bekannte offene Punkte:** Start-Ruckler (Shader-Kompilierung), Cockpit-Kamera/brauner Fleck prüfen, „ABGESCHOSSEN“-Text läuft über Kasten, Sternbruch/Ölfilm in Außenkamera, Bäume/Anbau/Gebäude noch nicht High-Poly, Flügel-Rumpf-Übergang, Instrumente ohne Anzeige, Bergungsfahrzeug unsichtbar, Pilotname nur per Einstellungsdatei, Handschieben für Mitspieler, eigener NobodyWho-Build ohne GPL (vor Weitergabe), Sound-Überarbeitung (wartet auf PO-Downloads), M5 Koop/Speichern.
