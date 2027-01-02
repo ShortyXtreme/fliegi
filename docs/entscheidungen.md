@@ -48,6 +48,8 @@ Wird vom Projektleiter gepflegt; maßgeblich ist die Projektversion.
 | 01.01.2027 | Treffer-Bildeffekt (Tester M4.10 „rote Flecken“) | Blutkleckse im Bild ersetzt durch dunkelroten, ausgefransten Randschatten, der in ~6 s abklingt; Bildmitte bleibt frei; weiter über „Drastische Darstellung“ abschaltbar. PO-Bestätigung offen. |
 
 | 01.01.2027 | NobodyWho prüfen (PO) | PO gibt Freigabe: NobodyWho-Plugin (github.com/nobodywho-ooo/nobodywho) und ein kleines lokales Sprachmodell (GGUF) für einen Prototyp herunterladen und prüfen. Nur als Sprechschicht der KI-Kameraden (Funk/Sprechzettel/Befehle in natürlicher Sprache), Entscheidungen bleiben bei der bestehenden KI; optional, abschaltbar; Lizenz EUPL-1.2 prüfen. |
+| 02.01.2027 | Büro 3D: Stilrichtung (PO) | Richtung **A „Registratur“** (`docs/buero_3d_konzept.md`): Gegenstände auf dem Tisch, Kamera fährt auf die aufgeschlagene Mappe, Inhalt auf dem Papier. Dazu aus C: Vergleich als zweite Karte **nebeneinander**, **Signalreiter** (Zustandsfarbe) an den Registerlaschen; aus B: **Schriftfeld** Kosten/Dauer/Zustand immer unten rechts. Umbau aller Pulte (Phase 2), alle Funktionen bleiben, Bau-Karte im Lagetisch-Stil. |
+
 ## GDD v2 – Durchgang mit Product Owner
 | # | Thema | Ergebnis |
 |---|---|---|
