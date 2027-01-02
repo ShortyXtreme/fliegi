@@ -28,8 +28,10 @@ void vertex() {
 	float d = curl_side < 0.5 ? UV.x : 1.0 - UV.x;
 	float t = clamp(1.0 - d / curl_w, 0.0, 1.0);
 	VERTEX.y += curl * t * t;
-	float dydu = -2.0 * curl * t / curl_w * (curl_side < 0.5 ? 1.0 : -1.0);
-	NORMAL = normalize(vec3(-dydu / size_x, 1.0, 0.0));
+	if (curl > 0.0) {
+		float dydu = -2.0 * curl * t / curl_w * (curl_side < 0.5 ? 1.0 : -1.0);
+		NORMAL = normalize(vec3(-dydu / size_x, 1.0, 0.0));
+	}
 }
 void fragment() {
 	vec3 c = use_tex ? texture(tex, UV).rgb : base.rgb;
@@ -307,18 +309,20 @@ static func mug(parent: Node3D, pos: Vector3) -> void:
 
 
 ## Geschlossene Aktenmappe (liegend) mit Aufkleber und Reiter; Reiter-Text als Label3D.
-static func closed_folder(parent: Node3D, pos: Vector3, yaw: float, cover: Color, title: String, font: Font, ink: Color,
+static func closed_folder(parent: Node3D, pos: Vector3, yaw: float, cover: Color, top_tex: Texture2D,
 		tab_x := 0.0, size := Vector2(0.25, 0.33), h := 0.012) -> Node3D:
 	var n := Node3D.new()
 	parent.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
-	var cm := paper_mat(null, size.x, 0.0, 0.0, cover, 0.08)
-	box(n, Vector3(size.x, h, size.y), cm, Vector3(0, h * 0.5, 0))
-	box(n, Vector3(0.075, h * 0.6, 0.02), cm, Vector3(-size.x * 0.5 + 0.05 + tab_x, h * 0.3, -size.y * 0.5 - 0.009))
-	# Aufkleber
-	box(n, Vector3(size.x * 0.6, 0.0008, 0.05), mat(Color(0.95, 0.93, 0.87), 0.9), Vector3(0, h + 0.0004, -size.y * 0.22), Vector3.ZERO, false)
-	label(n, title, Vector3(0, h + 0.0012, -size.y * 0.22), 44, 0.00055, ink, true, font)
+	var side := mat(cover.darkened(0.1), 0.9)
+	box(n, Vector3(size.x, h, size.y), side, Vector3(0, h * 0.5, 0))
+	box(n, Vector3(0.075, h * 0.6, 0.02), side, Vector3(-size.x * 0.5 + 0.05 + tab_x, h * 0.3, -size.y * 0.5 - 0.009))
+	sheet(n, size, paper_mat(top_tex, size.x, 0.0, 0.0), Vector3(0, h + 0.0004, 0))
+	# Bindfaden-Verschluss (Zeitstil): zwei Knöpfe, Faden
+	var brass := mat(Color(0.62, 0.50, 0.30), 0.4, 0.6)
+	cyl(n, 0.008, 0.008, 0.002, brass, Vector3(size.x * 0.38, h + 0.001, 0.0))
+	box(n, Vector3(0.001, 0.0008, size.y * 0.55), mat(Color(0.85, 0.80, 0.68), 0.9), Vector3(size.x * 0.38, h + 0.0012, size.y * 0.1), Vector3(0, 0.1, 0), false)
 	return n
 
 

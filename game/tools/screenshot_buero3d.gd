@@ -275,11 +275,11 @@ func _run() -> void:
 
 func _a_room() -> Node3D:
 	await _clear()
-	P3.environment(stage, Color(0.06, 0.05, 0.045), Color(0.62, 0.58, 0.52), 0.30)
+	P3.environment(stage, Color(0.06, 0.05, 0.045), Color(0.62, 0.58, 0.52), 0.42)
 	P3.room(stage, Color(0.42, 0.40, 0.35), Color(0.55, 0.42, 0.30))
 	var top := _top()
-	P3.desk(top, P3.wood(Color(0.78, 0.60, 0.44), 1.8), P3.wood(Color(0.5, 0.36, 0.25), 2.0))
-	P3.lamp(top, Vector3(-0.62, 0, -0.28), Vector3(0.0, 0, 0.02), Color(0.10, 0.26, 0.17), 3.4)
+	P3.desk(top, P3.wood(Color(0.50, 0.40, 0.32), 1.8), P3.wood(Color(0.36, 0.27, 0.2), 2.0))
+	P3.lamp(top, Vector3(-0.62, 0, -0.28), Vector3(0.0, 0, 0.02), Color(0.10, 0.26, 0.17), 0.75)
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.22
 	fill.light_color = Color(0.75, 0.82, 1.0)
@@ -288,18 +288,26 @@ func _a_room() -> Node3D:
 	return top
 
 
+func _folder(top: Node3D, pos: Vector3, yaw: float, col: Color, title: String, tab_x := 0.0, size := Vector2(0.25, 0.33), h := 0.012) -> Node3D:
+	var px := Vector2i(900, int(900 * size.y / size.x))
+	var t := await bake(px, func(ci, sz): P2.cover(ci, sz, col, title, "Werkstattbüro" if title == "Forschung" else ""))
+	return P3.closed_folder(top, pos, yaw, col, t, tab_x, size, h)
+
+
 ## Aufgeschlagene Mappe: zwei Deckel, Seitenstapel, Registerlaschen rechts. Gibt die Knoten zurück.
 func _a_open_folder(top: Node3D, left_tex: Texture2D, tabs: Array, active: int, center := Vector3(0, 0, 0.02)) -> void:
 	var k := P2.A
 	var cs := Vector2(0.30, 0.42)
-	var cover := P3.paper_mat(null, cs.x, 0.0, 0.0, k.cover, 0.09)
-	P3.box(top, Vector3(cs.x, 0.003, cs.y), cover, center + Vector3(-cs.x * 0.5 - 0.004, 0.0015, 0), Vector3(0, 0, 0.012))
-	P3.box(top, Vector3(cs.x, 0.003, cs.y), cover, center + Vector3(cs.x * 0.5 + 0.004, 0.0015, 0))
+	var ct := await bake(Vector2i(900, 1260), func(ci, sz): P2.cover(ci, sz, k.cover, ""))
+	var side := P3.mat(Color(k.cover).darkened(0.1), 0.9)
+	for sx in [-1.0, 1.0]:
+		P3.box(top, Vector3(cs.x, 0.003, cs.y), side, center + Vector3(sx * (cs.x * 0.5 + 0.004), 0.0015, 0))
+		P3.sheet(top, cs, P3.paper_mat(ct, cs.x), center + Vector3(sx * (cs.x * 0.5 + 0.004), 0.0031, 0))
 	# Seitenstapel rechts (die Register) und links (gelesene Seiten)
 	var pages := P3.mat(Color(0.90, 0.86, 0.76), 0.9)
 	P3.box(top, Vector3(cs.x - 0.014, 0.008, cs.y - 0.012), pages, center + Vector3(cs.x * 0.5 + 0.004, 0.007, 0))
-	P3.box(top, Vector3(cs.x - 0.014, 0.004, cs.y - 0.012), pages, center + Vector3(-cs.x * 0.5 - 0.002, 0.0055, 0), Vector3(0, 0, 0.012))
-	P3.sheet(top, Vector2(cs.x - 0.016, cs.y - 0.014), P3.paper_mat(left_tex, cs.x, 0.010, 1.0), center + Vector3(-cs.x * 0.5 - 0.002, 0.0079, 0))
+	P3.box(top, Vector3(cs.x - 0.014, 0.004, cs.y - 0.012), pages, center + Vector3(-cs.x * 0.5 - 0.002, 0.0055, 0))
+	P3.sheet(top, Vector2(cs.x - 0.016, cs.y - 0.014), P3.paper_mat(left_tex, cs.x, 0.008, 1.0), center + Vector3(-cs.x * 0.5 - 0.002, 0.0082, 0))
 	# Registerlaschen am rechten Rand, gestaffelt
 	var n := tabs.size()
 	for i in n:
@@ -326,16 +334,15 @@ func _a_werkstatt() -> void:
 		var nf := cards_in(f).size()
 		tabs.append(await bake(Vector2i(300, 400), func(ci, sz): P2.a_tab(ci, sz, short[i], f == folder, nf)))
 	# Übersicht: Mappen geschlossen auf dem Tisch, die Forschungsmappe liegt vorn (markiert: leicht angehoben)
-	var hf := P2.font("head")
-	P3.closed_folder(top, Vector3(-0.5, 0, 0.05), 0.18, Color("b99a62"), "Maschinen", hf, k.ink, 0.0)
-	P3.closed_folder(top, Vector3(-0.5, 0.012, 0.06), 0.10, Color("a9885a"), "Laufzettel", hf, k.ink, 0.07)
-	P3.closed_folder(top, Vector3(0.42, 0, -0.12), -0.12, Color("c2a26b"), "Wünsche", hf, k.ink, 0.1)
-	var f1 := P3.closed_folder(top, Vector3(-0.02, 0.006, 0.06), -0.04, k.cover, "Forschung", hf, k.ink, 0.04, Vector2(0.30, 0.42), 0.016)
-	P3.stamp_pad(top, Vector3(0.34, 0, 0.18), Color(0.38, 0.30, 0.62))
+	await _folder(top, Vector3(-0.5, 0, 0.05), 0.18, Color("b99a62"), "Maschinen", 0.0)
+	await _folder(top, Vector3(-0.5, 0.012, 0.06), 0.10, Color("a9885a"), "Laufzettel", 0.07)
+	await _folder(top, Vector3(0.52, 0, -0.16), -0.12, Color("c2a26b"), "Wünsche", 0.1)
+	var f1 := await _folder(top, Vector3(-0.02, 0.006, 0.06), -0.04, k.cover, "Forschung", 0.04, Vector2(0.30, 0.42), 0.016)
+	P3.stamp_pad(top, Vector3(0.34, 0, 0.18), Color(0.20, 0.16, 0.34))
 	P3.stamp(top, Vector3(0.47, 0, 0.2), Color(0.3, 0.2, 0.5))
 	P3.pencil(top, Vector3(0.26, 0, 0.3), 0.5, Color(0.36, 0.28, 0.62))
 	P3.mug(top, Vector3(0.62, 0, -0.2))
-	P3.phone(top, Vector3(0.6, 0, 0.12), -0.5)
+	P3.phone(top, Vector3(0.66, 0, -0.02), -0.6)
 	_look(Vector3(0.0, 0.58, 0.86), Vector3(0.0, 0.0, -0.02), 52.0)
 	_hints([["E", "Mappe öffnen"], ["←→", "andere Mappe"], ["Esc", "aufstehen"]])
 	await _shot("a_werkstatt_1_uebersicht")
@@ -343,11 +350,11 @@ func _a_werkstatt() -> void:
 	f1.queue_free()
 	for c in hud.get_children():
 		c.queue_free()
-	_a_open_folder(top, left, tabs, 1)
+	await _a_open_folder(top, left, tabs, 1)
 	var card_m := P3.paper_mat(right, 0.27, 0.0, 0.0)
 	var cm := P3.sheet(top, Vector2(0.27, 0.375), card_m, Vector3(0.156, 0.0122, 0.025), -0.018)
 	P3.pencil(top, Vector3(-0.08, 0.009, 0.2), -0.35, Color(0.36, 0.28, 0.62), 0.16)
-	_look(Vector3(0.02, 0.60, 0.36), Vector3(0.02, 0.0, 0.02), 46.0)
+	_look(Vector3(0.03, 0.56, 0.15), Vector3(0.03, 0.0, 0.015), 46.0)
 	_hints([["↑↓", "Karte wählen"], ["Bild↑↓", "Register"], ["Enter", "vorschlagen"], ["V", "zum Vergleich daneben"], ["Esc", "zuklappen"]])
 	await _shot("a_werkstatt_2_nah")
 
@@ -355,16 +362,16 @@ func _a_werkstatt() -> void:
 func _a_flugleitung() -> void:
 	var top := await _a_room()
 	var k := P2.A
-	var hf := P2.font("head")
-	P3.closed_folder(top, Vector3(-0.52, 0, 0.08), 0.15, Color("b99a62"), "Bauliste", hf, k.ink, 0.0)
-	P3.closed_folder(top, Vector3(-0.52, 0.012, 0.07), 0.05, Color("a9885a"), "Flak und Posten", hf, k.ink, 0.08)
+	await _folder(top, Vector3(-0.52, 0, 0.08), 0.15, Color("b99a62"), "Bauliste", 0.0)
+	await _folder(top, Vector3(-0.52, 0.012, 0.07), 0.05, Color("a9885a"), "Flak und Posten", 0.08)
 	P3.phone(top, Vector3(0.6, 0, -0.1), -0.4)
 	P3.mug(top, Vector3(-0.66, 0, -0.26))
 	# Übersicht: der Lageplan liegt ausgefaltet in der offenen Mappe, Baukarten daneben
 	var cs := Vector2(0.62, 0.44)
-	var cover := P3.paper_mat(null, 0.3, 0.0, 0.0, k.cover, 0.09)
-	P3.box(top, Vector3(0.66, 0.003, 0.47), cover, Vector3(0.0, 0.0015, 0.03))
-	var plan := await _plan_sheet(top, cs, Vector3(0.0, 0.003, 0.03), k, true, "Lageplan Platz Blau")
+	var ct := await bake(Vector2i(1320, 940), func(ci, sz): P2.cover(ci, sz, k.cover, ""))
+	P3.box(top, Vector3(0.66, 0.003, 0.47), P3.mat(Color(k.cover).darkened(0.1), 0.9), Vector3(0.0, 0.0015, 0.03))
+	P3.sheet(top, Vector2(0.66, 0.47), P3.paper_mat(ct, 0.66), Vector3(0.0, 0.0031, 0.03))
+	var plan := await _plan_sheet(top, cs, Vector3(0.0, 0.0034, 0.03), k, true, "Lageplan Platz Blau")
 	var chips: Array = plan.sec.chips
 	var kinds := [&"flak", &"store", &"building"]
 	for i in mini(chips.size(), 3):
@@ -387,11 +394,11 @@ func _a_flugleitung() -> void:
 
 func _b_room() -> Node3D:
 	await _clear()
-	P3.environment(stage, Color(0.08, 0.085, 0.09), Color(0.66, 0.70, 0.74), 0.38)
+	P3.environment(stage, Color(0.08, 0.085, 0.09), Color(0.66, 0.70, 0.74), 0.48)
 	P3.room(stage, Color(0.50, 0.53, 0.52), Color(0.42, 0.36, 0.30))
 	var top := _top()
 	P3.desk(top, P3.wood(Color(0.70, 0.62, 0.52), 1.6), P3.mat(Color(0.18, 0.19, 0.2), 0.5, 0.6))
-	P3.lamp(top, Vector3(0.64, 0, -0.3), Vector3(0.0, 0.1, -0.05), Color(0.16, 0.17, 0.18), 3.2, Color(1.0, 0.88, 0.70))
+	P3.lamp(top, Vector3(0.64, 0, -0.3), Vector3(0.0, 0.1, -0.05), Color(0.16, 0.17, 0.18), 0.75, Color(1.0, 0.88, 0.70))
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.35
 	fill.light_color = Color(0.8, 0.86, 1.0)
@@ -517,14 +524,14 @@ func _b_flugleitung() -> void:
 
 func _c_room() -> Node3D:
 	await _clear()
-	P3.environment(stage, Color(0.05, 0.06, 0.055), Color(0.58, 0.62, 0.58), 0.30)
+	P3.environment(stage, Color(0.05, 0.06, 0.055), Color(0.58, 0.62, 0.58), 0.42)
 	P3.room(stage, Color(0.30, 0.34, 0.31), Color(0.40, 0.32, 0.24))
 	var top := _top()
 	var lino := P3.paper_mat(null, 1.6, 0.0, 0.0, Color("3a5446"), 0.05)
 	lino.set_shader_parameter("rough", 0.55)
 	P3.desk(top, lino, P3.mat(Color(0.12, 0.12, 0.12), 0.35, 0.7))
 	P3.box(top, Vector3(1.6, 0.006, 0.02), P3.mat(Color(0.75, 0.62, 0.35), 0.3, 0.9), Vector3(0, -0.003, 0.405))
-	P3.lamp(top, Vector3(-0.64, 0, -0.26), Vector3(0.0, 0, 0.05), Color(0.08, 0.08, 0.08), 3.3, Color(1.0, 0.84, 0.62))
+	P3.lamp(top, Vector3(-0.64, 0, -0.26), Vector3(0.0, 0, 0.05), Color(0.08, 0.08, 0.08), 0.75, Color(1.0, 0.84, 0.62))
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.25
 	fill.light_color = Color(0.8, 0.86, 1.0)
@@ -551,7 +558,7 @@ func _c_box(top: Node3D, pos: Vector3, yaw: float, pulled: Array) -> void:
 	var card_m := P3.mat(Color("ebe4d2"), 0.9)
 	var guide_m := P3.mat(Color("cdbf9c"), 0.9)
 	var z := -inner.y * 0.5 + 0.012
-	var hf := P2.font("head")
+	var hf := P2.font("head_bold")
 	for f in ResearchCatalog.FOLDERS:
 		var cs := cards_in(f[0])
 		# Leitkarte mit Reiter (höher), Reiter wandert von links nach rechts
@@ -559,9 +566,8 @@ func _c_box(top: Node3D, pos: Vector3, yaw: float, pulled: Array) -> void:
 		P3.box(box, Vector3(0.148, 0.108, 0.0012), guide_m, Vector3(0, 0.064, z), Vector3(-0.18, 0, 0))
 		var tx := -0.05 + (gi % 3) * 0.05
 		P3.box(box, Vector3(0.046, 0.018, 0.0013), guide_m, Vector3(tx, 0.124, z - 0.011), Vector3(-0.18, 0, 0))
-		var lb := P3.label(box, String(f[1]).get_slice(" ", 0), Vector3(tx, 0.124, z - 0.0115 + 0.0008), 36, 0.00030, Color(0.12, 0.12, 0.1), false, hf)
-		lb.rotation = Vector3(-0.18, PI, 0)
-		lb.position.z += 0.0
+		var lb := P3.label(box, String(f[1]).get_slice(" ", 0), Vector3(tx, 0.124, z - 0.0102), 40, 0.00022, Color(0.12, 0.12, 0.1), false, hf)
+		lb.rotation = Vector3(-0.18, 0, 0)
 		z += 0.007
 		for c in cs:
 			if pulled.has(String(c.id)):

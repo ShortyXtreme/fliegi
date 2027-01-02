@@ -24,17 +24,17 @@ static func font(key: String) -> Font:
 		"head":
 			var v := FontVariation.new()
 			v.base_font = load(OSWALD)
-			v.variation_opentype = {"wght": 500}
+			v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 480}
 			f = v
 		"head_bold":
 			var v2 := FontVariation.new()
 			v2.base_font = load(OSWALD)
-			v2.variation_opentype = {"wght": 650}
+			v2.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 640}
 			f = v2
 		"head_light":
 			var v3 := FontVariation.new()
 			v3.base_font = load(OSWALD)
-			v3.variation_opentype = {"wght": 330}
+			v3.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 300}
 			f = v3
 		"body":
 			f = load(INTER_M)
@@ -46,11 +46,11 @@ static func font(key: String) -> Font:
 
 # --- Farben je Richtung ------------------------------------------------------------------------------------
 
-const A := {paper = Color("ece5d2"), ink = Color("1d2330"), soft = Color(0.114, 0.137, 0.188, 0.55), rule = Color(0.114, 0.137, 0.188, 0.22),
+const A := {paper = Color("ece5d2"), ink = Color("1d2330"), soft = Color(0.114, 0.137, 0.188, 0.72), rule = Color(0.114, 0.137, 0.188, 0.22),
 	mark = Color("4a3c8f"), red = Color("a3261c"), good = Color("2f5d3a"), bad = Color("a3261c"), cover = Color("c6a468")}
-const B := {paper = Color("e6e8e2"), ink = Color("1e3e74"), soft = Color(0.118, 0.243, 0.455, 0.55), rule = Color(0.118, 0.243, 0.455, 0.25),
+const B := {paper = Color("e6e8e2"), ink = Color("1e3e74"), soft = Color(0.118, 0.243, 0.455, 0.72), rule = Color(0.118, 0.243, 0.455, 0.25),
 	mark = Color("b5322a"), red = Color("b5322a"), good = Color("1e3e74"), bad = Color("b5322a"), graphite = Color("2a2c2e")}
-const C := {paper = Color("efe9d8"), ink = Color("202020"), soft = Color(0.125, 0.125, 0.125, 0.55), rule = Color(0.125, 0.125, 0.125, 0.18),
+const C := {paper = Color("efe9d8"), ink = Color("202020"), soft = Color(0.125, 0.125, 0.125, 0.70), rule = Color(0.125, 0.125, 0.125, 0.18),
 	mark = Color("2e5b8c"), red = Color("b0382a"), good = Color("3f6e34"), bad = Color("b0382a"),
 	sig_open = Color("2e5b8c"), sig_run = Color("d4a02a"), sig_done = Color("4d7a3c"), sig_lock = Color("8a877e")}
 
@@ -241,7 +241,23 @@ static func a_index(ci: CanvasItem, sz: Vector2, folder_name: String, cards: Arr
 		hline(ci, Vector2(x, y + 74), w, k.rule, 1.5)
 		y += 196.0
 		i += 1
-	# Fußzeile: Vordruck-Nummer klein, nicht mehr
+	# Abhängigkeiten dieses Registers als einfache Linie (Verfügbares zuerst)
+	var yt := sz.y - 360.0
+	text(ci, Vector2(x, yt), "Reihenfolge", "body", 30, k.soft)
+	var nx := x
+	for j in cards.size():
+		var c2: Dictionary = cards[j]
+		var lw := width(c2.name, "body", 30) + 40.0
+		var r := Rect2(nx, yt + 30, lw, 64)
+		ci.draw_rect(r, k.ink if c2.state != &"locked" else Color(k.ink, 0.35), false, 2.0)
+		text(ci, Vector2(nx + 20, yt + 74), c2.name, "body", 30, k.ink if c2.state != &"locked" else Color(k.ink, 0.5))
+		if j + 1 < cards.size():
+			ci.draw_line(Vector2(r.end.x, r.get_center().y), Vector2(r.end.x + 60, r.get_center().y), k.ink, 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x + 60, r.get_center().y - 9), Vector2(r.end.x + 76, r.get_center().y), Vector2(r.end.x + 60, r.get_center().y + 9)]), k.ink)
+		nx = r.end.x + 80
+		if nx > sz.x - 300:
+			nx = x
+			yt += 100
 	text(ci, Vector2(x, sz.y - 90), "Formblatt W 3", "body", 24, k.soft)
 
 
@@ -257,11 +273,16 @@ static func a_card(ci: CanvasItem, sz: Vector2, c: Dictionary) -> void:
 	var x := 80.0
 	var w := sz.x - 160.0
 	text(ci, Vector2(x, 112), ResearchCatalog.folder_name(c.folder), "body", 30, k.soft)
-	text(ci, Vector2(x, 212), c.name, "head", 96, k.ink, w)
+	text(ci, Vector2(x, 212), c.name, "head", 96 if width(c.name, "head", 96) < w else 80, k.ink)
 	# Zeichnung groß, frei stehend
-	sketch(ci, Rect2(x + 40, 300, w - 80, 420), c.sketch, k.ink, 4.4)
-	# Wirkung: Zahl groß, Bezeichnung klein
-	var y := 840.0
+	sketch(ci, Rect2(x + 80, 300, w - 160, 330), c.sketch, k.ink, 4.4)
+	# Wirkung: Zahl groß, Bezeichnung klein (höchstens vier Werte, der Rest auf der Rückseite)
+	var y := 730.0
+	var shown := 0
+	var total := 0
+	for row in c.rows:
+		if bool(val(row)[5]):
+			total += 1
 	text(ci, Vector2(x, y - 20), "Wirkung gegenüber heute", "body", 30, k.soft)
 	y += 52.0
 	for row in c.rows:
@@ -276,9 +297,12 @@ static func a_card(ci: CanvasItem, sz: Vector2, c: Dictionary) -> void:
 		if String(v[3]) != "":
 			small += ", %s" % v[3]
 		text(ci, Vector2(x, y + 88), small, "body", 28, k.good if bool(v[4]) else k.bad)
-		y += 128.0
-		if y > sz.y - 360:
+		y += 124.0
+		shown += 1
+		if shown >= 4:
 			break
+	if total > shown:
+		text(ci, Vector2(x, y + 40), "%d weitere Werte auf der Rückseite" % (total - shown), "body", 28, k.soft)
 	# Kosten und Dauer als zwei ruhige Zahlen
 	var yb := sz.y - 250.0
 	hline(ci, Vector2(x, yb - 60), w, k.rule, 2.0)
@@ -308,9 +332,32 @@ static func a_card(ci: CanvasItem, sz: Vector2, c: Dictionary) -> void:
 ## Aufkleber/Beschriftung auf einer Registerlasche (klein, für die Laschen-Textur).
 static func a_tab(ci: CanvasItem, sz: Vector2, s: String, active: bool, n: int) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, sz), Color("f3eee0") if active else Color("d9c596"))
-	text(ci, Vector2(0, sz.y * 0.5 + 18), s, "head", 50, A.ink, sz.x, HORIZONTAL_ALIGNMENT_CENTER)
+	text(ci, Vector2(0, sz.y * 0.5 + 26), s, "head_bold" if active else "head", 74, A.ink, sz.x, HORIZONTAL_ALIGNMENT_CENTER)
 	if n > 0:
 		text(ci, Vector2(0, sz.y - 16), "%d" % n, "body", 24, A.soft, sz.x - 14, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## Aktendeckel (Pappe): Grundton, Fasern, dunklere Griffkante, gedruckter Rahmen und Titel in Tinte.
+static func cover(ci: CanvasItem, sz: Vector2, base: Color, title: String, sub := "") -> void:
+	ci.draw_rect(Rect2(Vector2.ZERO, sz), base)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = title.hash()
+	for i in 1400:
+		var p := Vector2(rng.randf() * sz.x, rng.randf() * sz.y)
+		var l := rng.randf_range(3.0, 14.0)
+		var a := rng.randf() * TAU
+		var dk := rng.randf() < 0.6
+		ci.draw_line(p, p + Vector2(cos(a), sin(a)) * l, Color(0.3, 0.2, 0.1, 0.10) if dk else Color(1, 0.95, 0.85, 0.10), 1.5)
+	for q in 14:
+		ci.draw_rect(Rect2(q * 3, q * 3, sz.x - q * 6, sz.y - q * 6), Color(0.35, 0.24, 0.12, 0.035), false, 3.0)
+	if title == "":
+		return
+	var fr := Rect2(sz.x * 0.16, sz.y * 0.14, sz.x * 0.68, sz.y * 0.2)
+	ci.draw_rect(fr, Color(A.ink, 0.75), false, 3.0)
+	ci.draw_rect(fr.grow(-8), Color(A.ink, 0.5), false, 1.5)
+	text(ci, Vector2(fr.position.x, fr.position.y + fr.size.y * 0.62), title, "head", int(fr.size.y * 0.42), A.ink, fr.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	if sub != "":
+		text(ci, Vector2(fr.position.x, fr.end.y + 50), sub, "body", 30, Color(A.ink, 0.7), fr.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # ===========================================================================================================
