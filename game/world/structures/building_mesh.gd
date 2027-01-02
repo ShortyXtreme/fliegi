@@ -69,6 +69,8 @@ static func _plain_mat(k: StringName) -> StandardMaterial3D:
 		m.roughness = 0.08 if k == &"glass" else 0.85   # Fensterglas glatt
 		if k == &"glass":
 			m.metallic_specular = 0.65
+			ClearcoatDetail.apply(m, 1.0, 0.2)   # Grafik „Clear Coat“: Glanzschicht, Schmutzschleier
+			ClearcoatDetail.dirt(m)
 		if k == &"wood":
 			NormalDetail.apply(m, "bretter")   # Grafik „Normal Mapping“
 		_plain[k] = m

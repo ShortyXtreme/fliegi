@@ -225,6 +225,9 @@ func _process(dt: float) -> void:
 ## Zusatzdaten für die Betriebsakte (OperationsFile.data): Inhaber (bedienbar) und je Ort eigene Quellen.
 func akte_opts(peer: int) -> Dictionary:
 	var o := {holder = is_holder(peer), peer = peer, nation = nation_id}
+	# M4.13 v2: Eingangskorb und Laufzettel-Vordrucke als eigenes Blatt der Akte (statt langer Liste in der Mappe)
+	var c := content(peer)
+	o.mail = {inbox = c.inbox, slips = c.slips}
 	if history != null:
 		history.sample(NationView.new(nation_id), SimClock.now_s())
 		o.history = history
@@ -343,9 +346,14 @@ func content(peer: int) -> Dictionary:
 		out.actions = _pilot_actions()
 	elif holder:
 		out.actions = RoleTabs.actions(context(peer))
-		if place_id == Workplaces.SUPPLY:
-			# M4.13: Wald-Halt/Weiterfahren stehen im Fahrplan (Zeile je Kolonne) und am Fahrtenbrett – nicht doppelt
-			out.actions = out.actions.filter(func(a): return not StringName(a.cmd.get("kind", &"")) in [RoleCommand.CONVOY_HALT, RoleCommand.CONVOY_RESUME])
+		# M4.13: was die Akte selbst bedienbar zeigt, steht nicht noch einmal in der Mappe – Wald-Halt/Weiterfahren
+		# (Fahrplan), Sonderschicht/Betriebsart (Blatt „Betriebe“), Bauliste hoch/streichen (Blatt „Bauliste“),
+		# gründliche Instandsetzung (Lageplan: Anlage anwählen)
+		var in_akte := {Workplaces.SUPPLY: [RoleCommand.CONVOY_HALT, RoleCommand.CONVOY_RESUME, RoleCommand.EXTRA_SHIFT, RoleCommand.SET_FACTORY_MODE],
+			Workplaces.FIELD: [RoleCommand.REORDER_BUILD, RoleCommand.CANCEL_BUILD]}
+		var drop: Array = in_akte.get(place_id, [])
+		if not drop.is_empty():
+			out.actions = out.actions.filter(func(a): return not StringName(a.cmd.get("kind", &"")) in drop)
 	out.actions.append_array(_role_actions(peer))
 	if Laufzettel.current != null and place_id != Workplaces.PILOTS:
 		for r in Laufzettel.current.inbox(nation_id, role()):

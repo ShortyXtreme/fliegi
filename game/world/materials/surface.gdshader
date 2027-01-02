@@ -45,6 +45,8 @@ void fragment() {
 	float metal = 0.0;
 	float height = 0.0;
 	float crev = 0.0;   // Grafik „AO“: Fugen, Wellentäler, Traufe, Wandfuß
+	float coat = 0.0;   // Grafik „Clear Coat“: Öllachen auf dem Betonboden
+	vec3 geo_n = NORMAL;
 	float near = 1.0 - smoothstep(0.02, 0.09, px);
 	if (mode == 0) {
 		float a = dot(p, ridge_axis);
@@ -176,6 +178,7 @@ void fragment() {
 			float oil = smoothstep(0.63, 0.75, texture(noise_tex, uv / 6.3 + 0.17).g * 0.75 + fine.r * 0.25);
 			alb = mix(alb, alb * vec3(0.3, 0.27, 0.22), oil);
 			rough = mix(rough, mix(0.35, 0.18, relief), oil);
+			coat = 0.75 * oil;
 		}
 	}
 	if (mode != 3 && mode != 5 && !flat_face) {
@@ -210,7 +213,11 @@ void fragment() {
 	}
 	if (relief > 0.5) {
 		rough = rl_spec_aa(rough, NORMAL, px);
+		CLEARCOAT = rl_coat(coat * (1.0 - s), geo_n, px);
+	} else {
+		CLEARCOAT = 0.0;
 	}
+	CLEARCOAT_ROUGHNESS = 0.25;
 	ALBEDO = alb;
 	METALLIC = metal;
 	ROUGHNESS = rough;

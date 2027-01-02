@@ -166,7 +166,7 @@ func test_supply_office_m4_8() -> Array:
 	# M4.13: dazu Engpässe (Blatt 1), Fahrplan (Blatt 2) und „Kolonne anlegen“ (Blatt 3)
 	var hist_sec: Dictionary = (d.sections as Array).filter(func(x): return x.kind == &"history")[0]
 	var data_ok: bool = d.form == "N 1" and d.pages == AkteSupply.PAGES and _kinds(d) == [&"alerts", &"stocks", &"stocks", &"history",
-		&"timetable", &"convoys", &"priority", &"newconvoy", &"lines"] and not text.contains("Raffinerie") and not text.contains("Feindziel") \
+		&"timetable", &"convoys", &"priority", &"newconvoy", &"factories"] and not text.contains("Raffinerie") and not text.contains("Feindziel") \
 		and guest_inter == 0 and _interactive(d) > 5 and (hist_sec.series as Array).size() >= 2
 	var w := await _open(Workplaces.SUPPLY)
 	var p: WorkplacePanel = w.panel

@@ -78,6 +78,9 @@ void fragment() {
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	float height = 0.0;
 	float crev = 0.0;   // Grafik „AO“: Fugen, Radmulden, Flügelwurzel
+	float coat = 0.0;   // Grafik „Clear Coat“: Wachs-/Politurflecken, Öl- und Nässefilm
+	float coat_rough = 0.7;
+	vec3 geo_n = NORMAL;
 	vec3 p = mpos;
 	vec3 n = normalize(mnrm);
 
@@ -192,6 +195,7 @@ void fragment() {
 			float sr = mix(0.82, mix(0.34, 0.93, smoothstep(0.1, 0.9, aft + (fine.r - 0.5) * 0.6)), relief);
 			rough = mix(rough, sr, soot);
 			metal *= 1.0 - soot;
+			coat *= 1.0 - clamp(soot * 1.6, 0.0, 1.0) * smoothstep(0.1, 0.7, aft);
 		}
 		// Öl unter Motor und Rumpf: glänzende Schlieren
 		if (!wing && n.y < -0.15 && p.z < 2.4 && p.z > -3.0) {
@@ -200,6 +204,8 @@ void fragment() {
 					* smoothstep(-3.0, 0.5, p.z) * (1.0 - smoothstep(0.35, 0.6, abs(p.x)));
 			alb = mix(alb, vec3(0.022, 0.016, 0.008), oil * 0.85);
 			rough = mix(rough, mix(0.2, 0.12 + 0.22 * fine.g, relief), oil);
+			coat = mix(coat, 0.85 * relief, oil);
+			coat_rough = mix(coat_rough, 0.2, oil);
 		}
 		// Pulverschmauch hinter den Flügelwaffen (x = ±2,35)
 		if (wing) {
@@ -211,6 +217,7 @@ void fragment() {
 			gun = clamp(gun * (0.4 + 1.3 * s), 0.0, 0.85);
 			alb = mix(alb, vec3(0.014), gun);
 			rough = mix(rough, 0.85, gun);
+			coat *= 1.0 - gun;
 		}
 
 		// Kantenabrieb: Vorderkanten, Einstieg (links) und Flügelwurzel, vereinzelt überall
@@ -242,6 +249,78 @@ void fragment() {
 			metal = mix(metal, 0.85, chip);
 			rough = mix(rough, mix(0.34, 0.22 + 0.24 * fine.g, relief), chip);
 			height -= chip * 0.0004;
+			coat = (1.0 - chip) * (1.0 - halo) * (1.0 - 0.7 * wear);
+		}
+
+		if (relief > 0.5) {
+			// Grafik „Oberflächen“: jedes Blechfeld minimal anders im Ton und Glanz (gleiches Raster wie die Stöße)
+			float near_p = 1.0 - smoothstep(0.02, 0.09, px_m);
+			float side = step(0.0, p.x);
+			vec2 cell = vec2(floor((-p.z + 0.21) / 0.82), wing ? floor((p.x + 0.3) / 1.15)
+					: (tail ? floor((p.y + 0.1) / 0.55) : step(0.17, p.y) + step(-0.33, p.y) + 3.0 * side));
+			float ph = rl_hash(cell + (wing ? 11.0 : 0.0));
+			float ph2 = rl_hash(cell.yx + 5.3);
+			if (cloth < 0.5) {
+				alb *= 1.0 + (ph - 0.5) * 0.13;
+				alb *= vec3(1.0 + (ph2 - 0.5) * 0.06, 1.0, 1.0 - (ph2 - 0.5) * 0.06);
+				rough += (ph2 - 0.5) * 0.1;
+			}
+
+			// Polierspuren und Mikro-Kratzer in Flugrichtung: nur die Rauheit, also nur im Glanzlicht zu sehen
+			float across = wing ? p.x : p.y + abs(p.x) * 0.6;
+			float scr = texture(noise_tex, vec2(p.z * 0.7, across * 23.0)).g;
+			float scr2 = texture(noise_tex, vec2((p.z + across) * 1.3, (across - p.z * 0.12) * 61.0)).r;
+			float near_s = 1.0 - smoothstep(0.004, 0.016, px_m);
+			rough += ((scr - 0.5) * 0.24 + (scr2 - 0.5) * 0.12) * near_s * (1.0 - cloth);
+
+			// Staubschleier auf waagerechten Flächen, fleckig
+			float film = smoothstep(0.82, 0.98, n.y) * smoothstep(0.42, 0.68, big.b * 0.6 + fine.g * 0.4);
+			alb = mix(alb, vec3(0.2, 0.17, 0.11), 0.16 * film);
+			rough = mix(rough, 0.82, 0.5 * film);
+
+			// Klarlack: 1930er-Lack ist matt bis seidenmatt – nur fleckig frisch gewachst, am stärksten an
+			// Haubenumrandung und Rumpfoberseite vorn (dort wird gewischt und poliert)
+			float wax = smoothstep(0.4, 0.62, big.r * 0.55 + fine.g * 0.45);
+			float zone = 0.0;
+			if (!wing && !tail) {
+				float surround = smoothstep(0.25, 0.45, p.y) * smoothstep(-2.2, -1.85, p.z) * (1.0 - smoothstep(-0.6, -0.2, p.z));
+				float nose = smoothstep(0.25, 0.65, n.y) * smoothstep(-0.7, -0.2, p.z);
+				zone = max(surround, nose);
+			}
+			coat *= (0.07 + wax * (0.22 + 0.5 * zone) + zone * 0.12) * (1.0 - 0.6 * sun) * (1.0 - clamp(dust * 2.0, 0.0, 1.0))
+					* (1.0 - 0.6 * film) * (0.75 + 0.5 * scr);
+			coat = mix(coat, 0.0, cloth);
+
+			// Regen-/Tauspuren: blasse, senkrechte Läufer an den Rumpfflanken
+			float flank = smoothstep(0.55, 0.85, abs(n.x)) * (wing ? 0.0 : 1.0) * near_p;
+			float rain = smoothstep(0.62, 0.8, texture(noise_tex, vec2(p.z * 2.9, p.y * 0.17 + side * 0.41)).g);
+			alb *= 1.0 - 0.07 * rain * flank;
+			rough += 0.1 * rain * flank;
+
+			// Öl-Läufer: aus den Motorverkleidungen mit der Schwerkraft nach unten
+			if (!wing && !tail && p.z > -0.4 && p.z < 2.5) {
+				float run = smoothstep(0.66, 0.8, texture(noise_tex, vec2(p.z * 5.5 + side * 0.37, p.y * 0.22)).g)
+						* smoothstep(0.15, -0.15, p.y) * smoothstep(-0.65, -0.35, p.y) * flank
+						* smoothstep(-0.4, 0.3, p.z) * smoothstep(0.35, 0.55, big.g);
+				alb = mix(alb, vec3(0.03, 0.022, 0.01), 0.75 * run);
+				rough = mix(rough, 0.18, run);
+				coat = mix(coat, 0.8, run);
+				coat_rough = mix(coat_rough, 0.25, run);
+			}
+			// Schlamm, den die Haupträder (x = ±1,6) nach hinten unter Fläche und Rumpf werfen
+			float behind = 0.35 - p.z;
+			if (behind > -0.3 && behind < 2.4 && n.y < -0.2) {
+				float lane = 1.0 - smoothstep(0.1, 0.35 + 0.2 * max(behind, 0.0), abs(abs(p.x) - 1.6));
+				float spat = smoothstep(0.54, 0.7, fine.a * 0.5 + texture(noise_tex, vec2(p.x * 6.0, p.z * 1.4)).r * 0.5);
+				float mud = lane * spat * smoothstep(-0.3, 0.0, behind) * (1.0 - smoothstep(0.6, 2.4, behind))
+						* smoothstep(0.2, 0.6, -n.y);
+				alb = mix(alb, vec3(0.13, 0.095, 0.055), 0.85 * mud);
+				rough = mix(rough, 0.96, mud);
+				coat *= 1.0 - mud;
+				height += mud * 0.0012 * (1.0 - smoothstep(0.006, 0.02, px_m));
+			}
+		} else {
+			coat = 0.0;
 		}
 	} else if (detail > 0) {
 		// Kleinteile (Fahrwerk, Räder, Stutzen): Staub unten, leichte Unregelmäßigkeit
@@ -254,6 +333,23 @@ void fragment() {
 			float rubber = (1.0 - smoothstep(0.015, 0.045, lum(alb))) * (1.0 - step(0.4, metal));
 			rough = mix(rough, max(rough, 0.72), rubber);
 			rough = mix(rough, 0.24 + 0.22 * fine.g, step(0.6, metal));
+
+			// Grafik „Oberflächen“: Spinner poliert (ringförmige Polierspuren), Blätter gebürstet mit
+			// blank geschlagener Nase – Spuren quer zur Achse, sichtbar nur im Glanzlicht
+			float axr = length(p.xy - vec2(0.0, 0.03));
+			float ang = atan(p.y - 0.03, p.x);
+			float px_m = length(fwidth(p));
+			float near_s = 1.0 - smoothstep(0.004, 0.014, px_m);
+			if (p.z > 2.6 && axr < 0.335) {
+				float ring = texture(noise_tex, vec2(ang * 0.16, (p.z + axr * 0.5) * 34.0)).g;
+				rough = mix(0.3, rough, 0.35) + (ring - 0.5) * 0.3 * near_s;
+				coat = (0.6 + 0.25 * smoothstep(0.3, 0.7, fine.g)) * (1.0 - dust);
+				coat_rough = 0.45;
+			} else if (p.z > 2.78 && p.z < 3.12 && axr >= 0.335 && axr < 1.7) {
+				float brush = texture(noise_tex, vec2(ang * 0.21, axr * 31.0)).g;
+				rough += (brush - 0.5) * 0.34 * near_s;
+				coat = 0.22 * smoothstep(0.35, 0.65, fine.g) * (1.0 - dust);
+			}
 		}
 		rough = mix(rough, 0.92, dust);
 	}
@@ -279,6 +375,7 @@ void fragment() {
 		float heat = clamp(burn * 1.5 - 0.5 + (big.r - 0.5) * 2.2 + burn * 0.3, 0.0, 1.0);
 		float soot = max(heat, burn * 0.55 * smoothstep(0.3, 0.6, big.g));
 		// verkohlter, blasiger Lack
+		coat *= 1.0 - clamp(burn * 2.0, 0.0, 1.0);
 		alb = mix(alb, vec3(0.018, 0.015, 0.013) * (0.5 + fine.g), clamp(soot * 1.1, 0.0, 0.94));
 		rough = mix(rough, 0.92, soot);
 		metal *= 1.0 - soot;
@@ -365,6 +462,7 @@ void fragment() {
 	alb *= 1.0 - 0.85 * soot_h;
 	rough = mix(rough, 1.0, soot_h);
 	alb = mix(alb, vec3(0.025), dark);
+	coat *= (1.0 - bare_h) * (1.0 - clamp(soot_h + dark, 0.0, 1.0));
 	if (!FRONT_FACING) {
 		// Innenseite der Haut (durch ein Loch gesehen): Zinkchromat, im Schatten
 		alb = interior_color.rgb * 0.45 * (1.0 - 0.9 * burn);
@@ -372,6 +470,7 @@ void fragment() {
 		rough = 0.8;
 		ao = 0.4;
 		height = 0.0;
+		coat = 0.0;
 	}
 #endif
 
@@ -393,7 +492,11 @@ void fragment() {
 	METALLIC = metal;
 	if (relief > 0.5) {
 		rough = rl_spec_aa(rough, NORMAL, length(fwidth(mpos)));
+		CLEARCOAT = rl_coat(coat, geo_n, length(fwidth(mpos)));
+	} else {
+		CLEARCOAT = 0.0;
 	}
+	CLEARCOAT_ROUGHNESS = coat_rough;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = spec;
 	AO = ao * (1.0 - crev * cavity);

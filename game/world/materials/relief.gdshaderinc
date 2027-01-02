@@ -62,3 +62,17 @@ float rl_spec_aa(float rough, vec3 n, float px) {
 	float r = max(rough, 0.32 * smoothstep(0.008, 0.08, px));
 	return clamp(sqrt(sqrt(r * r * r * r + var)), 0.0, 1.0);
 }
+
+// Grafik „Clear Coat“ (docs/grafik_clearcoat.md): Godots Klarlack liegt auf der Netz-Normale (ohne Relief)
+// und hat ein enges Glanzlicht. Gegen Flimmern blendet er auf stark gekrümmten Bildpunkten und in der Ferne aus.
+// geo_n = NORMAL vor dem Relief, px = Meter je Pixel.
+float rl_coat(float coat, vec3 geo_n, float px) {
+	vec3 dx = dFdx(geo_n);
+	vec3 dy = dFdy(geo_n);
+	float curve = sqrt(dot(dx, dx) + dot(dy, dy));
+	return clamp(coat * (1.0 - smoothstep(0.12, 0.45, curve)) * (1.0 - smoothstep(0.012, 0.06, px)), 0.0, 1.0);
+}
+
+float rl_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}

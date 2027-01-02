@@ -170,6 +170,14 @@ func _prepare() -> void:
 	var fs2 := ne.first_of(&"flak_store")
 	if fs2 != null:
 		fs2.state = Structure.State.DAMAGED
+	rs.submit(0, B, RoleService.Role.FIELD, RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.NEW_BUILD,
+		site_id = &"blue_build_air_2", def_id = &"flak_position"}}))
+	if fs2 != null:
+		rs.submit(0, B, RoleService.Role.FIELD, RoleCommand.make(RoleCommand.QUEUE_BUILD, {order = {kind = BuildOrder.Kind.REPAIR, target_id = fs2.id}}))
+	var ref_b := ne.first_of(&"refinery")
+	if ref_b != null:
+		ref_b.state = Structure.State.DAMAGED
+	clock.advance_steps(120)
 	ne.research.choose(&"weapon_127")
 	ne.research.add_points_raw(40.0)
 	_aircraft("Blau 1", 1.0)
@@ -226,6 +234,22 @@ func _desk(nm: String, place: StringName, role: int) -> void:
 				sp.grab_focus()
 			await _wait(0.5)
 			await _shot("%s_%d_vergleich" % [nm, i + 1])
+		if place == Workplaces.FIELD and p.akte.page == 0 and p.has_method("map_input"):
+			p.activate_spot("baukarte:flak_position")
+			await _wait(0.4)
+			await _shot("%s_%d_baukarte" % [nm, i + 1])
+			p.akte.carry = {}
+			p.map_input("zoom", 1)
+			p.map_input("zoom", 1)
+			p.map_input("pan", Vector2(420, -90))
+			await _wait(0.4)
+			await _shot("%s_%d_zoom" % [nm, i + 1])
+			for k in ["industrie", "holz", "werk"]:
+				if p.activate_spot("karte:%s" % k):
+					await _wait(0.5)
+					await _shot("%s_%d_%s" % [nm, i + 1, k])
+			p.activate_spot("karte:platz")
+			await _wait(0.3)
 		if place == Workplaces.SUPPLY and p.akte.page == 2 and p.akte.spot_by_id("vorlage:bedarf") != null:
 			p.activate_spot("vorlage:bedarf")
 			await _wait(0.3)

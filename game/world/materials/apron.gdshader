@@ -30,6 +30,8 @@ void fragment() {
 	alb *= 1.0 - 0.16 * lane;
 	alb *= mix(vec3(1.0), vec3(0.4, 0.36, 0.28), oil);
 	float rough = 0.93;
+	float coat = 0.0;
+	vec3 geo_n = NORMAL;
 	if (relief > 0.5) {
 		rough = mix(0.88 + 0.1 * fine.g, 0.56 + 0.2 * fine.g, lane);
 		rough = mix(rough, 0.32 + 0.14 * mid.r, oil);
@@ -37,7 +39,11 @@ void fragment() {
 				- smoothstep(0.62, 0.7, texture(noise_tex, uv / 0.21).g) * 0.004 * rl_fade(0.012, px) * (1.0 - oil);
 		NORMAL = rl_bump(NORMAL, VERTEX, height);
 		rough = rl_spec_aa(rough, NORMAL, px);
+		// Grafik „Clear Coat“: nasser Film auf den Flecken über dem rauen Beton
+		coat = rl_coat(0.75 * oil, geo_n, px);
 	}
+	CLEARCOAT = coat;
+	CLEARCOAT_ROUGHNESS = 0.25;
 	ALBEDO = alb;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;

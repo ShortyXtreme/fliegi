@@ -56,12 +56,15 @@ static func apply(m: StandardMaterial3D, kind: String) -> void:
 	m.ao_light_affect = 0.35
 	_switch(m)
 	_mats.append(weakref(m))
+	if kind == "blech":   # Grafik „Clear Coat“: schwacher, breiter Klarlack auf lackiertem Blech
+		ClearcoatDetail.apply(m, 0.25, 0.8)
 
 
 static func refresh() -> void:
 	_mats = _mats.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
 	for w: WeakRef in _mats:
 		_switch(w.get_ref() as StandardMaterial3D)
+	ClearcoatDetail.refresh()
 
 
 ## Relief und ortsabhängige Rauheit an/aus. Aus: konstante Rauheit wie beim Anlegen.

@@ -12,6 +12,12 @@
 - **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986.
 - **Tests:** neu `ai_ground/test_ki_boden_m4_13.gd` (8: Gebäude umfahren/nie darin, frontal in schmaler Gasse, Vorfahrt geschleppte Maschine, Person im Fahrweg, Stau zu dritt, Arbeit verteilt, Wegsuche verteilt+bitgleich) und `test_ki_boden_soak_m4_13.gd` (slow, 10 min Abfertigungs-Wellen ohne hängende Aufträge). Angepasst mit Begründung: `test_cart_unstick_behind_tail` (Rückwärts-Stück der Wegsuche zählt als Zurücksetzen), `test_tug_collision` (weicht der Maschine aus statt zu warten), `test_tug_fallback_when_blocked` (fährt herum, kein Rückfall/Sprung), `test_ground_nav` `CREW_MIN` 0,25 → 0,15 m (Ankoppeln am Stutzen unter der Flügelwurzel).
 - **Bilder:** `docs/screens_ki_boden/` (`tools/screenshot_ki_boden.gd`, `tools/ki_boden_wege.gd`).
+## Grafik: Clear Coat + Oberflächen (Branch grafik-clearcoat, PO-Wunsch 01.01., `docs/grafik_clearcoat.md`)
+
+- **Klarlack:** Flugzeuglack fleckig gewachst (stärker an Haubenumrandung, Rumpf vorn), Spinner/Blätter, Öl- und Nassfilme, Kennzeichen, Fahrzeuglack unter Staub, Scheinwerfer, Fenster, Lampenglas; neuer Glas-Shader für Haube/Frontscheibe; Wasserfilm auf nassem Ufer und Pfützen.
+- **Oberflächen:** Blechfeld-Farbvariation, Polierspuren/Mikro-Kratzer, Staub oben, Regen- und Öl-Läufer, Schlammfahne der Räder.
+- An „Oberflächen-Relief“ gekoppelt (Niedrig aus). Nur Darstellung; Partie-Hash unverändert 3795061986, fast-Lauf 829/829, Shader unter OpenGL übersetzt. Bilder `docs/screens_grafik/coat_*`, Werkzeug `tools/screenshot_coat.gd`, Test `world/test_clearcoat.gd`.
+- **Offen:** Fenster im Büro-Anbau (`ui/workplaces`), Forward+/Vulkan und Bewegung nicht geprüft.
 
 ## M4.13 Büro übersichtlicher (Branch ui-buero, PO-Wunsch 01.01., `docs/recherche_buero_ui.md`)
 
@@ -25,6 +31,8 @@
 - **Determinismus:** Partie-Hash (Selbsttest Seed 1, 75 min) unverändert 3795061986; fast-Lauf 828/828 grün.
 - Tests `roles/test_buero_m4_13.gd` (6: Forschungskarten, Nachschub-Schritte, Überlappung 720p–1440p, Controller erreicht jedes Feld und kommt heraus, Vergleich/Vorschlag, Kennzahlen/Trend/Lagetisch); `test_arbeitsplaetze_b` an die neuen Abschnitte angepasst. Bilder `docs/screens_buero/` (vorher/nachher je Pult und Blatt, Forschungsordner, Vergleich, 1080p), Werkzeug `tools/screenshot_buero.gd`.
 
+- **v2 (PO-Rückmeldung 01.01. 16:19):** Flugleitung mit **Lageplan** statt Blaupause (`AkteFieldMap`, Kartenfläche `AkteMapView`): Draufsicht im Lageplan-Stil (Platzrand, Piste, Rollwege, Vorfeld, Abstellplätze, Flugleitung, Hallen, Lager, Buchten, Flak, Posten als Randpfeile mit Entfernung), Schäden rot schraffiert, laufende Bauten mit Fortschritt, freie Bauplätze gestrichelt (was baubar ist, Dauer, Bauholz); Baukarte in die Hand → Plätze leuchten → Platz wählen = `QUEUE_BUILD`. Umschalter auf Industriegebiet, Holzwirtschaft, Flugzeugwerk (Zustand, Betrieb, Ausstoß je Werk). Zoom/Verschieben: Mausrad/Ziehen, +/−, ⇧+Pfeile, LT/RT und rechter Stick (nur Oberfläche). Flak-Sektoren als Kreisbögen. Blätter Lageplan · Flak und Posten · Bauliste (Karten mit „nach oben“/„streichen“).
+- **v2 Aufräumen:** Laufzettel (Eingangskorb mit Frist, Vordrucke) als eigenes Blatt an jedem Pult statt Liste in der Mappe; Schreibstube mit Blatt „Betriebe“ (Tabelle Werk · Betrieb · Ausstoß · Sonderschicht, Betriebsart der Munitionsfabrik) statt zehn Knöpfen; Mappe ohne Doppelungen (Bauliste, Sonderschicht, Wald-Halt); Abschnittstitel in Oswald, 20 px Abstand, zurückhaltende Farben (Bernstein statt Signalgelb, weniger Rot). Tests +2 (`test_field_map_build_zoom_switch`, `test_mail_page_and_factories`); fast 830/830 grün, Partie-Hash unverändert 3795061986. Bilder `docs/screens_buero/v2_vorher_*`, `v2_nachher_*`.
 ## KI-Sprache: NobodyWho-Prototyp (Branch ki-sprache, PO-Freigabe 01.01., `docs/ki_sprache_nobodywho.md`)
 
 - **Prüfung:** EUPL-1.2 erlaubt ein geschlossenes, verkauftes Spiel; offenlegen nur das Plugin (Lizenz beilegen, Quellverweis, keine Zusatzbedingungen). **Vorab-Build enthält espeak-ng (GPL-3)** → ausliefern nur eigenen Build `--no-default-features`. Godot 4.7.2 lädt das Plugin (API 4.6) zur Laufzeit aus einem Ordner außerhalb von `res://` in 53 ms. Windows-DLL 146 MB (nicht in `.pck`, nicht im Repo).
