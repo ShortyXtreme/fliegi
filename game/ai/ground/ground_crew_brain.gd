@@ -54,6 +54,9 @@ const SPRINT_SPEED := CrewCharacter.SPRINT_SPEED
 const TRUCK_STOP := 8.0         # „Tankwagen zu mir“: Halteabstand
 const TRUCK_PARK := 7.0         # Tankwagen zum Tanken: Abstand zum Tankdeckel (Schlauch 12 m)
 const CART_PARK := 6.0
+## M4.13: Alterung wartender Aufträge bei der Wahl (Punkte je Sekunde, Sekunde Weg = 1 Punkt; höchstens JOB_AGE_MAX_S).
+const JOB_AGE_W := 1.5
+const JOB_AGE_MAX_S := 300.0
 const CART_MAX := 15.0          # Munitionswagen weiter weg: erst hinfahren
 const DRIVE_ARRIVE := 2.5
 const VIA_ARRIVE := 5.0
@@ -1245,6 +1248,13 @@ func _pick_job(only: Node = null) -> GroundJob:
 		# Priorität zuerst, dann längste Kette (Pumpzeit zählt doppelt: läuft parallel), dann Weg.
 		var score := j.priority * 1000.0 + _job_length(j, b.rules) - d / maxf(b.rules.walk_speed, 0.1) \
 			+ (500.0 if mine else 0.0)
+		# M4.13 (Dauerlauf): wartende Aufträge altern – sonst bleibt der letzte Munitionskasten einer fast fertigen
+		# Maschine liegen, solange an näheren Maschinen immer neue Arbeit entsteht (nur volle Darstellung; das Sim-LOD
+		# und damit der Partie-Hash bleiben unberührt).
+		if not abstract_mode:
+			if not j.has_meta(&"m413_seen"):
+				j.set_meta(&"m413_seen", b.clock_s)
+			score += minf(b.clock_s - float(j.get_meta(&"m413_seen")), JOB_AGE_MAX_S) * JOB_AGE_W
 		if score > best_score:
 			best_score = score
 			best = j

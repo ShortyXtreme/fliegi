@@ -139,14 +139,15 @@ func spot_local(a: Node3D, cart: bool):
 	var tz := cap.z - TRUCK_AHEAD
 	if not cart:
 		return Vector2(truck_side * SPOT_SIDE, tz)
-	# M4.13 (Dauerlauf): nicht mehr auf der Spurseite – dort liegt seit M4.9 die Schleppspur der Hallen (11 m neben den
-	# Plätzen); ein Munitionswagen dort hielt jede vorbeigeschleppte Maschine auf. Jetzt auf der abgewandten Seite, steht
-	# der Tankwagen auch dort, mit SPOT_GAP dahinter.
-	var cart_side := -lane_side
-	var cz := SPOT_CART_BACK
-	if truck_side == cart_side:
-		cz = maxf(cz, tz + TRUCK_LEN * 0.5 + CART_LEN * 0.5 + SPOT_GAP + 2.0)
-	return Vector2(cart_side * SPOT_SIDE, cz)
+	# M4.13 (Dauerlauf): nicht mehr seitlich. Auf der Spurseite liegt seit M4.9 die Schleppspur der Hallen (11 m neben
+	# den Plätzen) – ein Munitionswagen dort hielt jede vorbeigeschleppte Maschine auf; auf der anderen Seite stand er im
+	# Rollweg der Nachbarmaschine (vom Platz schräg zur Rollbahn) – die KI-Maschine schob ihn beiseite. Jetzt auf der
+	# Längsachse hinter dem Leitwerk: dort rollt und schleppt niemand, solange die Maschine auf dem Platz steht.
+	var tail := 6.0
+	var d = a.get("data")
+	if d != null:
+		tail = d.fuselage_box_center.z + d.fuselage_box_size.z * 0.5
+	return Vector2(0.0, maxf(SPOT_CART_BACK, tail + CART_LEN * 0.5 + 1.5))
 
 
 ## Seite der Fahrspur im Flugzeug-System (+1 = rechts, +X).
@@ -182,7 +183,7 @@ func vehicle_approach(a: Node3D, cart: bool) -> Array:
 	var out := []
 	if cart:
 		var zc := maxf(l.y + APPROACH_RUN, tail + APPROACH_TAIL)
-		if signf(l.x) != lane_side:
+		if l.x != 0.0 and signf(l.x) != lane_side:
 			out.append(Vector3(lane_side * SPOT_SIDE, 0.0, zc))
 		out.append(Vector3(l.x, 0.0, zc))
 	else:

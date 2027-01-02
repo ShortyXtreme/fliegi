@@ -71,9 +71,16 @@ func test_apron_soak_no_hanging_jobs() -> Array:
 		var f := Engine.get_physics_frames()
 		if OS.has_environment("SOAKDBG") and f % 600 == 0:
 			print("SOAK %.0f s jobs %s" % [t, str(g.job_board.open_jobs().map(func(j): return "%s@%s:%s:%s:%s%s" % [j.kind, j.target.name if is_instance_valid(j.target) else "?", j.current_step(), j.worker.name if j.worker != null and is_instance_valid(j.worker) else "-", j.blocked_reason, " R" if j.reserved else ""]))])
+			print("SOAK    Maschinen %s" % str(g.spawn_manager.entries.keys().filter(func(x): return is_instance_valid(x)).map(func(x): return "%s %s v%.1f %s" % [x.name, lay.to_local(x.global_position).snapped(Vector3.ONE * 0.1), x.seat_speed(), ("%s spot %d pfad %s" % [x.get_meta("airfield_phases").phase_name(), x.get_meta("airfield_phases").parking_index, str(Array(x.get_meta("airfield_phases")._path).map(func(q): return Vector2(q.x, q.z).snapped(Vector2.ONE)))]) if x.has_meta("airfield_phases") else ""])))
 			for b: GroundCrewBrain in ops.brains:
 				print("SOAK      %s bei %s Fahrzeug %s Wege %s vdrv %s vplan %s intent %s st %d" % [b.crew_name(), lay.to_local(b.position_now()).snapped(Vector3.ONE * 0.1), b.in_vehicle() != null,
 					str(b._legs.slice(0, 3).map(func(l): return [l.keys(), lay.to_local(l.pos).snapped(Vector3.ONE * 0.1) if l.has("pos") else null])), b._vdrv != null, b._vplan != null, b._intent.move, b.state])
+				print("SOAK        Befehl %d Ziel %s Neben %s erlaubt %s" % [b.command_kind, b.command_target.name if b.command_target != null and is_instance_valid(b.command_target) else "-", b._side_job_id, str(g.job_board.open_jobs().map(func(j): return "%d:%s:h%.0f:p%d:park%s:prop%s" % [j.id, int(b._job_allowed(j)), j.hold_until - g.job_board.clock_s, j.priority, b.dispatch.is_parked(j.aircraft()) if j.aircraft() != null else "-", GroundCrewBrain.prop_danger(j.aircraft())]))])
+				for da: Aircraft in b._danger_aircraft():
+					var e := da.service_point(ServiceMarkers.SVC_ENGINE)
+					print("SOAK        Gefahr %s Motor %s Gas %.2f v %.1f Sitz %s Ziel-Abstand %s" % [da.name, lay.to_local(e).snapped(Vector3.ONE * 0.1), da.flight.engine.throttle_actual, da.seat_speed(), da.pilot_seat.is_human_occupied(), str(b._legs.slice(0, 1).map(func(l): return GroundCrewBrain._flat_dist(l.pos, e) if l.has("pos") else -1.0))])
+				var hp := b.position_now()
+				print("SOAK        Schub Prop %s Menge %s Verkehr %s Gefahr %s" % [b._prop_push(hp).snapped(Vector3.ONE * 0.1), b._crowd_push(hp).snapped(Vector3.ONE * 0.1), b._traffic_push(hp).snapped(Vector3.ONE * 0.1), str(b._danger_aircraft().map(func(x): return x.name))])
 				if b._vdrv != null:
 					print("SOAK        Fahrer fertig %s Rest %.1f Halt %.1f Soll %.2f v %.2f rückzug %s warte %.1f %s" % [b._vdrv.finished, b._vdrv.remaining(), b._vdrv.stop_at, b._vdrv.v_target, b._vdrv.v.speed, b._vretreat_from, b._vwait_t, b.vnav_block])
 			if hs.tug != null:
