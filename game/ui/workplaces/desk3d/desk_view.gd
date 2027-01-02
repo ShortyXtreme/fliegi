@@ -404,6 +404,9 @@ func _process(dt: float) -> void:
 		wp.camera.fov = lerpf(wp.camera.fov, 46.0 if level == 2 else 52.0, k)
 		if _cam_t >= 1.0:
 			_cam_t = -1.0
+	# Auf dem offenen Papier ist immer etwas markiert (Fokus kann beim Neuaufbau verloren gehen)
+	if level == 2 and vp.gui_get_focus_owner() == null:
+		panel.focus_first()
 	# Blatt gewechselt (Bild↑↓, Reiter, Laufzettel-Sprung)? Mappe und Laschen nachführen.
 	if panel.akte != null and level == 2 and panel.akte.page != sel:
 		sel = panel.akte.page

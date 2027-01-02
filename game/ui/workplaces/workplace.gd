@@ -224,8 +224,8 @@ func close() -> void:
 
 ## M4.13 Büro 3D: Eingaben am offenen Pult gehen an den Schreibtisch (Ebenen, Strahl auf das Papier, SubViewport).
 func _input(ev: InputEvent) -> void:
-	if desk_view == null or user_peer == 0:
-		return
+	if desk_view == null or user_peer == 0 or camera == null or not camera.current:
+		return                           # nur das Pult, durch dessen Kamera man gerade schaut
 	if desk_view.handle_input(ev) and get_viewport() != null:
 		get_viewport().set_input_as_handled()
 

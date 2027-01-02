@@ -709,29 +709,34 @@ func test_workplace_arrow_and_pad_focus_chain() -> Array:
 		world.add_child(w)
 		await _step(2)
 		w.open_for(1)
-		await _step(2)
+		w.open_object()          # M4.13 Büro 3D: Mappe aufschlagen (Ebene 2), dann gelten die Pfeiltasten auf dem Papier
+		await _step(5)           # Stellen der Akte entstehen mit dem ersten Bild des Papiers
 		var p: WorkplacePanel = w.panel
+		# M4.13 Büro 3D: die Stellen der Akte stehen vorn in der Kette (ohne Beschriftung) – Vergleich über einen Schlüssel
+		# je Stelle (Id) bzw. Vordruck (Beschriftung), gemessen im Augenblick (Vordrucke werden beim Neuaufbau ersetzt)
 		var n := p.buttons().size()
-		var first := p.focused_label()
+		var first := _nm(_fo(p))
 		await _key(KEY_DOWN)
-		var down := p.focused_label()
+		var down := _nm(_fo(p))
 		await _key(KEY_UP)
-		var up := p.focused_label()
+		var up := _nm(_fo(p))
 		await _key(KEY_UP)
-		var wrap := p.focused_label()          # vom ersten nach oben = letzter (Schließen)
+		var wrap := _nm(_fo(p))          # vom ersten nach oben = letzter (Schließen)
 		await _pad(JOY_BUTTON_DPAD_DOWN)
-		var pad_down := p.focused_label()
+		var pad_down := _nm(_fo(p))
 		await _stick_y(0.9)
-		var stick1 := p.focused_label()
+		var stick1 := _nm(_fo(p))
 		await _stick_y(0.95)                  # gehalten: kein zweiter Schritt
-		var stick_held := p.focused_label()
+		var stick_held := _nm(_fo(p))
 		await _stick_y(0.0)
 		p.refresh(true)
 		await _step(2)
-		var kept := p.focused_label()
-		var names := p.buttons().map(func(b): return b.text)
+		var kept := _nm(_fo(p))
+		var names := p.buttons().map(func(b): return _nm(b))
 		var chain_ok: bool = first != "" and first == names[0] and wrap == names[n - 1] and up == first \
 			and (n < 2 or (down == names[1] and pad_down == first and stick1 == names[1 % n] and stick_held == stick1 and kept == stick1))
+		var desc := "%s: %d Knöpfe, erst „%s“, ↓ „%s“, rundum „%s“, Stick „%s“/„%s“, nach Neuaufbau „%s“" % [
+			place, n, first, down, wrap, stick1, stick_held, kept]
 		# Enter auf „Schließen“ schließt
 		while p.focused_label() != "Schließen":
 			await _key(KEY_DOWN)
@@ -741,12 +746,23 @@ func test_workplace_arrow_and_pad_focus_chain() -> Array:
 		if role != RoleService.Role.PILOT:
 			rs.release(1, B, role)
 		ok = ok and chain_ok and closed
-		lines.append("%s: %d Knöpfe, erst „%s“, ↓ „%s“, rundum „%s“, Stick „%s“/„%s“, nach Neuaufbau „%s“, Enter schließt %s" % [
-			place, n, first, down, wrap, stick1, stick_held, kept, closed])
+		lines.append("%s, chain %s, Enter schließt %s" % [desc, chain_ok, closed])
 		w.queue_free()
 		await _step(1)
 	# Lagetisch: Pfeiltasten wie Kreuz ↑↓ (Befehlsliste)
 	return [ok, "; ".join(lines)]
+
+
+func _fo(p: WorkplacePanel) -> Control:
+	return p.get_viewport().gui_get_focus_owner() if p.get_viewport() != null else null
+
+
+func _nm(c: Variant) -> String:
+	if c == null or not is_instance_valid(c):
+		return ""
+	if c is AkteSpot:
+		return "Stelle %s" % (c as AkteSpot).id
+	return (c as Button).text if c is Button else ""
 
 
 ## M4.7 (Feedback M4.6 L4, 15-19-18 „hinter der tafel drauf zugreifen“): Steckbrett und Pulte nur von vorn

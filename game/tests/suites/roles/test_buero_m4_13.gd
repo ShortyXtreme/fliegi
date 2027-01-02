@@ -145,6 +145,7 @@ func _open(place: StringName) -> Workplace:
 	world.add_child(w)
 	await _step(2)
 	w.open_for(1)
+	w.open_object()          # M4.13 Büro 3D: vom Tisch (Ebene 1) die Mappe aufschlagen (Ebene 2)
 	await _step(3)
 	return w
 
@@ -284,7 +285,7 @@ func test_controller_reaches_everything_and_out() -> Array:
 			var empty_hint := 0
 			for k in ids.size() + 1:
 				await _pad(JOY_BUTTON_DPAD_DOWN)
-				var fo := get_viewport().gui_get_focus_owner()
+				var fo := p.get_viewport().gui_get_focus_owner()      # M4.13 Büro 3D: Fokus im Papier-SubViewport
 				if fo != null:
 					seen[fo.get_instance_id()] = true
 				if p.keybar.hint == "":
@@ -295,9 +296,12 @@ func test_controller_reaches_everything_and_out() -> Array:
 			if pages > 1:
 				await _pad(JOY_BUTTON_RIGHT_SHOULDER)
 		var back_to_first := p.akte.page == 0
-		await _pad(JOY_BUTTON_B)
+		await _pad(JOY_BUTTON_B)            # M4.13 Büro 3D: B klappt die Mappe zu (Ebene 1) …
 		await _step(1)
-		var closed := not w.is_open()
+		var on_desk := w.desk_level() == 1 or w.desk_view == null
+		await _pad(JOY_BUTTON_B)            # … und B auf dem Tisch steht auf
+		await _step(1)
+		var closed := not w.is_open() and on_desk
 		place_ok = place_ok and back_to_first and closed
 		ok = ok and place_ok
 		lines.append("%s: %d Blätter, %d Felder besucht, rundum %s, zu %s" % [place, pages, visited_total, back_to_first, closed])

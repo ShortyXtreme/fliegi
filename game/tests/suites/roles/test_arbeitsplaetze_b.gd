@@ -112,6 +112,7 @@ func _open(place: StringName) -> Workplace:
 	world.add_child(w)
 	await _step(2)
 	w.open_for(1)
+	w.open_object()          # M4.13 Büro 3D: vom Tisch (Ebene 1) die Mappe aufschlagen (Ebene 2)
 	await _step(3)
 	return w
 
@@ -175,7 +176,7 @@ func test_supply_office_m4_8() -> Array:
 	var id := "min:%d:%s" % [fs.id, Goods.AVGAS]
 	var sp := p.akte.spot_by_id(id)
 	var first_is_spot := p.buttons().size() > 0 and p.buttons()[0] is AkteSpot and p.focused_label() == "" \
-		and get_viewport().gui_get_focus_owner() == p.buttons()[0]
+		and p.get_viewport().gui_get_focus_owner() == p.buttons()[0]
 	var min0 := ne.min_stock_of(fs.id, Goods.AVGAS)
 	if sp != null:
 		sp.grab_focus()
