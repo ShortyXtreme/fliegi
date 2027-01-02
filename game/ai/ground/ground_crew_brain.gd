@@ -141,6 +141,7 @@ var channel: StringName = &"crew"
 ## Abkoppeln dabei, räumt danach mit auf) statt am Stellplatz stehen zu bleiben.
 var helping := false
 var _help_goal = null              # Vector3 oder null
+var _help_done := Vector3.INF      # M4.13: hier am Helferplatz angekommen (nicht jedes Bild neu planen)
 ## M3.18 (PO zu G3): Leerlauf ohne Auftrag/Job (s); ab IDLE_TIDY_S räumt das Personal auf
 ## (Wagen einer beendeten oder abgebrochenen Abfertigung zurück, selbst zum Crew-Platz).
 const IDLE_TIDY_S := 4.0
@@ -1531,11 +1532,9 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 				if _flat_dist(cart.global_position, hatch) > CART_MAX:
 					var cs := _vehicle_spot(a, hatch, true)
 					legs.append(_spot_leg(cart, a, hatch, true))
-					var to_h := hatch - cs
-					to_h.y = 0.0
-					legs.append({pos = cs + to_h.normalized() * 2.5, wait = 0.0, teleport = false})
+					legs.append({pos = _beside_cart(cs, a.global_transform.basis.x, hatch, cart), wait = 0.0, teleport = false})
 				else:
-					legs.append({pos = cart.global_position + (hatch - cart.global_position).normalized() * 2.0,
+					legs.append({pos = _beside_cart(cart.global_position, cart.global_transform.basis.x, hatch, cart),
 						wait = 0.0, teleport = false})
 			else:
 				legs.append({pos = _cart_pos(a, hatch, r), wait = 0.0, teleport = false})
@@ -1563,6 +1562,20 @@ func _plan_legs_raw(j: GroundJob, s: StringName) -> Array:
 	if legs.size() == 1 and legs[0].wait <= 0.0 and position_now().distance_to(legs[0].pos) <= ARRIVE_R:
 		legs.clear()
 	return legs
+
+
+## M4.13: Kasten-Abholpunkt seitlich am Munitionswagen (zur Klappe hin) – der Wagen steht hinter dem Leitwerk; ein
+## Punkt zwischen Wagen und Maschine läge im Hindernis-Saum des Leitwerks (Wegsuche ohne Ergebnis, jedes Bild neu).
+func _beside_cart(cp: Vector3, right: Vector3, hatch: Vector3, cart: Node3D) -> Vector3:
+	right.y = 0.0
+	right = right.normalized() if right.length() > 1e-4 else Vector3.RIGHT
+	var sd := signf((hatch - cp).dot(right))
+	if sd == 0.0:
+		sd = 1.0
+	var hw := 1.12
+	if cart is GroundVehicle:
+		hw = maxf((cart as GroundVehicle).body_radius, 1.12)
+	return cp + right * sd * (hw + 1.0)
 
 
 func _run_legs(dt: float) -> void:
@@ -1965,9 +1978,12 @@ func _help_move(a: Aircraft, dt: float) -> void:
 	if abstract_mode:
 		_place(_help_goal)
 		arrived = true
+	elif _help_done.is_finite() and _flat_dist(position_now(), _help_done) < 0.5:
+		arrived = true                   # M4.13: schon da (Ziel im Saum: Wegsuche lieferte die letzte freie Stelle)
 	else:
 		state = State.TRAVEL
 		arrived = _go_to(_help_goal, dt)
+		_help_done = position_now() if arrived else Vector3.INF
 	if arrived:
 		state = State.IDLE
 		var d := a.global_position - position_now()
