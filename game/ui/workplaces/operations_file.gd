@@ -277,11 +277,11 @@ func _draw() -> void:
 	spots.clear()
 	map_sec = {}
 	var r := Rect2(Vector2.ZERO, size)
-	# Mappe (Manila) mit Karteireiter und Schatten
-	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
 	if flat:
 		_draw_flat()
 		return
+	# Mappe (Manila) mit Karteireiter und Schatten
+	draw_rect(Rect2(r.position + Vector2(5, 7), r.size), Color(0, 0, 0, 0.35))
 	var tab_text := "BETRIEBSAKTE · %s" % String(sheet.get("title", "")).to_upper()
 	var tab := Rect2(Vector2(22, -26), Vector2(clampf(font_head.get_string_size(tab_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 28.0, 250.0, 340.0), 30))
 	if not frame:

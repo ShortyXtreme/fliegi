@@ -1,6 +1,7 @@
 # Büro 3D – Konzept (Phase 1, Branch `buero-3d`)
 
-Stand 01.01.2027 · Status: **Konzept + Probebilder, wartet auf PO-Entscheidung** (kein Umbau begonnen).
+Stand 02.01.2027 · Status: **PO-Entscheidung 02.01.: Richtung A „Registratur“** mit Vergleich nebeneinander (C),
+Signalreitern an den Registerlaschen (C) und Schriftfeld unten rechts (B). Umbau Phase 2 siehe §12.
 
 PO-Wunsch 01.01. 21:22 (wörtlich): „Ich will, dass du das ganze Bürosystem, also die einzelnen Arbeitsbereiche, wo man
 forscht und baut und so, anders machst, dass es aufgeräumter und moderner aussieht und nicht so KI-Slop. Die Mappen
@@ -180,3 +181,21 @@ Controller-Fokus erreicht jede Stelle, Textur wird nur bei Änderung neu gezeich
 1. Welche Richtung (A, B, C) – oder eine Mischung (z. B. C-Kartei für Forschung, A-Mappe für den Rest)?
 2. Schrift: bei Oswald + Inter bleiben, oder eine Zeitschrift (z. B. eine freie DIN-1451-Nachbildung) freigeben?
 3. Rückfall „Büro: Einfach“ behalten?
+
+## 12. Umsetzung Phase 2 (Branch `buero-3d`)
+
+| Teil | Stand | Code |
+|---|---|---|
+| Schreibtisch, drei Ebenen, Kamerafahrten, Deckel klappt, Laschen mit Signalreitern | gebaut | `ui/workplaces/desk3d/desk_view.gd` |
+| Panel im SubViewport, Tasten/Controller durchgereicht, Maus per Strahl → UV → `push_input` | gebaut | `DeskView.handle_input`, `Workplace._input` |
+| Doppelseiten-Layout, flache Akte, Kopf als Ziffern, Vordrucke als Formularzeilen | gebaut | `WorkplacePanel.layout_3d`, `OperationsFile.flat`, `BueroHeader.flat`, `DeskStyle` |
+| Forschung als Register + große Karte mit Schriftfeld, Vergleich nebeneinander | gebaut | `AkteWorkshop.draw_flat`, `DeskCard` |
+| Lageplan im Lagetisch-Stil, Miniaturen, freie Beschriftung | gebaut | `PlanRelief`, `AkteFieldMap.draw_map`, `DeskMinis` |
+| Leselicht/gleichmäßige Seiten, Tischlampe gedimmt | gebaut | `DeskPaper.PAGE_SHADER` |
+| Tasse, Feldtelefon modelliert | gebaut | `HallProps.mug/phone` |
+| Rückfall „Einfach“ | gebaut | Einstellung `buero` |
+| Schreibstube, Auswertung, Einsatztafel | laufen auf dem Schreibtisch mit den vorhandenen Blättern (flache Zeichnung); eigene Registratur-Zeichnung je Blatt wie bei der Forschung = nächster Feinschliff | – |
+| Seite umblättern als Animation (Bild↑↓) | offen (heute: Laschen wechseln sofort) | – |
+
+Bilder: `docs/screens_buero3d/final_*.png` (je Pult Tisch + jede Mappe; Werkstatt mit Vergleich, Flugleitung mit Baukarte
+und Zoom).

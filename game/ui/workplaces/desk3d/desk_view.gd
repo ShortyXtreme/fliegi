@@ -56,7 +56,7 @@ func setup(p_wp: Workplace, p_panel: WorkplacePanel) -> void:
 	wp = p_wp
 	panel = p_panel
 	name = "Schreibtisch3D"
-	top_y = 0.82 if wp.place_id == Workplaces.RECON else 0.78
+	top_y = 0.84 if wp.place_id == Workplaces.RECON else 0.78      # Auswertung: Mappe liegt auf der Leuchtplatte
 	vp = SubViewport.new()
 	vp.name = "Papier"
 	var sh := MIN_VP_H
@@ -300,8 +300,8 @@ func hud_text() -> Array:
 ## Tischübersicht (Ebene 1): sitzend vor dem Pult.
 func overview_pose() -> Transform3D:
 	if wp.place_id == Workplaces.PILOTS:
-		var e := Vector3(0, 1.55, 0.95)
-		return Transform3D(Basis.looking_at(Vector3(0, 1.0, -0.2) - e, Vector3.UP), e)
+		var e := Vector3(0, 1.42, 0.55)
+		return Transform3D(Basis.looking_at(Vector3(0, 0.98, -0.22) - e, Vector3.UP), e)
 	var eye := Vector3(0, top_y + 0.60, 0.92)
 	return Transform3D(Basis.looking_at(Vector3(0, top_y, -0.02) - eye, Vector3.UP), eye)
 

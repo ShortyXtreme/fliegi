@@ -1,5 +1,33 @@
 # Änderungsprotokoll Flugkern
 
+## M4.13 Büro 3D (Branch buero-3d, PO-Entscheidung 02.01.: Richtung A „Registratur“, `docs/buero_3d_konzept.md`)
+
+- **Pulte als Schreibtisch:** `DeskView` (ui/workplaces/desk3d/): drei Ebenen – Tisch (je Blatt der Akte eine Mappe,
+  ←/→ bzw. Maus wählt, die gewählte hebt sich) → Mappe aufgeschlagen (Kamera fährt steil auf die Doppelseite, Deckel
+  klappt um den Falz) → Stelle (↑↓/Maus, Enter/A). Esc/B genau eine Ebene zurück. Registerlaschen je Blatt mit
+  **Signalreiter** (Gelb Forschung läuft, Blau wählbar, Rot Laufzettel warten). Einsatztafel: schräges Lesepult.
+- **Inhalt auf dem Papier:** das bisherige `WorkplacePanel` (alle Stellen, Vordrucke, Befehle unverändert über
+  `Workplace.request` → `ServerRequests`) lebt im SubViewport der Mappe; Tasten/Controller werden durchgereicht, die
+  Maus per Strahl auf die Papier-UV umgerechnet (Klick, Ziehen, Mausrad). Am Bildschirm nur eine Zeile Tastenhinweise.
+- **Registratur-Stil:** Doppelseite (links Akte, rechts Lage als Ziffern, Detailkarte, Vordrucke), keine Kacheln/Kästen,
+  Blauschwarz-Tinte, Kopierstift-Violett als Markierung, Stempelrot; Oswald + Inter. Forschung als **Register** mit
+  Signalreitern und ruhigen Zeilen; große Karte rechts mit **Schriftfeld Kosten | Dauer | Zustand unten rechts** und
+  Stempel; **Vergleich als zweite Karte nebeneinander** (bessere Zahl grün ▲).
+- **Lageplan im Lagetisch-Stil:** Schummerung aus den echten Geländehöhen (lokal ≈ 12 m/px), Wald weich (Maske
+  bilinear), Gewässer, Straßen, Planquadrate mit Randbeschriftung, Doppelrahmen; **Miniaturen** (TableMeshes) stehen
+  auf den Anlagen und folgen Zoom/Verschieben; Beschriftung ohne Überlappung (freie Stelle rechts/links/oben/unten,
+  im Vorfeld-Gedränge lieber weglassen, Schäden zuerst).
+- **Licht:** Tischlampe mit Schatten nur am offenen Pult, über der Mappe gedimmt; bedruckte Seiten gleichmäßig
+  ausgeleuchtet (Falzschatten, Vignette, Faser) – keine Lampenkegel-Kanten auf der Schrift.
+- **Requisiten:** Tasse mit Untertasse/Henkel, Feldtelefon (Holzkasten, Kurbel, Wählscheibe, Hörer auf der Gabel);
+  Kleinkram an die Pultränder (Mitte frei für die Mappen).
+- **Einstellung** „Büro-Pulte: 3D-Schreibtisch / Einfach (Bildschirm)“ – Rückfall = bisheriges Panel.
+- **Tests:** neu `test_buero_3d` (Ebenen, Maus per Strahl, Laschen, Layout, Signalreiter, Miniaturen, Lampe, Rückfall);
+  `test_buero_m4_13`, `test_arbeitsplaetze_b`, `test_gefechtsstand` angepasst (Mappe aufschlagen, Fokus im Papier,
+  Esc/B zweimal, Fokus-Kette über Schlüssel je Stelle). Keine Regel, kein Server-Zustand, Partie-Hash unverändert.
+- Werkzeug: `tools/screenshot_buero3d.gd` (Bilder `docs/screens_buero3d/final_*`), Prototyp Phase 1:
+  `tools/screenshot_buero3d_proto.gd`.
+
 ## Büro 3D – Phase 1 Konzept (Branch buero-3d, PO-Wunsch 01.01. 21:22, `docs/buero_3d_konzept.md`)
 
 - Konzept: Arbeitsplätze als echte Gegenstände auf dem Tisch (Mappen, Lageplan, Kartei), Kamera fährt auf den

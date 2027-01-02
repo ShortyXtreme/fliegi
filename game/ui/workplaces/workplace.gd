@@ -552,7 +552,7 @@ func _build_props() -> void:
 			HallProps.light_table(props)
 			HallProps.chair(props, Vector3(0, 0, 0.75), 0.0)   # M4.9: Lehne hinten, Sitz zum Pult
 			basket = HallProps.inbox(props, Vector3(0.62, 0.82, 0.18))
-			HallProps.receiver(props, Vector3(0.5, 0.82, -0.18))
+			HallProps.receiver(props, Vector3(0.62, 0.82, -0.24), -0.45)     # M4.13 Büro 3D: Pultmitte frei für die Mappen
 			var b := HallProps.board(props, 1.5, 0.95, Color(0.20, 0.24, 0.22), "ZIELKARTEI", Vector3(0, 1.8, -0.55))
 			HallProps.chalk_grid(b, 1.5, 0.95, 4, 3)
 		Workplaces.FIELD:
