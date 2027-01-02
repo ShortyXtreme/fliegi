@@ -1,5 +1,14 @@
 # Änderungsprotokoll Flugkern
 
+## Büro 3D – Phase 1 Konzept (Branch buero-3d, PO-Wunsch 01.01. 21:22, `docs/buero_3d_konzept.md`)
+
+- Konzept: Arbeitsplätze als echte Gegenstände auf dem Tisch (Mappen, Lageplan, Kartei), Kamera fährt auf den
+  aufgeschlagenen Gegenstand, Inhalt auf dem Papier (SubViewport → Textur), nur Tastenhinweise am Bildschirm.
+- Drei Stilrichtungen A „Registratur“, B „Zeichenbüro“, C „Kartei“ als Probebilder (`docs/screens_buero3d/`, je
+  Werkstatt-Forschung und Flugleitung-Lageplan, Übersicht + Nahansicht), Empfehlung A mit Anleihen aus B/C.
+- Nur Werkzeug/Prototyp: `game/tools/screenshot_buero3d.gd`, `game/tools/buero3d/` (nicht im Export). Spielcode,
+  Regeln und Partie-Hash unverändert. Umbau wartet auf die PO-Entscheidung.
+
 ## Grafik: Clear Coat + Oberflächen (Branch grafik-clearcoat, PO-Wunsch 01.01., `docs/grafik_clearcoat.md`)
 
 - **Klarlack:** Flugzeuglack fleckig gewachst (stärker an Haubenumrandung, Rumpf vorn), Spinner/Blätter, Öl- und Nassfilme, Kennzeichen, Fahrzeuglack unter Staub, Scheinwerfer, Fenster, Lampenglas; neuer Glas-Shader für Haube/Frontscheibe; Wasserfilm auf nassem Ufer und Pfützen.

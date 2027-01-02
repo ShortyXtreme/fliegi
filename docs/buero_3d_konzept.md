@@ -65,6 +65,23 @@ Bilder (je Richtung, 1280 × 720, `tools/screenshot_buero3d.gd`):
 `a_werkstatt_1_uebersicht.png`, `a_werkstatt_2_nah.png`, `a_flugleitung_1_uebersicht.png`, `a_flugleitung_2_nah.png`,
 dasselbe mit `b_…` und `c_…`.
 
+### Was die Probebilder zeigen (ehrlich)
+
+- **A** trägt am besten: Register links + große Karte rechts ist sofort lesbar, Stempel „In Arbeit 36 %“ und
+  Kopierstift-Oval wirken zeitgemäß und ruhig. Lageplan in der Mappe hat die Lagetisch-Sprache (Schummerung, Gitter,
+  Kartusche, Miniaturen). Offen: Miniaturen am Vorfeld stehen gedrängt, Beschriftungen überlappen dort.
+- **B** hat die stärkste Handschrift (Lichtpause, Schriftfeld), aber im Bild überdeckt das Pauspapier die
+  Änderungstabelle – der Vergleich bräuchte eine eigene Fläche; Reißbrett wirkt in der Übersicht klein.
+- **C** ist am aufgeräumtesten (zwei Karten nebeneinander, große Ziffern), aber A6-Karten zeigen nur zwei Werte;
+  der Kasten ist in der Übersicht zu klein und zu dunkel, die Karten darin kaum lesbar.
+- Gemeinsam noch roh (Prototyp): Waldflächen der Schummerung stufig (Maske grob – im Umbau weichzeichnen),
+  Telefon/Tasse nur Platzhalter-Formen, OpenGL-Bilder ohne SSAO (Spiel beim Tester: Forward+).
+
+**Empfehlung:** Richtung **A „Registratur“** als Grundlage, mit zwei Anleihen: aus **C** der Vergleich als zweite
+Karte **nebeneinander** (gleiches Raster, statt schräg daneben) und die Zustandsfarbe als kleiner Signalreiter an den
+Registerlaschen; aus **B** das Schriftfeld-Prinzip (Kosten/Dauer/Zustand immer an derselben Stelle unten rechts).
+A passt zur warmen Lagetisch-Karte, die dem PO gefällt, und braucht den geringsten Umbau der Bedienung.
+
 ## 4. Bedienablauf je Pult
 
 Gemeinsam: **E halten** am Pult → Kamera schwenkt vom Spielerblick auf die **Tischübersicht** (0,7 s, wie heute

@@ -427,7 +427,7 @@ func _b_werkstatt() -> void:
 	for c in [Vector2(-0.297, -0.21), Vector2(0.297, -0.21), Vector2(-0.297, 0.21), Vector2(0.297, 0.21)]:
 		P3.box(board, Vector3(0.05, 0.0006, 0.018), tape, Vector3(c.x, 0.0122, c.y), Vector3(0, 0.78 if c.x * c.y > 0 else -0.78, 0), false)
 	# Zeichenschiene (quer) und Dreieck (Zelluloid)
-	P3.box(board, Vector3(0.78, 0.008, 0.045), P3.mat(Color(0.72, 0.60, 0.40), 0.5), Vector3(0, 0.016, 0.17))
+	P3.box(board, Vector3(0.78, 0.008, 0.035), P3.mat(Color(0.72, 0.60, 0.40), 0.5), Vector3(0, 0.016, 0.245))
 	var tri := P3.mat(Color(0.75, 0.85, 0.80, 0.35), 0.2)
 	tri.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	P3.box(board, Vector3(0.16, 0.003, 0.12), tri, Vector3(0.20, 0.017, 0.09), Vector3(0, 0.3, 0), false)
@@ -453,7 +453,7 @@ func _b_werkstatt() -> void:
 	for c in hud.get_children():
 		c.queue_free()
 	# Nah: Pauspapier mit der Kanone liegt halb über der MG-Zeichnung (Vergleich)
-	var trn := P3.sheet(board, Vector2(0.27, 0.37), P3.tracing_mat(tr, 0.42), Vector3(0.19, 0.0135, -0.01), 0.05, false)
+	var trn := P3.sheet(board, Vector2(0.27, 0.37), P3.tracing_mat(tr, 0.16), Vector3(0.235, 0.0135, -0.005), 0.05, false)
 	trn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var n := board.global_transform.basis.y
 	var c0 := board.to_global(Vector3(0.0, 0.0, 0.01)) - Vector3(0, DESK_Y, 0)
@@ -529,9 +529,11 @@ func _c_room() -> Node3D:
 	var top := _top()
 	var lino := P3.paper_mat(null, 1.6, 0.0, 0.0, Color("3a5446"), 0.05)
 	lino.set_shader_parameter("rough", 0.55)
+	lino.set_shader_parameter("grain", 0.0)
+	lino.set_shader_parameter("fibre", 0.0)
 	P3.desk(top, lino, P3.mat(Color(0.12, 0.12, 0.12), 0.35, 0.7))
 	P3.box(top, Vector3(1.6, 0.006, 0.02), P3.mat(Color(0.75, 0.62, 0.35), 0.3, 0.9), Vector3(0, -0.003, 0.405))
-	P3.lamp(top, Vector3(-0.64, 0, -0.26), Vector3(0.0, 0, 0.05), Color(0.08, 0.08, 0.08), 0.38, Color(1.0, 0.84, 0.62))
+	P3.lamp(top, Vector3(-0.50, 0, -0.30), Vector3(0.0, 0, -0.05), Color(0.08, 0.08, 0.08), 0.38, Color(1.0, 0.84, 0.62))
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.25
 	fill.light_color = Color(0.8, 0.86, 1.0)
@@ -615,7 +617,7 @@ func _c_werkstatt() -> void:
 	P3.sheet(top, Vector2(0.148, 0.105), P3.paper_mat(t2, 0.148), Vector3(0.080, 0.0012, 0.125), -0.012)
 	# Signalreiter auch auf den gezogenen Karten (oben am Rand)
 	P3.box(top, Vector3(0.016, 0.003, 0.012), P3.mat(P2.C.sig_run, 0.35, 0.5), Vector3(-0.078, 0.0028, 0.12 - 0.0525), Vector3.ZERO)
-	_look(Vector3(0.0, 0.40, 0.33), Vector3(0.0, 0.0, 0.08), 44.0)
+	_look(Vector3(0.0, 0.30, 0.19), Vector3(0.0, 0.0, 0.11), 44.0)
 	_hints([["←→", "Karte wählen"], ["Enter", "vorschlagen"], ["X", "Vergleich zurückstecken"], ["Esc", "Kasten schließen"]])
 	await _shot("c_werkstatt_2_nah")
 

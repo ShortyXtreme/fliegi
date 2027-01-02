@@ -470,11 +470,15 @@ static func b_tracing(ci: CanvasItem, sz: Vector2, c: Dictionary, other: Diction
 	sketch(ci, Rect2(80, 200, sz.x - 160, 360), other.sketch, Color(k.red, 0.85), 4.0)
 	var y := 660.0
 	var rows := ResearchCatalog.compare(c, other)
+	var n := 0
 	for r in rows:
-		text(ci, Vector2(70, y), String(r.get("label", "")), "body", 30, k.red)
-		text(ci, Vector2(70, y + 50), "%s  gegen  %s" % [String(r.get("a", "")), String(r.get("b", ""))], "head", 44, k.red)
-		y += 120
-		if y > sz.y - 80:
+		if String(r.get("a", "")) == String(r.get("b", "")):
+			continue
+		text(ci, Vector2(70, y), String(r.get("label", "")), "body", 34, k.red)
+		text(ci, Vector2(70, y + 58), String(r.get("b", "")), "head", 58, k.red)
+		y += 150
+		n += 1
+		if n >= 4:
 			break
 
 
