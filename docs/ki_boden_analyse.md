@@ -137,7 +137,7 @@ Bilder: `docs/screens_ki_boden/` (Zeitraffer-Standbilder der Lage, Wege vorher/n
   Mechaniker pendelte davor; (2) der letzte Kasten einer fast fertigen Maschine wurde nie gewählt, weil an näheren
   Maschinen immer neue Arbeit entstand. Behoben: Munitionswagen hinter dem Leitwerk auf der Längsachse, Kasten seitlich
   am Wagen, Alterung wartender Aufträge (nur volle Darstellung), Schlepper prüft die echte Haltelage. Jetzt grün:
-  ältester Auftrag 308 s (Grenze 420), längster Stillstand 31 s.
+  ältester Auftrag 307 s (Grenze 420), längster Stillstand 31 s.
 - **Rollende KI-Maschinen** (`AirfieldPhases._blocked`) sehen nur Maschinen ihrer Flotte – keine Wagen, keine fremd
   abgestellten Maschinen. Nicht angefasst (Flug-KI, berührt den Partie-Hash); Vorschlag für ein eigenes Paket.
 - Die KI fährt den leeren Munitionswagen nicht selbst zum Bunker (der Dauerlauf füllt ihn von außen nach).
